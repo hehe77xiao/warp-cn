@@ -37,8 +37,14 @@ if [[ -n "$GIT_RELEASE_TAG" ]]; then
     echo "Updating plist version to $FORMATTED_VERSION"
     plutil -replace CFBundleShortVersionString -string "$FORMATTED_VERSION" "$WARP_PLIST_PATH"
     plutil -replace CFBundleVersion -string "$FORMATTED_VERSION" "$WARP_PLIST_PATH"
+  elif [[ $GIT_RELEASE_TAG =~ ^([0-9]{8})\.([0-9]{6})$ ]]; then
+    # Fork-local build stamp: YYYYMMDD.HHMMSS in Beijing time, used verbatim.
+    FORMATTED_VERSION="$GIT_RELEASE_TAG"
+    echo "Updating plist version to $FORMATTED_VERSION"
+    plutil -replace CFBundleShortVersionString -string "$FORMATTED_VERSION" "$WARP_PLIST_PATH"
+    plutil -replace CFBundleVersion -string "$FORMATTED_VERSION" "$WARP_PLIST_PATH"
   else
-    echo "Warning: GIT_RELEASE_TAG '$GIT_RELEASE_TAG' does not match expected formats (7-segment vN.YYYY.MM.DD.HH.MM.channel_NN or 5-segment vN.YYYY.MM.DD-channel.N)"
+    echo "Warning: GIT_RELEASE_TAG '$GIT_RELEASE_TAG' does not match expected formats (7-segment vN.YYYY.MM.DD.HH.MM.channel_NN or 5-segment vN.YYYY.MM.DD-channel.N or 8.6 fork-local stamp)"
   fi
 fi
 

@@ -368,6 +368,12 @@ if [[ -z "${GIT_RELEASE_TAG:-}" ]]; then
   if [[ -n "$detected" ]]; then
     export GIT_RELEASE_TAG="$detected"
     echo "Auto-detected GIT_RELEASE_TAG=$GIT_RELEASE_TAG"
+  else
+    # Fork-local builds carry no release tag; stamp the version with the
+    # Beijing-time build instant. (cargo-bundle's own fallback is UTC, which
+    # reads as an 8-hour-old version in our timezone.)
+    export GIT_RELEASE_TAG="$(TZ=Asia/Shanghai date +%Y%m%d.%H%M%S)"
+    echo "No release tag; stamped GIT_RELEASE_TAG=$GIT_RELEASE_TAG (Beijing time)"
   fi
 fi
 
