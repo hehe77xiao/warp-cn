@@ -297,7 +297,7 @@ async fn openai_assembles_tool_call_across_chunks() {
 }
 
 const OPENAI_BAD_TOOL_INPUT_SSE: &str = "\
-data: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"read_files\",\"arguments\":\"{\\\"files\\\":\\\"AGENTS.md\\\"}\"}}]}}]}\n\
+data: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"read_files\",\"arguments\":\"{\\\"document\\\":\\\"AGENTS.md\\\"}\"}}]}}]}\n\
 \n\
 data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\
 \n\

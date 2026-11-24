@@ -15,10 +15,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::decode::NormalizedTurn;
-use super::tool_schema;
-use super::{DecodedBlock, DriverChunkStream, DriverOutput, DriverStreamChunk};
-use crate::server::direct_backend::common;
-use crate::server::direct_backend::{DirectProviderKind, ResolvedProvider};
+use super::{DecodedBlock, DriverChunkStream, DriverOutput, DriverStreamChunk, tool_schema};
+use crate::server::direct_backend::{DirectProviderKind, ResolvedProvider, common};
 
 const SYSTEM_PROMPT: &str = "You are a helpful coding assistant embedded in the Warp terminal. \
      The user is working in a software project on their local machine. \
@@ -223,29 +221,8 @@ fn drain_and_finish(st: &mut StreamState) {
     let mut drained: Vec<_> = st.accs.drain().collect();
     drained.sort_by_key(|(idx, _)| *idx);
     for (idx, acc) in drained {
-        let parsed_input: serde_json::Value = if acc.args_buf.is_empty() {
-            serde_json::Value::Object(Default::default())
-        } else {
-            match serde_json::from_str(&acc.args_buf) {
-                Ok(v) => v,
-                Err(e) => {
-                    st.pending_tools
-                        .push_back(DriverStreamChunk::ToolUseSoftError {
-                            message: format!(
-                                "[tool error] Your `{}` tool arguments weren't valid JSON: {e}",
-                                acc.name
-                            ),
-                        });
-                    continue;
-                }
-            }
-        };
-        st.pending_tools.push_back(completed_or_soft_error(
-            idx as u32,
-            acc.id,
-            acc.name,
-            parsed_input,
-        ));
+        st.pending_tools
+            .push_back(complete_accumulator(idx as u32, acc));
     }
     st.pending_tools.push_back(DriverStreamChunk::Stop {
         stop_reason: st.stop_reason.clone(),
@@ -255,6 +232,49 @@ fn drain_and_finish(st: &mut StreamState) {
         model_id: st.model_id.clone(),
     });
     st.finished = true;
+}
+
+/// Truncates a raw payload for log / error text so one runaway tool call
+/// can't blow up a chat message.
+fn preview(raw: &str, max_chars: usize) -> String {
+    if raw.chars().count() <= max_chars {
+        return raw.to_string();
+    }
+    let head: String = raw.chars().take(max_chars).collect();
+    format!("{head}…(truncated)")
+}
+
+/// Finalizes one streamed tool call: parse the accumulated `arguments` buffer,
+/// then validate it against the advertised schema.
+///
+/// Both failure modes echo the offending payload. The `arguments` buffer only
+/// ever exists in this stream, so a rejection that just says "weren't valid
+/// JSON" leaves the model AND the user with no idea what was actually sent —
+/// the retry is then a coin flip, and quantized models loop on it.
+fn complete_accumulator(block_idx: u32, acc: ToolCallAccumulator) -> DriverStreamChunk {
+    let parsed_input: Value = if acc.args_buf.is_empty() {
+        Value::Object(Default::default())
+    } else {
+        match serde_json::from_str(&acc.args_buf) {
+            Ok(v) => v,
+            Err(e) => {
+                let buf = preview(&acc.args_buf, 400);
+                log::warn!(
+                    "DirectBackend OpenAI: `{}` tool arguments weren't valid JSON: {e}; buf={buf}",
+                    acc.name,
+                );
+                return DriverStreamChunk::ToolUseSoftError {
+                    message: format!(
+                        "[tool error] Your `{}` tool arguments weren't valid JSON: {e}. \
+                         The response may have been cut off by the output token limit. \
+                         Partial buffer was: {buf}. Re-emit the entire tool call.",
+                        acc.name
+                    ),
+                };
+            }
+        }
+    };
+    completed_or_soft_error(block_idx, acc.id, acc.name, parsed_input)
 }
 
 /// Turns a finished tool call into either a `ToolUseComplete` chunk or a soft
@@ -285,9 +305,16 @@ fn completed_or_soft_error(
             name,
             parsed_input,
         },
-        Err(e) => DriverStreamChunk::ToolUseSoftError {
-            message: format!("[tool error] Your `{name}` tool call had malformed input: {e}"),
-        },
+        Err(e) => {
+            log::warn!(
+                "DirectBackend OpenAI: `{name}` input rejected: {}; args={}",
+                tool_schema::error_chain(&e),
+                tool_schema::preview_value(&parsed_input, 400),
+            );
+            DriverStreamChunk::ToolUseSoftError {
+                message: tool_schema::rejection_message(kind, &name, &parsed_input, &e),
+            }
+        }
     }
 }
 
@@ -466,28 +493,7 @@ fn parse_openai_chunk(data: &str, st: &mut StreamState) -> Vec<DriverStreamChunk
                 let mut sorted = drained;
                 sorted.sort_by_key(|(idx, _)| *idx);
                 for (idx, acc) in sorted {
-                    let parsed_input: Value = if acc.args_buf.is_empty() {
-                        Value::Object(Default::default())
-                    } else {
-                        match serde_json::from_str(&acc.args_buf) {
-                            Ok(v) => v,
-                            Err(e) => {
-                                out.push(DriverStreamChunk::ToolUseSoftError {
-                                    message: format!(
-                                        "[tool error] Your `{}` tool arguments weren't valid JSON: {e}",
-                                        acc.name
-                                    ),
-                                });
-                                continue;
-                            }
-                        }
-                    };
-                    out.push(completed_or_soft_error(
-                        idx as u32,
-                        acc.id,
-                        acc.name,
-                        parsed_input,
-                    ));
+                    out.push(complete_accumulator(idx as u32, acc));
                 }
             }
         }

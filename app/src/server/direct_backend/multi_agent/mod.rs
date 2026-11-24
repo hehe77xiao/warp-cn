@@ -211,11 +211,21 @@ pub(super) async fn aggregate_stream_to_output(
                         continue;
                     }
                 };
-                match tool_schema::parse_input(kind, parsed_input) {
+                match tool_schema::parse_input(kind, parsed_input.clone()) {
                     Ok(tool) => blocks.push(DecodedBlock::ToolUse { tool_use_id, tool }),
-                    Err(e) => blocks.push(DecodedBlock::Text(format!(
-                        "[tool error] `{name}` malformed input: {e}"
-                    ))),
+                    Err(e) => {
+                        log::warn!(
+                            "DirectBackend: `{name}` input rejected: {}; args={}",
+                            tool_schema::error_chain(&e),
+                            tool_schema::preview_value(&parsed_input, 400),
+                        );
+                        blocks.push(DecodedBlock::Text(tool_schema::rejection_message(
+                            kind,
+                            &name,
+                            &parsed_input,
+                            &e,
+                        )));
+                    }
                 }
             }
             DriverStreamChunk::ToolUseSoftError { message } => {

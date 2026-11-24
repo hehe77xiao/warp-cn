@@ -10,9 +10,7 @@ use futures::stream::{self, Stream, StreamExt};
 use uuid::Uuid;
 use warp_multi_agent_api as api;
 
-use super::encode;
-use super::tool_schema;
-use super::{DriverChunkStream, DriverStreamChunk};
+use super::{DriverChunkStream, DriverStreamChunk, encode, tool_schema};
 use crate::server::server_api::AIApiError;
 
 /// Adapter state. `text_messages` / `reasoning_messages` map producer
@@ -173,16 +171,18 @@ pub fn adapt(
                             return Some((Ok(ev), (src, st)));
                         }
                     };
-                    let tool = match tool_schema::parse_input(kind, parsed_input) {
+                    let tool = match tool_schema::parse_input(kind, parsed_input.clone()) {
                         Ok(t) => t,
                         Err(e) => {
+                            log::warn!(
+                                "DirectBackend adapter: `{name}` input rejected: {}; args={}",
+                                tool_schema::error_chain(&e),
+                                tool_schema::preview_value(&parsed_input, 400),
+                            );
                             let ev = encode::build_inline_text_message(
                                 &st.task_id,
                                 &st.request_id,
-                                &format!(
-                                    "[tool error] Your `{name}` tool call had \
-                                     malformed input: {e}. Please fix and retry."
-                                ),
+                                &tool_schema::rejection_message(kind, &name, &parsed_input, &e),
                             );
                             return Some((Ok(ev), (src, st)));
                         }
