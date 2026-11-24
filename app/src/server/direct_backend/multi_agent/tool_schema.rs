@@ -33,20 +33,152 @@ fn unwrap_encoded(value: Value) -> Value {
     value
 }
 
+/// Normalizes the stand-ins small models emit where the schema declares an
+/// array: a bare scalar (`"patterns": "**/*.rs"`), a single object
+/// (`"files": {"path": "a.rs"}`), or `null`. Only the double-encoded form was
+/// handled before, so a bare scalar alone killed the whole tool call.
+fn coerce_to_seq(value: Value) -> Value {
+    if matches!(&value, Value::Null) {
+        return Value::Array(Vec::new());
+    }
+    if matches!(&value, Value::Array(_)) {
+        return value;
+    }
+    Value::Array(vec![value])
+}
+
+/// Array normalization shared by every `lenient_*` deserializer below.
+/// `scalar_key` additionally wraps bare scalars as `{key: scalar}` so
+/// `"files": ["src/lib.rs"]` reads as one file entry.
+fn seq_value(raw: Value, scalar_key: Option<&str>) -> Value {
+    let items = coerce_to_seq(unwrap_encoded(raw));
+    let items = items.as_array().cloned().unwrap_or_default();
+    let items: Vec<Value> = items
+        .into_iter()
+        .map(|item| {
+            let item = unwrap_encoded(item);
+            // Scalar element → `{key: scalar}`. Written as an early return so
+            // the borrow of `item` ends before the fallback moves it.
+            if let (Some(key), Value::String(text)) = (scalar_key, &item) {
+                return json!({ key: text.clone() });
+            }
+            item
+        })
+        .collect();
+    Value::Array(items)
+}
+
+/// Mirror of [`coerce_to_seq`] for object-shaped fields: a single-element array
+/// of objects unwraps to the object itself.
+fn coerce_to_object(value: Value) -> Value {
+    if let Value::Array(items) = &value
+        && items.len() == 1
+    {
+        return items[0].clone();
+    }
+    value
+}
+
 fn lenient_seq<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
 where
     D: serde::Deserializer<'de>,
     T: serde::de::DeserializeOwned,
 {
-    let value = unwrap_encoded(Value::deserialize(deserializer)?);
-    Vec::<T>::deserialize(value).map_err(serde::de::Error::custom)
+    let raw = Value::deserialize(deserializer)?;
+    Vec::<T>::deserialize(seq_value(raw, None)).map_err(serde::de::Error::custom)
+}
+
+/// `lenient_seq` for object arrays whose elements models often send as bare
+/// strings (`"files": ["README.md", "src/lib.rs"]`).
+fn lenient_seq_pathlike<'de, D>(deserializer: D) -> Result<Vec<ReadFilesFile>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let raw = Value::deserialize(deserializer)?;
+    Vec::<ReadFilesFile>::deserialize(seq_value(raw, Some("path")))
+        .map_err(serde::de::Error::custom)
+}
+
+/// `lenient_seq` for labels sent as `"options": [{"label": "A"}]`.
+fn lenient_seq_labels<'de, D>(deserializer: D) -> Result<Vec<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let raw = Value::deserialize(deserializer)?;
+    let items: Vec<Value> = seq_value(raw, None)
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|item| match item {
+            Value::Object(map) => {
+                if let Some(label) = map.get("label") {
+                    return label.clone();
+                }
+                Value::Object(map)
+            }
+            other => other,
+        })
+        .collect();
+    Vec::<String>::deserialize(Value::Array(items)).map_err(serde::de::Error::custom)
+}
+
+/// String field tolerant of `null`, bare numbers/bools, and a single-element
+/// array (`"search_dir": ["src"]`). serde's `default` only covers an ABSENT
+/// key, so an explicit `"search_dir": null` — routine for local Qwen/DeepSeek
+/// models — used to fail the entire call.
+fn lenient_string<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    match unwrap_encoded(Value::deserialize(deserializer)?) {
+        Value::Null => Ok(String::new()),
+        Value::String(s) => Ok(s),
+        Value::Bool(b) => Ok(b.to_string()),
+        Value::Number(n) => Ok(n.to_string()),
+        Value::Array(items) => match items.as_slice() {
+            [] => Ok(String::new()),
+            [Value::String(s)] => Ok(s.clone()),
+            [only] => Ok(only.to_string()),
+            _ => Err(serde::de::Error::custom(
+                "expected a single string, got an array of several",
+            )),
+        },
+        Value::Object(_) => Err(serde::de::Error::custom("expected a string, got an object")),
+    }
+}
+
+/// Integer field tolerant of `null` and string-encoded numbers
+/// (`"max_matches": "20"`).
+fn lenient_i32<'de, D>(deserializer: D) -> Result<i32, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    fn as_int(value: &Value) -> Option<i32> {
+        match value {
+            Value::Null => Some(0),
+            Value::Bool(b) => Some(i32::from(*b)),
+            Value::Number(n) => n
+                .as_i64()
+                .or_else(|| n.as_f64().map(|f| f as i64))
+                .map(|i| i as i32),
+            Value::String(s) => s.trim().parse::<i32>().ok(),
+            Value::Array(items) => items.first().and_then(as_int),
+            Value::Object(_) => None,
+        }
+    }
+    as_int(&Value::deserialize(deserializer)?).ok_or_else(|| {
+        serde::de::Error::custom("expected an integer or a string-encoded integer")
+    })
 }
 
 fn lenient_json<'de, D>(deserializer: D) -> Result<Value, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
-    Ok(unwrap_encoded(Value::deserialize(deserializer)?))
+    Ok(coerce_to_object(unwrap_encoded(Value::deserialize(
+        deserializer,
+    )?)))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -164,9 +296,108 @@ pub fn schema(kind: ToolKind) -> &'static str {
     }
 }
 
+/// Full cause chain for a rejected tool input.
+///
+/// `Display` on an `anyhow::Error` prints ONLY the outermost `.context(..)`
+/// string, so every serde rejection reached the model as a bare
+/// "file_glob input shape mismatch" — no field, no type, no hint. The model
+/// then re-emitted the same broken arguments, which is what made these errors
+/// look random and unfixable. `{e:#}` keeps serde's real complaint in view.
+pub fn error_chain(e: &anyhow::Error) -> String {
+    format!("{e:#}")
+}
+
+/// One minimal valid call per tool, echoed back on rejection. Worth the
+/// tokens: quantized local models don't reliably re-read the tool schema from
+/// the system prompt on the next turn, but they do imitate an inline example.
+pub fn example_input(kind: ToolKind) -> &'static str {
+    match kind {
+        ToolKind::ReadFiles => {
+            r#"{"files":[{"path":"src/lib.rs","lines":[{"start":1,"end":40}]}]}"#
+        }
+        ToolKind::RunShellCommand => r#"{"command":"ls -la","risk_category":"read_only"}"#,
+        ToolKind::Grep => r#"{"queries":["TODO"],"path":"src"}"#,
+        ToolKind::FileGlobV2 => r#"{"patterns":["**/*.rs"],"search_dir":"src"}"#,
+        ToolKind::ApplyFileDiffs => r#"{"summary":"...","diffs":[{"file_path":"a.rs","search":"old","replace":"new"}]}"#,
+        ToolKind::AskUserQuestion => {
+            r#"{"questions":[{"question_id":"q1","question":"...","options":["A","B"]}]}"#
+        }
+        ToolKind::WriteToLongRunningShellCommand => {
+            r#"{"command_id":"precmd-123","input":"y","mode":"line"}"#
+        }
+        ToolKind::ReadShellCommandOutput => {
+            r#"{"command_id":"precmd-123","wait_until_complete":true}"#
+        }
+        ToolKind::TransferShellCommandControlToUser => {
+            r#"{"reason":"interact with vim directly now"}"#
+        }
+        ToolKind::ReadMcpResource => r#"{"uri":"file:///tmp/x","server_id":"srv"}"#,
+        ToolKind::CallMcpTool => r#"{"name":"search","server_id":"srv","arguments":{"q":"warp"}}"#,
+    }
+}
+
+/// Compact, truncated rendering of the arguments the model actually sent.
+/// The streamed `arguments` buffer is dropped the moment a call is rejected,
+/// so without echoing it neither the user nor the model can ever see what
+/// went wrong.
+pub fn preview_value(value: &Value, max_chars: usize) -> String {
+    let text = value.to_string();
+    if text.chars().count() <= max_chars {
+        return text;
+    }
+    let head: String = text.chars().take(max_chars).collect();
+    format!("{head}…(truncated)")
+}
+
+/// Single source of truth for the "your call was malformed" text, shared by
+/// the drivers and the adapter so a rejected call always carries the serde
+/// cause, a valid example, and the offending payload.
+pub fn rejection_message(kind: ToolKind, name: &str, raw: &Value, e: &anyhow::Error) -> String {
+    format!(
+        "[tool error] Your `{name}` tool call had malformed input: {}. Expected shape: {}. \
+         Your arguments were: {}. Fix the arguments and retry.",
+        error_chain(e),
+        example_input(kind),
+        preview_value(raw, 400),
+    )
+}
+
+/// Logs keys the model sent that the advertised schema never declares.
+/// serde drops unknown keys silently, which is how
+/// `{"files":[{"start_line":1,"end_line":80}]}` used to turn into a full-file
+/// read with no trace of the mistake anywhere.
+fn warn_undeclared_keys(kind: ToolKind, value: &Value) {
+    let Value::Object(map) = value else {
+        return;
+    };
+    let Ok(parsed_schema) = serde_json::from_str::<Value>(schema(kind)) else {
+        return;
+    };
+    let Some(props) = parsed_schema
+        .get("properties")
+        .and_then(|p| p.as_object())
+    else {
+        return;
+    };
+    let undeclared: Vec<&str> = map
+        .keys()
+        .filter(|key| !props.contains_key(key.as_str()))
+        .map(String::as_str)
+        .collect();
+    if !undeclared.is_empty() {
+        log::warn!(
+            "DirectBackend: `{}` arguments contain key(s) {undeclared:?} not in its schema; \
+             declared keys are {:?}",
+            name(kind),
+            props.keys().collect::<Vec<_>>(),
+        );
+    }
+}
+
 /// Parse the model's `tool_use.input` JSON into the proto `Tool` variant.
 pub fn parse_input(kind: ToolKind, value: Value) -> anyhow::Result<api::message::tool_call::Tool> {
-    let value = unwrap_encoded(value);
+    let value = coerce_to_object(unwrap_encoded(value));
+    warn_undeclared_keys(kind, &value);
     Ok(match kind {
         ToolKind::ReadFiles => api::message::tool_call::Tool::ReadFiles(parse_read_files(value)?),
         ToolKind::RunShellCommand => {
@@ -340,18 +571,29 @@ const READ_FILES_SCHEMA: &str = r#"{
 
 #[derive(Deserialize)]
 struct ReadFilesInput {
-    #[serde(deserialize_with = "lenient_seq")]
+    #[serde(deserialize_with = "lenient_seq_pathlike")]
     files: Vec<ReadFilesFile>,
 }
 #[derive(Deserialize)]
 struct ReadFilesFile {
+    #[serde(
+        alias = "file_path",
+        alias = "filename",
+        alias = "file",
+        deserialize_with = "lenient_string"
+    )]
     path: String,
-    #[serde(default, deserialize_with = "lenient_seq")]
+    #[serde(default, alias = "line_ranges", deserialize_with = "lenient_seq")]
     lines: Vec<LineRangeInput>,
 }
 #[derive(Deserialize)]
 struct LineRangeInput {
+    // The `start_line` / `end_line` aliases are not theoretical: local models
+    // emit them, and serde used to drop them silently — the call then
+    // succeeded and read the ENTIRE file.
+    #[serde(alias = "start_line", alias = "line_start", alias = "from", alias = "begin")]
     start: u32,
+    #[serde(alias = "end_line", alias = "line_end", alias = "to", alias = "finish")]
     end: u32,
 }
 
@@ -498,12 +740,18 @@ const RUN_SHELL_SCHEMA: &str = r#"{
 
 #[derive(Deserialize)]
 struct RunShellInput {
+    #[serde(
+        alias = "cmd",
+        alias = "shell_command",
+        alias = "script",
+        deserialize_with = "lenient_string"
+    )]
     command: String,
     /// New canonical field. Required by the schema, but accept absence
     /// gracefully so older models that learned the previous schema don't
     /// hard-fail; default to `read_only` to match the historical default
     /// behavior of `is_read_only: false → ask user`.
-    #[serde(default)]
+    #[serde(default, alias = "risk", alias = "category", alias = "risk_level")]
     risk_category: Option<String>,
     /// Legacy field kept for back-compat. Ignored when `risk_category` is set.
     #[serde(default)]
@@ -517,17 +765,30 @@ fn parse_run_shell_command(value: Value) -> anyhow::Result<api::message::tool_ca
     if cmd.is_empty() {
         return Err(anyhow!("run_shell_command requires a non-empty command"));
     }
-    let risk = match parsed.risk_category.as_deref() {
-        Some("read_only") => api::RiskCategory::ReadOnly,
-        Some("trivial_local_change") => api::RiskCategory::TrivialLocalChange,
-        Some("nontrivial_local_change") => api::RiskCategory::NontrivialLocalChange,
-        Some("external_change") => api::RiskCategory::ExternalChange,
-        Some("risky") => api::RiskCategory::Risky,
+    // Quantized models invent their own spellings of the enum labels
+    // (`read-only`, `ReadOnly`, `dangerous`). Fuzzy-matching them beats
+    // hard-failing the call, and the rejected case now lists the valid set.
+    let normalized = parsed
+        .risk_category
+        .as_deref()
+        .map(|raw| raw.trim().replace(['-', ' '], "_").to_lowercase())
+        .unwrap_or_default();
+    let risk = match normalized.as_str() {
+        "read_only" | "readonly" | "read" | "safe" | "view" => api::RiskCategory::ReadOnly,
+        "trivial_local_change" | "trivial" => api::RiskCategory::TrivialLocalChange,
+        "nontrivial_local_change" | "nontrivial" | "write" | "edit" | "modify" | "build"
+        | "install" => api::RiskCategory::NontrivialLocalChange,
+        "external_change" | "external" | "network" | "remote" => api::RiskCategory::ExternalChange,
+        "risky" | "dangerous" | "destructive" | "danger" => api::RiskCategory::Risky,
         // Fall back to the legacy bool only when the new field is missing.
-        None if parsed.is_read_only => api::RiskCategory::ReadOnly,
-        None => api::RiskCategory::Unspecified,
-        Some(other) => {
-            return Err(anyhow!("unknown risk_category `{other}`"));
+        "" if parsed.is_read_only => api::RiskCategory::ReadOnly,
+        "" => api::RiskCategory::Unspecified,
+        other => {
+            return Err(anyhow!(
+                "unknown risk_category `{}` (expected one of read_only | \
+                 trivial_local_change | nontrivial_local_change | external_change | risky)",
+                parsed.risk_category.as_deref().unwrap_or(other)
+            ));
         }
     };
     Ok(api::message::tool_call::RunShellCommand {
@@ -628,8 +889,19 @@ const GREP_SCHEMA: &str = r#"{
 
 #[derive(Deserialize)]
 struct GrepInput {
-    #[serde(deserialize_with = "lenient_seq")]
+    #[serde(
+        alias = "query",
+        alias = "pattern",
+        alias = "patterns",
+        deserialize_with = "lenient_seq"
+    )]
     queries: Vec<String>,
+    #[serde(
+        alias = "search_dir",
+        alias = "dir",
+        alias = "directory",
+        deserialize_with = "lenient_string"
+    )]
     path: String,
 }
 
@@ -713,13 +985,27 @@ const FILE_GLOB_SCHEMA: &str = r#"{
 
 #[derive(Deserialize)]
 struct FileGlobInput {
-    #[serde(deserialize_with = "lenient_seq")]
+    // A singular `pattern` holding one bare string is the dominant malformed
+    // shape for this tool; alias + `coerce_to_seq` accept it instead of
+    // failing the call outright.
+    #[serde(
+        alias = "pattern",
+        alias = "glob",
+        alias = "globs",
+        deserialize_with = "lenient_seq"
+    )]
     patterns: Vec<String>,
-    #[serde(default)]
+    #[serde(
+        default,
+        alias = "dir",
+        alias = "directory",
+        alias = "path",
+        deserialize_with = "lenient_string"
+    )]
     search_dir: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient_i32")]
     max_matches: i32,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient_i32")]
     max_depth: i32,
 }
 
@@ -826,6 +1112,7 @@ const APPLY_FILE_DIFFS_SCHEMA: &str = r#"{
 
 #[derive(Deserialize)]
 struct ApplyFileDiffsInput {
+    #[serde(alias = "description", deserialize_with = "lenient_string")]
     summary: String,
     #[serde(default, deserialize_with = "lenient_seq")]
     diffs: Vec<DiffInput>,
@@ -836,17 +1123,23 @@ struct ApplyFileDiffsInput {
 }
 #[derive(Deserialize)]
 struct DiffInput {
+    #[serde(alias = "path", deserialize_with = "lenient_string")]
     file_path: String,
+    #[serde(alias = "old_string", alias = "old", deserialize_with = "lenient_string")]
     search: String,
+    #[serde(alias = "new_string", alias = "new", deserialize_with = "lenient_string")]
     replace: String,
 }
 #[derive(Deserialize)]
 struct NewFileInput {
+    #[serde(alias = "path", deserialize_with = "lenient_string")]
     file_path: String,
+    #[serde(deserialize_with = "lenient_string")]
     content: String,
 }
 #[derive(Deserialize)]
 struct DeleteFileInput {
+    #[serde(alias = "path", deserialize_with = "lenient_string")]
     file_path: String,
 }
 
@@ -1032,11 +1325,13 @@ struct AskUserInput {
 }
 #[derive(Deserialize)]
 struct AskUserQuestionItem {
+    #[serde(alias = "id", deserialize_with = "lenient_string")]
     question_id: String,
+    #[serde(deserialize_with = "lenient_string")]
     question: String,
-    #[serde(deserialize_with = "lenient_seq")]
+    #[serde(alias = "choices", deserialize_with = "lenient_seq_labels")]
     options: Vec<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient_i32")]
     recommended_option_index: i32,
     #[serde(default)]
     is_multiselect: bool,
@@ -1207,7 +1502,9 @@ const WRITE_LRC_SCHEMA: &str = r#"{
 
 #[derive(Deserialize)]
 struct WriteLrcInput {
+    #[serde(alias = "id", deserialize_with = "lenient_string")]
     command_id: String,
+    #[serde(alias = "text", alias = "keys", deserialize_with = "lenient_string")]
     input: String,
     #[serde(default)]
     mode: Option<String>,
@@ -1295,6 +1592,7 @@ const READ_SHELL_OUTPUT_SCHEMA: &str = r#"{
 
 #[derive(Deserialize)]
 struct ReadShellOutputInput {
+    #[serde(alias = "id", deserialize_with = "lenient_string")]
     command_id: String,
     #[serde(default)]
     delay_seconds: Option<f64>,
@@ -1392,6 +1690,7 @@ const TRANSFER_CONTROL_SCHEMA: &str = r#"{
 
 #[derive(Deserialize)]
 struct TransferControlInput {
+    #[serde(alias = "message", alias = "note", deserialize_with = "lenient_string")]
     reason: String,
 }
 
@@ -1458,8 +1757,9 @@ const READ_MCP_RESOURCE_SCHEMA: &str = r#"{
 
 #[derive(Deserialize)]
 struct ReadMcpResourceInput {
+    #[serde(alias = "resource_uri", alias = "resource", deserialize_with = "lenient_string")]
     uri: String,
-    #[serde(default)]
+    #[serde(default, alias = "server", deserialize_with = "lenient_string")]
     server_id: String,
 }
 
@@ -1545,8 +1845,9 @@ const CALL_MCP_TOOL_SCHEMA: &str = r#"{
 
 #[derive(Deserialize)]
 struct CallMcpToolInput {
+    #[serde(alias = "tool", alias = "tool_name", deserialize_with = "lenient_string")]
     name: String,
-    #[serde(default)]
+    #[serde(default, alias = "server", deserialize_with = "lenient_string")]
     server_id: String,
     #[serde(default, deserialize_with = "lenient_json")]
     arguments: Value,
@@ -2067,6 +2368,95 @@ mod tests {
         let v = json!({"name": "ping", "arguments": null});
         let proto = parse_call_mcp_tool(v).unwrap();
         assert_eq!(proto.args.unwrap().fields.len(), 0);
+    }
+
+    // Regression cover for the `"file_glob input shape mismatch"` reports seen
+    // against a local Qwen gateway: every case below used to be rejected with
+    // an opaque message the model could not act on.
+    #[test]
+    fn file_glob_survives_real_world_malformations() {
+        for case in [
+            json!({"pattern": "**/*.rs"}),
+            json!({"patterns": "**/*.rs"}),
+            json!({"patterns": ["**/*.rs"], "search_dir": null}),
+            json!({"patterns": ["*.toml"], "max_matches": "20", "dir": "app"}),
+            json!({"globs": ["*.md"]}),
+            json!({"patterns": "[\"*.rs\"]"}),
+        ] {
+            let proto = parse_file_glob_v2(case.clone())
+                .unwrap_or_else(|e| panic!("rejected {case}: {e}"));
+            assert!(!proto.patterns.is_empty(), "{case}");
+        }
+        let with_dir = parse_file_glob_v2(json!({"patterns": ["*.toml"], "dir": "app"})).unwrap();
+        assert_eq!(with_dir.search_dir, "app");
+        let with_max = parse_file_glob_v2(json!({"patterns": ["*.toml"], "max_matches": "20"}))
+            .unwrap();
+        assert_eq!(with_max.max_matches, 20);
+    }
+
+    #[test]
+    fn file_glob_rejection_names_the_actual_problem() {
+        // The whole point of `{e:#}`: serde's complaint must reach the model.
+        let err = parse_input(ToolKind::FileGlobV2, json!({"patternn": "*.rs"})).unwrap_err();
+        let chain = error_chain(&err);
+        assert!(chain.contains("missing field"), "{chain}");
+        let msg = rejection_message(ToolKind::FileGlobV2, "file_glob", &json!({}), &err);
+        assert!(msg.contains("missing field"), "{msg}");
+        assert!(msg.contains("\"patterns\""), "{msg}");
+    }
+
+    #[test]
+    fn read_files_survives_real_world_malformations() {
+        for case in [
+            json!({"files": ["README.md"]}),
+            json!({"files": {"path": "README.md"}}),
+            json!({"files": [{"file_path": "README.md"}]}),
+            json!({"files": "{\"path\": \"README.md\"}"}),
+        ] {
+            let proto = parse_read_files(case.clone())
+                .unwrap_or_else(|e| panic!("rejected {case}: {e}"));
+            assert_eq!(proto.files.len(), 1, "{case}");
+            assert_eq!(proto.files[0].name, "README.md", "{case}");
+        }
+    }
+
+    #[test]
+    fn line_ranges_honour_start_line_end_line_aliases() {
+        // Seen live: the model sent `start_line`/`end_line`, serde dropped them
+        // silently, and the tool read the ENTIRE file instead of lines 690-800.
+        let proto = parse_read_files(json!({
+            "files": [{"path": "a.rs", "lines": [{"start_line": 690, "end_line": 800}]}]
+        }))
+        .unwrap();
+        assert_eq!(proto.files[0].line_ranges.len(), 1);
+        assert_eq!(proto.files[0].line_ranges[0].start, 690);
+        assert_eq!(proto.files[0].line_ranges[0].end, 800);
+    }
+
+    #[test]
+    fn grep_survives_singular_query_and_alias_path() {
+        let proto = parse_grep(json!({"query": "TODO", "search_dir": "src"})).unwrap();
+        assert_eq!(proto.queries, vec!["TODO".to_string()]);
+        assert_eq!(proto.path, "src");
+    }
+
+    #[test]
+    fn run_shell_normalizes_risk_category_spellings() {
+        for raw in ["read-only", "ReadOnly", " risky ", "dangerous", "nontrivial"] {
+            let proto = parse_run_shell_command(json!({"cmd": "ls", "risk": raw}))
+                .unwrap_or_else(|e| panic!("rejected {raw}: {e}"));
+            assert_eq!(proto.command, "ls");
+        }
+    }
+
+    #[test]
+    fn run_shell_rejection_lists_the_valid_risk_categories() {
+        let err = parse_run_shell_command(json!({"command": "ls", "risk_category": "yolo"}))
+            .unwrap_err();
+        assert!(
+            format!("{err}").contains("expected one of read_only"),
+            "{err}"
+        );
     }
 }
 

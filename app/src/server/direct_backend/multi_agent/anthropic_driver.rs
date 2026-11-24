@@ -354,9 +354,15 @@ fn parse_anthropic_event(data: &str, st: &mut StreamState) -> ParseOutcome {
                     match serde_json::from_str(&acc.json_buf) {
                         Ok(v) => v,
                         Err(e) => {
+                            let buf: String = acc.json_buf.chars().take(400).collect();
+                            log::warn!(
+                                "DirectBackend Anthropic: `{}` tool input wasn't valid JSON: {e}; buf={buf}",
+                                acc.name,
+                            );
                             return ParseOutcome::Emit(DriverStreamChunk::ToolUseSoftError {
                                 message: format!(
-                                    "[tool error] Your `{}` tool input wasn't valid JSON: {e}",
+                                    "[tool error] Your `{}` tool input wasn't valid JSON: {e}. \
+                                     Partial buffer was: {buf}. Re-emit the entire tool call.",
                                     acc.name
                                 ),
                             })

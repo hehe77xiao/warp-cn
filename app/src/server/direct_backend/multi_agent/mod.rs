@@ -214,7 +214,7 @@ pub(super) async fn aggregate_stream_to_output(
                 match tool_schema::parse_input(kind, parsed_input) {
                     Ok(tool) => blocks.push(DecodedBlock::ToolUse { tool_use_id, tool }),
                     Err(e) => blocks.push(DecodedBlock::Text(format!(
-                        "[tool error] `{name}` malformed input: {e}"
+                        "[tool error] `{name}` malformed input: {e:#}"
                     ))),
                 }
             }

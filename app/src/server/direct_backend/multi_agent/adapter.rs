@@ -171,15 +171,19 @@ pub fn adapt(
                             return Some((Ok(ev), (src, st)));
                         }
                     };
-                    let tool = match tool_schema::parse_input(kind, parsed_input) {
+                    let tool = match tool_schema::parse_input(kind, parsed_input.clone()) {
                         Ok(t) => t,
                         Err(e) => {
+                            log::warn!(
+                                "DirectBackend adapter: `{name}` input rejected: {}; args={}",
+                                tool_schema::error_chain(&e),
+                                tool_schema::preview_value(&parsed_input, 400),
+                            );
                             let ev = encode::build_inline_text_message(
                                 &st.task_id,
                                 &st.request_id,
-                                &format!(
-                                    "[tool error] Your `{name}` tool call had \
-                                     malformed input: {e}. Please fix and retry."
+                                &tool_schema::rejection_message(
+                                    kind, &name, &parsed_input, &e,
                                 ),
                             );
                             return Some((Ok(ev), (src, st)));
