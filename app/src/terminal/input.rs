@@ -1661,6 +1661,9 @@ pub struct Input {
     /// data collection when the command completes, but state is cleared when the command is executed.
     last_intelligent_autosuggestion_result: Option<IntelligentAutosuggestionResult>,
     next_command_model: ModelHandle<NextCommandModel>,
+    /// The placeholder key the in-flight AI prediction occupies, so the standard
+    /// hint text can be restored when the request settles.
+    ai_prediction_placeholder_prefix: Option<String>,
 
     /// The last block that the user ran. This is used for generating autosuggestions.
     #[cfg_attr(not(feature = "local_fs"), allow(dead_code))]
@@ -2992,14 +2995,8 @@ impl Input {
             ai_input_model.clone(),
         );
 
-        let next_command_model = ctx.add_model(|_| {
-            NextCommandModel::new(
-                sessions.clone(),
-                model.clone(),
-                server_api.clone(),
-                ai_controller.clone(),
-            )
-        });
+        let next_command_model =
+            ctx.add_model(|_| NextCommandModel::new(sessions.clone(), model.clone()));
         ctx.subscribe_to_model(&next_command_model, |me, _, event, ctx| {
             me.handle_next_command_model_event(event, ctx);
         });
@@ -3965,6 +3962,7 @@ impl Input {
             was_intelligent_autosuggestion_accepted: false,
             last_intelligent_autosuggestion_result: None,
             next_command_model,
+            ai_prediction_placeholder_prefix: None,
             last_user_block_completed: None,
             hoverable_handle: Default::default(),
             terminal_view_id,
@@ -6781,7 +6779,11 @@ impl Input {
         ctx: &mut ViewContext<Self>,
     ) {
         match event {
+            NextCommandModelEvent::NextCommandSuggestionPending => {
+                self.show_ai_prediction_placeholder(ctx);
+            }
             NextCommandModelEvent::NextCommandSuggestionReady => {
+                self.clear_ai_prediction_placeholder(ctx);
                 let NextCommandSuggestionState::Ready { is_from_cycle, .. } =
                     self.next_command_model.as_ref(ctx).get_state()
                 else {
@@ -6801,6 +6803,43 @@ impl Input {
                 });
             }
         }
+    }
+
+    /// Occupies the ghost-text slot with a "predicting…" placeholder while a
+    /// user-triggered AI prediction is in flight. The placeholder is keyed to the
+    /// buffer text at trigger time, so it disappears on its own as soon as the
+    /// user types.
+    fn show_ai_prediction_placeholder(&mut self, ctx: &mut ViewContext<Self>) {
+        let prefix = self
+            .next_command_model
+            .as_ref(ctx)
+            .get_state()
+            .ai_pending_prefix()
+            .unwrap_or_default()
+            .to_owned();
+        let previous_prefix = self
+            .ai_prediction_placeholder_prefix
+            .replace(prefix.clone());
+        self.editor.update(ctx, |editor, ctx| {
+            if let Some(previous_prefix) = previous_prefix {
+                editor.clear_placeholder_text_with_prefix(&previous_prefix, ctx);
+            }
+            editor.set_placeholder_text_with_prefix(
+                prefix,
+                warp_i18n::t!("terminal-input-placeholder-ai-command-prediction"),
+                ctx,
+            );
+        });
+    }
+
+    fn clear_ai_prediction_placeholder(&mut self, ctx: &mut ViewContext<Self>) {
+        let Some(prefix) = self.ai_prediction_placeholder_prefix.take() else {
+            return;
+        };
+        self.editor.update(ctx, |editor, ctx| {
+            editor.clear_placeholder_text_with_prefix(&prefix, ctx);
+        });
+        self.set_zero_state_hint_text(ctx);
     }
 
     #[cfg(feature = "voice_input")]
@@ -7143,6 +7182,39 @@ impl Input {
         });
     }
 
+    /// Runs one user-triggered AI prediction of the next command for the current
+    /// input. A prediction failure degrades to the local cascade, so nothing is
+    /// surfaced to the user.
+    pub fn predict_next_command_with_ai(&mut self, ctx: &mut ViewContext<Self>) {
+        if !AISettings::as_ref(ctx).is_ai_command_prediction_enabled(ctx) {
+            return;
+        }
+        if !NetworkStatus::as_ref(ctx).is_online() {
+            return;
+        }
+        let Some(session) = self.active_session(ctx) else {
+            return;
+        };
+        let context = execution_context_for_session(&session);
+        let mut completer_data = self.completer_data();
+        let block_context = completer_data
+            .last_user_block_completed
+            .as_ref()
+            .map(|block| BlockContext::from_completed_block(block, &self.model));
+        let buffer_text = self.buffer_text(ctx);
+        let last_user_block_completed = completer_data.last_user_block_completed.take();
+        self.next_command_model.update(ctx, |model, ctx| {
+            model.predict_next_command_with_ai(
+                (!buffer_text.is_empty()).then_some(buffer_text),
+                last_user_block_completed,
+                context,
+                completer_data,
+                block_context,
+                ctx,
+            );
+        });
+    }
+
     /// Clear the cached hint text to generate a new one on next render
     pub fn clear_cached_hint_text(&mut self) {
         self.cached_agent_mode_hint_text = None;
@@ -7319,6 +7391,19 @@ impl Input {
         ctx: &mut ViewContext<Self>,
     ) {
         match event {
+            AISettingsChangedEvent::AICommandPredictionEnabled { .. } => {
+                // Turning the toggle off cancels any in-flight prediction and
+                // removes the suggestion it produced.
+                if !AISettings::as_ref(ctx).is_ai_command_prediction_enabled(ctx) {
+                    self.clear_ai_prediction_placeholder(ctx);
+                    self.editor.update(ctx, |editor, ctx| {
+                        editor.clear_autosuggestion(ctx);
+                    });
+                    self.next_command_model.update(ctx, |model, _| {
+                        model.clear_state();
+                    });
+                }
+            }
             AISettingsChangedEvent::AgentModeQuerySuggestionsEnabled { .. }
             | AISettingsChangedEvent::IsAnyAIEnabled { .. }
             | AISettingsChangedEvent::IsActiveAIEnabled { .. } => {
@@ -9163,11 +9248,12 @@ impl Input {
                 self.next_command_model.update(ctx, |model, ctx| {
                     model.generate_next_command_suggestion_with_prefix(
                         Some(buffer_text),
-                        last_user_block_completed,
+                        Some(last_user_block_completed),
                         context,
                         completer_data,
                         None,
                         None,
+                        false,
                         ctx,
                     );
                 });

@@ -1281,6 +1281,35 @@ define_settings_group!(AISettings, settings: [
         toml_path: "agents.warp_agent.active_ai.intelligent_autosuggestions_enabled",
         description: "Controls whether AI-powered intelligent autosuggestions are enabled.",
     }
+    // This field should not be referenced directly -- use the
+    // `is_ai_command_prediction_enabled()` getter.
+    // Gates the user-triggered hotkey that predicts the next command with the
+    // user's own configured provider. Default off: the default path must make
+    // no network requests.
+    ai_command_prediction_enabled_internal: AICommandPredictionEnabled {
+        type: bool,
+        default: false,
+        supported_platforms: SupportedPlatforms::ALL,
+        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::GUI,
+        private: false,
+        toml_path: "agents.warp_agent.active_ai.command_prediction_enabled",
+        description: "Controls whether the AI command prediction hotkey may call the user-configured third-party model.",
+    }
+    // Model used by the command-prediction hotkey. Empty means "auto": the
+    // ambient Direct-backend provider's configured model. A Custom Endpoint
+    // model's `config_key` selects that endpoint; any other value is sent as a
+    // model slug to the ambient provider.
+    ai_command_prediction_model_internal: AICommandPredictionModel {
+        type: String,
+        default: String::new(),
+        supported_platforms: SupportedPlatforms::ALL,
+        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
+        surface: settings::SettingSurfaces::GUI,
+        private: false,
+        toml_path: "agents.warp_agent.active_ai.command_prediction_model",
+        description: "Model used by the AI command prediction hotkey; empty selects the configured provider's default.",
+    }
     // This field should not be referenced directly to lookup Prompt Suggestions
     // enablement -- use the `is_prompt_suggestions_enabled()` getter.
     // Note that AgentModeQuerySuggestionsEnabled is a legacy name (the feature was initially named Agent
@@ -2214,6 +2243,18 @@ define_settings_group!(AISettings, settings: [
     }
 ]);
 
+/// Whether a third-party provider is configured well enough that AI command
+/// prediction could run. The toggle is unavailable when this is false.
+#[cfg(feature = "direct_llm_backend")]
+fn direct_backend_available(app: &warpui::AppContext) -> bool {
+    crate::server::direct_backend::has_resolvable_provider(app)
+}
+
+#[cfg(not(feature = "direct_llm_backend"))]
+fn direct_backend_available(_app: &warpui::AppContext) -> bool {
+    false
+}
+
 impl AISettings {
     pub fn register_and_subscribe_to_events(app: &mut AppContext) {
         Self::register(app);
@@ -2351,6 +2392,28 @@ impl AISettings {
 
     pub fn is_intelligent_autosuggestions_enabled(&self, app: &warpui::AppContext) -> bool {
         self.is_active_ai_enabled(app) && *self.intelligent_autosuggestions_enabled_internal
+    }
+
+    /// True when a third-party provider is configured well enough for AI command
+    /// prediction, independent of the prediction toggle itself. Custom Endpoints
+    /// count, so an endpoint-only setup can enable prediction.
+    pub fn has_configured_direct_provider(&self, app: &warpui::AppContext) -> bool {
+        direct_backend_available(app)
+    }
+
+    /// AI command prediction needs the opt-in setting, Active AI, and a direct
+    /// provider that can actually be assembled.
+    pub fn is_ai_command_prediction_enabled(&self, app: &warpui::AppContext) -> bool {
+        self.is_active_ai_enabled(app)
+            && *self.ai_command_prediction_enabled_internal
+            && direct_backend_available(app)
+    }
+
+    /// Model chosen for the command-prediction hotkey, or `None` for "auto":
+    /// the ambient provider's configured model.
+    pub fn command_prediction_model(&self) -> Option<&str> {
+        let trimmed = self.ai_command_prediction_model_internal.value().trim();
+        (!trimmed.is_empty()).then_some(trimmed)
     }
 
     pub fn is_voice_input_enabled(&self, app: &warpui::AppContext) -> bool {

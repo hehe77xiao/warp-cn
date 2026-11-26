@@ -1,12 +1,14 @@
 //! Shared helpers across the OpenAI / Anthropic / Gemini backends:
 //! the JSON-payload parsers for `generate_commands` / `generate_metadata`,
-//! the ```json fence stripper, and the BYOK unlimited request-limit stub.
+//! the ```json fence stripper, the next-command prompt assembly, and the BYOK
+//! unlimited request-limit stub.
 
 use anyhow::{Context, anyhow};
 use chrono::Utc;
 use serde_json::Value;
 use warp_graphql::scalars::time::ServerTimestamp;
 
+use crate::ai::predict::generate_ai_input_suggestions::GenerateAIInputSuggestionsRequest;
 use crate::ai::request_usage_model::{RequestLimitInfo, RequestLimitRefreshDuration};
 use crate::ai_assistant::{AIGeneratedCommand, AIGeneratedCommandParameter};
 use crate::server::server_api::generated_command_metadata::{
@@ -40,6 +42,161 @@ If the command has no arguments, return `arguments: []`. No Markdown, no comment
 /// System prompt for the AI Chat side panel / # natural-language conversations.
 pub const DIALOGUE_SYSTEM_PROMPT: &str = "You are Warp's terminal assistant. Answer the user's question concisely. \
      Use Markdown formatting for code blocks; keep responses focused on the terminal context.";
+
+/// System prompt for one-shot next-command prediction. The upstream Warp-cloud
+/// prompt is not visible to this client, so this is authored locally; keep it
+/// terse and hard-constrained so a weak model can't drift into prose.
+pub const NEXT_COMMAND_SYSTEM_PROMPT: &str = r#"You predict the single next shell command a user will run in a terminal.
+
+Reply with exactly one shell command and nothing else:
+- No prose, no explanation, no question, no commentary.
+- No Markdown fences, no quotes around the command, no JSON, no bullet.
+- One line only.
+- If a current input prefix is given, the command MUST begin with that prefix verbatim.
+- Use the working directory, the last exit code and the recent output to choose.
+- Prefer a command the user can run safely right now; never invent secrets or credentials."#;
+
+/// Prediction returns one short command, but reasoning-style providers spend
+/// most of the budget on hidden thinking before they emit it; 128 leaves the
+/// answer empty.
+pub const NEXT_COMMAND_MAX_TOKENS: u32 = 512;
+
+/// Deterministic output: the same context must not produce a different command.
+pub const NEXT_COMMAND_TEMPERATURE: f32 = 0.;
+
+/// Char budgets for the prompt sections. A miss by the credential filter has a
+/// bounded blast radius because of these caps.
+const MAX_HISTORY_CONTEXT_CHARS: usize = 4000;
+const MAX_HISTORY_CONTEXT_LINES: usize = 24;
+const MAX_DIRECTORY_HISTORY_COMMANDS: usize = 15;
+const MAX_HISTORY_COMMAND_CHARS: usize = 200;
+const MAX_CONTEXT_MESSAGE_CHARS: usize = 600;
+const MAX_SYSTEM_CONTEXT_CHARS: usize = 800;
+const MAX_BLOCK_CONTEXT_CHARS: usize = 900;
+
+/// Longest accepted prediction. Longer output is prose, not a command.
+const MAX_PREDICTED_COMMAND_CHARS: usize = 400;
+
+/// The context carrier for `LlmBackend::predict_next_command`: everything a
+/// provider needs is already flattened into one user message, so the providers
+/// differ only in wire format.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct NextCommandPrompt {
+    pub user_prompt: String,
+}
+
+/// Assembles the local prediction prompt from the same request struct the
+/// Warp-cloud path uses, plus the commands recently run in the current
+/// directory. Nothing here is sent to any Warp endpoint.
+pub fn build_next_command_prompt(
+    request: &GenerateAIInputSuggestionsRequest,
+    directory_history: &[String],
+) -> NextCommandPrompt {
+    let mut prompt = String::new();
+
+    if let Some(system_context) = request.system_context.as_deref() {
+        let system_context = system_context.trim();
+        if !system_context.is_empty() {
+            prompt.push_str("## Environment\n");
+            prompt.push_str(&truncate_chars(system_context, MAX_SYSTEM_CONTEXT_CHARS));
+            prompt.push('\n');
+        }
+    }
+
+    if !directory_history.is_empty() {
+        prompt.push_str("\n## Recent commands in the current directory (newest first)\n");
+        for command in directory_history.iter().take(MAX_DIRECTORY_HISTORY_COMMANDS) {
+            prompt.push_str(&truncate_chars(command, MAX_HISTORY_COMMAND_CHARS));
+            prompt.push('\n');
+        }
+    }
+
+    if !request.history_context.is_empty() {
+        prompt.push_str("\n## Command history (JSON lines, oldest to newest)\n");
+        let history = last_lines(&request.history_context, MAX_HISTORY_CONTEXT_LINES);
+        prompt.push_str(&truncate_chars(&history, MAX_HISTORY_CONTEXT_CHARS));
+        prompt.push('\n');
+    }
+
+    if !request.context_messages.is_empty() {
+        prompt.push_str("\n## Recent blocks in this session (JSON: input, output, context)\n");
+        for message in request.context_messages.iter().rev().take(5).rev() {
+            prompt.push_str(&truncate_chars(message, MAX_CONTEXT_MESSAGE_CHARS));
+            prompt.push('\n');
+        }
+    }
+
+    if let Some(block_context) = request.block_context.as_ref() {
+        if let Ok(serialized) = serde_json::to_string(&**block_context) {
+            prompt.push_str("\n## Last completed block (JSON)\n");
+            prompt.push_str(&truncate_chars(&serialized, MAX_BLOCK_CONTEXT_CHARS));
+            prompt.push('\n');
+        }
+    }
+
+    prompt.push_str("\n## Current input prefix\n");
+    match request.prefix.as_deref() {
+        Some(prefix) if !prefix.is_empty() => {
+            prompt.push_str(prefix);
+            prompt.push_str("\nThe command MUST start with this prefix.");
+        }
+        _ => prompt.push_str("(empty) Predict the full next command."),
+    }
+
+    NextCommandPrompt {
+        user_prompt: prompt,
+    }
+}
+
+/// Turns a model response into a single command, rejecting anything that is not
+/// a command (empty, JSON, prose, over-long).
+pub fn parse_next_command_payload(raw: &str) -> anyhow::Result<String> {
+    // Fence lines are dropped rather than prefix-stripped: providers tag them
+    // with a language (`sh`, `bash`, …) as often as they use bare fences.
+    let command = raw
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.starts_with("```"))
+        .map(|line| line.trim_matches('`').trim())
+        .find(|line| !line.is_empty())
+        .unwrap_or_default();
+
+    if command.is_empty() {
+        return Err(anyhow!("prediction response was empty"));
+    }
+    // The upstream JSON-shape guard, applied here to the raw model text.
+    if command.starts_with('{') || command.starts_with('[') {
+        return Err(anyhow!(
+            "prediction response is not a command: {}",
+            truncate_for_log(command, 128)
+        ));
+    }
+    if command.chars().count() > MAX_PREDICTED_COMMAND_CHARS {
+        return Err(anyhow!(
+            "prediction response is too long to be a command: {}",
+            truncate_for_log(command, 128)
+        ));
+    }
+    Ok(command.to_owned())
+}
+
+/// Keeps the newest `max` lines, dropping the oldest.
+fn last_lines(s: &str, max: usize) -> String {
+    let lines: Vec<&str> = s.lines().collect();
+    if lines.len() <= max {
+        return s.to_owned();
+    }
+    lines[lines.len() - max..].join("\n")
+}
+
+/// Truncates at a character boundary so CJK payloads don't split mid-codepoint.
+fn truncate_chars(s: &str, max: usize) -> String {
+    if s.chars().count() <= max {
+        return s.to_owned();
+    }
+    let cut = s.char_indices().nth(max).map(|(i, _)| i).unwrap_or(s.len());
+    format!("{}…(truncated)", &s[..cut])
+}
 
 pub fn parse_commands_payload(raw: &str) -> anyhow::Result<Vec<AIGeneratedCommand>> {
     let value: Value = serde_json::from_str(strip_json_fence(raw))
@@ -166,7 +323,15 @@ pub fn truncate_for_log(s: &str, max: usize) -> String {
     if s.len() <= max {
         s.to_string()
     } else {
-        format!("{}…(truncated)", &s[..max])
+        // Byte budgets land mid-codepoint on CJK payloads, so cut at the last
+        // character that still fits.
+        let cut = s
+            .char_indices()
+            .take_while(|(i, _)| *i < max)
+            .map(|(i, _)| i)
+            .last()
+            .unwrap_or(0);
+        format!("{}…(truncated)", &s[..cut])
     }
 }
 

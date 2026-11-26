@@ -4,6 +4,12 @@
 settings-ai-title = AI
 settings-ai-remote-session-disallowed = Your organization disallows AI when the active pane contains content from a remote session
 settings-ai-next-command-description = Let AI suggest the next command to run based on your command history, outputs, and common workflows.
+settings-ai-command-prediction = AI Command Prediction
+settings-ai-command-prediction-description = Predict the next command with your configured third-party model when you press ctrl-shift-space. Your command history and output summaries are sent to that model. When text or blocks are selected, ctrl-shift-space attaches the selection as Agent Mode context instead.
+settings-ai-command-prediction-unavailable = Configure a Direct LLM provider, a BYO API key, or a custom endpoint (URL + API key) to enable this.
+settings-ai-command-prediction-model = Prediction Model
+settings-ai-command-prediction-model-description = Model used by the prediction hotkey. A custom endpoint's model uses that endpoint's URL and API key; any other model is sent to the configured provider.
+settings-ai-command-prediction-model-auto = Auto (configured provider's model)
 settings-ai-prompt-suggestions-description = Let AI suggest natural language prompts, as inline banners in the input, based on recent commands and their outputs.
 settings-ai-code-banners-description = Let AI suggest code diffs and queries as inline banners in the blocklist, based on recent commands and their outputs.
 settings-ai-autosuggestions-description = Let AI suggest natural language autosuggestions, based on recent commands and their outputs.

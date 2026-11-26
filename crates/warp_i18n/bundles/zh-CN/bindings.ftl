@@ -125,6 +125,7 @@ binding-terminal-view-expand-block-selection-below = 向下扩展所选块
 binding-terminal-view-ask-ai-about-selection = 让 Warp AI 解读选区
 binding-terminal-view-ask-ai-last-block = 让 Warp AI 解读最后一个块
 binding-terminal-view-ask-ai = 询问 Warp AI
+binding-terminal-view-predict-next-command-with-ai = 用 AI 预测下一条命令
 binding-terminal-view-insert-command-correction = 插入命令更正
 binding-terminal-view-debug-onboarding-warpinput-project = [调试] 引导提示：WarpInput - 项目
 binding-terminal-view-debug-onboarding-warpinput-no-project = [调试] 引导提示：WarpInput - 无项目

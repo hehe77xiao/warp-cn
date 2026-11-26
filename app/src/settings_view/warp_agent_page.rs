@@ -6,7 +6,7 @@
 //! agent display settings.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ops::Not;
 #[cfg(feature = "local_fs")]
 use std::path::PathBuf;
@@ -81,7 +81,9 @@ use crate::ai::chatgpt_subscription::{ChatGPTSubscriptionEvent, ChatGPTSubscript
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 #[cfg(not(target_family = "wasm"))]
 use crate::ai::geap_credentials::force_refresh_geap_credentials;
-use crate::ai::llms::{LLMId, LLMPreferences, LLMProvider, is_using_api_key_for_provider};
+use crate::ai::llms::{
+    LLMId, LLMPreferences, LLMPreferencesEvent, LLMProvider, is_using_api_key_for_provider,
+};
 use crate::appearance::{Appearance, AppearanceEvent};
 use crate::auth::AuthStateProvider;
 use crate::editor::{
@@ -93,16 +95,16 @@ use crate::server::telemetry::{
     AgentModeAutoDetectionSettingOrigin, ToggleCodeSuggestionsSettingSource,
 };
 use crate::settings::{
-    AIAutoDetectionEnabled, AICommandDenylist, AISettings, AISettingsChangedEvent,
-    AgentModeQuerySuggestionsEnabled, AutoApproveBypassesCommandDenylist, AwsBedrockAutoLogin,
-    AwsBedrockCredentialsEnabled, CanUseWarpCreditsForFallback, EnableAiCommandSearchHashTrigger,
-    GeminiEnterpriseCredentialsEnabled, GitOperationsAutogenEnabled, IncludeAgentCommandsInHistory,
-    InputSettings, IntelligentAutosuggestionsEnabled, LongRunningCommandSubmissionMode,
-    NLDInTerminalEnabled, NaturalLanguageAutosuggestionsEnabled, OrchestrationMessageDisplayMode,
-    PromptSubmissionMode, ShouldRenderUseAgentToolbarForUserCommands,
-    ShouldShowOzUpdatesInZeroState, ShowAgentTips, ShowConversationHistory, ShowHintText,
-    ThinkingDisplayMode, VOICE_INPUT_LANGUAGES, VoiceInputEnabled, VoiceInputLanguage,
-    VoiceInputToggleKey,
+    AIAutoDetectionEnabled, AICommandDenylist, AICommandPredictionEnabled, AISettings,
+    AISettingsChangedEvent, AgentModeQuerySuggestionsEnabled, AutoApproveBypassesCommandDenylist,
+    AwsBedrockAutoLogin, AwsBedrockCredentialsEnabled, CanUseWarpCreditsForFallback,
+    EnableAiCommandSearchHashTrigger, GeminiEnterpriseCredentialsEnabled,
+    GitOperationsAutogenEnabled, IncludeAgentCommandsInHistory, InputSettings,
+    IntelligentAutosuggestionsEnabled, LongRunningCommandSubmissionMode, NLDInTerminalEnabled,
+    NaturalLanguageAutosuggestionsEnabled, OrchestrationMessageDisplayMode, PromptSubmissionMode,
+    ShouldRenderUseAgentToolbarForUserCommands, ShouldShowOzUpdatesInZeroState, ShowAgentTips,
+    ShowConversationHistory, ShowHintText, ThinkingDisplayMode, VOICE_INPUT_LANGUAGES,
+    VoiceInputEnabled, VoiceInputLanguage, VoiceInputToggleKey,
 };
 use crate::ui_components::blended_colors;
 use crate::ui_components::icons::Icon;
@@ -217,6 +219,20 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
                 )),
                 &(context.clone() & id!(flags::IS_ACTIVE_AI_ENABLED)),
                 flags::INTELLIGENT_AUTOSUGGESTIONS_FLAG,
+            )
+            .with_group(bindings::BindingGroup::WarpAi),
+        ],
+        app,
+    );
+    ToggleSettingActionPair::add_toggle_setting_action_pairs_as_bindings(
+        vec![
+            ToggleSettingActionPair::new(
+                &warp_i18n::t!("settings-ai-command-prediction"),
+                builder(SettingsAction::WarpAgent(
+                    WarpAgentPageAction::ToggleAICommandPrediction,
+                )),
+                &(context.clone() & id!(flags::IS_ACTIVE_AI_ENABLED)),
+                flags::IS_AI_COMMAND_PREDICTION_ENABLED,
             )
             .with_group(bindings::BindingGroup::WarpAi),
         ],
@@ -2261,27 +2277,31 @@ impl WarpAgentPageView {
     }
 
     fn build_page(ctx: &mut ViewContext<Self>) -> PageType<Self> {
-        let ai_settings = AISettings::as_ref(ctx);
-
         let mut categories: Vec<Category<Self>> = Vec::new();
 
-        if ai_settings
-            .intelligent_autosuggestions_enabled_internal
-            .is_supported_on_current_platform()
-            || ai_settings
-                .prompt_suggestions_enabled_internal
+        let active_ai_widgets_supported = {
+            let ai_settings = AISettings::as_ref(ctx);
+            ai_settings
+                .intelligent_autosuggestions_enabled_internal
                 .is_supported_on_current_platform()
-            || (FeatureFlag::PredictAMQueries.is_enabled()
-                && ai_settings
-                    .natural_language_autosuggestions_enabled_internal
-                    .is_supported_on_current_platform())
-            || (FeatureFlag::GitOperationsInCodeReview.is_enabled()
-                && ai_settings
-                    .git_operations_autogen_enabled_internal
-                    .is_supported_on_current_platform())
-        {
+                || ai_settings
+                    .prompt_suggestions_enabled_internal
+                    .is_supported_on_current_platform()
+                || (FeatureFlag::PredictAMQueries.is_enabled()
+                    && ai_settings
+                        .natural_language_autosuggestions_enabled_internal
+                        .is_supported_on_current_platform())
+                || (FeatureFlag::GitOperationsInCodeReview.is_enabled()
+                    && ai_settings
+                        .git_operations_autogen_enabled_internal
+                        .is_supported_on_current_platform())
+        };
+
+        if active_ai_widgets_supported {
+            let command_prediction_widget = AICommandPredictionWidget::new(ctx);
             let active_ai_widgets: Vec<Box<dyn SettingsWidget<View = Self>>> = vec![
                 Box::new(NextCommandWidget::default()),
+                Box::new(command_prediction_widget),
                 Box::new(PromptSuggestionsWidget::default()),
                 Box::new(SuggestedCodeBannersWidget::default()),
                 Box::new(NaturalLanguageAutosuggestionsWidget::default()),
@@ -2311,7 +2331,7 @@ impl WarpAgentPageView {
         ));
 
         let voice_supported = cfg!(feature = "voice_input")
-            && ai_settings
+            && AISettings::as_ref(ctx)
                 .voice_input_enabled_internal
                 .is_supported_on_current_platform();
         if voice_supported {
@@ -2517,6 +2537,8 @@ pub enum WarpAgentPageAction {
     ToggleGlobalAI,
     ToggleActiveAI,
     ToggleIntelligentAutosuggestions,
+    ToggleAICommandPrediction,
+    SetCommandPredictionModel(Option<LLMId>),
     TogglePromptSuggestions,
     ToggleCodeSuggestions,
     ToggleNaturalLanguageAutosuggestions,
@@ -2649,6 +2671,39 @@ impl TypedActionView for WarpAgentPageView {
                     }
                     Err(e) => {
                         log::warn!("Failed to set value for Next Command setting: {e:?}");
+                    }
+                }
+                ctx.notify();
+            }
+            WarpAgentPageAction::ToggleAICommandPrediction => {
+                if !is_ai_command_prediction_available(ctx) {
+                    return;
+                }
+                match AISettings::handle(ctx).update(ctx, |settings, ctx| {
+                    settings
+                        .ai_command_prediction_enabled_internal
+                        .toggle_and_save_value(ctx)
+                }) {
+                    Ok(_) => {}
+                    Err(e) => {
+                        log::warn!("Failed to set value for AI command prediction setting: {e:?}");
+                    }
+                }
+                ctx.notify();
+            }
+            WarpAgentPageAction::SetCommandPredictionModel(model) => {
+                let value = model
+                    .as_ref()
+                    .map(|id| id.as_str().to_owned())
+                    .unwrap_or_default();
+                match AISettings::handle(ctx).update(ctx, |settings, ctx| {
+                    settings
+                        .ai_command_prediction_model_internal
+                        .set_value(value, ctx)
+                }) {
+                    Ok(_) => {}
+                    Err(e) => {
+                        log::warn!("Failed to set AI command prediction model: {e:?}");
                     }
                 }
                 ctx.notify();
@@ -3278,6 +3333,20 @@ fn is_next_command_toggleable(app: &AppContext) -> bool {
             .is_supported_on_current_platform()
 }
 
+/// The prediction toggle is always listed; an unconfigured provider disables the
+/// switch in place and shows why.
+fn is_ai_command_prediction_toggleable(app: &AppContext) -> bool {
+    AISettings::as_ref(app)
+        .ai_command_prediction_enabled_internal
+        .is_supported_on_current_platform()
+}
+
+/// Active AI plus a resolvable third-party provider.
+fn is_ai_command_prediction_available(app: &AppContext) -> bool {
+    AISettings::as_ref(app).is_active_ai_enabled(app)
+        && AISettings::as_ref(app).has_configured_direct_provider(app)
+}
+
 fn is_prompt_suggestions_toggleable(app: &AppContext) -> bool {
     UserWorkspaces::as_ref(app).is_prompt_suggestions_toggleable()
         && AISettings::as_ref(app)
@@ -3365,6 +3434,176 @@ impl SettingsWidget for NextCommandWidget {
                 is_toggleable,
                 app,
             ))
+            .finish()
+    }
+}
+
+struct AICommandPredictionWidget {
+    toggle: SwitchStateHandle,
+    model_dropdown: ViewHandle<Dropdown<WarpAgentPageAction>>,
+}
+
+impl AICommandPredictionWidget {
+    fn new(ctx: &mut ViewContext<WarpAgentPageView>) -> Self {
+        let model_dropdown = ctx.add_typed_action_view(|ctx| {
+            let mut dropdown = Dropdown::new(ctx);
+            dropdown.set_top_bar_max_width(AI_SETTINGS_DROPDOWN_WIDTH);
+            dropdown.set_menu_width(AI_SETTINGS_DROPDOWN_WIDTH, ctx);
+            dropdown.set_menu_max_height(AI_SETTINGS_DROPDOWN_MAX_HEIGHT, ctx);
+            dropdown
+        });
+
+        refresh_command_prediction_model_menu(&model_dropdown, ctx);
+
+        let for_models = model_dropdown.clone();
+        ctx.subscribe_to_model(&LLMPreferences::handle(ctx), move |_, _, event, ctx| {
+            if matches!(event, LLMPreferencesEvent::UpdatedAvailableLLMs) {
+                refresh_command_prediction_model_menu(&for_models, ctx);
+            }
+        });
+
+        // Custom Endpoint models live in the key store, so a saved endpoint has
+        // to repopulate the picker.
+        let for_keys = model_dropdown.clone();
+        ctx.subscribe_to_model(&ApiKeyManager::handle(ctx), move |_, _, _, ctx| {
+            refresh_command_prediction_model_menu(&for_keys, ctx);
+        });
+
+        Self {
+            toggle: SwitchStateHandle::default(),
+            model_dropdown,
+        }
+    }
+}
+
+/// Rebuilds the command-prediction model picker. "Auto" keeps the ambient
+/// provider's configured model; a Custom Endpoint model is selected by its
+/// `config_key` (which carries that endpoint's URL and key) and any other id is
+/// sent to the ambient provider as a model slug.
+fn refresh_command_prediction_model_menu(
+    menu: &ViewHandle<Dropdown<WarpAgentPageAction>>,
+    ctx: &mut ViewContext<WarpAgentPageView>,
+) {
+    let is_available = is_ai_command_prediction_available(ctx);
+
+    let mut items = Vec::new();
+    let mut ids: HashSet<String> = HashSet::new();
+    for endpoint in ApiKeyManager::as_ref(ctx).custom_endpoints() {
+        for model in &endpoint.models {
+            if model.config_key.trim().is_empty() || model.name.trim().is_empty() {
+                continue;
+            }
+            ids.insert(model.config_key.clone());
+            items.push(DropdownItem::new(
+                format!("{} · {}", endpoint.name, model.display_label()),
+                WarpAgentPageAction::SetCommandPredictionModel(Some(LLMId::from(
+                    model.config_key.clone(),
+                ))),
+            ));
+        }
+    }
+
+    let scope =
+        ResolvedTeamScope::from_scope(&UserWorkspaces::as_ref(ctx).team_context_for_view(ctx));
+    for llm in LLMPreferences::as_ref(ctx).get_base_llm_choices_for_agent_mode(&scope, ctx) {
+        if !ids.insert(llm.id.as_str().to_owned()) {
+            continue;
+        }
+        items.push(DropdownItem::new(
+            llm.menu_display_name(),
+            WarpAgentPageAction::SetCommandPredictionModel(Some(llm.id.clone())),
+        ));
+    }
+
+    // A stored id that no longer exists (deleted endpoint, provider change) must
+    // not leave the dropdown with no visible selection.
+    let selected = AISettings::as_ref(ctx)
+        .command_prediction_model()
+        .map(str::to_owned)
+        .filter(|model| ids.contains(model.as_str()));
+
+    menu.update(ctx, |menu, ctx| {
+        if is_available {
+            menu.set_enabled(ctx);
+        } else {
+            menu.set_disabled(ctx);
+        }
+        menu.set_items(
+            std::iter::once(DropdownItem::new(
+                warp_i18n::t!("settings-ai-command-prediction-model-auto"),
+                WarpAgentPageAction::SetCommandPredictionModel(None),
+            ))
+            .chain(items)
+            .collect(),
+            ctx,
+        );
+        menu.set_selected_by_action(
+            WarpAgentPageAction::SetCommandPredictionModel(selected.map(LLMId::from)),
+            ctx,
+        );
+    });
+    ctx.notify();
+}
+
+impl SettingsWidget for AICommandPredictionWidget {
+    type View = WarpAgentPageView;
+
+    fn search_terms(&self) -> &str {
+        "active ai a.i. command prediction next command hotkey third-party model custom endpoint privacy"
+    }
+
+    fn should_render(&self, app: &AppContext) -> bool {
+        is_ai_command_prediction_toggleable(app)
+    }
+
+    fn render(
+        &self,
+        _view: &Self::View,
+        appearance: &Appearance,
+        app: &AppContext,
+    ) -> Box<dyn Element> {
+        let ai_settings = AISettings::as_ref(app);
+        let is_toggleable = is_ai_command_prediction_available(app);
+
+        let mut column = Flex::column()
+            .with_child(render_ai_setting_toggle::<AICommandPredictionEnabled>(
+                warp_i18n::t!("settings-ai-command-prediction"),
+                WarpAgentPageAction::ToggleAICommandPrediction,
+                *ai_settings.ai_command_prediction_enabled_internal,
+                is_toggleable,
+                self.toggle.clone(),
+                app,
+            ))
+            .with_child(render_ai_setting_description(
+                warp_i18n::t!("settings-ai-command-prediction-description"),
+                is_toggleable,
+                app,
+            ));
+
+        if !is_toggleable {
+            column = column.with_child(render_ai_setting_description(
+                warp_i18n::t!("settings-ai-command-prediction-unavailable"),
+                is_toggleable,
+                app,
+            ));
+        }
+
+        column
+            .with_child(
+                Container::new(render_dropdown_item(
+                    appearance,
+                    &warp_i18n::t!("settings-ai-command-prediction-model"),
+                    Some(
+                        warp_i18n::t!("settings-ai-command-prediction-model-description").as_str(),
+                    ),
+                    None,
+                    LocalOnlyIconState::Hidden,
+                    (!is_toggleable).then(|| appearance.theme().disabled_ui_text_color()),
+                    &self.model_dropdown,
+                ))
+                .with_margin_top(styles::DESCRIPTION_MARGIN_BOTTOM)
+                .finish(),
+            )
             .finish()
     }
 }

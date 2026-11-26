@@ -804,6 +804,26 @@ pub fn init(app: &mut AppContext) {
         ),
     ]);
 
+    // Shares `ctrl-shift-space` with the selection-attach bindings above. Those
+    // require a selection and this one requires none, so the two predicates are
+    // disjoint and evaluated in the same (TerminalView) context.
+    app.register_editable_bindings([EditableBinding::new(
+        "terminal:predict_next_command_with_ai",
+        BindingDescription::fluent("binding-terminal-view-predict-next-command-with-ai"),
+        TerminalAction::PredictNextCommandWithAI,
+    )
+    .with_group(bindings::BindingGroup::WarpAi.as_str())
+    .with_key_binding("ctrl-shift-space")
+    .with_context_predicate(
+        id!("Terminal")
+            & id!("EditorFocused")
+            & !id!("ActiveBlockTextSelection")
+            & !id!("ActiveAltScreenSelection")
+            & eq!("TerminalView_BlockSelectionCardinality", "None")
+            & id!(flags::IS_ANY_AI_ENABLED)
+            & id!(flags::IS_AI_COMMAND_PREDICTION_ENABLED),
+    )]);
+
     app.register_editable_bindings([
         EditableBinding::new(
             "terminal:ask_ai_assistant_last_block",

@@ -27150,6 +27150,7 @@ impl TypedActionView for TerminalView {
             | CycleNextOrchestrationChildAgent
             | ToggleCLIAgentRichInput
             | ToggleSessionRecording
+            | PredictNextCommandWithAI
             | Osc52AllowBlockedClipboardOperation => Empty,
         }
     }
@@ -27305,6 +27306,11 @@ impl TypedActionView for TerminalView {
             ClearBuffer => self.clear_buffer(ctx),
             Focus => self.redetermine_global_focus(ctx),
             FocusInputAndClearSelection => self.focus_input_and_clear_selections(ctx),
+            PredictNextCommandWithAI => {
+                self.input.update(ctx, |input, ctx| {
+                    input.predict_next_command_with_ai(ctx);
+                });
+            }
             ShowFindBar => self.show_find_bar(ctx),
             SelectPriorBlock => {
                 let is_first_selection = self.selected_blocks.is_empty();
@@ -29061,6 +29067,10 @@ impl View for TerminalView {
 
         if AISettings::as_ref(app).is_any_ai_enabled(app) {
             context.set.insert(flags::IS_ANY_AI_ENABLED);
+        }
+
+        if AISettings::as_ref(app).is_ai_command_prediction_enabled(app) {
+            context.set.insert(flags::IS_AI_COMMAND_PREDICTION_ENABLED);
         }
 
         if self.current_repo_path.is_some() {

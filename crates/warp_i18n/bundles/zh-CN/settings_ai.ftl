@@ -4,6 +4,12 @@
 settings-ai-title = AI
 settings-ai-remote-session-disallowed = 您的组织不允许在活动窗格包含远程会话内容时使用 AI
 settings-ai-next-command-description = 让 AI 根据您的命令历史、输出和常见工作流建议下一条要运行的命令。
+settings-ai-command-prediction = AI 命令预测
+settings-ai-command-prediction-description = 按下 ctrl-shift-space 时，使用您已配置的第三方模型预测下一条命令。您的命令历史与输出摘要会被发送到该第三方模型。当存在文本或块选区时，ctrl-shift-space 仍用于把选区附加为智能体上下文。
+settings-ai-command-prediction-unavailable = 请先配置直连模型服务商、自带 API Key，或配置自定义端点（URL + API Key），之后才能启用此项。
+settings-ai-command-prediction-model = 预测模型
+settings-ai-command-prediction-model-description = 预测快捷键使用的模型。选择自定义端点的模型会使用该端点的 URL 与 API Key；其余模型会发送给已配置的服务商。
+settings-ai-command-prediction-model-auto = 自动（使用已配置服务商的模型）
 settings-ai-prompt-suggestions-description = 让 AI 根据最近的命令及其输出，在输入框中以内联横幅形式建议自然语言提示词。
 settings-ai-code-banners-description = 让 AI 根据最近的命令及其输出，在区块列表中以内联横幅形式建议代码差异和查询。
 settings-ai-autosuggestions-description = 让 AI 根据最近的命令及其输出建议自然语言自动补全。

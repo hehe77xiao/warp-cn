@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 use std::sync::Arc;
-#[cfg(feature = "local_fs")]
 use std::time::Duration;
 
 use chrono::Utc;
@@ -18,7 +17,7 @@ use warp_completer::parsers::hir::{Command, Expression, FlagType};
 #[cfg(feature = "local_fs")]
 use warp_core::command::ExitCode;
 use warp_core::features::FeatureFlag;
-#[cfg(feature = "local_fs")]
+#[cfg(any(feature = "local_fs", feature = "direct_llm_backend"))]
 use warpui::r#async::FutureExt;
 use warpui::{AppContext, Entity, ModelContext, ModelHandle, SingletonEntity};
 
@@ -27,13 +26,15 @@ use super::generate_ai_input_suggestions::{
     create_generate_ai_input_suggestions_request, get_context_messages,
 };
 use crate::ai::block_context::BlockContext;
-use crate::ai::blocklist::BlocklistAIController;
 use crate::ai_assistant::execution_context::WarpAiExecutionContext;
 use crate::completer::SessionContext;
 #[cfg(feature = "local_fs")]
 use crate::persistence::{database_file_path_for_current_scope, establish_ro_connection};
-use crate::server::server_api::{AIApiError, ServerApi};
-use crate::server::team_scope::RequestTeamScope;
+#[cfg(feature = "direct_llm_backend")]
+use crate::server::direct_backend::common::build_next_command_prompt;
+#[cfg(feature = "direct_llm_backend")]
+use crate::server::direct_backend::{LlmBackend, active_backend_for_prediction};
+use crate::server::server_api::AIApiError;
 use crate::settings::AISettings;
 #[cfg(feature = "local_fs")]
 use crate::terminal::ShellHost;
@@ -62,9 +63,48 @@ const NUM_ADDITIONAL_PREV_COMMAND_CONTEXT_LLM: usize = 2;
 #[cfg(feature = "local_fs")]
 const ARG_GENERATOR_VALIDATION_TIMEOUT: Duration = Duration::from_millis(150);
 
+/// An explicit, user-triggered AI prediction that has not answered within this
+/// window falls back to the local cascade silently. Sized for self-hosted
+/// reasoning providers, which need seconds, not milliseconds.
+const AI_PREDICTION_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// Recent commands from the current directory included in one prompt.
+#[cfg_attr(not(feature = "local_fs"), allow(dead_code))]
+const MAX_DIRECTORY_HISTORY_COMMANDS: usize = 15;
+
 pub fn is_next_command_enabled(app: &warpui::AppContext) -> bool {
     AISettings::as_ref(app).is_intelligent_autosuggestions_enabled(app)
         && UserWorkspaces::as_ref(app).is_next_command_enabled()
+}
+
+/// Substrings that mark a command as touching a credential. The filter is
+/// best-effort: over-matching is accepted, so a benign history entry is dropped
+/// rather than a secret reaching a third-party model.
+const CREDENTIAL_FEATURES: &[&str] = &[
+    "password",
+    "passwd",
+    "token",
+    "secret",
+    "key",
+    "credential",
+    "authorization",
+    "apikey",
+    "api-key",
+    "ssh-key",
+    "pem",
+    "ghp_",
+    "gho_",
+    "xoxb",
+    "aws_access_key",
+    "bearer ",
+];
+
+#[cfg_attr(not(feature = "local_fs"), allow(dead_code))]
+fn contains_credential_feature(command: &str) -> bool {
+    let lowered = command.to_lowercase();
+    CREDENTIAL_FEATURES
+        .iter()
+        .any(|feature| lowered.contains(feature))
 }
 
 /// Information about an autosuggestion that would have been made if purely based off history.
@@ -81,6 +121,12 @@ pub enum NextCommandSuggestionState {
     #[default]
     None,
     Cycling,
+    /// A user-triggered AI prediction is in flight; the input shows a
+    /// placeholder instead of an acceptable suggestion.
+    AiPending {
+        /// The buffer text the prediction was triggered with.
+        prefix: Option<String>,
+    },
     Ready {
         request: Box<GenerateAIInputSuggestionsRequest>,
         response: GenerateAIInputSuggestionsResponseV2,
@@ -102,6 +148,18 @@ impl NextCommandSuggestionState {
 
     pub fn is_cycling(&self) -> bool {
         matches!(self, NextCommandSuggestionState::Cycling)
+    }
+
+    pub fn is_ai_pending(&self) -> bool {
+        matches!(self, NextCommandSuggestionState::AiPending { .. })
+    }
+
+    /// The buffer text an in-flight AI prediction was triggered with.
+    pub fn ai_pending_prefix(&self) -> Option<&str> {
+        match self {
+            NextCommandSuggestionState::AiPending { prefix } => prefix.as_deref(),
+            _ => None,
+        }
     }
 
     pub fn command_suggestion(&self) -> Option<&str> {
@@ -137,10 +195,6 @@ pub struct ZeroStateSuggestionInfo {
 pub struct NextCommandModel {
     sessions: ModelHandle<Sessions>,
     model: Arc<FairMutex<TerminalModel>>,
-    server_api: Arc<ServerApi>,
-    /// The window's Agent Mode controller, consulted for the team the window is scoped to
-    /// so next-command requests resolve against that team rather than the server's default.
-    ai_controller: ModelHandle<BlocklistAIController>,
     #[cfg(feature = "local_fs")]
     conn: Option<Arc<Mutex<SqliteConnection>>>,
 
@@ -158,15 +212,12 @@ impl Entity for NextCommandModel {
 
 pub enum NextCommandModelEvent {
     NextCommandSuggestionReady,
+    /// A user-triggered AI prediction started; render the placeholder.
+    NextCommandSuggestionPending,
 }
 
 impl NextCommandModel {
-    pub fn new(
-        sessions: ModelHandle<Sessions>,
-        model: Arc<FairMutex<TerminalModel>>,
-        server_api: Arc<ServerApi>,
-        ai_controller: ModelHandle<BlocklistAIController>,
-    ) -> Self {
+    pub fn new(sessions: ModelHandle<Sessions>, model: Arc<FairMutex<TerminalModel>>) -> Self {
         #[cfg(feature = "local_fs")]
         let conn = database_file_path_for_current_scope()
             .to_str()
@@ -178,8 +229,6 @@ impl NextCommandModel {
         Self {
             sessions,
             model,
-            server_api,
-            ai_controller,
             #[cfg(feature = "local_fs")]
             conn,
             next_command_state: NextCommandSuggestionState::None,
@@ -228,23 +277,30 @@ impl NextCommandModel {
             .filter_map(|command| {
                 let next_command =
                     crate::persistence::commands::get_next_command(conn, &command).ok()?;
-                if num_additional_preceding_commands == 0 {
-                    return Some(
-                        crate::ai::predict::generate_ai_input_suggestions::HistoryContext {
-                            previous_commands: vec![command],
-                            next_command,
-                        },
-                    );
+                let previous_commands = if num_additional_preceding_commands == 0 {
+                    vec![command]
+                } else {
+                    // We know next_command comes after command.
+                    // Get some more commands that came before command so there's additional context before next_command.
+                    let mut previous_commands =
+                        crate::persistence::commands::get_previous_commands(
+                            conn,
+                            &command,
+                            num_additional_preceding_commands,
+                        )
+                        .ok()?;
+                    previous_commands.push(command);
+                    previous_commands
+                };
+                // The vote and the model prompt share this set, so dropping
+                // credential-bearing entries here keeps them out of both.
+                if previous_commands
+                    .iter()
+                    .chain(std::iter::once(&next_command))
+                    .any(|command| contains_credential_feature(&command.command))
+                {
+                    return None;
                 }
-                // We know next_command comes after command.
-                // Get some more commands that came before command so there's additional context before next_command.
-                let mut previous_commands = crate::persistence::commands::get_previous_commands(
-                    conn,
-                    &command,
-                    num_additional_preceding_commands,
-                )
-                .ok()?;
-                previous_commands.push(command);
                 Some(
                     crate::ai::predict::generate_ai_input_suggestions::HistoryContext {
                         previous_commands,
@@ -274,6 +330,11 @@ impl NextCommandModel {
         if let Some(abort_handle) = self.next_command_abort_handle.take() {
             abort_handle.abort();
         }
+        // An aborted request never reports a result, so a pending placeholder
+        // would otherwise stay on screen.
+        if self.next_command_state.is_ai_pending() {
+            self.next_command_state = NextCommandSuggestionState::None;
+        }
     }
 
     pub fn cycle_next_command_suggestion(&mut self, _ctx: &mut ModelContext<Self>) {
@@ -285,13 +346,13 @@ impl NextCommandModel {
         terminal_model: Arc<FairMutex<TerminalModel>>,
         #[cfg(feature = "local_fs")] conn: Option<Arc<Mutex<SqliteConnection>>>,
         ai_execution_context: WarpAiExecutionContext,
-        block_completed: &UserBlockCompleted,
+        block_completed: Option<&UserBlockCompleted>,
     ) -> NextCommandContext {
         #[cfg_attr(not(feature = "local_fs"), allow(unused_mut))]
         let mut history_contexts = vec![];
         let context_messages = get_context_messages(terminal_model.clone(), 5, 100, 200);
         #[cfg(feature = "local_fs")]
-        if let Some(conn) = conn {
+        if let (Some(conn), Some(block_completed)) = (conn, block_completed) {
             let mut conn = conn.lock();
             let serialized_block = block_completed.serialized_block.get_with(|compute| {
                 let model = terminal_model.lock();
@@ -332,11 +393,36 @@ impl NextCommandModel {
         self.zerostate_suggestion_info = None;
         self.generate_next_command_suggestion_with_prefix(
             None,
-            block_completed,
+            Some(block_completed),
             context,
             completer_data,
             block_context,
             previous_result,
+            false,
+            ctx,
+        );
+    }
+
+    /// Runs one user-triggered AI prediction against the configured direct
+    /// provider, for the current buffer. Enters the pending state so the input
+    /// can show a placeholder while the request is in flight.
+    pub fn predict_next_command_with_ai(
+        &mut self,
+        prefix: Option<String>,
+        block_completed: Option<UserBlockCompleted>,
+        context: WarpAiExecutionContext,
+        completer_data: CompleterData,
+        block_context: Option<Box<BlockContext>>,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        self.generate_next_command_suggestion_with_prefix(
+            prefix,
+            block_completed,
+            context,
+            completer_data,
+            block_context,
+            None,
+            true,
             ctx,
         );
     }
@@ -362,25 +448,30 @@ impl NextCommandModel {
     }
 
     /// Generates a next command suggestion with a prefix in the input.
+    ///
+    /// With `force_ai` the user-configured direct provider is asked first and
+    /// the history-vote threshold short-circuit is bypassed; the local cascade
+    /// is the fallback. Without it no model is contacted at all.
     #[cfg_attr(not(feature = "local_fs"), allow(unused_variables))]
     #[expect(clippy::too_many_arguments)]
     pub fn generate_next_command_suggestion_with_prefix(
         &mut self,
         prefix: Option<String>,
-        block_completed: UserBlockCompleted,
+        block_completed: Option<UserBlockCompleted>,
         context: WarpAiExecutionContext,
         completer_data: CompleterData,
         block_context: Option<Box<BlockContext>>,
         previous_result: Option<IntelligentAutosuggestionResult>,
+        force_ai: bool,
         ctx: &mut ModelContext<Self>,
     ) {
-        let server_api = self.server_api.clone();
         let terminal_model = self.model.clone();
         let cached_next_command_context = self.cached_zerostate_next_command_context.clone();
-        let team_scope =
-            RequestTeamScope::from_scope(&self.ai_controller.as_ref(ctx).team_context(ctx));
 
         let completion_context = completer_data.completion_session_context(ctx);
+        let current_directory = completion_context
+            .as_ref()
+            .map(|context| context.current_working_directory.to_string_lossy().into_owned());
         // This is only needed if we have a prefix.
         let reverse_chronological_potential_autosuggestions = if let Some(prefix) = &prefix {
             Self::get_reverse_chronological_potential_autosuggestions(prefix, &completer_data, ctx)
@@ -388,10 +479,35 @@ impl NextCommandModel {
             None
         };
 
+        // Resolving the provider needs an AppContext, which the spawned future
+        // does not have, so resolve it here and move it in.
+        #[cfg(feature = "direct_llm_backend")]
+        let direct_backend = force_ai
+            .then(|| {
+                let model = AISettings::as_ref(ctx).command_prediction_model();
+                active_backend_for_prediction(ctx, model)
+            })
+            .flatten();
+        #[cfg(feature = "direct_llm_backend")]
+        if force_ai && direct_backend.is_none() {
+            log::warn!("AI command prediction: no provider resolved, falling back to local sources");
+        }
+        #[cfg(not(feature = "direct_llm_backend"))]
+        let direct_backend = Option::<()>::None;
+
         #[cfg(feature = "local_fs")]
         let conn = self.conn.clone();
-        self.next_command_state = NextCommandSuggestionState::None;
         self.abort_inflight_request();
+        self.next_command_state = if force_ai {
+            NextCommandSuggestionState::AiPending {
+                prefix: prefix.clone(),
+            }
+        } else {
+            NextCommandSuggestionState::None
+        };
+        if force_ai {
+            ctx.emit(NextCommandModelEvent::NextCommandSuggestionPending);
+        }
         let session_env_vars = completer_data
             .active_block_session_id()
             .and_then(|session_id| {
@@ -406,6 +522,14 @@ impl NextCommandModel {
                         HistoryBasedAutosuggestionState::default();
                     let start_ts_ms = Utc::now().timestamp_millis();
 
+                    // Directory-scoped history is read before `conn` is moved
+                    // into the block context below.
+                    #[cfg(feature = "local_fs")]
+                    let directory_history =
+                        recent_commands_in_directory(conn.as_ref(), current_directory.as_deref());
+                    #[cfg(not(feature = "local_fs"))]
+                    let directory_history: Vec<String> = Vec::new();
+
                     let mut next_command_context =
                         if let Some(cached_next_command_context) = cached_next_command_context {
                             cached_next_command_context
@@ -415,7 +539,7 @@ impl NextCommandModel {
                                 #[cfg(feature = "local_fs")]
                                 conn,
                                 context,
-                                &block_completed,
+                                block_completed.as_ref(),
                             )
                         };
                     // Filter history contexts for only cases where the next command matches our prefix.
@@ -426,7 +550,38 @@ impl NextCommandModel {
                             .filter(|context| context.next_command.command.starts_with(prefix))
                             .collect_vec();
                     }
-                    // First, use rich history to find commands with a matching prefix that were run
+                    let request = create_generate_ai_input_suggestions_request(
+                        next_command_context.clone(),
+                        prefix.clone(),
+                        block_context,
+                        previous_result,
+                    );
+
+                    // A user-triggered prediction asks the model first; a miss
+                    // falls through to the local cascade below.
+                    if let Some(command) = Self::try_direct_ai_prediction(
+                        direct_backend,
+                        &request,
+                        &directory_history,
+                        prefix.as_deref(),
+                    )
+                    .await
+                    {
+                        return (
+                            Ok(GenerateAIInputSuggestionsResponseV2 {
+                                commands: vec![command.clone()],
+                                ai_queries: vec![],
+                                most_likely_action: command,
+                            }),
+                            request,
+                            true,
+                            start_ts_ms,
+                            history_based_autosuggestion_state,
+                            false,
+                            next_command_context,
+                        );
+                    }
+                    // Use rich history to find commands with a matching prefix that were run
                     // in a similar context, taking into account the most recent block run.
                     if !next_command_context.history_contexts.is_empty() {
                         let mut history_next_command_counts = counter::Counter::new();
@@ -451,7 +606,7 @@ impl NextCommandModel {
                                 total_history_count,
                             };
 
-                            // If one command is very likely based on history, skip the LLM call and return it directly.
+                            // If one command is very likely based on history, return it directly.
                             // Use history-based autosuggestion if there are a min number of similar cases in history
                             // AND the same command was run at least skip_llm_confidence_threshold of the time.
                             // Partial autosuggestions with a prefix have more lenient requirements
@@ -466,14 +621,6 @@ impl NextCommandModel {
                                 && history_command_prediction_likelihood
                                     >= skip_llm_confidence_threshold
                             {
-                                // We construct the request even though we're not sending it to the server because
-                                // it might be used later for cycling next command suggestions.
-                                let request = create_generate_ai_input_suggestions_request(
-                                    next_command_context.clone(),
-                                    prefix,
-                                    block_context,
-                                    previous_result,
-                                );
                                 return (
                                     Ok(GenerateAIInputSuggestionsResponseV2 {
                                         commands: vec![most_likely_next_command.to_owned()],
@@ -490,21 +637,13 @@ impl NextCommandModel {
                             }
                         }
                     }
-                    let request = create_generate_ai_input_suggestions_request(
-                        next_command_context.clone(),
-                        prefix.clone(),
-                        block_context,
-                        previous_result,
-                    );
-
-                    // For zero-state next command suggestions, return the result immediately.
+                    // Zero-state suggestions are history-only: a vote that
+                    // misses produces no suggestion, and no model is called.
                     let Some(prefix) = prefix else {
                         return (
-                            server_api
-                                .generate_ai_input_suggestions(&request, team_scope)
-                                .await,
+                            Ok(Default::default()),
                             request,
-                            true,
+                            false,
                             start_ts_ms,
                             history_based_autosuggestion_state,
                             false,
@@ -581,14 +720,12 @@ impl NextCommandModel {
                             }
                     };
 
-                    // Only if we have no commands from history and no completions, use the LLM to generate a partial suggestion.
-                    let response = server_api
-                        .generate_ai_input_suggestions(&request, team_scope)
-                        .await;
+                    // Local sources are exhausted. The default path makes no
+                    // model call, so a miss is simply no suggestion.
                     (
-                        response,
+                        Ok(Default::default()),
                         request,
-                        true,
+                        false,
                         start_ts_ms,
                         history_based_autosuggestion_state,
                         false,
@@ -632,7 +769,11 @@ impl NextCommandModel {
         match result {
             Ok(response) => {
                 if let Some(prefix) = &request.prefix {
-                    if !response.most_likely_action.starts_with(prefix) {
+                    // An empty response means every local source missed; it is
+                    // not a prefix violation and must settle the state below.
+                    if !response.most_likely_action.is_empty()
+                        && !response.most_likely_action.starts_with(prefix)
+                    {
                         // This is not expected to happen because the server applies its own filtering,
                         // but check just in case.
                         log::warn!(
@@ -668,6 +809,81 @@ impl NextCommandModel {
             }
         };
     }
+
+    /// Asks the user-configured direct provider for one command, applying the
+    /// timeout and prefix checks that decide whether the answer is usable.
+    /// Returns `None` on any failure so the caller falls back to local sources.
+    #[cfg(feature = "direct_llm_backend")]
+    async fn try_direct_ai_prediction(
+        backend: Option<Arc<dyn LlmBackend>>,
+        request: &GenerateAIInputSuggestionsRequest,
+        directory_history: &[String],
+        prefix: Option<&str>,
+    ) -> Option<String> {
+        let backend = backend?;
+        let prompt = build_next_command_prompt(request, directory_history);
+        log::info!("AI command prediction prompt:\n{prompt}", prompt = prompt.user_prompt);
+        let Ok(result) = backend
+            .predict_next_command(prompt)
+            .with_timeout(AI_PREDICTION_TIMEOUT)
+            .await
+        else {
+            log::warn!("AI next-command prediction timed out");
+            return None;
+        };
+        let command = match result {
+            Ok(command) => command,
+            Err(err) => {
+                log::warn!("AI next-command prediction failed: {err:#}");
+                return None;
+            }
+        };
+        if let Some(prefix) = prefix
+            && !command.starts_with(prefix)
+        {
+            log::info!(
+                "Discarding AI next-command prediction `{command}` that does not start with prefix `{prefix}`"
+            );
+            return None;
+        }
+        Some(command)
+    }
+
+    #[cfg(not(feature = "direct_llm_backend"))]
+    async fn try_direct_ai_prediction(
+        _backend: Option<()>,
+        _request: &GenerateAIInputSuggestionsRequest,
+        _directory_history: &[String],
+        _prefix: Option<&str>,
+    ) -> Option<String> {
+        None
+    }
+}
+
+/// Recent commands run in `pwd`, newest first, with credential-bearing entries
+/// removed. Best-effort: a miss is bounded by the prompt's own caps.
+#[cfg(feature = "local_fs")]
+fn recent_commands_in_directory(
+    conn: Option<&Arc<Mutex<SqliteConnection>>>,
+    pwd: Option<&str>,
+) -> Vec<String> {
+    let (Some(conn), Some(pwd)) = (conn, pwd) else {
+        return vec![];
+    };
+    let mut conn = conn.lock();
+    crate::persistence::commands::get_recent_commands_in_directory(
+        &mut conn,
+        pwd,
+        MAX_DIRECTORY_HISTORY_COMMANDS,
+    )
+    .map(|commands| {
+        commands
+            .into_iter()
+            .filter(|command| !contains_credential_feature(&command.command))
+            .map(|command| command.command)
+            .collect()
+    })
+    .unwrap_or_default()
 }
 
 impl SingletonEntity for NextCommandModel {}

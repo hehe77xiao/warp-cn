@@ -151,5 +151,6 @@ terminal-input-placeholder-search-commands = Search commands
 terminal-input-placeholder-search-prompts = Search prompts
 terminal-input-placeholder-search-indexed-repos = Search indexed repos
 terminal-input-placeholder-search-plans = Search plans
+terminal-input-placeholder-ai-command-prediction = AI predicting the next command…
 terminal-fork = Fork
 terminal-copy-share-link = Copy share link

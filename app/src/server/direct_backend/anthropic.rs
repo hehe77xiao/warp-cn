@@ -15,8 +15,10 @@ use reqwest::Client;
 use serde::{Deserialize, Serialize};
 
 use super::common::{
-    COMMANDS_SYSTEM_PROMPT, DIALOGUE_SYSTEM_PROMPT, METADATA_SYSTEM_PROMPT, api_url,
-    byok_unlimited_request_limit, parse_commands_payload, parse_metadata_payload, truncate_for_log,
+    COMMANDS_SYSTEM_PROMPT, DIALOGUE_SYSTEM_PROMPT, METADATA_SYSTEM_PROMPT,
+    NEXT_COMMAND_MAX_TOKENS, NEXT_COMMAND_SYSTEM_PROMPT, NEXT_COMMAND_TEMPERATURE,
+    NextCommandPrompt, api_url, byok_unlimited_request_limit, parse_commands_payload,
+    parse_metadata_payload, parse_next_command_payload, truncate_for_log,
 };
 use super::{LlmBackend, ResolvedProvider};
 use crate::ai_assistant::requests::GenerateDialogueResult;
@@ -50,10 +52,12 @@ impl AnthropicBackend {
         &self,
         system: &str,
         messages: Vec<AnthropicMessage>,
+        options: MessageOptions,
     ) -> anyhow::Result<String> {
         let body = AnthropicRequest {
             model: &self.provider.model_id,
-            max_tokens: DEFAULT_MAX_TOKENS,
+            max_tokens: options.max_tokens,
+            temperature: options.temperature,
             system,
             messages,
         };
@@ -134,7 +138,9 @@ impl LlmBackend for AnthropicBackend {
             content: prompt,
         });
 
-        let answer = self.message(DIALOGUE_SYSTEM_PROMPT, messages).await?;
+        let answer = self
+            .message(DIALOGUE_SYSTEM_PROMPT, messages, MessageOptions::default())
+            .await?;
         Ok(GenerateDialogueResult::Success {
             answer,
             truncated: false,
@@ -153,7 +159,7 @@ impl LlmBackend for AnthropicBackend {
         }];
 
         let raw = self
-            .message(COMMANDS_SYSTEM_PROMPT, messages)
+            .message(COMMANDS_SYSTEM_PROMPT, messages, MessageOptions::default())
             .await
             .map_err(|e| {
                 log::error!("DirectBackend Anthropic generate_commands failed: {e:#}");
@@ -176,7 +182,7 @@ impl LlmBackend for AnthropicBackend {
         }];
 
         let raw = self
-            .message(METADATA_SYSTEM_PROMPT, messages)
+            .message(METADATA_SYSTEM_PROMPT, messages, MessageOptions::default())
             .await
             .map_err(|e| {
                 log::error!("DirectBackend Anthropic generate_metadata failed: {e:#}");
@@ -188,14 +194,52 @@ impl LlmBackend for AnthropicBackend {
             GeneratedCommandMetadataError::Other
         })
     }
+
+    async fn predict_next_command(&self, prompt: NextCommandPrompt) -> anyhow::Result<String> {
+        let messages = vec![AnthropicMessage {
+            role: "user",
+            content: prompt.user_prompt,
+        }];
+
+        let raw = self
+            .message(
+                NEXT_COMMAND_SYSTEM_PROMPT,
+                messages,
+                MessageOptions {
+                    max_tokens: NEXT_COMMAND_MAX_TOKENS,
+                    temperature: Some(NEXT_COMMAND_TEMPERATURE),
+                },
+            )
+            .await?;
+        parse_next_command_payload(&raw)
+    }
 }
 
 // ── Wire types ────────────────────────────────────────────────────────────
+
+/// Per-request generation knobs. `Default` reproduces the pre-existing payload
+/// exactly so the dialogue / commands / metadata endpoints are unaffected.
+#[derive(Debug, Clone, Copy)]
+struct MessageOptions {
+    max_tokens: u32,
+    temperature: Option<f32>,
+}
+
+impl Default for MessageOptions {
+    fn default() -> Self {
+        Self {
+            max_tokens: DEFAULT_MAX_TOKENS,
+            temperature: None,
+        }
+    }
+}
 
 #[derive(Serialize)]
 struct AnthropicRequest<'a> {
     model: &'a str,
     max_tokens: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    temperature: Option<f32>,
     system: &'a str,
     messages: Vec<AnthropicMessage>,
 }

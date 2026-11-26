@@ -40,6 +40,23 @@ pub fn get_previous_commands(
     Ok(previous_commands.into_iter().rev().collect())
 }
 
+/// Gets the most recent commands run in `pwd`, newest to oldest. Used as
+/// directory-scoped context for command prediction.
+pub fn get_recent_commands_in_directory(
+    conn: &mut SqliteConnection,
+    pwd: &str,
+    num_commands: usize,
+) -> Result<Vec<super::model::Command>> {
+    let commands = super::schema::commands::dsl::commands
+        .filter(super::schema::commands::columns::pwd.eq(Some(pwd.to_owned())))
+        // Get newest to oldest commands.
+        .order(super::schema::commands::columns::id.desc())
+        .limit(num_commands as i64)
+        .load::<super::model::Command>(conn)?;
+
+    Ok(commands)
+}
+
 /// Gets the last num_commands times the same command was run in a similar context
 /// (same pwd, exit code, shell, hostname), from newest to oldest.
 pub fn get_same_commands_from_history(

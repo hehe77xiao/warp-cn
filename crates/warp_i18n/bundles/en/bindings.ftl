@@ -125,6 +125,7 @@ binding-terminal-view-expand-block-selection-below = Expand selected blocks belo
 binding-terminal-view-ask-ai-about-selection = Ask Warp AI about Selection
 binding-terminal-view-ask-ai-last-block = Ask Warp AI about last block
 binding-terminal-view-ask-ai = Ask Warp AI
+binding-terminal-view-predict-next-command-with-ai = Predict next command with AI
 binding-terminal-view-insert-command-correction = Insert Command Correction
 binding-terminal-view-debug-onboarding-warpinput-project = [Debug] Onboarding Callout: WarpInput - Project
 binding-terminal-view-debug-onboarding-warpinput-no-project = [Debug] Onboarding Callout: WarpInput - No Project

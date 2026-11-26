@@ -164,6 +164,8 @@ pub enum TerminalAction {
     ClearBuffer,
     Focus,
     FocusInputAndClearSelection,
+    /// Runs one user-triggered AI prediction of the next command.
+    PredictNextCommandWithAI,
     ShowFindBar,
     SelectPriorBlock,
     SelectBookmarkDown,
@@ -528,6 +530,7 @@ impl fmt::Debug for TerminalAction {
             SelectBookmarkDown => f.write_str("SelectBookmarkDown"),
             Focus => f.write_str("Focus"),
             FocusInputAndClearSelection => f.write_str("FocusInputAndClearSelection"),
+            PredictNextCommandWithAI => f.write_str("PredictNextCommandWithAI"),
             ShowFindBar => f.write_str("ShowFindBar"),
             SelectPriorBlock => f.write_str("SelectPriorBlock"),
             SelectNextBlock => f.write_str("SelectNextBlock"),

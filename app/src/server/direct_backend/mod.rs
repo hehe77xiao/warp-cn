@@ -19,7 +19,7 @@ pub mod openai;
 
 use std::sync::Arc;
 
-use ai::api_keys::ApiKeyManager;
+use ai::api_keys::{ApiKeyManager, CustomEndpoint, CustomEndpointModel, CustomEndpointSchema};
 use ai::direct_backend::{DirectBackendConfig, DirectProviderKind, ProviderOverrides};
 use async_trait::async_trait;
 use warp_core::features::FeatureFlag;
@@ -28,6 +28,7 @@ use warpui::{AppContext, SingletonEntity};
 use crate::ai_assistant::requests::GenerateDialogueResult;
 use crate::ai_assistant::utils::TranscriptPart;
 use crate::ai_assistant::{AIGeneratedCommand, GenerateCommandsFromNaturalLanguageError};
+use crate::server::direct_backend::common::NextCommandPrompt;
 use crate::server::server_api::generated_command_metadata::{
     GeneratedCommandMetadata, GeneratedCommandMetadataError,
 };
@@ -41,9 +42,10 @@ pub struct ResolvedProvider {
     pub model_id: String,
 }
 
-/// Trait every provider client implements. Mirrors the three "simple LLM"
-/// endpoints on `AIClient`; multi-agent streaming is handled separately so
-/// providers without tool-calling support (or M2-only setups) can opt out.
+/// Trait every provider client implements. Mirrors the "simple LLM" endpoints
+/// on `AIClient` plus next-command prediction; multi-agent streaming is handled
+/// separately so providers without tool-calling support (or M2-only setups) can
+/// opt out.
 #[cfg_attr(not(target_family = "wasm"), async_trait)]
 #[cfg_attr(target_family = "wasm", async_trait(?Send))]
 pub trait LlmBackend: Send + Sync + 'static {
@@ -62,6 +64,11 @@ pub trait LlmBackend: Send + Sync + 'static {
         &self,
         command: String,
     ) -> Result<GeneratedCommandMetadata, GeneratedCommandMetadataError>;
+
+    /// Predicts the single next shell command from locally-assembled context.
+    /// Returns the raw command text; the caller applies the prefix and shape
+    /// checks that decide whether the suggestion is usable.
+    async fn predict_next_command(&self, prompt: NextCommandPrompt) -> anyhow::Result<String>;
 }
 
 /// Returns the active backend, or `None` if Direct mode can't be assembled
@@ -84,6 +91,123 @@ pub fn active_backend(ctx: &AppContext) -> Option<Arc<dyn LlmBackend>> {
     let api_keys = ApiKeyManager::as_ref(ctx);
     let resolved = resolve(config, api_keys).or_else(resolve_from_env)?;
     instantiate(resolved)
+}
+
+/// Cheap probe for whether [`active_backend`] would succeed. It resolves the
+/// provider config and keys without building an HTTP client, so it is safe to
+/// call from per-keystroke paths like keymap context.
+pub fn has_resolvable_provider(ctx: &AppContext) -> bool {
+    if !FeatureFlag::DirectLlmBackend.is_enabled() {
+        return false;
+    }
+    let config = DirectBackendConfig::as_ref(ctx);
+    let api_keys = ApiKeyManager::as_ref(ctx);
+    resolve(config, api_keys).is_some()
+        || resolve_from_env().is_some()
+        || resolve_any_custom_endpoint(api_keys.custom_endpoints()).is_some()
+}
+
+/// Provider for the user-triggered command prediction, which is allowed to use
+/// a Custom Endpoint (unlike the ambient [`active_backend`], kept to the
+/// Direct-backend slots for the dialogue/commands endpoints).
+///
+/// `selected_model` is the Settings → AI → prediction-model picker value: a
+/// Custom Endpoint model's `config_key` selects that endpoint's URL, key and
+/// wire slug; any other id is sent as the model slug of the ambient provider.
+/// With no selection the ambient provider wins and a Custom Endpoint is the
+/// last resort, so an endpoint-only setup predicts without picking a model.
+pub fn active_backend_for_prediction(
+    ctx: &AppContext,
+    selected_model: Option<&str>,
+) -> Option<Arc<dyn LlmBackend>> {
+    if !FeatureFlag::DirectLlmBackend.is_enabled() {
+        return None;
+    }
+    let config = DirectBackendConfig::as_ref(ctx);
+    let api_keys = ApiKeyManager::as_ref(ctx);
+    let endpoints = api_keys.custom_endpoints();
+
+    let provider = match selected_model
+        .map(str::trim)
+        .filter(|model| !model.is_empty())
+    {
+        Some(model) => resolve_custom_endpoint_for_config_key(endpoints, model).or_else(|| {
+            ambient_provider(config, api_keys, endpoints).map(|provider| ResolvedProvider {
+                model_id: model.to_owned(),
+                ..provider
+            })
+        })?,
+        None => ambient_provider(config, api_keys, endpoints)?,
+    };
+
+    instantiate(provider)
+}
+
+/// Ambient provider: Direct-backend slots, then the `WARP_CN_*` env vars, then
+/// the first usable Custom Endpoint.
+fn ambient_provider(
+    config: &DirectBackendConfig,
+    api_keys: &ApiKeyManager,
+    endpoints: &[CustomEndpoint],
+) -> Option<ResolvedProvider> {
+    resolve(config, api_keys)
+        .or_else(resolve_from_env)
+        .or_else(|| resolve_any_custom_endpoint(endpoints))
+}
+
+/// Maps a Custom Endpoint's wire schema onto the client that can drive it.
+/// The OpenAI Responses API has no client in this build.
+fn kind_for_schema(schema: CustomEndpointSchema) -> Option<DirectProviderKind> {
+    match schema {
+        CustomEndpointSchema::OpenaiChatCompletions => Some(DirectProviderKind::OpenAiCompatible),
+        CustomEndpointSchema::AnthropicMessages => Some(DirectProviderKind::Anthropic),
+        CustomEndpointSchema::OpenaiResponses => None,
+    }
+}
+
+/// Builds a provider from an endpoint's URL + key and one of its models. The
+/// model's `name` is the wire slug; an endpoint missing any of the three is
+/// unusable.
+fn provider_from_endpoint_model(
+    endpoint: &CustomEndpoint,
+    model: &CustomEndpointModel,
+) -> Option<ResolvedProvider> {
+    let kind = kind_for_schema(endpoint.schema)?;
+    let base_url = endpoint.url.trim().trim_end_matches('/');
+    let api_key = endpoint.api_key.trim();
+    let model_id = model.name.trim();
+    if base_url.is_empty() || api_key.is_empty() || model_id.is_empty() {
+        return None;
+    }
+    Some(ResolvedProvider {
+        kind,
+        api_key: api_key.to_owned(),
+        base_url: base_url.to_owned(),
+        model_id: model_id.to_owned(),
+    })
+}
+
+fn resolve_custom_endpoint_for_config_key(
+    endpoints: &[CustomEndpoint],
+    config_key: &str,
+) -> Option<ResolvedProvider> {
+    endpoints.iter().find_map(|endpoint| {
+        endpoint
+            .models
+            .iter()
+            .find(|model| model.config_key == config_key)
+            .and_then(|model| provider_from_endpoint_model(endpoint, model))
+    })
+}
+
+fn resolve_any_custom_endpoint(endpoints: &[CustomEndpoint]) -> Option<ResolvedProvider> {
+    endpoints.iter().find_map(|endpoint| {
+        endpoint
+            .models
+            .iter()
+            .find(|model| !model.name.trim().is_empty())
+            .and_then(|model| provider_from_endpoint_model(endpoint, model))
+    })
 }
 
 fn instantiate(resolved: ResolvedProvider) -> Option<Arc<dyn LlmBackend>> {
@@ -211,3 +335,7 @@ fn pick_model_id(kind: DirectProviderKind, overrides: &ProviderOverrides) -> Str
     }
     default_model_id(kind).to_string()
 }
+
+#[cfg(test)]
+#[path = "mod_test.rs"]
+mod tests;

@@ -13,8 +13,10 @@ use reqwest::Client;
 use serde::{Deserialize, Serialize};
 
 use super::common::{
-    COMMANDS_SYSTEM_PROMPT, DIALOGUE_SYSTEM_PROMPT, METADATA_SYSTEM_PROMPT, api_url,
-    byok_unlimited_request_limit, parse_commands_payload, parse_metadata_payload, truncate_for_log,
+    COMMANDS_SYSTEM_PROMPT, DIALOGUE_SYSTEM_PROMPT, METADATA_SYSTEM_PROMPT,
+    NEXT_COMMAND_MAX_TOKENS, NEXT_COMMAND_SYSTEM_PROMPT, NEXT_COMMAND_TEMPERATURE,
+    NextCommandPrompt, api_url, byok_unlimited_request_limit, parse_commands_payload,
+    parse_metadata_payload, parse_next_command_payload, truncate_for_log,
 };
 use super::{LlmBackend, ResolvedProvider};
 use crate::ai_assistant::requests::GenerateDialogueResult;
@@ -41,8 +43,12 @@ impl OpenAiBackend {
         api_url(&self.provider.base_url, "v1", "chat/completions")
     }
 
-    async fn chat(&self, messages: Vec<ChatMessage>, force_json: bool) -> anyhow::Result<String> {
-        let response_format = force_json.then_some(ResponseFormat {
+    async fn chat(
+        &self,
+        messages: Vec<ChatMessage>,
+        options: ChatOptions,
+    ) -> anyhow::Result<String> {
+        let response_format = options.force_json.then_some(ResponseFormat {
             r#type: "json_object",
         });
         let body = ChatRequest {
@@ -50,6 +56,9 @@ impl OpenAiBackend {
             messages,
             stream: false,
             response_format,
+            max_tokens: options.max_tokens,
+            temperature: options.temperature,
+            reasoning_effort: options.reasoning_effort,
         };
 
         let resp = self
@@ -80,12 +89,20 @@ impl OpenAiBackend {
             )
         })?;
 
-        let content = parsed
+        let choice = parsed
             .choices
             .into_iter()
             .next()
-            .and_then(|c| c.message.content)
-            .ok_or_else(|| anyhow!("OpenAI response had no choices/content"))?;
+            .ok_or_else(|| anyhow!("OpenAI response had no choices"))?;
+        let content = choice.message.content.unwrap_or_default();
+        if content.trim().is_empty() {
+            // Reasoning-style providers spend the whole budget on hidden
+            // thinking and leave `content` empty; name the cause.
+            return Err(anyhow!(
+                "OpenAI response had no content (finish_reason={})",
+                choice.finish_reason.as_deref().unwrap_or("unknown")
+            ));
+        }
 
         Ok(content)
     }
@@ -125,7 +142,7 @@ impl LlmBackend for OpenAiBackend {
             content: prompt,
         });
 
-        let answer = self.chat(messages, false).await?;
+        let answer = self.chat(messages, ChatOptions::default()).await?;
         Ok(GenerateDialogueResult::Success {
             answer,
             truncated: false,
@@ -149,7 +166,7 @@ impl LlmBackend for OpenAiBackend {
             },
         ];
 
-        let raw = self.chat(messages, true).await.map_err(|e| {
+        let raw = self.chat(messages, ChatOptions::JSON).await.map_err(|e| {
             log::error!("DirectBackend OpenAI generate_commands failed: {e:#}");
             GenerateCommandsFromNaturalLanguageError::Other
         })?;
@@ -175,7 +192,7 @@ impl LlmBackend for OpenAiBackend {
             },
         ];
 
-        let raw = self.chat(messages, true).await.map_err(|e| {
+        let raw = self.chat(messages, ChatOptions::JSON).await.map_err(|e| {
             log::error!("DirectBackend OpenAI generate_metadata failed: {e:#}");
             GeneratedCommandMetadataError::Other
         })?;
@@ -185,9 +202,54 @@ impl LlmBackend for OpenAiBackend {
             GeneratedCommandMetadataError::Other
         })
     }
+
+    async fn predict_next_command(&self, prompt: NextCommandPrompt) -> anyhow::Result<String> {
+        let messages = vec![
+            ChatMessage {
+                role: "system",
+                content: NEXT_COMMAND_SYSTEM_PROMPT.to_string(),
+            },
+            ChatMessage {
+                role: "user",
+                content: prompt.user_prompt,
+            },
+        ];
+
+        let raw = self.chat(messages, ChatOptions::PREDICT).await?;
+        parse_next_command_payload(&raw)
+    }
 }
 
 // ── Wire types ────────────────────────────────────────────────────────────
+
+/// Per-request generation knobs. `Default` reproduces the pre-existing payload
+/// exactly so the dialogue / commands / metadata endpoints are unaffected.
+#[derive(Debug, Clone, Copy, Default)]
+struct ChatOptions {
+    force_json: bool,
+    max_tokens: Option<u32>,
+    temperature: Option<f32>,
+    reasoning_effort: Option<&'static str>,
+}
+
+impl ChatOptions {
+    const JSON: Self = Self {
+        force_json: true,
+        max_tokens: None,
+        temperature: None,
+        reasoning_effort: None,
+    };
+
+    /// Prediction is a latency-bound hotkey: a reasoning model spends the whole
+    /// budget on hidden thinking and returns an empty `content`, so thinking is
+    /// switched off.
+    const PREDICT: Self = Self {
+        force_json: false,
+        max_tokens: Some(NEXT_COMMAND_MAX_TOKENS),
+        temperature: Some(NEXT_COMMAND_TEMPERATURE),
+        reasoning_effort: Some("none"),
+    };
+}
 
 #[derive(Serialize)]
 struct ChatRequest<'a> {
@@ -196,6 +258,12 @@ struct ChatRequest<'a> {
     stream: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     response_format: Option<ResponseFormat>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    max_tokens: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    temperature: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reasoning_effort: Option<&'a str>,
 }
 
 #[derive(Serialize)]
@@ -217,6 +285,8 @@ struct ChatResponse {
 #[derive(Deserialize)]
 struct ChatChoice {
     message: ChatChoiceMessage,
+    #[serde(default)]
+    finish_reason: Option<String>,
 }
 
 #[derive(Deserialize)]

@@ -235,3 +235,210 @@ fn test_feature_flag_arg_is_valid_with_no_whitespace_before_arg() {
         assert!(is_valid);
     });
 }
+
+#[test]
+fn credential_filter_drops_sensitive_history_entries() {
+    for command in [
+        "gh auth login --with-token",
+        "echo $MY_SECRET",
+        "ssh-keygen -t ed25519",
+        "cat ~/.aws/credentials",
+        "mysql --password=hunter2",
+        "passwd root",
+        "curl -H 'Authorization: Bearer abc' https://api.example.com",
+        "export API_KEY=sk-123",
+        "aws configure set aws_access_key_id AKIA...",
+        "git config credential.helper store",
+    ] {
+        assert!(
+            contains_credential_feature(command),
+            "`{command}` must never reach a third-party model"
+        );
+    }
+}
+
+#[test]
+fn credential_filter_keeps_benign_history_entries() {
+    for command in [
+        "git status",
+        "cargo nextest run",
+        "ls -la",
+        "cd ~/code/rust",
+        "docker compose up -d",
+        "python -m venv .venv",
+    ] {
+        assert!(
+            !contains_credential_feature(command),
+            "`{command}` is benign and should stay in context"
+        );
+    }
+}
+
+#[test]
+fn ai_pending_state_offers_no_acceptable_suggestion() {
+    let pending = NextCommandSuggestionState::AiPending {
+        prefix: Some("git ".to_owned()),
+    };
+    assert!(pending.is_ai_pending());
+    assert!(!pending.is_ready());
+    assert_eq!(pending.ai_pending_prefix(), Some("git "));
+    assert_eq!(pending.command_suggestion(), None);
+
+    let zero_state_pending = NextCommandSuggestionState::AiPending { prefix: None };
+    assert_eq!(zero_state_pending.ai_pending_prefix(), None);
+    assert_eq!(NextCommandSuggestionState::None.ai_pending_prefix(), None);
+}
+
+#[cfg(feature = "direct_llm_backend")]
+mod ai_prediction {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use async_trait::async_trait;
+
+    use super::*;
+    use crate::ai_assistant::requests::GenerateDialogueResult;
+    use crate::ai_assistant::utils::TranscriptPart;
+    use crate::ai_assistant::{AIGeneratedCommand, GenerateCommandsFromNaturalLanguageError};
+    use crate::server::direct_backend::LlmBackend;
+    use crate::server::direct_backend::common::NextCommandPrompt;
+    use crate::server::server_api::generated_command_metadata::{
+        GeneratedCommandMetadata, GeneratedCommandMetadataError,
+    };
+
+    struct ScriptedBackend {
+        answer: String,
+        fails: bool,
+        calls: AtomicUsize,
+    }
+
+    impl ScriptedBackend {
+        fn answering(answer: &str) -> Self {
+            Self {
+                answer: answer.to_owned(),
+                fails: false,
+                calls: AtomicUsize::new(0),
+            }
+        }
+    }
+
+    #[cfg_attr(not(target_family = "wasm"), async_trait)]
+    #[cfg_attr(target_family = "wasm", async_trait(?Send))]
+    impl LlmBackend for ScriptedBackend {
+        async fn generate_dialogue_answer(
+            &self,
+            _transcript: Vec<TranscriptPart>,
+            _prompt: String,
+        ) -> anyhow::Result<GenerateDialogueResult> {
+            unimplemented!()
+        }
+
+        async fn generate_commands_from_natural_language(
+            &self,
+            _prompt: String,
+        ) -> Result<Vec<AIGeneratedCommand>, GenerateCommandsFromNaturalLanguageError> {
+            unimplemented!()
+        }
+
+        async fn generate_metadata_for_command(
+            &self,
+            _command: String,
+        ) -> Result<GeneratedCommandMetadata, GeneratedCommandMetadataError> {
+            unimplemented!()
+        }
+
+        async fn predict_next_command(&self, _prompt: NextCommandPrompt) -> anyhow::Result<String> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            if self.fails {
+                return Err(anyhow::anyhow!("provider unavailable"));
+            }
+            Ok(self.answer.clone())
+        }
+    }
+
+    fn request(prefix: Option<&str>) -> GenerateAIInputSuggestionsRequest {
+        GenerateAIInputSuggestionsRequest {
+            prefix: prefix.map(str::to_owned),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn one_trigger_makes_exactly_one_backend_call() {
+        let backend = Arc::new(ScriptedBackend::answering("git status"));
+        let model: Arc<dyn LlmBackend> = backend.clone();
+
+        App::test((), |app| async move {
+            let prediction =
+                NextCommandModel::try_direct_ai_prediction(Some(model), &request(None), &[], None)
+                    .await;
+
+            assert_eq!(prediction.as_deref(), Some("git status"));
+            assert_eq!(backend.calls.load(Ordering::SeqCst), 1);
+        });
+    }
+
+    #[test]
+    fn prefix_respecting_answer_is_accepted() {
+        let backend = Arc::new(ScriptedBackend::answering("git status"));
+        let model: Arc<dyn LlmBackend> = backend.clone();
+
+        App::test((), |app| async move {
+            let prediction = NextCommandModel::try_direct_ai_prediction(
+                Some(model),
+                &request(Some("git ")),
+                &[],
+                Some("git "),
+            )
+            .await;
+
+            assert_eq!(prediction.as_deref(), Some("git status"));
+        });
+    }
+
+    #[test]
+    fn answer_that_ignores_the_prefix_is_discarded() {
+        let backend = Arc::new(ScriptedBackend::answering("ls -la"));
+        let model: Arc<dyn LlmBackend> = backend.clone();
+
+        App::test((), |app| async move {
+            let prediction = NextCommandModel::try_direct_ai_prediction(
+                Some(model),
+                &request(Some("git ")),
+                &[],
+                Some("git "),
+            )
+            .await;
+
+            assert_eq!(prediction, None);
+        });
+    }
+
+    #[test]
+    fn backend_error_degrades_silently() {
+        let backend = Arc::new(ScriptedBackend {
+            answer: String::new(),
+            fails: true,
+            calls: AtomicUsize::new(0),
+        });
+        let model: Arc<dyn LlmBackend> = backend.clone();
+
+        App::test((), |app| async move {
+            let prediction =
+                NextCommandModel::try_direct_ai_prediction(Some(model), &request(None), &[], None)
+                    .await;
+
+            assert_eq!(prediction, None);
+            assert_eq!(backend.calls.load(Ordering::SeqCst), 1);
+        });
+    }
+
+    #[test]
+    fn no_backend_means_no_request() {
+        App::test((), |app| async move {
+            let prediction =
+                NextCommandModel::try_direct_ai_prediction(None, &request(None), &[], None).await;
+
+            assert_eq!(prediction, None);
+        });
+    }
+}

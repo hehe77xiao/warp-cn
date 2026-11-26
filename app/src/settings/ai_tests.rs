@@ -56,6 +56,27 @@ fn auto_approve_denylist_bypass_defaults_on_and_is_available_in_gui_and_tui_sett
     assert!(surfaces.includes(SettingsMode::Tui));
 }
 
+#[test]
+fn command_prediction_model_defaults_to_auto_and_is_gui_only() {
+    let setting = AICommandPredictionModel::new(None);
+    assert_eq!(setting.value().as_str(), "");
+    assert_eq!(
+        AICommandPredictionModel::toml_path(),
+        Some("agents.warp_agent.active_ai.command_prediction_model")
+    );
+
+    let entry = inventory::iter::<SettingSchemaEntry>
+        .into_iter()
+        .find(|entry| {
+            entry.hierarchy == Some("agents.warp_agent.active_ai")
+                && entry.storage_key == "command_prediction_model"
+        })
+        .expect("expected command prediction model schema entry");
+    let surfaces: SettingSurfaces = (entry.surfaces_fn)();
+    assert!(surfaces.includes(SettingsMode::Gui));
+    assert!(!surfaces.includes(SettingsMode::Tui));
+}
+
 fn add_ai_enablement_dependencies_for_test(app: &mut App) {
     app.add_singleton_model(|_| AuthStateProvider::new_for_test());
     app.add_singleton_model(UserWorkspaces::default_mock);

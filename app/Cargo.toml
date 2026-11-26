@@ -543,6 +543,7 @@ default = [
     "global_ai_analytics_collection",
     "grep_tool",
     "validate_autosuggestions",
+    "partial_next_command_suggestions",
     "clear_autosuggestion_on_escape",
     "file_retrieval_tools",
     "mcp_server",

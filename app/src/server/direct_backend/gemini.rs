@@ -14,8 +14,10 @@ use reqwest::Client;
 use serde::{Deserialize, Serialize};
 
 use super::common::{
-    COMMANDS_SYSTEM_PROMPT, DIALOGUE_SYSTEM_PROMPT, METADATA_SYSTEM_PROMPT, api_url,
-    byok_unlimited_request_limit, parse_commands_payload, parse_metadata_payload, truncate_for_log,
+    COMMANDS_SYSTEM_PROMPT, DIALOGUE_SYSTEM_PROMPT, METADATA_SYSTEM_PROMPT,
+    NEXT_COMMAND_MAX_TOKENS, NEXT_COMMAND_SYSTEM_PROMPT, NEXT_COMMAND_TEMPERATURE,
+    NextCommandPrompt, api_url, byok_unlimited_request_limit, parse_commands_payload,
+    parse_metadata_payload, parse_next_command_payload, truncate_for_log,
 };
 use super::{LlmBackend, ResolvedProvider};
 use crate::ai_assistant::requests::GenerateDialogueResult;
@@ -50,7 +52,7 @@ impl GeminiBackend {
         &self,
         system: &str,
         contents: Vec<GeminiContent>,
-        force_json: bool,
+        generation_config: Option<GenerationConfig>,
     ) -> anyhow::Result<String> {
         let body = GeminiRequest {
             system_instruction: GeminiContent {
@@ -60,9 +62,7 @@ impl GeminiBackend {
                 }],
             },
             contents,
-            generation_config: force_json.then_some(GenerationConfig {
-                response_mime_type: "application/json",
-            }),
+            generation_config,
         };
 
         let resp = self
@@ -148,7 +148,7 @@ impl LlmBackend for GeminiBackend {
     ) -> anyhow::Result<GenerateDialogueResult> {
         let contents = Self::build_contents(&transcript, prompt);
         let answer = self
-            .generate(DIALOGUE_SYSTEM_PROMPT, contents, false)
+            .generate(DIALOGUE_SYSTEM_PROMPT, contents, None)
             .await?;
         Ok(GenerateDialogueResult::Success {
             answer,
@@ -168,7 +168,11 @@ impl LlmBackend for GeminiBackend {
         }];
 
         let raw = self
-            .generate(COMMANDS_SYSTEM_PROMPT, contents, true)
+            .generate(
+                COMMANDS_SYSTEM_PROMPT,
+                contents,
+                Some(GenerationConfig::json()),
+            )
             .await
             .map_err(|e| {
                 log::error!("DirectBackend Gemini generate_commands failed: {e:#}");
@@ -191,7 +195,11 @@ impl LlmBackend for GeminiBackend {
         }];
 
         let raw = self
-            .generate(METADATA_SYSTEM_PROMPT, contents, true)
+            .generate(
+                METADATA_SYSTEM_PROMPT,
+                contents,
+                Some(GenerationConfig::json()),
+            )
             .await
             .map_err(|e| {
                 log::error!("DirectBackend Gemini generate_metadata failed: {e:#}");
@@ -202,6 +210,24 @@ impl LlmBackend for GeminiBackend {
             log::error!("DirectBackend Gemini generate_metadata parse failed: {e:#}");
             GeneratedCommandMetadataError::Other
         })
+    }
+
+    async fn predict_next_command(&self, prompt: NextCommandPrompt) -> anyhow::Result<String> {
+        let contents = vec![GeminiContent {
+            role: "user",
+            parts: vec![GeminiPart {
+                text: prompt.user_prompt,
+            }],
+        }];
+
+        let raw = self
+            .generate(
+                NEXT_COMMAND_SYSTEM_PROMPT,
+                contents,
+                Some(GenerationConfig::predict()),
+            )
+            .await?;
+        parse_next_command_payload(&raw)
     }
 }
 
@@ -216,10 +242,45 @@ struct GeminiRequest {
     generation_config: Option<GenerationConfig>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Default)]
 struct GenerationConfig {
-    #[serde(rename = "responseMimeType")]
-    response_mime_type: &'static str,
+    #[serde(rename = "responseMimeType", skip_serializing_if = "Option::is_none")]
+    response_mime_type: Option<&'static str>,
+    #[serde(rename = "maxOutputTokens", skip_serializing_if = "Option::is_none")]
+    max_output_tokens: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    temperature: Option<f32>,
+    #[serde(rename = "thinkingConfig", skip_serializing_if = "Option::is_none")]
+    thinking_config: Option<ThinkingConfig>,
+}
+
+#[derive(Serialize)]
+struct ThinkingConfig {
+    #[serde(rename = "thinkingBudget")]
+    thinking_budget: u32,
+}
+
+impl GenerationConfig {
+    /// Gemini enforces `responseMimeType` server-side.
+    const fn json() -> Self {
+        Self {
+            response_mime_type: Some("application/json"),
+            max_output_tokens: None,
+            temperature: None,
+            thinking_config: None,
+        }
+    }
+
+    /// One short command, sampled deterministically, with thinking switched off
+    /// so the token budget reaches the answer and not hidden reasoning.
+    const fn predict() -> Self {
+        Self {
+            response_mime_type: None,
+            max_output_tokens: Some(NEXT_COMMAND_MAX_TOKENS),
+            temperature: Some(NEXT_COMMAND_TEMPERATURE),
+            thinking_config: Some(ThinkingConfig { thinking_budget: 0 }),
+        }
+    }
 }
 
 #[derive(Serialize)]
