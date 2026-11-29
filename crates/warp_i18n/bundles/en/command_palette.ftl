@@ -172,4 +172,3 @@ command-slash-logout-desc = Log out of Warp
 command-slash-mcp-desc = View and manage MCP servers
 command-slash-natural-language-detection-desc = Toggle natural language detection
 command-slash-view-logs-desc = Bundle your logs into a zip archive
-command-slash-team-desc = Switch the active team

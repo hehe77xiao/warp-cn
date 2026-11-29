@@ -171,4 +171,3 @@ command-slash-logout-desc = 退出 Warp 登录
 command-slash-mcp-desc = 查看和管理 MCP 服务器
 command-slash-natural-language-detection-desc = 切换自然语言检测
 command-slash-view-logs-desc = 将日志打包成 zip 压缩包
-command-slash-team-desc = 切换当前团队

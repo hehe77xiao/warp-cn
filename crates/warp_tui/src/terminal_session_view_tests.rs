@@ -34,8 +34,7 @@ use warp::tui_export::{
     TuiMcpServerId, TuiOnboardingMarker, TuiOnboardingMarkers, TuiUpArrowHistoryItemKind,
     UserTakeOverReason, UserWorkspaces, WarpConfig, WarpConfigUpdateEvent,
     export_conversation_markdown, forkable_tui_conversation_for_test, queue_tui_permission_action,
-    register_tui_session_view_test_singletons, set_tui_default_team_admin_for_test,
-    set_tui_workspace_teams_for_test, slash_commands,
+    register_tui_session_view_test_singletons, set_tui_workspace_teams_for_test, slash_commands,
 };
 use warp_core::channel::{Channel, ChannelState};
 use warp_core::features::FeatureFlag;
@@ -330,83 +329,8 @@ fn upgrade_slash_command_is_always_available_and_opens_the_upgrade_page() {
     });
 }
 #[test]
-fn manage_billing_slash_command_opens_the_default_team_billing_page_for_admins() {
-    App::test((), |mut app| async move {
-        let fixture = focus_test_fixture(&mut app);
-        let (view, _) = add_focus_test_session(&mut app, &fixture, true);
-        view.read(&app, |view, ctx| {
-            assert!(!matches!(
-                view.slash_commands_source
-                    .as_ref(ctx)
-                    .parse_input("/manage-billing", ctx),
-                ParsedSlashCommandInput::SlashCommand(_)
-            ));
-        });
-        app.update(set_tui_default_team_admin_for_test);
-        let opened_urls = Rc::new(RefCell::new(Vec::new()));
-        let opened_urls_for_callback = opened_urls.clone();
-        app.update(|ctx| {
-            ctx.set_before_open_url(move |url, _| {
-                opened_urls_for_callback.borrow_mut().push(url.to_owned());
-                url.to_owned()
-            });
-        });
-
-        view.update(&mut app, |view, ctx| {
-            assert!(matches!(
-                view.slash_commands_source
-                    .as_ref(ctx)
-                    .parse_input("/manage-billing", ctx),
-                ParsedSlashCommandInput::SlashCommand(_)
-            ));
-            view.execute_tui_slash_command(&slash_commands::MANAGE_BILLING, None, ctx);
-        });
-
-        assert_eq!(
-            opened_urls.borrow().as_slice(),
-            &[format!(
-                "{}/admin/test_uid00000000000123/billing",
-                ChannelState::server_root_url().trim_end_matches('/')
-            )]
-        );
-    });
-}
 
 #[test]
-fn manage_billing_slash_command_rejects_users_without_an_admin_team() {
-    App::test((), |mut app| async move {
-        let fixture = focus_test_fixture(&mut app);
-        let (view, _) = add_focus_test_session(&mut app, &fixture, true);
-        let opened_urls = Rc::new(RefCell::new(Vec::new()));
-        let opened_urls_for_callback = opened_urls.clone();
-        app.update(|ctx| {
-            ctx.set_before_open_url(move |url, _| {
-                opened_urls_for_callback.borrow_mut().push(url.to_owned());
-                url.to_owned()
-            });
-        });
-
-        view.update(&mut app, |view, ctx| {
-            assert!(!matches!(
-                view.slash_commands_source
-                    .as_ref(ctx)
-                    .parse_input("/manage-billing", ctx),
-                ParsedSlashCommandInput::SlashCommand(_)
-            ));
-            view.execute_tui_slash_command(&slash_commands::MANAGE_BILLING, None, ctx);
-        });
-
-        assert!(opened_urls.borrow().is_empty());
-        assert_eq!(
-            view.read(&app, |view, _| {
-                view.transient_hint
-                    .current()
-                    .map(|(text, _)| text.to_owned())
-            }),
-            Some("Billing management is only available to team admins".to_owned())
-        );
-    });
-}
 
 #[test]
 fn mcp_menu_footer_hides_unavailable_primary_control() {
@@ -7296,90 +7220,8 @@ fn resume_shell_commands_use_shared_tui_launcher() {
     );
 }
 
-fn set_teams_and_register_window(
-    app: &mut App,
-    names: &[&str],
-    window_id: warpui::WindowId,
-) -> Vec<warp::tui_export::ServerId> {
-    let team_uids: Vec<warp::tui_export::ServerId> = (1..=names.len() as i64)
-        .map(warp::tui_export::ServerId::from)
-        .collect();
-    let teams = team_uids
-        .iter()
-        .copied()
-        .zip(names.iter().map(|name| (*name).to_owned()))
-        .collect::<Vec<_>>();
-    app.update(|ctx| {
-        set_tui_workspace_teams_for_test(teams, ctx);
-        let starting_team = team_uids.first().copied();
-        UserWorkspaces::handle(ctx).update(ctx, |workspaces, ctx| {
-            workspaces.register_window(window_id, starting_team, ctx);
-        });
-    });
-    team_uids
-}
+#[test]
 
 #[test]
-fn active_team_is_rendered_for_a_single_team_user() {
-    App::test((), |mut app| async move {
-        let fixture = focus_test_fixture(&mut app);
-        let (view, _) = add_focus_test_session(&mut app, &fixture, true);
-        set_enabled_statusline_items(&mut app, vec![TuiStatuslineItem::Team]);
-
-        let window_id = app.read(|ctx| view.window_id(ctx));
-
-        set_teams_and_register_window(&mut app, &["Solo"], window_id);
-        let rendered = render_session(&mut app, &view, 100, 24).join("\n");
-        assert!(
-            rendered.contains("Solo"),
-            "a single-team user's active team should be shown, got:\n{rendered}"
-        );
-    });
-}
 
 #[test]
-fn active_team_is_rendered_and_follows_a_switch() {
-    App::test((), |mut app| async move {
-        let fixture = focus_test_fixture(&mut app);
-        let (view, _) = add_focus_test_session(&mut app, &fixture, true);
-        set_enabled_statusline_items(&mut app, vec![TuiStatuslineItem::Team]);
-
-        let window_id = app.read(|ctx| view.window_id(ctx));
-        let team_uids =
-            set_teams_and_register_window(&mut app, &["Platform", "Security"], window_id);
-
-        let rendered = render_session(&mut app, &view, 100, 24).join("\n");
-        assert!(
-            rendered.contains("Platform"),
-            "a multi-team user's active team should be shown, got:\n{rendered}"
-        );
-
-        app.update(|ctx| {
-            UserWorkspaces::handle(ctx).update(ctx, |workspaces, ctx| {
-                workspaces.switch_window_to_team(window_id, team_uids[1], ctx);
-            });
-        });
-        let rendered = render_session(&mut app, &view, 100, 24).join("\n");
-        assert!(
-            rendered.contains("Security") && !rendered.contains("Platform"),
-            "the statusline should follow the window's team, got:\n{rendered}"
-        );
-    });
-}
-
-#[test]
-fn active_team_is_hidden_when_disabled() {
-    App::test((), |mut app| async move {
-        let fixture = focus_test_fixture(&mut app);
-        let (view, _) = add_focus_test_session(&mut app, &fixture, true);
-
-        let window_id = app.read(|ctx| view.window_id(ctx));
-        set_teams_and_register_window(&mut app, &["Platform", "Security"], window_id);
-
-        let rendered = render_session(&mut app, &view, 100, 24).join("\n");
-        assert!(
-            !rendered.contains("Platform"),
-            "a disabled team item must stay hidden, got:\n{rendered}"
-        );
-    });
-}

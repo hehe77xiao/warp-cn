@@ -388,6 +388,3 @@ fn get_terminal_background_opacity(window_id: WindowId, app: &AppContext) -> u8 
         _ => background_opacity,
     }
 }
-
-/// Builds the team-switcher dropdown items: a "Teams" header followed by one entry per team,
-/// marking the current team with a check icon.
