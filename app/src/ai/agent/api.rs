@@ -343,12 +343,7 @@ impl RequestParams {
         let member_byo_credentials_allowed = user_workspaces.are_member_byo_keys_allowed(scope);
         let is_byo_enabled =
             user_workspaces.is_byo_api_key_enabled(app) && member_byo_credentials_allowed;
-        let geap_binding: Option<::ai::api_keys::GeapMintBinding> = None;
-        let api_keys = api_key_manager.api_keys_for_request(
-            is_byo_enabled,
-            false,
-            geap_binding,
-        );
+        let api_keys = api_key_manager.api_keys_for_request(is_byo_enabled);
         let is_custom_inference_enabled = user_workspaces.is_byo_endpoint_enabled(app)
             && user_workspaces.are_member_byo_endpoints_allowed(scope);
         let custom_model_providers =
