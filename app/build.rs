@@ -32,6 +32,9 @@ fn main() -> Result<()> {
     println!("cargo:rerun-if-env-changed=GIT_RELEASE_TAG");
     println!("cargo:rerun-if-env-changed=GIT_COMMIT_SHA");
     println!("cargo:rerun-if-env-changed=WARP_UPDATE_PUBKEY");
+    // Read through `option_env!` in `github_update`, so a change must rebuild
+    // the crate rather than reuse a binary baked against the previous repo.
+    println!("cargo:rerun-if-env-changed=WARP_UPDATE_REPO");
     // WARP_RC selects a standalone Windows resource compiler (see
     // embed_resource_file); INCLUDE is what that compiler reads to find winres.h.
     // Register both so toggling the portable toolchain reruns this script instead
