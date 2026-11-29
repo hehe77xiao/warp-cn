@@ -365,7 +365,6 @@ impl TeamUpdateManager {
                 UserWorkspaces::handle(ctx).update(ctx, |user_workspaces, ctx| {
                     user_workspaces.set_user_tier(user_tier);
                     user_workspaces.update_workspaces(workspaces.clone(), ctx);
-                    user_workspaces.update_joinable_teams(joinable_teams, ctx);
                 });
 
                 // Check if the current workspace is still in the list of workspaces.
@@ -495,7 +494,6 @@ impl TeamUpdateManager {
                 UserWorkspaces::handle(ctx).update(ctx, |user_workspaces, ctx| {
                     user_workspaces.set_user_tier(user_tier);
                     user_workspaces.update_workspaces(workspaces.clone(), ctx);
-                    user_workspaces.update_joinable_teams(joinable_teams.clone(), ctx);
                 });
 
                 // Check if the current workspace is still in the list of workspaces.
