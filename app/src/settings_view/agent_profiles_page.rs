@@ -66,6 +66,7 @@ use crate::cloud_object::GenericStringObjectFormat::Json;
 use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
 use crate::cloud_object::{JsonObjectType, ObjectType};
 use crate::editor::{EditorView, Event as EditorEvent, SingleLineEditorOptions, TextOptions};
+use crate::plan::policy;
 use crate::server::telemetry::AutonomySettingToggleSource;
 use crate::settings::{
     AISettings, AISettingsChangedEvent, AgentModeCodingPermissionsType,
@@ -145,19 +146,14 @@ impl AgentProfilesPageView {
         let is_any_ai_enabled = AISettings::as_ref(ctx).is_any_ai_enabled(ctx);
 
         let workspace = UserWorkspaces::handle(ctx);
-        let ai_autonomy_settings = {
-            let user_workspaces = workspace.as_ref(ctx);
-            let scope = user_workspaces.team_context(&self_handle, ctx);
-            user_workspaces.ai_autonomy_settings(&scope)
-        };
-        ctx.subscribe_to_model(&workspace, |me, workspace, event, ctx| {
+        let ai_autonomy_settings = policy::ai_autonomy_settings();
+        ctx.subscribe_to_model(&workspace, |me, _workspace, event, ctx| {
             if let UserWorkspacesEvent::TeamsChanged = event {
                 me.refresh_all_execution_profile_ui(ctx);
                 me.reset_execution_profile_mouse_state_handles(ctx);
 
                 let is_any_ai_enabled = AISettings::as_ref(ctx).is_any_ai_enabled(ctx);
-                let scope = me.team_context(ctx);
-                let ai_autonomy_settings = workspace.as_ref(ctx).ai_autonomy_settings(&scope);
+                let ai_autonomy_settings = policy::ai_autonomy_settings();
 
                 update_editor_interaction_state(
                     me.command_denylist_editor.as_ref(ctx).editor().clone(),
@@ -414,9 +410,7 @@ impl AgentProfilesPageView {
             match event {
                 AISettingsChangedEvent::IsAnyAIEnabled { .. } => {
                     let is_enabled = AISettings::as_ref(ctx).is_any_ai_enabled(ctx);
-                    let scope = me.team_context(ctx);
-                    let ai_autonomy_settings =
-                        UserWorkspaces::as_ref(ctx).ai_autonomy_settings(&scope);
+                    let ai_autonomy_settings = policy::ai_autonomy_settings();
 
                     update_editor_interaction_state(
                         me.command_execution_allowlist_editor
@@ -2655,10 +2649,7 @@ impl AgentsWidget {
 
         let mut widget_children = vec![permissions_subheader];
 
-        if UserWorkspaces::as_ref(app)
-            .ai_autonomy_settings(&scope)
-            .has_any_overrides()
-        {
+        if policy::ai_autonomy_settings().has_any_overrides() {
             widget_children.push(
                 Container::new(render_settings_info_banner(
                     "Some of your permissions are managed by your workspace.",

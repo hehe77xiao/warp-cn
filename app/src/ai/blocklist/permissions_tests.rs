@@ -170,33 +170,6 @@ fn execution_computer_use_is_scoped_to_the_terminal() {
         });
     })
 }
-#[cfg(not(target_family = "wasm"))]
-#[test]
-fn workspace_computer_use_policy_overrides_session_selection() {
-    App::test((), |mut app| async move {
-        let state = initialize_permissions_test(&mut app);
-        state.profile_model.update(&mut app, |profiles, ctx| {
-            profiles.set_session_computer_use(state.terminal_view_id, true, ctx);
-        });
-        state.user_workspaces.update(&mut app, |workspaces, ctx| {
-            workspaces.setup_test_workspace(ctx);
-            workspaces.update_ai_autonomy_settings(
-                |settings| settings.computer_use_setting = Some(ComputerUsePermission::Never),
-                ctx,
-            );
-        });
-        state.permissions.read(&app, |permissions, ctx| {
-            assert_eq!(
-                permissions.get_computer_use_setting(
-                    Some(state.terminal_view_id),
-                    &test_scope(),
-                    ctx
-                ),
-                ComputerUsePermission::Never
-            );
-        });
-    })
-}
 
 #[test]
 fn test_can_read_files_empty_paths() {
@@ -842,7 +815,6 @@ fn test_can_autoexecute_command_denylist_precedence() {
         let PermissionsTestState {
             convo_id,
             permissions,
-            user_workspaces,
             profile_model,
             terminal_view_id,
             ..
@@ -876,60 +848,6 @@ fn test_can_autoexecute_command_denylist_precedence() {
                     CommandExecutionPermissionDeniedReason::ExplicitlyDenylisted
                 )
             ));
-        });
-
-        // Set workspace denylist
-        user_workspaces.update(&mut app, |model, ctx| {
-            model.setup_test_workspace(ctx);
-            model.update_ai_autonomy_settings(
-                |settings| {
-                    settings.execute_commands_denylist = Some(vec![
-                        AgentModeCommandExecutionPredicate::new_regex("git .*").unwrap(),
-                    ]);
-                },
-                ctx,
-            );
-        });
-
-        // Org + user denylists are merged: both should be active
-        permissions.read(&app, |model, ctx| {
-            let result = model.can_autoexecute_command(
-                &convo_id,
-                "git status",
-                EscapeChar::Backslash,
-                false,
-                None,
-                Some(terminal_view_id),
-                &test_scope(),
-                ctx,
-            );
-            assert!(!result.is_allowed());
-            assert!(matches!(
-                result,
-                CommandExecutionPermission::Denied(
-                    CommandExecutionPermissionDeniedReason::ExplicitlyDenylisted
-                )
-            ));
-
-            let result = model.can_autoexecute_command(
-                &convo_id,
-                "rm file.txt",
-                EscapeChar::Backslash,
-                false,
-                None,
-                Some(terminal_view_id),
-                &test_scope(),
-                ctx,
-            );
-            assert!(
-                matches!(
-                    result,
-                    CommandExecutionPermission::Denied(
-                        CommandExecutionPermissionDeniedReason::ExplicitlyDenylisted
-                    )
-                ),
-                "user denylist entries should be merged with org denylist, not replaced"
-            );
         });
     })
 }
@@ -1147,7 +1065,7 @@ fn test_can_autoexecute_command_allowlist_precedence() {
 }
 
 #[test]
-fn test_can_autoexecute_command_auto_approve_bypasses_user_denylist_but_not_workspace_denylist() {
+fn test_can_autoexecute_command_auto_approve_bypasses_user_denylist() {
     App::test((), |mut app| async move {
         let PermissionsTestState {
             convo_id,
@@ -1155,7 +1073,6 @@ fn test_can_autoexecute_command_auto_approve_bypasses_user_denylist_but_not_work
             history,
             profile_model,
             terminal_view_id,
-            user_workspaces,
             ..
         } = initialize_permissions_test(&mut app);
 
@@ -1164,18 +1081,6 @@ fn test_can_autoexecute_command_auto_approve_bypasses_user_denylist_but_not_work
             model.add_to_command_denylist(
                 model.active_profile(Some(terminal_view_id), ctx).id(),
                 &AgentModeCommandExecutionPredicate::new_regex("rm .*").unwrap(),
-                ctx,
-            );
-        });
-
-        user_workspaces.update(&mut app, |model, ctx| {
-            model.setup_test_workspace(ctx);
-            model.update_ai_autonomy_settings(
-                |settings| {
-                    settings.execute_commands_denylist = Some(vec![
-                        AgentModeCommandExecutionPredicate::new_regex("git .*").unwrap(),
-                    ]);
-                },
                 ctx,
             );
         });
@@ -1199,23 +1104,6 @@ fn test_can_autoexecute_command_auto_approve_bypasses_user_denylist_but_not_work
                 user_denylisted,
                 CommandExecutionPermission::Allowed(
                     CommandExecutionPermissionAllowedReason::RunToCompletion
-                )
-            ));
-
-            let workspace_denylisted = model.can_autoexecute_command(
-                &convo_id,
-                "git status",
-                EscapeChar::Backslash,
-                false,
-                None,
-                Some(terminal_view_id),
-                &test_scope(),
-                ctx,
-            );
-            assert!(matches!(
-                workspace_denylisted,
-                CommandExecutionPermission::Denied(
-                    CommandExecutionPermissionDeniedReason::ExplicitlyDenylisted
                 )
             ));
         });
@@ -1696,177 +1584,6 @@ fn test_sandboxed_mode_allows_read_write_files() {
                     FileReadPermissionAllowedReason::AutoreadSettingEnabled
                 )
             ));
-        });
-    })
-}
-
-#[test]
-fn test_sandboxed_denylist_used_in_sandboxed_mode() {
-    App::test((), |mut app| async move {
-        let PermissionsTestState {
-            convo_id,
-            history,
-            permissions,
-            user_workspaces,
-            terminal_view_id,
-            ..
-        } = initialize_permissions_test_sandboxed(&mut app);
-
-        user_workspaces.update(&mut app, |model, ctx| {
-            model.setup_test_workspace(ctx);
-            // Regular workspace denylist blocks "git .*".
-            model.update_ai_autonomy_settings(
-                |settings| {
-                    settings.execute_commands_denylist = Some(vec![
-                        AgentModeCommandExecutionPredicate::new_regex("git .*").unwrap(),
-                    ]);
-                },
-                ctx,
-            );
-            // The team's sandboxed denylist blocks "rm .*" instead.
-            model.update_team_sandboxed_agent_denylist(
-                |denylist| {
-                    denylist.values = vec!["rm .*".to_string()];
-                },
-                ctx,
-            );
-        });
-
-        history.update(&mut app, |history, ctx| {
-            history.toggle_autoexecute_override(&convo_id, terminal_view_id, ctx);
-        });
-        app.update(|ctx| {
-            AISettings::handle(ctx).update(ctx, |settings, ctx| {
-                settings
-                    .auto_approve_bypasses_command_denylist
-                    .set_value(false, ctx)
-                    .expect("setting should update");
-            });
-        });
-        permissions.read(&app, |model, ctx| {
-            // "git status" should be allowed: the regular denylist is not consulted in
-            // sandboxed mode, so only the sandboxed denylist ("rm .*") applies.
-            let result = model.can_autoexecute_command(
-                &convo_id,
-                "git status",
-                EscapeChar::Backslash,
-                false,
-                None,
-                Some(terminal_view_id),
-                &test_scope(),
-                ctx,
-            );
-            assert!(matches!(
-                result,
-                CommandExecutionPermission::Allowed(
-                    CommandExecutionPermissionAllowedReason::RunToCompletion
-                )
-            ));
-
-            // "rm file.txt" should be denied by the sandboxed denylist.
-            let result = model.can_autoexecute_command(
-                &convo_id,
-                "rm file.txt",
-                EscapeChar::Backslash,
-                false,
-                None,
-                Some(terminal_view_id),
-                &test_scope(),
-                ctx,
-            );
-            assert!(!result.is_allowed());
-            assert!(
-                matches!(
-                    result,
-                    CommandExecutionPermission::Denied(
-                        CommandExecutionPermissionDeniedReason::ExplicitlyDenylisted
-                    )
-                ),
-                "rm file.txt should be denied by the sandboxed denylist"
-            );
-        });
-    })
-}
-
-#[test]
-fn test_merged_denylist_deduplication() {
-    App::test((), |mut app| async move {
-        let PermissionsTestState {
-            permissions,
-            user_workspaces,
-            profile_model,
-            terminal_view_id,
-            ..
-        } = initialize_permissions_test(&mut app);
-
-        let rm_predicate = AgentModeCommandExecutionPredicate::new_regex("rm .*").unwrap();
-
-        profile_model.update(&mut app, |model, ctx| {
-            model.add_to_command_denylist(
-                model.active_profile(Some(terminal_view_id), ctx).id(),
-                &rm_predicate,
-                ctx,
-            );
-        });
-
-        user_workspaces.update(&mut app, |model, ctx| {
-            model.setup_test_workspace(ctx);
-            model.update_ai_autonomy_settings(
-                |settings| {
-                    settings.execute_commands_denylist = Some(vec![
-                        AgentModeCommandExecutionPredicate::new_regex("rm .*").unwrap(),
-                        AgentModeCommandExecutionPredicate::new_regex("git .*").unwrap(),
-                    ]);
-                },
-                ctx,
-            );
-        });
-
-        permissions.read(&app, |model, ctx| {
-            let denylist =
-                model.get_execute_commands_denylist(Some(terminal_view_id), &test_scope(), ctx);
-            let rm_count = denylist.iter().filter(|p| p.to_string() == "rm .*").count();
-            assert_eq!(rm_count, 1, "duplicate entries should be deduplicated");
-            assert!(
-                denylist.iter().any(|p| p.to_string() == "git .*"),
-                "org entry 'git .*' should be in merged list"
-            );
-        });
-    })
-}
-
-#[test]
-fn test_get_org_execute_commands_denylist() {
-    App::test((), |mut app| async move {
-        let PermissionsTestState {
-            permissions,
-            user_workspaces,
-            ..
-        } = initialize_permissions_test(&mut app);
-
-        permissions.read(&app, |_, ctx| {
-            let org_list =
-                BlocklistAIPermissions::get_org_execute_commands_denylist(&test_scope(), ctx);
-            assert!(org_list.is_empty());
-        });
-
-        user_workspaces.update(&mut app, |model, ctx| {
-            model.setup_test_workspace(ctx);
-            model.update_ai_autonomy_settings(
-                |settings| {
-                    settings.execute_commands_denylist = Some(vec![
-                        AgentModeCommandExecutionPredicate::new_regex("git .*").unwrap(),
-                    ]);
-                },
-                ctx,
-            );
-        });
-
-        permissions.read(&app, |_, ctx| {
-            let org_list =
-                BlocklistAIPermissions::get_org_execute_commands_denylist(&test_scope(), ctx);
-            assert_eq!(org_list.len(), 1);
-            assert_eq!(org_list[0].to_string(), "git .*");
         });
     })
 }

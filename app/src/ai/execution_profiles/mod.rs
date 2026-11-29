@@ -13,6 +13,7 @@ use crate::cloud_object::model::json_model::JsonModel;
 use crate::cloud_object::{
     GenericStringObjectFormat, GenericStringObjectUniqueKey, JsonObjectType, Revision, UniquePer,
 };
+use crate::plan::policy;
 use crate::server::sync_queue::QueueItem;
 use crate::settings::AISettings;
 use crate::workspaces::user_workspaces::{TeamScope, UserWorkspaces};
@@ -66,9 +67,7 @@ pub fn resolve_cloud_agent_computer_use_state(
         };
     }
 
-    let autonomy_setting = UserWorkspaces::as_ref(ctx)
-        .ai_autonomy_settings(scope)
-        .computer_use_setting;
+    let autonomy_setting = policy::ai_autonomy_settings().computer_use_setting;
     let user_preference = *AISettings::as_ref(ctx).cloud_agent_computer_use_enabled;
 
     match autonomy_setting {

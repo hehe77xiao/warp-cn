@@ -56,7 +56,6 @@ use warpui::{AddSingletonModel, App, Element, TypedActionView, View, ViewHandle,
 use warpui_extras::user_preferences;
 
 use super::*;
-use crate::ai::blocklist::is_agent_mode_autonomy_allowed;
 use crate::ai::execution_profiles::ActionPermission;
 use crate::ai::llms::{
     AvailableLLMs, LLMInfo, LLMModelHost, LLMProvider, MODELS_BY_FEATURE_CACHE_KEY, ModelsByFeature,
@@ -368,7 +367,6 @@ fn team_with_llm_host(
     );
     team
 }
-
 
 fn workspace_for_test(team: &Team) -> Workspace {
     Workspace {
@@ -1691,101 +1689,6 @@ fn test_disjoint_admin_allowlists_are_an_override_that_permits_nothing() {
                     .len(),
                 0,
                 "the layers agree on nothing, so nothing is allowlisted"
-            );
-        });
-    })
-}
-
-/// The tier policy is the interim fallback for a team whose admins enforce nothing, and it
-/// is billing entitlement, so it is read from the workspace rather than per team.
-fn workspace_without_autonomy_entitlement(teams: Vec<Team>) -> Workspace {
-    let mut workspace = workspace_for_test(&team_for_test());
-    workspace.teams = teams;
-    workspace.billing_metadata.tier.ai_autonomy_policy = Some(AIAutonomyPolicy {
-        is_enabled: false,
-        toggleable: true,
-    });
-    workspace
-}
-
-#[test]
-fn test_ai_autonomy_allowed_uses_the_scoped_team() {
-    let (team_a, team_b) = two_teams();
-    let team_a = team_enforcing_execute_commands(&team_a, ActionPermission::AlwaysAsk);
-    let workspace = workspace_without_autonomy_entitlement(vec![team_a.clone(), team_b.clone()]);
-
-    App::test((), |mut app| async move {
-        initialize_window_team_test_app(&mut app, vec![workspace]);
-        let (window_a, view_a) = create_test_window(&mut app);
-        let (window_b, view_b) = create_test_window(&mut app);
-        UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
-            user_workspaces.set_team_for_window(window_a, team_a.uid, ctx);
-            user_workspaces.set_team_for_window(window_b, team_b.uid, ctx);
-        });
-        let view_a = view_a.downgrade();
-        let view_b = view_b.downgrade();
-
-        app.read(|ctx| {
-            let user_workspaces = UserWorkspaces::as_ref(ctx);
-            let scope_a = user_workspaces.team_context(&view_a, ctx);
-            let scope_b = user_workspaces.team_context(&view_b, ctx);
-            assert!(
-                is_agent_mode_autonomy_allowed(&scope_a, ctx),
-                "team A configures autonomy, so its window should allow autonomy"
-            );
-            assert!(
-                !is_agent_mode_autonomy_allowed(&scope_b, ctx),
-                "team B configures no autonomy policy and the workspace tier does not allow it"
-            );
-        });
-    })
-}
-
-#[test]
-fn test_ai_autonomy_allowed_uses_the_workspace_tier_fallback() {
-    let team = team_for_test();
-    let mut workspace = workspace_for_test(&team);
-    workspace.billing_metadata.tier.ai_autonomy_policy = Some(AIAutonomyPolicy {
-        is_enabled: true,
-        toggleable: true,
-    });
-
-    App::test((), |mut app| async move {
-        initialize_window_team_test_app(&mut app, vec![workspace]);
-        let (window_id, view) = create_test_window(&mut app);
-        UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
-            user_workspaces.set_team_for_window(window_id, team.uid, ctx);
-        });
-        let view = view.downgrade();
-
-        app.read(|ctx| {
-            let scope = UserWorkspaces::as_ref(ctx).team_context(&view, ctx);
-            assert!(is_agent_mode_autonomy_allowed(&scope, ctx));
-        });
-    })
-}
-
-#[test]
-fn test_ai_autonomy_falls_back_to_the_workspace_layer_with_no_teams() {
-    let mut workspace = workspace_without_autonomy_entitlement(vec![]);
-    workspace
-        .settings
-        .ai_autonomy_settings
-        .execute_commands_setting = Some(ActionPermission::AlwaysAsk);
-
-    App::test((), |mut app| async move {
-        initialize_window_team_test_app(&mut app, vec![workspace]);
-        let (window_id, view) = create_test_window(&mut app);
-        UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
-            user_workspaces.register_window(window_id, None, ctx);
-        });
-        let view = view.downgrade();
-
-        app.read(|ctx| {
-            let scope = UserWorkspaces::as_ref(ctx).team_context(&view, ctx);
-            assert!(
-                is_agent_mode_autonomy_allowed(&scope, ctx),
-                "a user with no teams reads the workspace layer, which is team-neutral for them"
             );
         });
     })

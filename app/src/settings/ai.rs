@@ -31,6 +31,7 @@ use warpui::{AppContext, Entity, ModelContext, SingletonEntity, UpdateModel, Wea
 use crate::ai::execution_profiles::ExecutionProfilesConfig;
 use crate::ai::request_usage_model::RequestLimitInfo;
 use crate::auth::AuthStateProvider;
+use crate::plan::policy;
 use crate::settings::PrivacySettings;
 use crate::terminal::{CLIAgent, TerminalView};
 use crate::workspaces::user_workspaces::{TeamScope, UserWorkspaces};
@@ -2569,7 +2570,8 @@ impl AISettings {
         scope: &impl TeamScope,
         app: &AppContext,
     ) -> bool {
-        let set_by_workspace = crate::plan::policy::ai_autonomy_settings().has_override_for_execute_commands_allowlist();
+        let set_by_workspace =
+            policy::ai_autonomy_settings().has_override_for_execute_commands_allowlist();
 
         self.is_any_ai_enabled(app) && !set_by_workspace
     }
@@ -2579,7 +2581,8 @@ impl AISettings {
         scope: &impl TeamScope,
         app: &AppContext,
     ) -> bool {
-        let set_by_workspace = crate::plan::policy::ai_autonomy_settings().has_override_for_read_files_allowlist();
+        let set_by_workspace =
+            policy::ai_autonomy_settings().has_override_for_read_files_allowlist();
 
         self.is_any_ai_enabled(app) && !set_by_workspace
     }
@@ -2589,7 +2592,7 @@ impl AISettings {
         scope: &impl TeamScope,
         app: &AppContext,
     ) -> bool {
-        let set_by_workspace = crate::plan::policy::ai_autonomy_settings().has_override_for_execute_commands();
+        let set_by_workspace = policy::ai_autonomy_settings().has_override_for_execute_commands();
 
         self.is_any_ai_enabled(app) && !set_by_workspace
     }
@@ -2599,7 +2602,7 @@ impl AISettings {
         scope: &impl TeamScope,
         app: &AppContext,
     ) -> bool {
-        let set_by_workspace = crate::plan::policy::ai_autonomy_settings().has_override_for_write_to_pty();
+        let set_by_workspace = policy::ai_autonomy_settings().has_override_for_write_to_pty();
         self.is_any_ai_enabled(app) && !set_by_workspace
     }
 
@@ -2608,7 +2611,7 @@ impl AISettings {
         scope: &impl TeamScope,
         app: &AppContext,
     ) -> bool {
-        let set_by_workspace = crate::plan::policy::ai_autonomy_settings().has_override_for_computer_use();
+        let set_by_workspace = policy::ai_autonomy_settings().has_override_for_computer_use();
         self.is_any_ai_enabled(app) && !set_by_workspace
     }
 
@@ -2617,7 +2620,7 @@ impl AISettings {
         scope: &impl TeamScope,
         app: &AppContext,
     ) -> bool {
-        let set_by_workspace = crate::plan::policy::ai_autonomy_settings().has_override_for_read_files();
+        let set_by_workspace = policy::ai_autonomy_settings().has_override_for_read_files();
 
         self.is_any_ai_enabled(app) && !set_by_workspace
     }
@@ -2627,7 +2630,7 @@ impl AISettings {
         scope: &impl TeamScope,
         app: &AppContext,
     ) -> bool {
-        let set_by_workspace = crate::plan::policy::ai_autonomy_settings().has_override_for_code_diffs();
+        let set_by_workspace = policy::ai_autonomy_settings().has_override_for_code_diffs();
 
         self.is_any_ai_enabled(app) && !set_by_workspace
     }

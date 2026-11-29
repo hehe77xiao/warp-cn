@@ -40,6 +40,7 @@ use crate::editor::{
 use crate::pane_group::focus_state::PaneFocusHandle;
 use crate::pane_group::pane::view;
 use crate::pane_group::{BackingView, PaneConfiguration, PaneEvent};
+use crate::plan::policy;
 use crate::settings::{AISettings, AISettingsChangedEvent, AgentModeCommandExecutionPredicate};
 use crate::ui_components::icons::Icon;
 use crate::view_components::action_button::{ActionButton, DangerSecondaryTheme};
@@ -1407,8 +1408,7 @@ impl ExecutionProfileEditorView {
 
     fn update_all_editor_interaction_states(view: &Self, ctx: &mut ViewContext<Self>) {
         let is_any_ai_enabled = AISettings::as_ref(ctx).is_any_ai_enabled(ctx);
-        let scope = view.team_context(ctx);
-        let ai_autonomy_settings = UserWorkspaces::as_ref(ctx).ai_autonomy_settings(&scope);
+        let ai_autonomy_settings = policy::ai_autonomy_settings();
 
         Self::update_editor_interaction_state(
             view.command_denylist_editor.as_ref(ctx).editor().clone(),

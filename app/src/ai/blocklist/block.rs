@@ -4156,7 +4156,6 @@ impl AIBlock {
         ctx.notify();
     }
 
-
     fn maybe_create_chatgpt_subscription_action_handles(&mut self, error: &RenderableAIError) {
         let RenderableAIError::ChatGPTSubscriptionError { actions, .. } = error else {
             return;

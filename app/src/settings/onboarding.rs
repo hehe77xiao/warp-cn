@@ -6,11 +6,12 @@ use warpui::{AppContext, SingletonEntity as _};
 
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::ai::execution_profiles::{ActionPermission, WriteToPtyPermission};
+use crate::plan::policy;
 use crate::settings::ai::DefaultSessionMode;
 use crate::settings::warp_drive_settings::WarpDriveSettings;
 use crate::settings::{AISettings, CodeSettings, UsageDisplayUnit};
 use crate::workspace::tab_settings::TabSettings;
-use crate::workspaces::user_workspaces::{TeamContextForOperation, UserWorkspaces};
+use crate::workspaces::user_workspaces::TeamContextForOperation;
 use crate::workspaces::workspace::FtueAccountClass;
 
 pub(crate) fn apply_account_first_onboarding_settings(
@@ -209,7 +210,7 @@ fn apply_agent_settings(
         );
     });
 
-    let team_autonomy_settings = UserWorkspaces::as_ref(app).ai_autonomy_settings(team_context);
+    let team_autonomy_settings = policy::ai_autonomy_settings();
 
     AISettings::handle(app).update(app, |settings, ctx| {
         report_if_error!(

@@ -639,7 +639,6 @@ impl ResponseStream {
                     return;
                 }
             }
-
         }
 
         Self::spawn_generate(request_id, params, team_scope, cancellation_rx, ctx);

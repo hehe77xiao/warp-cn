@@ -22,10 +22,11 @@ use crate::ai::execution_profiles::{
 #[cfg(not(target_family = "wasm"))]
 use crate::ai::mcp::TemplatableMCPServerManager;
 use crate::ai::mcp::mcp_provider_from_file_path;
+use crate::plan::policy as plan_policy;
 use crate::settings::{
     AISettings, AgentModeCodingPermissionsType, AgentModeCommandExecutionPredicate,
 };
-use crate::workspaces::user_workspaces::{TeamScope, UserWorkspaces};
+use crate::workspaces::user_workspaces::TeamScope;
 use crate::workspaces::workspace::AiAutonomySettings;
 
 // warp-cn fork: under `direct_llm_backend`, an `AlwaysAsk` setting
@@ -258,12 +259,11 @@ impl BlocklistAIPermissions {
     fn team_autonomy_settings(scope: &impl TeamScope, ctx: &AppContext) -> AiAutonomySettings {
         if AppExecutionMode::as_ref(ctx).is_sandboxed() {
             AiAutonomySettings {
-                execute_commands_denylist: UserWorkspaces::as_ref(ctx)
-                    .sandboxed_agent_execute_commands_denylist_for_scope(scope),
+                execute_commands_denylist: plan_policy::sandboxed_agent_execute_commands_denylist(),
                 ..Default::default()
             }
         } else {
-            UserWorkspaces::as_ref(ctx).ai_autonomy_settings(scope)
+            plan_policy::ai_autonomy_settings()
         }
     }
 
@@ -1362,14 +1362,14 @@ impl Entity for BlocklistAIPermissions {
 
 impl SingletonEntity for BlocklistAIPermissions {}
 
-/// Returns true iff Agent Mode autonomy features are allowed for `scope`.
+/// Returns true iff Agent Mode autonomy features are allowed.
 /// Granular permissions still need to be checked for specific autonomy features
 /// (e.g. whether a command is auto-executable).
 pub(crate) fn is_agent_mode_autonomy_allowed<S: TeamScope + ?Sized>(
     scope: &S,
     ctx: &AppContext,
 ) -> bool {
-    UserWorkspaces::as_ref(ctx).is_ai_autonomy_allowed(scope)
+    plan_policy::is_ai_autonomy_allowed()
 }
 
 #[cfg(test)]
