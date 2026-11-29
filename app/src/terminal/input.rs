@@ -316,7 +316,6 @@ use crate::terminal::universal_developer_input::AtContextMenuDisabledReason;
 use crate::terminal::view::ambient_agent::{
     AuthSecretFtuxView, AuthSecretFtuxViewEvent, AuthSecretSelector, AuthSecretSelectorEvent,
     HarnessSelector, HarnessSelectorEvent, HostSelector, HostSelectorEvent, NakedHeaderButtonTheme,
-    cloud_agent_team_required_toast_message,
 };
 use crate::terminal::view::init::{CAN_ATTACH_FILE_KEY, CLI_AGENT_SESSION_ACTIVE_KEY};
 use crate::terminal::view::inline_banner::{PromptSuggestionsEvent, PromptSuggestionsView};
@@ -13010,14 +13009,9 @@ impl Input {
                         .is_configuring_ambient_agent()
                 })
             {
-                let team_required = UserWorkspaces::as_ref(ctx).cloud_agents_require_team();
                 let has_enabled_harness = !FeatureFlag::AgentHarness.is_enabled()
                     || HarnessAvailabilityModel::as_ref(ctx).has_any_enabled_harness();
-                let blocker_message =
-                    match cloud_agent_start_blocker(team_required, has_enabled_harness) {
-                        Some(CloudAgentStartBlocker::TeamRequired) => {
-                            Some(cloud_agent_team_required_toast_message(ctx).to_string())
-                        }
+                let blocker_message = match cloud_agent_start_blocker(has_enabled_harness) {
                         Some(CloudAgentStartBlocker::NoEnabledHarnesses) => Some(
                             "No agent harnesses are available. Contact your team admin."
                                 .to_string(),

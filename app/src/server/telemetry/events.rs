@@ -58,7 +58,6 @@ use crate::settings::AgentModeCodingPermissionsType;
 use crate::settings::import::config::ParsedTerminalSetting;
 use crate::settings::import::model::TerminalType;
 use crate::settings::warp_drive_settings::DriveSortOrder;
-use crate::settings_view::TeamsInviteOption;
 use crate::tab::TabTelemetryAction;
 use crate::terminal::CLIAgent;
 use crate::terminal::block_list_viewport::InputMode;
@@ -1419,7 +1418,6 @@ pub enum TelemetryEvent {
         source: LoginEventSource,
     },
     OpenNewSessionFromFilePath,
-    OpenTeamFromURI,
     ShowedSuggestedAgentModeWorkflowChip {
         logging_id: SuggestedLoggingId,
     },
@@ -1502,7 +1500,6 @@ pub enum TelemetryEvent {
     DeletedWorkflow,
     DeletedNotebook,
     ToggleApprovalsModal,
-    ChangedInviteViewOption(TeamsInviteOption),
     SendEmailInvites,
     SetLineHeight {
         new_value: f32,
@@ -4027,7 +4024,6 @@ impl TelemetryEvent {
             | TelemetryEvent::NotificationClicked
             | TelemetryEvent::SignUpButtonClicked
             | TelemetryEvent::OpenNewSessionFromFilePath
-            | TelemetryEvent::OpenTeamFromURI
             | TelemetryEvent::SelectNavigationPaletteItem
             | TelemetryEvent::DragAndDropTab
             | TelemetryEvent::DragAndDropTabGroup
@@ -4813,7 +4809,6 @@ impl TelemetryEvent {
             | TelemetryEvent::LoginLaterButtonClicked { .. }
             | TelemetryEvent::LoginLaterConfirmationButtonClicked { .. }
             | TelemetryEvent::OpenNewSessionFromFilePath
-            | TelemetryEvent::OpenTeamFromURI
             | TelemetryEvent::SelectNavigationPaletteItem
             | TelemetryEvent::SelectCommandPaletteOption(_)
             | TelemetryEvent::PaletteSearchOpened { .. }
@@ -5350,7 +5345,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::SignUpButtonClicked => EnablementState::Always,
             Self::LoginButtonClicked => EnablementState::Always,
             Self::OpenNewSessionFromFilePath => EnablementState::Always,
-            Self::OpenTeamFromURI => EnablementState::Always,
             Self::SelectCommandPaletteOption => EnablementState::Always,
             Self::PaletteSearchOpened => EnablementState::Always,
             Self::PaletteSearchResultAccepted => EnablementState::Always,
@@ -5837,7 +5831,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::SignUpButtonClicked => "Sign Up Button Clicked in App",
             Self::LoginButtonClicked => "Log In Button Clicked in App",
             Self::OpenNewSessionFromFilePath => "New Session From Directory",
-            Self::OpenTeamFromURI => "Open Team from URI",
             Self::SelectCommandPaletteOption => "Select Command Palette Option",
             Self::PaletteSearchOpened => "Open Palette",
             Self::PaletteSearchResultAccepted => "Command Palette Search Accepted",
@@ -6407,9 +6400,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::LoginButtonClicked => "Clicked on \"Log in\" button",
             Self::OpenNewSessionFromFilePath => {
                 "Dragged a file, folder, etc. into Warp to start a session"
-            }
-            Self::OpenTeamFromURI => {
-                "Showed settings view of their newly joined team within the app"
             }
             Self::SelectCommandPaletteOption => "Selected option from command palette (i.e. CMD-P)",
             Self::PaletteSearchOpened => "Opened the palette",

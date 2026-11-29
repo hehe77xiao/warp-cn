@@ -567,7 +567,6 @@ fn make_new_drive_menu(ctx: &AppContext) -> Menu {
     let mut items = vec![];
     items.extend([
         MenuItem::Separator,
-        updateable_custom_item_without_checkmark(CustomAction::OpenTeamSettings, ctx),
         updateable_custom_item_without_checkmark(CustomAction::OpenAIFactCollection, ctx),
         updateable_custom_item_without_checkmark(CustomAction::OpenMCPServerCollection, ctx),
     ]);

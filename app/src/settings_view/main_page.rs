@@ -38,7 +38,6 @@ use crate::autoupdate::{self, AutoupdateStage, AutoupdateState};
 use crate::github_update::{self, GithubUpdateState, InstallableRelease};
 use crate::server::ids::ServerId;
 use crate::workspace::WorkspaceAction;
-use crate::workspaces::update_manager::TeamUpdateManager;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::workspaces::workspace::CustomerType;
 
@@ -53,11 +52,7 @@ pub enum MainPageAction {
     CheckGithubUpdate,
     InstallGithubUpdate(InstallableRelease),
     Upgrade {
-        team_uid: Option<ServerId>,
         user_id: UserUid,
-    },
-    GenerateStripeBillingPortalLink {
-        team_uid: ServerId,
     },
     SignupAnonymousUser,
     OpenUrl(String),
@@ -139,18 +134,8 @@ impl TypedActionView for MainSettingsPageView {
             MainPageAction::InstallGithubUpdate(target) => {
                 GithubUpdateState::trigger_install(ctx, target.clone());
             }
-            MainPageAction::Upgrade { team_uid, user_id } => match team_uid {
-                Some(team_uid) => {
-                    ctx.open_url(&UserWorkspaces::upgrade_link_for_team(*team_uid));
-                }
-                None => {
-                    ctx.open_url(&UserWorkspaces::upgrade_link(*user_id));
-                }
-            },
-            MainPageAction::GenerateStripeBillingPortalLink { team_uid } => {
-                UserWorkspaces::handle(ctx).update(ctx, |user_workspaces, ctx| {
-                    user_workspaces.generate_stripe_billing_portal_link(*team_uid, ctx);
-                });
+            MainPageAction::Upgrade { user_id } => {
+                ctx.open_url(&UserWorkspaces::upgrade_link(*user_id));
             }
             MainPageAction::SignupAnonymousUser => {
                 ctx.emit(MainSettingsPageEvent::SignupAnonymousUser);
@@ -305,7 +290,7 @@ impl AccountWidget {
             .with_cross_axis_alignment(CrossAxisAlignment::End);
         let current_user_id = auth_state.user_id().unwrap_or_default();
 
-        let presentation = plan_header_presentation(None, false, true);
+        let presentation = plan_header_presentation(None, true);
         if let Some(badge_label) = presentation.badge_label {
             plan_info.add_child(render_customer_type_badge(appearance, badge_label));
         }
@@ -331,7 +316,6 @@ impl AccountWidget {
                     .build()
                     .on_click(move |ctx, _, _| {
                         ctx.dispatch_typed_action(MainPageAction::Upgrade {
-                            team_uid: None,
                             user_id: current_user_id,
                         });
                     })
@@ -440,97 +424,11 @@ impl AccountWidget {
             .with_main_axis_alignment(MainAxisAlignment::SpaceEvenly)
             .with_cross_axis_alignment(CrossAxisAlignment::End);
         let current_user_id = auth_state.user_id().unwrap_or_default();
-        let workspaces = UserWorkspaces::as_ref(app);
-        let workspace = workspaces.current_workspace();
-        let billing_metadata = workspace.map(|workspace| &workspace.billing_metadata);
-        let team = workspaces.team_for_view_handle(&view.self_handle, app);
-        let presentation = plan_header_presentation(billing_metadata, team.is_some(), false);
+        let presentation = plan_header_presentation(None, false);
         if let Some(badge_label) = presentation.badge_label {
             plan_info.add_child(render_customer_type_badge(appearance, badge_label));
         }
-        if let Some(team) = team {
-            let current_user_email = auth_state.user_email().unwrap_or_default();
-            let has_admin_permissions = team.has_admin_permissions(&current_user_email);
-            if has_admin_permissions {
-                if billing_metadata
-                    .is_some_and(|metadata| metadata.customer_type == CustomerType::Enterprise)
-                {
-                    plan_info.add_child(
-                        appearance
-                            .ui_builder()
-                            .link(
-                                warp_i18n::t!("settings-account-contact-support").into(),
-                                Some("mailto:support@warp.dev".into()),
-                                None,
-                                self.ui_state_handles.enterprise_contact_us_link.clone(),
-                            )
-                            .soft_wrap(false)
-                            .build()
-                            .with_margin_top(8.)
-                            .finish(),
-                    );
-                } else {
-                    if workspace.is_some_and(|workspace| workspace.has_billing_history) {
-                        let team_uid = team.uid;
-                        plan_info.add_child(
-                            appearance
-                                .ui_builder()
-                                .link(
-                                    warp_i18n::t!("settings-account-manage-billing").into(),
-                                    None,
-                                    Some(Box::new(move |ctx| {
-                                        ctx.dispatch_typed_action(
-                                            MainPageAction::GenerateStripeBillingPortalLink {
-                                                team_uid,
-                                            },
-                                        );
-                                    })),
-                                    self.ui_state_handles.stripe_billing_portal_link.clone(),
-                                )
-                                .soft_wrap(false)
-                                .build()
-                                .with_margin_top(8.)
-                                .finish(),
-                        );
-                    }
-
-                    // If the team is upgradeable to self-serve tier, show them the upgrade link.
-                    if let Some(billing_metadata) = billing_metadata
-                        .filter(|metadata| metadata.can_upgrade_to_higher_tier_plan())
-                    {
-                        let description = match billing_metadata.customer_type {
-                            CustomerType::Prosumer => {
-                                warp_i18n::t!("settings-account-upgrade-turbo")
-                            }
-                            CustomerType::Turbo => {
-                                warp_i18n::t!("settings-account-upgrade-lightspeed")
-                            }
-                            _ => warp_i18n::t!("settings-account-compare-plans"),
-                        };
-                        let team_uid = team.uid;
-                        plan_info.add_child(
-                            appearance
-                                .ui_builder()
-                                .link(
-                                    description.into(),
-                                    None,
-                                    Some(Box::new(move |ctx| {
-                                        ctx.dispatch_typed_action(MainPageAction::Upgrade {
-                                            team_uid: Some(team_uid),
-                                            user_id: current_user_id,
-                                        });
-                                    })),
-                                    self.ui_state_handles.upgrade_link.clone(),
-                                )
-                                .soft_wrap(false)
-                                .build()
-                                .with_margin_top(8.)
-                                .finish(),
-                        );
-                    }
-                }
-            }
-        } else if presentation.show_personal_upgrade {
+        if presentation.show_personal_upgrade {
             plan_info.add_child(
                 appearance
                     .ui_builder()
@@ -539,7 +437,6 @@ impl AccountWidget {
                         None,
                         Some(Box::new(move |ctx| {
                             ctx.dispatch_typed_action(MainPageAction::Upgrade {
-                                team_uid: None,
                                 user_id: current_user_id,
                             });
                         })),
@@ -1402,13 +1299,6 @@ impl SettingsPageMeta for MainSettingsPageView {
         true
     }
 
-    fn on_page_selected(&mut self, _: bool, ctx: &mut ViewContext<Self>) {
-        // We want to immediately see if the user is part of a workspace rather than wait for the next poll.
-        std::mem::drop(
-            TeamUpdateManager::handle(ctx)
-                .update(ctx, |manager, ctx| manager.refresh_workspace_metadata(ctx)),
-        );
-    }
 
     fn update_filter(&mut self, query: &str, ctx: &mut ViewContext<Self>) -> MatchData {
         self.page.update_filter(query, ctx)
