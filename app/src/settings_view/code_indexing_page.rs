@@ -84,25 +84,6 @@ fn remote_codebase_index_limit_reached(status: &RemoteCodebaseIndexStatus) -> bo
         .is_some_and(|message| message.contains(REMOTE_CODEBASE_INDEX_LIMIT_REACHED_FAILURE))
 }
 
-fn codebase_indexing_disabled_admin_text(
-    blocking_team_name: Option<&str>,
-    current_team_disables: bool,
-) -> String {
-    if current_team_disables {
-        return warp_i18n::t!("settings-code-indexing-disabled-admin");
-    }
-
-    blocking_team_name.map_or_else(
-        || warp_i18n::t!("settings-code-indexing-disabled-admin"),
-        |team_name| {
-            warp_i18n::t!(
-                "settings-code-indexing-disabled-admin-team",
-                team = team_name
-            )
-        },
-    )
-}
-
 /// Returns `None` when the codebase-indexing toggle should stay interactive.
 /// The Auggie backend runs locally, so it bypasses the cloud admin policy and
 /// only reports the "MCP unavailable" case.
@@ -116,25 +97,11 @@ fn codebase_indexing_tooltip_text(
             .then(|| warp_i18n::t!("settings-code-indexing-disabled-auggie-unavailable"));
     }
 
-    let user_workspaces = UserWorkspaces::as_ref(app);
-    match user_workspaces.teams_allow_codebase_context() {
-        AdminEnablementSetting::Enable => Some(warp_i18n::t!(
-            "settings-code-indexing-workspace-enabled-admin"
-        )),
-        AdminEnablementSetting::Disable => Some(codebase_indexing_disabled_admin_text(
-            user_workspaces
-                .team_disabling_codebase_context()
-                .map(|team| team.name.as_str()),
-            user_workspaces
-                .team_for_window(window_id)
-                .is_some_and(|team| {
-                    team.settings.codebase_context.value == AdminEnablementSetting::Disable
-                }),
-        )),
-        AdminEnablementSetting::RespectUserSetting if !global_ai_enabled => {
-            Some(warp_i18n::t!("settings-code-indexing-disabled-global-ai"))
-        }
-        AdminEnablementSetting::RespectUserSetting => None,
+    // Fork: there is no org policy layer, so the admin setting is always RespectUserSetting.
+    if !global_ai_enabled {
+        Some(warp_i18n::t!("settings-code-indexing-disabled-global-ai"))
+    } else {
+        None
     }
 }
 
@@ -498,20 +465,6 @@ impl TypedActionView for CodeIndexingPageView {
                 // If the organization has an explicit setting (on or off), ignore user toggles.
                 // Auggie-backed indexing runs entirely locally and does not honour the cloud
                 // admin policy, so toggling is always allowed for it.
-                let is_auggie_backend =
-                    crate::ai::codebase_index_backend::is_local_codebase_index_backend(ctx);
-                let setting = UserWorkspaces::as_ref(ctx).teams_allow_codebase_context();
-                match setting {
-                    AdminEnablementSetting::Enable | AdminEnablementSetting::Disable
-                        if !is_auggie_backend =>
-                    {
-                        return;
-                    }
-                    _ => {
-                        // Allow user to toggle
-                    }
-                }
-
                 CodeSettings::handle(ctx).update(ctx, |settings, ctx| {
                     match settings.codebase_context_enabled.toggle_and_save_value(ctx) {
                         Ok(new_value) => {
