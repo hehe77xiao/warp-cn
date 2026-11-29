@@ -5131,6 +5131,14 @@ impl TuiTerminalSessionView {
                     ctx.emit(TuiTerminalSessionEvent::InterruptPty);
                 }
             }
+            ShellCommandExecutorEvent::AgentSessionLost { conversation_id } => {
+                log::info!(
+                    "agent drift guard: failing conversation {conversation_id} in the TUI"
+                );
+                self.ai_controller.update(ctx, |controller, ctx| {
+                    controller.fail_conversation_due_to_session_loss(*conversation_id, ctx);
+                });
+            }
             ShellCommandExecutorEvent::TransferControlToUser {
                 action_id: _,
                 reason,

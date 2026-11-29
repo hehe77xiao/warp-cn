@@ -27,7 +27,7 @@ use warp::tui_export::{
     AIRequestType, AgentViewEntryOrigin, AskUserQuestionItem, AskUserQuestionOption,
     AskUserQuestionType, BlockPadding, BlocklistAIHistoryEvent, BlocklistAIHistoryModel,
     ChargeUnit, ConversationStatus, ConversationUsageTotals, Harness, InputTypeAutoDetectionSource,
-    LLMId, LLMPreferences, LinkedWorkflowData, LongRunningCommandControlState, MessageId,
+    LLMId, LLMPreferences, LongRunningCommandControlState, MessageId,
     OutputStatusUpdateCallback, ParsedSlashCommandInput, PtyIntent, PtyIntentEvent,
     ResolvedTeamScope, ServerOutputId, Session, Shared, SizeInfo, SizeUpdate,
     SlashCommandDataSource as _, SlashCommandKind, TaskId, TranscriptScope, TuiMcpAction,
@@ -3446,53 +3446,13 @@ fn accepted_command_history_executes_through_the_shell_submission_path() {
         view.update(&mut app, |view, ctx| {
             view.handle_accepted_prompt_and_command_history(
                 "echo from history".to_owned(),
-                TuiUpArrowHistoryItemKind::Command {
-                    linked_workflow_data: None,
-                },
+                TuiUpArrowHistoryItemKind::Command,
                 ctx,
             );
         });
 
         assert_eq!(executed.borrow().as_slice(), &["echo from history"]);
         assert_eq!(app.read(|ctx| input_text(&view, ctx)), "");
-    });
-}
-
-#[test]
-fn accepted_command_history_preserves_workflow_metadata() {
-    App::test((), |mut app| async move {
-        let fixture = focus_test_fixture(&mut app);
-        let (view, _) = add_focus_test_session(&mut app, &fixture, true);
-        let executed = Rc::new(RefCell::new(Vec::new()));
-        app.update(|ctx| {
-            let executed = executed.clone();
-            ctx.subscribe_to_view(&view, move |_, event, _| {
-                if let TuiTerminalSessionEvent::ExecuteCommand(event) = event {
-                    executed.borrow_mut().push((**event).clone());
-                }
-            });
-        });
-
-        view.update(&mut app, |view, ctx| {
-            view.handle_accepted_prompt_and_command_history(
-                "deploy production".to_owned(),
-                TuiUpArrowHistoryItemKind::Command {
-                    linked_workflow_data: Some(LinkedWorkflowData::Command(
-                        "deploy {{environment}}".to_owned(),
-                    )),
-                },
-                ctx,
-            );
-        });
-
-        let executed = executed.borrow();
-        let event = executed.as_slice().first().expect("command was executed");
-        assert_eq!(event.command, "deploy production");
-        assert_eq!(event.workflow_id, None);
-        assert_eq!(
-            event.workflow_command.as_deref(),
-            Some("deploy {{environment}}")
-        );
     });
 }
 

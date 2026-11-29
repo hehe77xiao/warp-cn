@@ -241,6 +241,9 @@ fn render_failure_section(
     let error_style = builder.error_text_style();
     let body_style = builder.muted_text_style();
     match presentation {
+        FailedOutputPresentation::RedMessage(message) => {
+            TuiText::from_spans([(message.clone(), error_style)]).finish()
+        }
         FailedOutputPresentation::Message(message)
         | FailedOutputPresentation::AwsBedrockCredentialsExpiredOrInvalid {
             fallback_message: message,
@@ -355,7 +358,8 @@ fn failure_text(presentation: &FailedOutputPresentation, app: &AppContext) -> St
         | FailedOutputPresentation::GeminiEnterpriseCredentialsExpiredOrInvalid {
             fallback_message: message,
         }
-        | FailedOutputPresentation::ContextWindowExceeded { message } => message.clone(),
+        | FailedOutputPresentation::ContextWindowExceeded { message }
+        | FailedOutputPresentation::RedMessage(message) => message.clone(),
         FailedOutputPresentation::OutOfCredits { .. } => {
             let upgrade_url = upgrade_url(app);
             format!(
