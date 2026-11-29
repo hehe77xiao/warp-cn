@@ -482,13 +482,6 @@ impl UserWorkspaces {
     /// The teams [`Self::owner_to_space`] recognizes. An owner naming a team outside this set
     /// resolves to the shared space instead of that team's space, so a change here remaps
     /// objects between spaces without any of them changing.
-    pub fn team_uids_across_all_workspaces(&self) -> HashSet<ServerId> {
-        self.workspaces
-            .iter()
-            .flat_map(|workspace| workspace.teams.iter())
-            .map(|team| team.uid)
-            .collect()
-    }
 
     pub fn workspace_from_uid(&self, workspace_uid: WorkspaceUid) -> Option<&Workspace> {
         self.workspaces.iter().find(|w| w.uid == workspace_uid)
@@ -665,29 +658,6 @@ impl UserWorkspaces {
 
     // Returns a Vec of the user's active spaces, based on their
     // team membership.
-    pub fn team_spaces(&self) -> Vec<Space> {
-        if let Some(workspace) = self.current_workspace() {
-            workspace
-                .teams
-                .iter()
-                .map(|team| Space::Team { team_uid: team.uid })
-                .collect()
-        } else {
-            // If the user has no workspace, they have no team spaces.
-            vec![]
-        }
-    }
-
-    pub fn total_teammates_in_joinable_teams(&self) -> i64 {
-        self.joinable_teams
-            .iter()
-            .map(|team| team.num_members)
-            .sum()
-    }
-
-    pub fn num_joinable_teams(&self) -> usize {
-        self.joinable_teams.len()
-    }
 
     pub fn spaces_for_window(&self, window_id: WindowId, ctx: &AppContext) -> Vec<Space> {
         if AuthStateProvider::as_ref(ctx)
@@ -775,11 +745,6 @@ impl UserWorkspaces {
     /// (non-native) workspace's teamless state is resolved by creating a
     /// team, not by joining an existing one, so it isn't subject to this
     /// blocker (see `TeamsPageView::page_sections_for`).
-    pub fn cloud_agents_require_team(&self) -> bool {
-        self.current_workspace().is_some_and(|workspace| {
-            workspace.is_native_workspaces_enabled() && workspace.teams.is_empty()
-        })
-    }
 
     pub fn update_workspaces(&mut self, workspaces: Vec<Workspace>, ctx: &mut ModelContext<Self>) {
         // Check if sunsetted_to_build_ts changed for any workspace
