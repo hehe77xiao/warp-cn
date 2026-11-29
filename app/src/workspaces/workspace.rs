@@ -414,47 +414,9 @@ pub struct ManagedByokByoePolicy {
     pub enabled: bool,
 }
 
-#[derive(Clone, Debug, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PurchaseAddOnCreditsPolicy {
-    pub enabled: bool,
-    /// When `enabled` is false, allows purchasing add-on credit packs at a
-    /// `price_premium_bps` surcharge over list price (e.g. on the Free plan).
-    #[serde(default)]
-    pub premium_enabled: bool,
-    /// Surcharge in basis points applied to list prices when purchasing via
-    /// the premium path (1000 bps = +10%). 0 for standard purchasing plans.
-    #[serde(default)]
-    pub price_premium_bps: i32,
-}
-
-impl PurchaseAddOnCreditsPolicy {
-    /// Whether this plan may purchase add-on credit packs at all, either at
-    /// list price (`enabled`) or at a premium surcharge (`premium_enabled`).
-    pub fn allows_purchases(&self) -> bool {
-        self.enabled || self.premium_enabled
-    }
-
-    /// The surcharge in basis points applied to pack list prices. 0 whenever
-    /// standard (list price) purchasing is enabled — standard purchasing
-    /// wins if the server ever sends both flags.
-    pub fn effective_premium_bps(&self) -> i32 {
-        if !self.enabled && self.premium_enabled {
-            self.price_premium_bps
-        } else {
-            0
-        }
-    }
-}
-pub use crate::plan::types::{AdminEnablementSetting, AiAutonomySettings, ChargeUnit};
-
-/// Plan terms carried by the user's own tier rather than a workspace's. A teamless user's only
-/// workspace is the server's placeholder, which the client drops, so this is the only place
-/// their plan terms survive.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct UserTier {
-    pub purchase_policy: Option<PurchaseAddOnCreditsPolicy>,
-    pub charge_unit: ChargeUnit,
-}
+pub use crate::plan::types::{
+    AdminEnablementSetting, AiAutonomySettings, ChargeUnit, PurchaseAddOnCreditsPolicy, UserTier,
+};
 
 #[derive(Clone, Debug, Copy, Serialize, Deserialize)]
 pub struct EnterprisePayAsYouGoPolicy {
