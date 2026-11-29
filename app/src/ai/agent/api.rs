@@ -343,10 +343,6 @@ impl RequestParams {
         let member_byo_credentials_allowed = user_workspaces.are_member_byo_keys_allowed(scope);
         let is_byo_enabled =
             user_workspaces.is_byo_api_key_enabled(app) && member_byo_credentials_allowed;
-        #[cfg(not(target_family = "wasm"))]
-        let geap_binding =
-            crate::ai::geap_credentials::current_geap_policy(scope, app).mint_binding();
-        #[cfg(target_family = "wasm")]
         let geap_binding: Option<::ai::api_keys::GeapMintBinding> = None;
         let api_keys = api_key_manager.api_keys_for_request(
             is_byo_enabled,

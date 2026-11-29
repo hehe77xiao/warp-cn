@@ -1226,7 +1226,6 @@ impl View for CLISubagentView {
                             .invalid_api_key_button_handle,
                         subscribe_button_handle: &self.state_handles.subscribe_button_handle,
                         aws_bedrock_credentials_error_view: None,
-                        gemini_enterprise_credentials_error_view: None,
                         // The CLI subagent block cannot resume the conversation itself; the
                         // user takes over instead.
                         chatgpt_subscription_actions: None,

@@ -79,8 +79,6 @@ use crate::ai::blocklist::agent_view::agent_input_footer::editor::{
 };
 use crate::ai::chatgpt_subscription::{ChatGPTSubscriptionEvent, ChatGPTSubscriptionModel};
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
-#[cfg(not(target_family = "wasm"))]
-use crate::ai::geap_credentials::force_refresh_geap_credentials;
 use crate::ai::llms::{
     LLMId, LLMPreferences, LLMPreferencesEvent, LLMProvider, is_using_api_key_for_provider,
 };
@@ -98,8 +96,7 @@ use crate::settings::{
     AIAutoDetectionEnabled, AICommandDenylist, AICommandPredictionEnabled, AISettings,
     AISettingsChangedEvent, AgentModeQuerySuggestionsEnabled, AutoApproveBypassesCommandDenylist,
     AwsBedrockAutoLogin, AwsBedrockCredentialsEnabled, CanUseWarpCreditsForFallback,
-    EnableAiCommandSearchHashTrigger, GeminiEnterpriseCredentialsEnabled,
-    GitOperationsAutogenEnabled, IncludeAgentCommandsInHistory, InputSettings,
+    EnableAiCommandSearchHashTrigger, GitOperationsAutogenEnabled, IncludeAgentCommandsInHistory, InputSettings,
     IntelligentAutosuggestionsEnabled, LongRunningCommandSubmissionMode, NLDInTerminalEnabled,
     NaturalLanguageAutosuggestionsEnabled, OrchestrationMessageDisplayMode, PromptSubmissionMode,
     ShouldRenderUseAgentToolbarForUserCommands, ShouldShowOzUpdatesInZeroState, ShowAgentTips,
@@ -2551,8 +2548,6 @@ pub enum WarpAgentPageAction {
     ToggleAwsBedrockAutoLogin,
     ToggleAwsBedrockCredentialsEnabled,
     RefreshAwsBedrockCredentials,
-    RefreshGeminiEnterpriseCredentials,
-    ToggleGeminiEnterpriseCredentialsEnabled,
     ToggleCloudAgentComputerUse,
     ToggleFileBasedMcp,
     ToggleIncludeAgentCommandsInHistory,
@@ -2995,23 +2990,6 @@ impl TypedActionView for WarpAgentPageView {
                 #[cfg(not(target_family = "wasm"))]
                 ApiKeyManager::handle(ctx).update(ctx, |manager, ctx| {
                     refresh_local_chain_aws_credentials(manager, ctx);
-                });
-                ctx.notify();
-            }
-            WarpAgentPageAction::RefreshGeminiEnterpriseCredentials => {
-                #[cfg(not(target_family = "wasm"))]
-                ApiKeyManager::handle(ctx).update(ctx, |manager, ctx| {
-                    force_refresh_geap_credentials(manager, ctx);
-                });
-                ctx.notify();
-            }
-            WarpAgentPageAction::ToggleGeminiEnterpriseCredentialsEnabled => {
-                AISettings::handle(ctx).update(ctx, |settings, ctx| {
-                    report_if_error!(
-                        settings
-                            .gemini_enterprise_credentials_enabled
-                            .toggle_and_save_value(ctx)
-                    );
                 });
                 ctx.notify();
             }

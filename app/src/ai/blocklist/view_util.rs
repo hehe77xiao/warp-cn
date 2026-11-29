@@ -88,9 +88,6 @@ pub enum FailedOutputPresentation {
     AwsBedrockCredentialsExpiredOrInvalid {
         fallback_message: String,
     },
-    GeminiEnterpriseCredentialsExpiredOrInvalid {
-        fallback_message: String,
-    },
     /// A ChatGPT token-sharing failure with server-authored copy and recovery actions.
     ChatGPTSubscription {
         title: String,
@@ -167,14 +164,6 @@ pub fn failed_output_presentation(
                 fallback_message: format!(
                     "{ERROR_APOLOGY_TEXT}\n\nAWS credentials expired or missing for {model_name}. \
                      Please refresh your AWS credentials."
-                ),
-            }
-        }
-        RenderableAIError::GeminiEnterpriseCredentialsExpiredOrInvalid => {
-            FailedOutputPresentation::GeminiEnterpriseCredentialsExpiredOrInvalid {
-                fallback_message: format!(
-                    "{ERROR_APOLOGY_TEXT}\n\nGemini Enterprise credentials expired or invalid.\n\n\
-                     Warp couldn't authenticate with Google Cloud. Refresh your Gemini Enterprise credentials, then retry the request."
                 ),
             }
         }

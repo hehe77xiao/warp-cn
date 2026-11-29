@@ -2,10 +2,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
-use ai::api_keys::{
-    ApiKeyManager, AwsCredentials, AwsCredentialsState, CustomEndpointParams, GeapCredentials,
-    GeapCredentialsState,
-};
+use ai::api_keys::{ApiKeyManager, AwsCredentials, AwsCredentialsState, CustomEndpointParams};
 use chrono::Local;
 use uuid::Uuid;
 use warp_core::features::FeatureFlag;
@@ -29,7 +26,6 @@ use crate::ai::blocklist::{
     BlocklistAIHistoryEvent, BlocklistAIHistoryModel, PendingAttachment, PendingFile, RequestInput,
     ResponseStream, ResponseStreamId,
 };
-use crate::ai::geap_credentials::{GeapPolicy, current_geap_policy_for_any_team};
 use crate::ai::llms::{LLMId, LLMModelHost, LLMProvider};
 use crate::server::ids::ServerId;
 use crate::server::server_api::AIApiError;
@@ -43,11 +39,6 @@ use crate::workspaces::workspace::{
     ByoApiKeyPolicy, ByoEndpointPolicy, HostEnablementSetting, LlmHostSettings,
     ManagedByokByoePolicy, TeamByoSettings, Workspace,
 };
-
-/// A workload identity provider resource name shaped like a real one, used only to satisfy
-/// [`current_geap_policy_for_any_team`]'s non-empty-audience check.
-const GEAP_TEST_AUDIENCE: &str = "//iam.googleapis.com/projects/123456/locations/global/workloadIdentityPools/warp-pool/providers/warp-provider";
-const GEAP_TEST_SA_EMAIL: &str = "warp-geap@test-project.iam.gserviceaccount.com";
 
 fn new_ambient_agent_task_id() -> AmbientAgentTaskId {
     Uuid::new_v4().to_string().parse().unwrap()
