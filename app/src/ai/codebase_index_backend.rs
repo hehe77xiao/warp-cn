@@ -75,7 +75,7 @@ pub(crate) fn is_codebase_context_enabled_for_indexing(ctx: &AppContext) -> bool
             *CodeSettings::as_ref(ctx).codebase_context_enabled.value()
         }
         Some(CodebaseIndexBackend::WarpCloud) => {
-            UserWorkspaces::as_ref(ctx).is_codebase_context_enabled(ctx)
+            crate::plan::policy::is_codebase_context_enabled(ctx)
         }
         None => false,
     }

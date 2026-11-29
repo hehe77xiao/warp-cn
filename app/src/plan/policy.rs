@@ -11,6 +11,7 @@
 //! whose fallback denied is left denying; one that permitted is left permitting. Nothing here
 //! widens access relative to today.
 
+use settings::Setting;
 use warp_core::features::FeatureFlag;
 use warpui::{AppContext, SingletonEntity};
 
@@ -176,8 +177,8 @@ pub fn is_ai_allowed_in_remote_sessions() -> bool {
     true
 }
 
-pub fn sandboxed_agent_execute_commands_denylist(
-) -> Option<Vec<AgentModeCommandExecutionPredicate>> {
+pub fn sandboxed_agent_execute_commands_denylist() -> Option<Vec<AgentModeCommandExecutionPredicate>>
+{
     None
 }
 
@@ -199,6 +200,16 @@ pub fn is_enterprise_secret_redaction_enabled() -> bool {
 }
 
 /// Teams never existed here, so the aggregated team answer is the default one.
+/// Fork: there is no org policy layer, so codebase context follows the global AI switch plus
+/// the user's own setting -- exactly what upstream yields for a user with no teams
+/// (`teams_allow_codebase_context` falls back to `AdminEnablementSetting::default()`).
+pub fn is_codebase_context_enabled(app: &AppContext) -> bool {
+    crate::settings::AISettings::as_ref(app).is_any_ai_enabled(app)
+        && *crate::settings::CodeSettings::as_ref(app)
+            .codebase_context_enabled
+            .value()
+}
+
 pub fn teams_allow_codebase_context() -> AdminEnablementSetting {
     AdminEnablementSetting::default()
 }
