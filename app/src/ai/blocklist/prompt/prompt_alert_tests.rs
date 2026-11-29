@@ -379,14 +379,8 @@ fn test_unassigned_user_spend_limit_cta_uses_workspace_authority() {
 }
 
 #[test]
-fn test_unassigned_user_spend_limit_cta_offers_admin_both_actions() {
-    let mut workspace_admin = workspace_with_role(MembershipRole::Admin);
-    workspace_admin.open_teams.push(DiscoverableTeam {
-        team_uid: "0000000000000000000002".to_string(),
-        num_members: 2,
-        name: "Open Team".to_string(),
-        team_accepting_invites: true,
-    });
+fn test_unassigned_user_spend_limit_cta_offers_admin_the_manage_limit_action() {
+    let workspace_admin = workspace_with_role(MembershipRole::Admin);
 
     let cta = enterprise_limit_cta(
         &PromptAlertState::EnterpriseUnassignedUserSpendLimitReached,
@@ -395,7 +389,7 @@ fn test_unassigned_user_spend_limit_cta_offers_admin_both_actions() {
         Some(TEST_EMAIL),
     )
     .expect("workspace admin should receive CTAs");
-    assert_eq!(cta.len(), 4);
+    assert_eq!(cta.len(), 2);
     assert_eq!(cta[0], FormattedTextFragment::plain_text("  "));
     assert_eq!(
         cta[1],

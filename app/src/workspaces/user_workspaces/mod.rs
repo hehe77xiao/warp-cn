@@ -864,35 +864,6 @@ impl UserWorkspaces {
         }
     }
 
-    pub fn team_created(
-        &mut self,
-        create_team_response: &CreateTeamResponse,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        self.workspaces.push(create_team_response.workspace.clone());
-        self.set_current_workspace_uid(create_team_response.workspace.uid, ctx);
-        self.notify_and_emit_teams_changed(ctx);
-    }
-
-    fn on_fetch_discovery_options(
-        &mut self,
-        options: Result<DiscoveryOptions, anyhow::Error>,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        match options {
-            Err(err) => ctx.emit(UserWorkspacesEvent::FetchDiscoveryOptionsRejected(err)),
-            Ok(options) => self.update_discovery_options(options, ctx),
-        }
-    }
-
-    pub fn fetch_discovery_options(&mut self, ctx: &mut ModelContext<Self>) {
-        let team_client = self.team_client.clone();
-        let _ = ctx.spawn(
-            async move { team_client.get_discovery_options().await },
-            Self::on_fetch_discovery_options,
-        );
-    }
-
     fn on_remove_user_from_workspace(
         &mut self,
         result: Result<WorkspacesMetadataWithPricing>,

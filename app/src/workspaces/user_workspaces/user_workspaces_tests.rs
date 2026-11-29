@@ -4391,51 +4391,6 @@ fn discovery_options_for_test() -> DiscoveryOptions {
 }
 
 #[test]
-fn test_fetch_discovery_options_success_updates_model_and_emits_event() {
-    App::test((), |mut app| async move {
-        let returned_options = discovery_options_for_test();
-        let mut team_client = MockTeamClient::new();
-        team_client
-            .expect_get_discovery_options()
-            .times(1)
-            .return_once(move || Ok(returned_options));
-        app.add_singleton_model(|ctx| {
-            UserWorkspaces::mock(
-                Arc::new(team_client),
-                Arc::new(MockWorkspaceClient::new()),
-                vec![],
-                ctx,
-            )
-        });
-
-        let user_workspaces = UserWorkspaces::handle(&app);
-        let (sender, receiver) = async_channel::unbounded();
-        app.update(|ctx| {
-            ctx.subscribe_to_model(&user_workspaces, move |_, event, _| {
-                if let UserWorkspacesEvent::FetchDiscoveryOptionsSuccess(options) = event {
-                    let _ = sender.try_send(options.clone());
-                }
-            });
-        });
-
-        user_workspaces.update(&mut app, |user_workspaces, ctx| {
-            user_workspaces.fetch_discovery_options(ctx);
-        });
-
-        let options = receiver
-            .recv()
-            .await
-            .expect("expected discovery-options success event");
-        assert_eq!(options.workspaces.len(), 1);
-        assert_eq!(options.workspaces[0].name, "Discoverable Workspace");
-        assert_eq!(options.legacy_teams.len(), 1);
-        app.read(|ctx| {
-            assert_eq!(UserWorkspaces::as_ref(ctx).joinable_teams.len(), 1);
-        });
-    })
-}
-
-#[test]
 fn test_workspace_open_teams_survive_metadata_conversion() {
     let mut workspace = gql_workspace("workspace_uid123456789", None);
     workspace.open_teams = vec![GqlDiscoverableTeamData {
