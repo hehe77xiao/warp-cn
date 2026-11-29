@@ -131,7 +131,6 @@ use crate::skills_menu::{TuiSkillMenuEvent, TuiSkillMenuModel};
 use crate::slash_commands::TuiSlashCommandModel;
 use crate::statusline_config_view::{TuiStatuslineConfigEvent, TuiStatuslineConfigView};
 use crate::tab_bar::{TuiTabBarConfig, TuiTabBarEvent, TuiTabBarView};
-use crate::team_menu::{TuiTeamMenuEvent, TuiTeamMenuModel};
 use crate::telemetry::{
     TuiConversationMenuTelemetryEvent, TuiConversationRestoreTelemetryEvent,
     TuiConversationRestoreTelemetryState, TuiConversationRestoreTelemetryTarget,
@@ -627,7 +626,6 @@ pub(crate) enum TuiTerminalSessionAction {
     ToggleModelMenu,
     /// Click on the footer's active-team label: toggles the team switcher (the
     /// same menu `/team` surfaces).
-    ToggleTeamMenu,
     /// Toggle per-conversation auto approve.
     ToggleAutoApprove { show_feedback: bool },
     /// Open a URL from an interactive statusline item.
@@ -692,7 +690,6 @@ pub(crate) struct TuiTerminalSessionView {
     api_keys_menu: ModelHandle<TuiApiKeysMenuModel>,
     conversation_menu: ModelHandle<TuiConversationMenuModel>,
     model_menu: ModelHandle<TuiModelMenuModel>,
-    team_menu: ModelHandle<TuiTeamMenuModel>,
     skills_menu: ModelHandle<TuiSkillMenuModel>,
     mcp_menu: ModelHandle<TuiMcpMenuModel>,
     mcp_install_flow: ModelHandle<TuiMcpInstallFlowModel>,
@@ -1720,17 +1717,6 @@ impl TuiTerminalSessionView {
         ctx.subscribe_to_model(&model_menu, |_, _, _: &TuiModelMenuEvent, ctx| {
             ctx.notify();
         });
-        let team_menu = ctx.add_model(|ctx| {
-            TuiTeamMenuModel::new(
-                input_editor_model.clone(),
-                suggestions_mode.clone(),
-                window_id,
-                ctx,
-            )
-        });
-        ctx.subscribe_to_model(&team_menu, |_, _, _: &TuiTeamMenuEvent, ctx| {
-            ctx.notify();
-        });
         let skills_menu = ctx.add_model(|ctx| {
             TuiSkillMenuModel::new(
                 input_editor_model.clone(),
@@ -1828,7 +1814,6 @@ impl TuiTerminalSessionView {
             TuiInlineMenu::new(api_keys_menu.clone()),
             TuiInlineMenu::new(conversation_menu.clone()),
             TuiInlineMenu::new(model_menu.clone()),
-            TuiInlineMenu::new(team_menu.clone()),
             TuiInlineMenu::new(skills_menu.clone()),
             TuiInlineMenu::new(mcp_menu.clone()),
             TuiInlineMenu::new(mcp_install_flow.clone()),
@@ -1976,9 +1961,6 @@ impl TuiTerminalSessionView {
             }
             TuiInputViewEvent::AcceptedModel(id) => {
                 view.handle_accepted_model(id, ctx);
-            }
-            TuiInputViewEvent::AcceptedTeam(team_uid) => {
-                view.handle_accepted_team(*team_uid, ctx);
             }
             TuiInputViewEvent::AcceptedMcp(action) => {
                 view.handle_accepted_mcp_action(*action, ctx);
@@ -2319,7 +2301,6 @@ impl TuiTerminalSessionView {
             api_keys_menu,
             conversation_menu,
             model_menu,
-            team_menu,
             skills_menu,
             mcp_menu,
             mcp_install_flow,
@@ -3909,15 +3890,6 @@ impl TuiTerminalSessionView {
         });
     }
 
-    fn toggle_team_menu(&mut self, ctx: &mut ViewContext<Self>) {
-        self.team_menu.update(ctx, |menu, ctx| {
-            if menu.is_open(ctx) {
-                menu.dismiss(ctx);
-            } else {
-                menu.open(ctx);
-            }
-        });
-    }
 
     /// The session's working directory. The cwd only arrives once shell
     /// metadata flows (warpified sessions); until then fall back to the
@@ -4357,10 +4329,6 @@ impl TuiTerminalSessionView {
         self.model_menu.update(ctx, |menu, ctx| menu.dismiss(ctx));
     }
 
-    fn handle_accepted_team(&mut self, team_uid: ServerId, ctx: &mut ViewContext<Self>) {
-        RootTuiView::switch_window_to_team(ctx.window_id(), team_uid, ctx);
-        self.team_menu.update(ctx, |menu, ctx| menu.dismiss(ctx));
-    }
     fn handle_accepted_mcp_action(&mut self, action: TuiMcpAction, ctx: &mut ViewContext<Self>) {
         match action {
             TuiMcpAction::Enable(id) => {
@@ -4666,10 +4634,6 @@ impl TuiTerminalSessionView {
             }
             SlashCommandKind::Model => {
                 self.model_menu.update(ctx, |menu, ctx| menu.open(ctx));
-                record_static_slash_command_accepted(command.name, true, ctx);
-            }
-            SlashCommandKind::Team => {
-                self.team_menu.update(ctx, |menu, ctx| menu.open(ctx));
                 record_static_slash_command_accepted(command.name, true, ctx);
             }
             SlashCommandKind::InvokeSkill => {
@@ -5680,7 +5644,6 @@ impl TypedActionView for TuiTerminalSessionView {
             }
             TuiTerminalSessionAction::ToggleTodoMenu => self.toggle_todo_menu(ctx),
             TuiTerminalSessionAction::ToggleModelMenu => self.toggle_model_menu(ctx),
-            TuiTerminalSessionAction::ToggleTeamMenu => self.toggle_team_menu(ctx),
             TuiTerminalSessionAction::ToggleAutoApprove { show_feedback } => {
                 self.toggle_auto_approve(*show_feedback, ctx)
             }

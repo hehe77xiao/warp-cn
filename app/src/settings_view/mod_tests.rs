@@ -12,6 +12,11 @@ use warpui::{
 
 use super::*;
 use crate::appearance::Appearance;
+
+fn ensure_en() {
+    let _ = warp_i18n::init(warp_i18n::Locale::En);
+    warp_i18n::set_locale(warp_i18n::Locale::En);
+}
 // ── MatchData behavior ──────────────────────────────────────────────────────
 
 #[test]

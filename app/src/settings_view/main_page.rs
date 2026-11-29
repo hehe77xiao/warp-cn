@@ -28,7 +28,7 @@ use super::settings_page::{
     HEADER_PADDING, MatchData, PageTitle, PageType, SettingsPageMeta, SettingsPageViewHandle,
     SettingsWidget, render_customer_type_badge,
 };
-use super::{SettingsSection, plan_header_presentation};
+use super::SettingsSection;
 use crate::appearance::Appearance;
 use crate::auth::auth_manager::{AuthManager, LoginGatedFeature};
 use crate::auth::auth_state::AuthState;
@@ -36,10 +36,8 @@ use crate::auth::auth_view_modal::AuthViewVariant;
 use crate::auth::{AuthStateProvider, UserUid};
 use crate::autoupdate::{self, AutoupdateStage, AutoupdateState};
 use crate::github_update::{self, GithubUpdateState, InstallableRelease};
-use crate::server::ids::ServerId;
 use crate::workspace::WorkspaceAction;
 use crate::workspaces::user_workspaces::UserWorkspaces;
-use crate::workspaces::workspace::CustomerType;
 
 const PHOTO_SIZE: f32 = 40.;
 const REGULAR_TEXT_FONT_SIZE: f32 = 12.;
@@ -60,12 +58,16 @@ pub enum MainPageAction {
     RefreshIapCredentials,
 }
 
+/// Upstream derived the plan badge and the upgrade CTA from workspace/team billing metadata,
+/// which this build never has; the degenerate answer is pinned here.
+const SHOW_PERSONAL_UPGRADE_CTA: bool = true;
+
 impl MainPageAction {
     fn blocked_for_anonymous_user(&self) -> bool {
         use MainPageAction::*;
         matches!(
             self,
-            Upgrade { .. } | GenerateStripeBillingPortalLink { .. },
+            Upgrade { .. },
         )
     }
 }
@@ -75,7 +77,6 @@ impl From<&MainPageAction> for LoginGatedFeature {
         use MainPageAction::*;
         match val {
             Upgrade { .. } => "Upgrade Plan",
-            GenerateStripeBillingPortalLink { .. } => "Generate Stripe Billing Portal Link",
             _ => "Unknown reason",
         }
     }
@@ -290,10 +291,10 @@ impl AccountWidget {
             .with_cross_axis_alignment(CrossAxisAlignment::End);
         let current_user_id = auth_state.user_id().unwrap_or_default();
 
-        let presentation = plan_header_presentation(None, true);
-        if let Some(badge_label) = presentation.badge_label {
-            plan_info.add_child(render_customer_type_badge(appearance, badge_label));
-        }
+        plan_info.add_child(render_customer_type_badge(
+            appearance,
+            warp_i18n::t!("settings-account-free"),
+        ));
         plan_info.add_child(
             Container::new(
                 appearance
@@ -424,11 +425,11 @@ impl AccountWidget {
             .with_main_axis_alignment(MainAxisAlignment::SpaceEvenly)
             .with_cross_axis_alignment(CrossAxisAlignment::End);
         let current_user_id = auth_state.user_id().unwrap_or_default();
-        let presentation = plan_header_presentation(None, false);
-        if let Some(badge_label) = presentation.badge_label {
-            plan_info.add_child(render_customer_type_badge(appearance, badge_label));
-        }
-        if presentation.show_personal_upgrade {
+        plan_info.add_child(render_customer_type_badge(
+            appearance,
+            warp_i18n::t!("settings-account-free"),
+        ));
+        if SHOW_PERSONAL_UPGRADE_CTA {
             plan_info.add_child(
                 appearance
                     .ui_builder()
