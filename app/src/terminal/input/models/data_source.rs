@@ -32,8 +32,7 @@ use crate::ai::execution_profiles::model_menu_items::is_auto;
 use crate::ai::llms::{
     ByoKeySource, DisableReason, LLMId, LLMInfo, LLMPreferences, LLMProvider, LLMSpec,
     ModelIconFlags, byo_key_source_for_model, is_model_allowed_for_scope, model_leading_icon,
-    should_show_bedrock_icon_for_model,
-    should_show_gemini_enterprise_agent_platform_icon_for_model, should_show_key_icon_for_model,
+    should_show_key_icon_for_model,
 };
 use crate::features::FeatureFlag;
 use crate::search::data_source::{Query, QueryFilter, QueryResult};
@@ -49,10 +48,6 @@ use crate::terminal::input::message_bar::{Message, MessageItem};
 use crate::terminal::view::ambient_agent::AmbientAgentViewModel;
 use crate::workspace::WorkspaceAction;
 use crate::workspaces::user_workspaces::{TeamContextResolver, TeamScope, UserWorkspaces};
-
-/// Auto models pick their concrete model server-side, so the cost line names the
-/// class of inference rather than a host the request may never reach.
-const AUTO_HOSTED_INFERENCE_LABEL: &str = "Inference may use your hosted inference";
 
 #[derive(Clone, Debug)]
 pub struct AcceptModel {
@@ -374,8 +369,6 @@ struct ModelSearchItem {
     description: Option<String>,
     disable_reason: Option<DisableReason>,
     is_auto: bool,
-    is_using_bedrock: bool,
-    is_using_gemini_enterprise_agent_platform: bool,
     name_match_result: Option<FuzzyMatchResult>,
     score: OrderedFloat<f64>,
     manage_api_key_mouse_state: MouseStateHandle,
@@ -395,22 +388,15 @@ impl ModelSearchItem {
         let llm = &choice.llm;
         let is_custom_router = is_custom_router_id(llm.id.as_str());
         let is_auto = is_auto(llm);
-        let is_using_bedrock = should_show_bedrock_icon_for_model(llm, scope, app);
-        let is_using_gemini_enterprise_agent_platform =
-            should_show_gemini_enterprise_agent_platform_icon_for_model(llm, scope, app);
         let byo_key_source = byo_key_source_for_model(llm, conversation, scope, app);
         let leading_icon = model_leading_icon(
             llm,
             ModelIconFlags {
                 is_custom_router,
                 is_auto,
-                is_using_bedrock,
-                is_using_gemini_enterprise: is_using_gemini_enterprise_agent_platform,
             },
         );
-        let is_using_cloud_host = is_using_bedrock || is_using_gemini_enterprise_agent_platform;
-        let credential_icon =
-            (!is_using_cloud_host && byo_key_source.is_some()).then_some(Icon::Key);
+        let credential_icon = byo_key_source.is_some().then_some(Icon::Key);
         Self {
             id: llm.id.clone(),
             upgrade_url: upgrade_url.to_owned(),
@@ -425,8 +411,6 @@ impl ModelSearchItem {
             description: llm.description.clone(),
             disable_reason: choice.disable_reason,
             is_auto,
-            is_using_bedrock,
-            is_using_gemini_enterprise_agent_platform,
             name_match_result: choice.name_match_result,
             score: choice.score,
             manage_api_key_mouse_state: Default::default(),
@@ -553,12 +537,7 @@ impl SearchItem for ModelSearchItem {
             row = row.with_child(Container::new(disabled_text).with_margin_left(6.).finish());
         }
 
-        if should_show_discount_chip(
-            self.discount_percentage,
-            self.credential_icon.is_some()
-                || self.is_using_bedrock
-                || self.is_using_gemini_enterprise_agent_platform,
-        ) {
+        if should_show_discount_chip(self.discount_percentage, self.credential_icon.is_some()) {
             let discount_percentage = self.discount_percentage.unwrap_or(0.);
             let chip = Container::new(
                 Text::new_inline(
@@ -627,18 +606,9 @@ impl SearchItem for ModelSearchItem {
         };
         let header = render_model_spec_header(title, description, app);
 
-        let uses_external_inference = self.is_using_bedrock
-            || self.is_using_gemini_enterprise_agent_platform
-            || self.byo_key_source.is_some();
+        let uses_external_inference = self.byo_key_source.is_some();
         let cost_row = if uses_external_inference {
-            let search_query = if self.is_using_bedrock {
-                "bedrock"
-            } else if self.is_using_gemini_enterprise_agent_platform {
-                "gemini enterprise"
-            } else {
-                "api"
-            }
-            .to_string();
+            let search_query = "api".to_string();
             let manage_label = self
                 .byo_key_source
                 .map_or("Manage", ByoKeySource::manage_button_label);
@@ -674,15 +644,7 @@ impl SearchItem for ModelSearchItem {
                 })
                 .finish();
             CostRow::BilledToProvider {
-                label: if self.is_auto
-                    && (self.is_using_bedrock || self.is_using_gemini_enterprise_agent_platform)
-                {
-                    AUTO_HOSTED_INFERENCE_LABEL
-                } else if self.is_using_bedrock {
-                    "Inference via Bedrock"
-                } else if self.is_using_gemini_enterprise_agent_platform {
-                    "Inference via Gemini Enterprise Agent Platform"
-                } else if let Some(source) = self.byo_key_source {
+                label: if let Some(source) = self.byo_key_source {
                     source.inference_label()
                 } else {
                     "Inference via API key"

@@ -350,7 +350,7 @@ impl RequestParams {
         let geap_binding: Option<::ai::api_keys::GeapMintBinding> = None;
         let api_keys = api_key_manager.api_keys_for_request(
             is_byo_enabled,
-            user_workspaces.is_aws_bedrock_credentials_enabled(scope, app),
+            false,
             geap_binding,
         );
         let is_custom_inference_enabled = user_workspaces.is_byo_endpoint_enabled(app)
