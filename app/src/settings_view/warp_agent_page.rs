@@ -5,8 +5,7 @@
 //! Enterprise, custom endpoints, custom routers) and the miscellaneous
 //! agent display settings.
 
-use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::ops::Not;
 #[cfg(feature = "local_fs")]
 use std::path::PathBuf;
@@ -26,7 +25,6 @@ use pathfinder_geometry::vector::vec2f;
 use settings::{Setting, ToggleableSetting};
 use strum::IntoEnumIterator;
 use uuid::Uuid;
-use warp_core::channel::ChannelState;
 use warp_core::context_flag::ContextFlag;
 use warp_core::features::FeatureFlag;
 use warp_core::ui::theme::color::internal_colors;
@@ -35,7 +33,7 @@ use warp_errors::report_if_error;
 use warpui::r#async::Timer;
 use warpui::elements::{
     Border, ChildAnchor, ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
-    Empty, Expanded, Flex, FormattedTextElement, HighlightedHyperlink, Hoverable, HyperlinkLens,
+    Empty, Flex, FormattedTextElement, HighlightedHyperlink, Hoverable, HyperlinkLens,
     HyperlinkUrl, MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning,
     ParentAnchor, ParentElement, ParentOffsetBounds, Radius, Shrinkable, Stack, Text,
 };
@@ -94,7 +92,7 @@ use crate::server::telemetry::{
 use crate::settings::{
     AIAutoDetectionEnabled, AICommandDenylist, AICommandPredictionEnabled, AISettings,
     AISettingsChangedEvent, AgentModeQuerySuggestionsEnabled, AutoApproveBypassesCommandDenylist,
-    AwsBedrockAutoLogin, AwsBedrockCredentialsEnabled, CanUseWarpCreditsForFallback,
+    CanUseWarpCreditsForFallback,
     EnableAiCommandSearchHashTrigger, GitOperationsAutogenEnabled, IncludeAgentCommandsInHistory, InputSettings,
     IntelligentAutosuggestionsEnabled, LongRunningCommandSubmissionMode, NLDInTerminalEnabled,
     NaturalLanguageAutosuggestionsEnabled, OrchestrationMessageDisplayMode, PromptSubmissionMode,

@@ -1619,16 +1619,6 @@ define_settings_group!(AISettings, settings: [
         private: true,
     }
     // Whether to use locally loaded AWS credentials for Bedrock-enabled requests.
-    aws_bedrock_credentials_enabled: AwsBedrockCredentialsEnabled {
-        type: bool,
-        default: false,
-        supported_platforms: SupportedPlatforms::DESKTOP,
-        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-        surface: settings::SettingSurfaces::GUI,
-        private: false,
-        toml_path: "cloud_platform.third_party_api_keys.aws_bedrock_credentials_enabled",
-        description: "Whether Warp should use your local AWS credentials for Bedrock-enabled requests.",
-    }
     // Whether to automatically run the AWS login command when Bedrock credentials are expired.
     //
     // When true, the configured login command will be run automatically without asking.
@@ -1670,16 +1660,6 @@ define_settings_group!(AISettings, settings: [
     // when the admin sets the GEAP host to RESPECT_USER_SETTING; ENFORCE bypasses it.
     // Prefer [`UserWorkspaces::is_gemini_enterprise_credentials_enabled`] to interpret
     // this setting.
-    gemini_enterprise_credentials_enabled: GeminiEnterpriseCredentialsEnabled {
-        type: bool,
-        default: false,
-        supported_platforms: SupportedPlatforms::DESKTOP,
-        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-        surface: settings::SettingSurfaces::GUI,
-        private: false,
-        toml_path: "cloud_platform.third_party_api_keys.gemini_enterprise_credentials_enabled",
-        description: "Whether Warp should route eligible requests through your workspace's Gemini Enterprise Google Cloud project.",
-    }
     // Whether or not the user wants agent mode requests to use their saved rules.
     memory_enabled: MemoryEnabled {
         type: bool,
@@ -2112,7 +2092,6 @@ define_settings_group!(AISettings, settings: [
         toml_path: "agents.warp_agent.other.show_conversation_history",
         description: "Whether conversation history appears in the tools panel.",
     }
-
 
     // Controls whether agent notifications (mailbox button, toasts, notification items) are shown.
     show_agent_notifications: ShowAgentNotifications {
