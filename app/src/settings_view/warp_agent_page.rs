@@ -73,7 +73,6 @@ use super::{
 };
 use crate::ai::AIRequestUsageModel;
 #[cfg(not(target_family = "wasm"))]
-use crate::ai::aws_credentials::refresh_local_chain_aws_credentials;
 use crate::ai::blocklist::agent_view::agent_input_footer::editor::{
     AgentToolbarEditorMode, AgentToolbarInlineEditor,
 };
@@ -2545,9 +2544,6 @@ pub enum WarpAgentPageAction {
     SetPromptSubmissionMode(PromptSubmissionMode),
     SetLongRunningCommandSubmissionMode(LongRunningCommandSubmissionMode),
     SignupAnonymousUser,
-    ToggleAwsBedrockAutoLogin,
-    ToggleAwsBedrockCredentialsEnabled,
-    RefreshAwsBedrockCredentials,
     ToggleCloudAgentComputerUse,
     ToggleFileBasedMcp,
     ToggleIncludeAgentCommandsInHistory,
@@ -2969,29 +2965,6 @@ impl TypedActionView for WarpAgentPageView {
             }
             WarpAgentPageAction::SignupAnonymousUser => {
                 ctx.emit(WarpAgentPageEvent::SignupAnonymousUser);
-            }
-            WarpAgentPageAction::ToggleAwsBedrockAutoLogin => {
-                AISettings::handle(ctx).update(ctx, |settings, ctx| {
-                    report_if_error!(settings.aws_bedrock_auto_login.toggle_and_save_value(ctx));
-                });
-                ctx.notify();
-            }
-            WarpAgentPageAction::ToggleAwsBedrockCredentialsEnabled => {
-                AISettings::handle(ctx).update(ctx, |settings, ctx| {
-                    report_if_error!(
-                        settings
-                            .aws_bedrock_credentials_enabled
-                            .toggle_and_save_value(ctx)
-                    );
-                });
-                ctx.notify();
-            }
-            WarpAgentPageAction::RefreshAwsBedrockCredentials => {
-                #[cfg(not(target_family = "wasm"))]
-                ApiKeyManager::handle(ctx).update(ctx, |manager, ctx| {
-                    refresh_local_chain_aws_credentials(manager, ctx);
-                });
-                ctx.notify();
             }
             WarpAgentPageAction::ToggleCloudAgentComputerUse => {
                 AISettings::handle(ctx).update(ctx, |settings, ctx| {
