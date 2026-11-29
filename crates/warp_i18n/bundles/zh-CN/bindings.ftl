@@ -288,7 +288,6 @@ binding-workspace-open-view-tree-debugger = 打开视图树调试器
 binding-workspace-debug-fte-view = [调试] 查看首次用户体验
 binding-workspace-debug-build-plan-migration-modal = [调试] 打开 Build 方案迁移弹窗
 binding-workspace-debug-reset-build-plan-migration = [调试] 重置 Build 方案迁移弹窗状态
-binding-workspace-debug-reset-aws-bedrock-banner = [调试] 取消隐藏 AWS 登录横幅
 binding-workspace-debug-open-oz-launch-modal = [调试] 打开 Oz 启动弹窗
 binding-workspace-debug-reset-oz-launch-modal = [调试] 重置 Oz 启动弹窗状态
 binding-workspace-debug-open-openwarp-launch-modal = [调试] 打开 OpenWarp 启动弹窗

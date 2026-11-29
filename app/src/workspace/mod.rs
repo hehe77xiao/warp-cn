@@ -199,12 +199,6 @@ pub fn init(app: &mut AppContext) {
             // Debug actions (command palette only)
             app.register_editable_bindings([
                 EditableBinding::new(
-                    "workspace:debug_reset_aws_bedrock_login_banner_dismissed",
-                    BindingDescription::fluent("binding-workspace-debug-reset-aws-bedrock-banner"),
-                    WorkspaceAction::DebugResetAwsBedrockLoginBannerDismissed,
-                )
-                .with_context_predicate(id!("Workspace")),
-                EditableBinding::new(
                     "workspace:open_oz_launch_modal",
                     BindingDescription::fluent("binding-workspace-debug-open-oz-launch-modal"),
                     WorkspaceAction::OpenOzLaunchModal,

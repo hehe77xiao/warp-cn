@@ -288,7 +288,6 @@ binding-workspace-open-view-tree-debugger = Open view tree debugger
 binding-workspace-debug-fte-view = [Debug] View first-time user experience
 binding-workspace-debug-build-plan-migration-modal = [Debug] Open Build Plan Migration Modal
 binding-workspace-debug-reset-build-plan-migration = [Debug] Reset Build Plan Migration Modal State
-binding-workspace-debug-reset-aws-bedrock-banner = [Debug] Un-dismiss AWS login banner
 binding-workspace-debug-open-oz-launch-modal = [Debug] Open Oz Launch Modal
 binding-workspace-debug-reset-oz-launch-modal = [Debug] Reset Oz Launch Modal State
 binding-workspace-debug-open-openwarp-launch-modal = [Debug] Open OpenWarp Launch Modal
