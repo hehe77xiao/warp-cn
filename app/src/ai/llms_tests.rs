@@ -1,6 +1,5 @@
 use std::cell::Cell;
 use std::rc::Rc;
-use std::sync::Arc;
 
 use warpui::App;
 
@@ -13,18 +12,11 @@ use crate::cloud_object::model::persistence::CloudModel;
 use crate::network::NetworkStatus;
 use crate::server::cloud_objects::update_manager::UpdateManager;
 use crate::server::server_api::ServerApiProvider;
-use crate::server::server_api::team::MockTeamClient;
-use crate::server::server_api::workspace::MockWorkspaceClient;
 use crate::server::sync_queue::SyncQueue;
-use crate::settings::PrivacySettings;
 use crate::terminal::input::models::query_model_picker_choices;
 use crate::test_util::settings::initialize_settings_for_tests;
-use crate::workspaces::team::Team;
 use crate::workspaces::team_tester::TeamTesterStatus;
-use crate::workspaces::user_workspaces::{
-    TeamContextForOperation, TeamlessScopeForTest, UserWorkspaces,
-};
-use crate::workspaces::workspace::Workspace;
+use crate::workspaces::user_workspaces::{TeamlessScopeForTest, UserWorkspaces};
 use crate::{LaunchMode, TuiEntryPoint};
 
 // -- DisableReason::should_clear_preference tests --
@@ -615,14 +607,11 @@ fn with_model_picker_query_test_context(
             None,
         )
         .expect("choices are non-empty");
-        UserWorkspaces::handle(&app).update(&mut app, |workspaces, _| {
-            workspaces.set_workspaceless_models_by_feature(ModelsByFeature {
-                agent_mode,
-                ..Default::default()
-            });
+        let mut preferences = LLMPreferences::for_test(Vec::new());
+        preferences.set_models_by_feature_for_test(ModelsByFeature {
+            agent_mode,
+            ..Default::default()
         });
-
-        let preferences = LLMPreferences::for_test(Vec::new());
         app.read(|app_ctx| {
             f(&preferences, &scope(app_ctx), app_ctx);
         });
@@ -741,124 +730,6 @@ fn reconcile_preserves_custom_models_saved_on_execution_profile() {
             assert_eq!(
                 profile.data().cli_agent_model.as_ref(),
                 Some(&custom_model_id)
-            );
-        });
-    });
-}
-
-#[test]
-fn team_catalog_hydration_preserves_shared_profile_and_resolves_against_active_team() {
-    App::test((), |mut app| async move {
-        initialize_settings_for_tests(&mut app);
-        app.add_singleton_model(|_| ServerApiProvider::new_for_test());
-        app.add_singleton_model(|_| AuthStateProvider::new_for_test());
-        app.add_singleton_model(AuthManager::new_for_test);
-        app.add_singleton_model(|_| NetworkStatus::new());
-        app.add_singleton_model(CloudModel::mock);
-        app.add_singleton_model(TeamTesterStatus::mock);
-        app.add_singleton_model(SyncQueue::mock);
-        app.add_singleton_model(UpdateManager::mock);
-        app.add_singleton_model(PrivacySettings::mock);
-        app.add_singleton_model(|_| TemplatableMCPServerManager::default());
-
-        let fable_id = LLMId::from("claude-5-1-fable");
-        let mut enabled_fable = server_llm(fable_id.as_str(), None);
-        enabled_fable.context_window.is_configurable = true;
-        let mut disabled_fable = server_llm(fable_id.as_str(), Some(DisableReason::AdminDisabled));
-        disabled_fable.context_window.is_configurable = true;
-        let enabled_models = ModelsByFeature {
-            agent_mode: available(
-                "auto-genius",
-                vec![server_llm("auto-genius", None), enabled_fable],
-            ),
-            ..Default::default()
-        };
-        let disabled_models = ModelsByFeature {
-            agent_mode: available(
-                "auto-genius",
-                vec![server_llm("auto-genius", None), disabled_fable],
-            ),
-            ..Default::default()
-        };
-        let engineering_team_uid = ServerId::from(101);
-        let disabled_team_uid = ServerId::from(102);
-        let engineering_team = Team::from_local_cache(
-            engineering_team_uid,
-            "Engineering".to_string(),
-            None,
-            None,
-            None,
-            Some(enabled_models.clone()),
-        );
-        let disabled_team = Team::from_local_cache(
-            disabled_team_uid,
-            "Disabled team".to_string(),
-            None,
-            None,
-            None,
-            Some(disabled_models.clone()),
-        );
-        let workspace = Workspace::from_local_cache(
-            ServerId::from(100).into(),
-            "Warp".to_string(),
-            Some(vec![engineering_team, disabled_team]),
-            Some(disabled_models.clone()),
-        );
-        let refreshed_workspace = workspace.clone();
-        app.add_singleton_model(|ctx| {
-            UserWorkspaces::mock(
-                Arc::new(MockTeamClient::new()),
-                Arc::new(MockWorkspaceClient::new()),
-                vec![workspace],
-                ctx,
-            )
-        });
-        let profiles_model = app.add_singleton_model(|ctx| {
-            AIExecutionProfilesModel::new(&LaunchMode::new_for_unit_test(), ctx)
-        });
-        let llm_preferences = app.add_singleton_model(LLMPreferences::new);
-        let profile_id = profiles_model.read(&app, |profiles, _| profiles.default_profile_id());
-        profiles_model.update(&mut app, |profiles, ctx| {
-            profiles.set_base_model(&profile_id, Some(fable_id.clone()), ctx);
-            profiles.set_context_window_limit(&profile_id, Some(200_000), ctx);
-        });
-        UserWorkspaces::handle(&app).update(&mut app, |workspaces, ctx| {
-            workspaces.update_workspaces(vec![refreshed_workspace], ctx);
-        });
-
-        let engineering_scope = TeamContextForOperation::new_for_test(engineering_team_uid);
-        let disabled_scope = TeamContextForOperation::new_for_test(disabled_team_uid);
-        llm_preferences.read(&app, |preferences, ctx| {
-            assert_eq!(
-                preferences
-                    .get_active_base_model(&engineering_scope, ctx, None)
-                    .id,
-                fable_id
-            );
-            assert_eq!(
-                preferences
-                    .get_active_base_model(&disabled_scope, ctx, None)
-                    .id
-                    .as_str(),
-                "auto-genius"
-            );
-            let disabled_fable = preferences
-                .get_base_llm_choices_for_agent_mode(&disabled_scope, ctx)
-                .find(|llm| llm.id == fable_id)
-                .expect("the preferred model should remain visible on the disabled team");
-            assert_eq!(
-                disabled_fable.disable_reason,
-                Some(DisableReason::AdminDisabled)
-            );
-        });
-        profiles_model.read(&app, |profiles, ctx| {
-            assert_eq!(
-                profiles.default_profile(ctx).data().base_model.as_ref(),
-                Some(&fable_id)
-            );
-            assert_eq!(
-                profiles.default_profile(ctx).data().context_window_limit,
-                Some(200_000)
             );
         });
     });
@@ -1158,7 +1029,7 @@ fn agent_llm(id: &str, display_name: &str) -> LLMInfo {
 
 /// Preferences whose agent-mode models are a server-style list with an
 /// `"auto"` default plus one concrete model.
-fn preferences_for_profile_model_tests(ctx: &mut ModelContext<LLMPreferences>) -> LLMPreferences {
+fn preferences_for_profile_model_tests() -> LLMPreferences {
     let agent_mode = AvailableLLMs::new(
         "auto".into(),
         vec![
@@ -1168,13 +1039,12 @@ fn preferences_for_profile_model_tests(ctx: &mut ModelContext<LLMPreferences>) -
         None,
     )
     .expect("choices are non-empty");
-    UserWorkspaces::handle(ctx).update(ctx, |workspaces, _| {
-        workspaces.set_workspaceless_models_by_feature(ModelsByFeature {
-            agent_mode,
-            ..Default::default()
-        });
+    let mut preferences = LLMPreferences::for_test(Vec::new());
+    preferences.set_models_by_feature_for_test(ModelsByFeature {
+        agent_mode,
+        ..Default::default()
     });
-    LLMPreferences::for_test(Vec::new())
+    preferences
 }
 
 #[cfg(not(target_family = "wasm"))]
@@ -1202,25 +1072,24 @@ fn with_computer_use_test_context(f: impl FnOnce(&mut App) + 'static) {
                 ctx,
             )
         });
-        app.add_singleton_model(|ctx| {
-            UserWorkspaces::handle(ctx).update(ctx, |workspaces, _| {
-                workspaces.set_workspaceless_models_by_feature(ModelsByFeature {
-                    computer_use: Some(
-                        AvailableLLMs::new(
-                            "computer-use-agent-auto".into(),
-                            vec![
-                                agent_llm("computer-use-agent-auto", "auto"),
-                                agent_llm("computer-use-model", "selected"),
-                                agent_llm("profile-model", "profile"),
-                            ],
-                            None,
-                        )
-                        .unwrap(),
-                    ),
-                    ..Default::default()
-                });
+        app.add_singleton_model(|_| {
+            let mut preferences = LLMPreferences::for_test(Vec::new());
+            preferences.set_models_by_feature_for_test(ModelsByFeature {
+                computer_use: Some(
+                    AvailableLLMs::new(
+                        "computer-use-agent-auto".into(),
+                        vec![
+                            agent_llm("computer-use-agent-auto", "auto"),
+                            agent_llm("computer-use-model", "selected"),
+                            agent_llm("profile-model", "profile"),
+                        ],
+                        None,
+                    )
+                    .unwrap(),
+                ),
+                ..Default::default()
             });
-            LLMPreferences::for_test(Vec::new())
+            preferences
         });
         f(&mut app);
     });
@@ -1499,11 +1368,7 @@ fn resetting_session_model_overrides_restores_the_agent_mode_profile_model() {
         let preferences = LLMPreferences::handle(app);
         let terminal_view_id = EntityId::new();
         preferences.update(app, |preferences, ctx| {
-            preferences.add_agent_mode_model_for_test(
-                &TeamlessScopeForTest,
-                agent_llm("claude-opus", "Opus"),
-                ctx,
-            );
+            preferences.add_agent_mode_model_for_test(agent_llm("claude-opus", "Opus"));
             preferences.set_agent_mode_llm_override(
                 &TeamlessScopeForTest,
                 terminal_view_id,
@@ -1587,7 +1452,7 @@ fn updating_active_profile_base_model_persists_and_updates_resolution() {
                 ctx,
             )
         });
-        let preferences = app.add_singleton_model(preferences_for_profile_model_tests);
+        let preferences = app.add_singleton_model(|_| preferences_for_profile_model_tests());
         let surface_id = EntityId::new();
         let profile_id = profiles.read(&app, |profiles, ctx| {
             profiles.active_profile(Some(surface_id), ctx).id().clone()
@@ -1645,8 +1510,8 @@ fn selecting_a_custom_profile_default_clears_the_session_override() {
             AIExecutionProfilesModel::new(&LaunchMode::new_for_unit_test(), ctx)
         });
         let custom_model_id = LLMId::from("custom-endpoint");
-        let preferences = app.add_singleton_model(|ctx| {
-            let mut preferences = preferences_for_profile_model_tests(ctx);
+        let preferences = app.add_singleton_model(|_| {
+            let mut preferences = preferences_for_profile_model_tests();
             preferences
                 .custom_llms
                 .push(agent_llm(custom_model_id.as_str(), "Custom Endpoint"));
@@ -1712,7 +1577,7 @@ fn explicit_child_model_pin_preserves_gui_behavior_and_only_emits_for_effective_
         let profiles = app.add_singleton_model(|ctx| {
             AIExecutionProfilesModel::new(&LaunchMode::new_for_unit_test(), ctx)
         });
-        let preferences = app.add_singleton_model(preferences_for_profile_model_tests);
+        let preferences = app.add_singleton_model(|_| preferences_for_profile_model_tests());
         let active_model_events = Rc::new(Cell::new(0));
         let captured_events = active_model_events.clone();
         app.update(|ctx| {

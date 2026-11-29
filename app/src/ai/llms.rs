@@ -74,8 +74,7 @@ fn is_using_chatgpt_subscription_for_provider_in_conversation(
     conversation: Option<&AIConversation>,
     app: &AppContext,
 ) -> bool {
-    if !matches!(provider, LLMProvider::OpenAI)
-        || !crate::plan::policy::is_byo_api_key_enabled(app)
+    if !matches!(provider, LLMProvider::OpenAI) || !crate::plan::policy::is_byo_api_key_enabled(app)
     {
         return false;
     }
@@ -238,11 +237,6 @@ pub fn model_leading_icon(llm: &LLMInfo, flags: ModelIconFlags) -> Icon {
     }
 }
 
-/// Key for cached LLM metadata in user preferences.
-///
-/// Note: this key used to store a single [`AvailableLLMs`]
-/// but was migrated to store a full [`ModelsByFeature`].
-pub const MODELS_BY_FEATURE_CACHE_KEY: &str = "AvailableLLMs";
 const CUSTOM_ENDPOINT_USAGE_FALLBACK_LABEL: &str = "Custom endpoint";
 const CLOUD_FALLBACK_OZ_MODEL_ID: &str = "auto";
 
@@ -802,6 +796,10 @@ pub struct LLMPreferences {
     /// Whether the server held delegated ChatGPT credentials as of the last observed
     /// connection update. `None` until the server has reported a status at least once.
     last_seen_chatgpt_subscription_connected: Option<bool>,
+    /// The model catalog the app serves, per feature. Fork: teams and workspaces do not exist,
+    /// so this is one local store rather than a per-team resolution; it is filled by the
+    /// catalog fetch in `on_server_update` and falls back to the type default until then.
+    models_by_feature: ModelsByFeature,
 }
 
 impl LLMPreferences {
@@ -850,6 +848,7 @@ impl LLMPreferences {
             custom_llms,
             custom_model_routers: Vec::new(),
             last_seen_chatgpt_subscription_connected: None,
+            models_by_feature: ModelsByFeature::default(),
         };
 
         // Seed from any already-loaded local config (the async load emits
@@ -884,8 +883,7 @@ impl LLMPreferences {
         app: &'a AppContext,
         terminal_view_id: Option<EntityId>,
     ) -> &'a LLMInfo {
-        let models_by_feature =
-            UserWorkspaces::as_ref(app).feature_model_choice_for_team_uid(team_uid);
+        let models_by_feature = &self.models_by_feature;
         if let Some(terminal_view_id) = terminal_view_id {
             let raw_override = self.base_llm_for_terminal_view.get(&terminal_view_id);
             if let Some(llm_id) = raw_override
@@ -911,7 +909,7 @@ impl LLMPreferences {
         app: &'a AppContext,
         terminal_view_id: Option<EntityId>,
     ) -> &'a LLMInfo {
-        let models_by_feature = UserWorkspaces::as_ref(app).feature_model_choice_for_scope(scope);
+        let models_by_feature = &self.models_by_feature;
         if let Some(terminal_view_id) = terminal_view_id {
             let raw_override = self.base_llm_for_terminal_view.get(&terminal_view_id);
             if let Some(llm_id) = raw_override
@@ -943,8 +941,7 @@ impl LLMPreferences {
         terminal_view_id: Option<EntityId>,
     ) -> &'a LLMInfo {
         let profile = AIExecutionProfilesModel::as_ref(app).active_profile(terminal_view_id, app);
-        let models_by_feature =
-            UserWorkspaces::as_ref(app).feature_model_choice_for_team_uid(team_uid);
+        let models_by_feature = &self.models_by_feature;
 
         profile
             .data()
@@ -1016,7 +1013,7 @@ impl LLMPreferences {
         terminal_view_id: Option<EntityId>,
     ) -> &'a LLMInfo {
         let profile = AIExecutionProfilesModel::as_ref(app).active_profile(terminal_view_id, app);
-        let models_by_feature = UserWorkspaces::as_ref(app).feature_model_choice_for_scope(scope);
+        let models_by_feature = &self.models_by_feature;
 
         profile
             .data()
@@ -1059,8 +1056,7 @@ impl LLMPreferences {
         app: &'a AppContext,
     ) -> impl Iterator<Item = &'a LLMInfo> + use<'a> {
         let routers_enabled = FeatureFlag::CustomModelRouters.is_enabled();
-        UserWorkspaces::as_ref(app)
-            .feature_model_choice_for_team_uid(team_uid)
+        self.models_by_feature
             .agent_mode
             .choices
             .iter()
@@ -1074,16 +1070,13 @@ impl LLMPreferences {
     }
 
     #[cfg(any(test, feature = "test-util"))]
-    pub fn add_agent_mode_model_for_test(
-        &mut self,
-        scope: &(impl TeamScope + ?Sized),
-        llm: LLMInfo,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        let team_uid = scope.team_uid();
-        UserWorkspaces::handle(ctx).update(ctx, |workspaces, _| {
-            workspaces.add_agent_mode_model_for_test_for_team_uid(team_uid, llm);
-        });
+    pub fn add_agent_mode_model_for_test(&mut self, llm: LLMInfo) {
+        self.models_by_feature.agent_mode.push_choice_for_test(llm);
+    }
+
+    #[cfg(any(test, feature = "test-util"))]
+    pub fn set_models_by_feature_for_test(&mut self, models: ModelsByFeature) {
+        self.models_by_feature = models;
     }
 
     /// Returns the set of LLMs available for coding.
@@ -1094,8 +1087,7 @@ impl LLMPreferences {
     ) -> impl Iterator<Item = &'a LLMInfo> + use<'a, S> {
         // Don't show admin-disabled models in the dropdown
         let routers_enabled = FeatureFlag::CustomModelRouters.is_enabled();
-        UserWorkspaces::as_ref(app)
-            .feature_model_choice_for_scope(scope)
+        self.models_by_feature
             .coding
             .choices
             .iter()
@@ -1173,12 +1165,11 @@ impl LLMPreferences {
 
     /// Helper to get the AvailableLLMs for cli_agent, falling back to agent_mode.
     fn get_cli_agent_available<'a>(
-        &self,
+        &'a self,
         team_uid: Option<ServerId>,
         app: &'a AppContext,
     ) -> &'a AvailableLLMs {
-        let models_by_feature =
-            UserWorkspaces::as_ref(app).feature_model_choice_for_team_uid(team_uid);
+        let models_by_feature = &self.models_by_feature;
         models_by_feature
             .cli_agent
             .as_ref()
@@ -1187,7 +1178,7 @@ impl LLMPreferences {
 
     /// Returns the set of LLMs available for computer use agent.
     pub fn get_computer_use_llm_choices<'a>(
-        &self,
+        &'a self,
         scope: &(impl TeamScope + ?Sized),
         app: &'a AppContext,
     ) -> impl Iterator<Item = &'a LLMInfo> {
@@ -1260,13 +1251,12 @@ impl LLMPreferences {
     /// Helper to get the AvailableLLMs for computer_use.
     /// Falls back to a computer-use-specific default if None.
     fn get_computer_use_available<'a>(
-        &self,
+        &'a self,
         team_uid: Option<ServerId>,
         app: &'a AppContext,
     ) -> &'a AvailableLLMs {
         static DEFAULT: OnceLock<AvailableLLMs> = OnceLock::new();
-        UserWorkspaces::as_ref(app)
-            .feature_model_choice_for_team_uid(team_uid)
+        self.models_by_feature
             .computer_use
             .as_ref()
             .unwrap_or_else(|| DEFAULT.get_or_init(default_computer_use_llms))
@@ -1276,18 +1266,8 @@ impl LLMPreferences {
     /// Falls back to the user's custom-endpoint LLMs when the id isn't a server-known model
     /// id (e.g. when it's a `config_key` UUID).
     pub fn get_llm_info<'a>(&'a self, id: &LLMId, app: &'a AppContext) -> Option<&'a LLMInfo> {
-        let workspaces = UserWorkspaces::as_ref(app);
-        workspaces
-            .current_workspace()
-            .map(|workspace| workspace.teams.iter())
-            .into_iter()
-            .flatten()
-            .find_map(|team| team.feature_model_choice.info_for_id(id))
-            .or_else(|| {
-                workspaces
-                    .feature_model_choice_for_team_uid(None)
-                    .info_for_id(id)
-            })
+        self.models_by_feature
+            .info_for_id(id)
             .or_else(|| self.custom_llm_info_for_id(id))
             .or_else(|| self.custom_router_llm_info_for_id(id))
     }
@@ -1619,12 +1599,7 @@ impl LLMPreferences {
         scope: &(impl TeamScope + ?Sized),
         app: &'a AppContext,
     ) -> &'a LLMInfo {
-        self.fallback_llm_info(
-            &UserWorkspaces::as_ref(app)
-                .feature_model_choice_for_scope(scope)
-                .agent_mode,
-            app,
-        )
+        self.fallback_llm_info(&self.models_by_feature.agent_mode, app)
     }
 
     pub fn get_default_base_model_for_team_uid<'a>(
@@ -1632,12 +1607,7 @@ impl LLMPreferences {
         team_uid: Option<ServerId>,
         app: &'a AppContext,
     ) -> &'a LLMInfo {
-        self.fallback_llm_info(
-            &UserWorkspaces::as_ref(app)
-                .feature_model_choice_for_team_uid(team_uid)
-                .agent_mode,
-            app,
-        )
+        self.fallback_llm_info(&self.models_by_feature.agent_mode, app)
     }
 
     /// Returns the effective default coding model as a fallback
@@ -1647,23 +1617,16 @@ impl LLMPreferences {
         scope: &(impl TeamScope + ?Sized),
         app: &'a AppContext,
     ) -> &'a LLMInfo {
-        self.fallback_llm_info(
-            &UserWorkspaces::as_ref(app)
-                .feature_model_choice_for_scope(scope)
-                .coding,
-            app,
-        )
+        self.fallback_llm_info(&self.models_by_feature.coding, app)
     }
 
     /// Returns the preferred Codex model, if set by the server.
     pub fn get_preferred_codex_model<'a>(
-        &self,
+        &'a self,
         scope: &(impl TeamScope + ?Sized),
         app: &'a AppContext,
     ) -> Option<&'a LLMInfo> {
-        let agent_mode = &UserWorkspaces::as_ref(app)
-            .feature_model_choice_for_scope(scope)
-            .agent_mode;
+        let agent_mode = &self.models_by_feature.agent_mode;
         agent_mode
             .preferred_codex_model_id
             .as_ref()
@@ -1703,11 +1666,7 @@ impl LLMPreferences {
         id: &LLMId,
         app: &AppContext,
     ) -> bool {
-        UserWorkspaces::as_ref(app)
-            .feature_model_choice_for_scope(scope)
-            .agent_mode
-            .info_for_id(id)
-            .is_some()
+        self.models_by_feature.agent_mode.info_for_id(id).is_some()
     }
 
     /// Creates a pane-level override for the Agent Mode LLM.
@@ -1870,12 +1829,7 @@ impl LLMPreferences {
         terminal_view_id: Option<EntityId>,
         ctx: &mut ModelContext<Self>,
     ) {
-        let new_value = if preferred_llm_id
-            == &UserWorkspaces::as_ref(ctx)
-                .feature_model_choice_for_scope(scope)
-                .coding
-                .default_id
-        {
+        let new_value = if preferred_llm_id == &self.models_by_feature.coding.default_id {
             None
         } else {
             Some(preferred_llm_id.clone())
@@ -1965,9 +1919,7 @@ impl LLMPreferences {
             async move { ai_api_client.get_feature_model_choices().await },
             move |me, result, ctx| match result {
                 Ok(update) => {
-                    if update
-                        != *UserWorkspaces::as_ref(ctx).feature_model_choice_for_team_uid(team_uid)
-                    {
+                    if update != me.models_by_feature {
                         me.on_server_update(team_uid, update, ctx);
                     }
                     // Clear the flag; on_server_update also clears it but may be skipped
@@ -1991,9 +1943,7 @@ impl LLMPreferences {
             async move { ai_api_client.get_free_available_models(None).await },
             |me, result, ctx| match result {
                 Ok(update) => {
-                    if update
-                        != *UserWorkspaces::as_ref(ctx).feature_model_choice_for_team_uid(None)
-                    {
+                    if update != me.models_by_feature {
                         me.on_server_update(None, update, ctx);
                     }
                 }
@@ -2020,9 +1970,7 @@ impl LLMPreferences {
                 async move { crate::server::direct_backend::model_catalog::fetch_dynamic_catalog().await },
                 move |me, opt, ctx| match opt {
                     Some(Ok(update)) => {
-                        let current = UserWorkspaces::as_ref(ctx)
-                            .feature_model_choice_for_team_uid(team_uid)
-                            .clone();
+                        let current = me.models_by_feature.clone();
                         if update != current {
                             me.on_server_update(team_uid, update, ctx);
                         }
@@ -2109,14 +2057,10 @@ impl LLMPreferences {
         // Clear the unavailable flag on every successful model-list update.
         self.set_agent_mode_models_unavailable_for_team_uid(team_uid, false);
 
-        let old = UserWorkspaces::as_ref(ctx)
-            .feature_model_choice_for_team_uid(team_uid)
-            .clone();
+        let old = self.models_by_feature.clone();
         let has_existing_persisted_config = old != ModelsByFeature::default();
 
-        UserWorkspaces::handle(ctx).update(ctx, |workspaces, _| {
-            workspaces.set_feature_model_choice_for_team_uid(team_uid, update);
-        });
+        self.models_by_feature = update;
 
         self.reconcile_disabled_model_preferences(team_uid, ctx);
 
@@ -2128,12 +2072,8 @@ impl LLMPreferences {
             self.reconcile_stale_custom_router_selection(ctx);
         }
 
-        let new_choices = get_new_agent_mode_choices(
-            &old.agent_mode,
-            &UserWorkspaces::as_ref(ctx)
-                .feature_model_choice_for_team_uid(team_uid)
-                .agent_mode,
-        );
+        let new_choices =
+            get_new_agent_mode_choices(&old.agent_mode, &self.models_by_feature.agent_mode);
         if !new_choices.is_empty() {
             self.last_update = Some(AvailableLLMsUpdate {
                 new_choices,
@@ -2171,9 +2111,7 @@ impl LLMPreferences {
         team_uid: Option<ServerId>,
         ctx: &mut ModelContext<Self>,
     ) {
-        let models_by_feature = UserWorkspaces::as_ref(ctx)
-            .feature_model_choice_for_team_uid(team_uid)
-            .clone();
+        let models_by_feature = self.models_by_feature.clone();
         let profiles_model = AIExecutionProfilesModel::handle(ctx);
         profiles_model.update(ctx, |profiles, ctx| {
             for profile_id in profiles.get_all_profile_ids() {
@@ -2341,6 +2279,7 @@ impl LLMPreferences {
             custom_llms,
             custom_model_routers: Vec::new(),
             last_seen_chatgpt_subscription_connected: None,
+            models_by_feature: ModelsByFeature::default(),
         }
     }
 }

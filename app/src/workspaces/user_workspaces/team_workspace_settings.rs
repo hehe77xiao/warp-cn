@@ -13,7 +13,6 @@
 //! plan's own BYO entitlement.
 
 use std::rc::Rc;
-use std::sync::OnceLock;
 
 use regex::Regex;
 use settings::Setting;
@@ -26,9 +25,7 @@ use super::SoleTeamError;
 use super::UserWorkspaces;
 #[cfg(not(target_family = "wasm"))]
 use crate::ai::ambient_agents::task::TaskScope;
-#[cfg(any(test, feature = "test-util"))]
-use crate::ai::llms::LLMInfo;
-use crate::ai::llms::{LLMId, LLMProvider, ModelsByFeature};
+use crate::ai::llms::{LLMId, LLMProvider};
 use crate::server::ids::ServerId;
 use crate::settings::AgentModeCommandExecutionPredicate;
 use crate::workspaces::gql_convert::ToAgentModeCommandExecutionPredicates;
@@ -546,78 +543,6 @@ impl UserWorkspaces {
             |workspace| workspace.settings.ai_autonomy_settings.clone(),
             AiAutonomySettings::default(),
         )
-    }
-
-    pub(crate) fn feature_model_choice_for_scope<S: TeamScope + ?Sized>(
-        &self,
-        scope: &S,
-    ) -> &ModelsByFeature {
-        static DEFAULT: OnceLock<ModelsByFeature> = OnceLock::new();
-        self.scoped_or_workspace_setting(
-            scope,
-            |team| &team.feature_model_choice,
-            |workspace| &workspace.feature_model_choice,
-            self.workspaceless_models_by_feature
-                .as_ref()
-                .unwrap_or_else(|| DEFAULT.get_or_init(ModelsByFeature::default)),
-        )
-    }
-
-    pub(crate) fn feature_model_choice_for_team_uid(
-        &self,
-        team_uid: Option<ServerId>,
-    ) -> &ModelsByFeature {
-        self.feature_model_choice_for_scope(&TeamContextForOperation { team_uid })
-    }
-
-    pub(crate) fn set_feature_model_choice_for_team_uid(
-        &mut self,
-        team_uid: Option<ServerId>,
-        models: ModelsByFeature,
-    ) {
-        match team_uid {
-            Some(team_uid) => {
-                if let Some(workspace) = self.current_workspace_mut()
-                    && let Some(team) = workspace.teams.iter_mut().find(|t| t.uid == team_uid)
-                {
-                    team.feature_model_choice = models;
-                }
-            }
-            None => match self.current_workspace_mut() {
-                Some(workspace) => workspace.feature_model_choice = models,
-                None => self.set_workspaceless_models_by_feature(models),
-            },
-        }
-    }
-
-    #[cfg(any(test, feature = "test-util"))]
-    pub(crate) fn add_agent_mode_model_for_test_for_team_uid(
-        &mut self,
-        team_uid: Option<ServerId>,
-        llm: LLMInfo,
-    ) {
-        match team_uid {
-            Some(team_uid) => {
-                if let Some(workspace) = self.current_workspace_mut()
-                    && let Some(team) = workspace.teams.iter_mut().find(|t| t.uid == team_uid)
-                {
-                    team.feature_model_choice
-                        .agent_mode
-                        .push_choice_for_test(llm);
-                }
-            }
-            None => match self.current_workspace_mut() {
-                Some(workspace) => workspace
-                    .feature_model_choice
-                    .agent_mode
-                    .push_choice_for_test(llm),
-                None => self
-                    .workspaceless_models_by_feature
-                    .get_or_insert_with(ModelsByFeature::default)
-                    .agent_mode
-                    .push_choice_for_test(llm),
-            },
-        }
     }
 
     /// The organization-managed command denylist a sandboxed agent must obey, for `scope`'s
