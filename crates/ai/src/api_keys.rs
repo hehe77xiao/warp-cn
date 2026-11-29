@@ -597,19 +597,8 @@ pub struct ApiKeyManager {
     /// refresh is running. Always cleared when the refresh finishes.
     #[cfg(not(target_family = "wasm"))]
     pub(crate) grok_refresh_waiters: Option<Vec<oneshot::Sender<GrokRefreshOutcome>>>,
-    /// Coordinates request-time GEAP refreshes. Installed by the mint kickoff
-    /// itself (see `install_geap_refresh_waiter`) immediately before the state
-    /// transitions to `Refreshing`, and taken when the mint completes, so
-    /// `Some` means a mint is in flight *by construction* rather than by
-    /// convention. Holds the completion senders for requests blocked on it;
-    /// may be empty for a proactive mint with no waiters.
-    #[cfg(not(target_family = "wasm"))]
-    /// When the last GEAP mint failed, if one has. The timestamp is what
-    /// suppresses repeated request-time waits.
-    #[cfg(not(target_family = "wasm"))]
     pub(crate) aws_credentials_state: AwsCredentialsState,
     aws_credentials_refresh_strategy: AwsCredentialsRefreshStrategy,
-    /// In-memory Gemini Enterprise (GEAP) credential state.
     secure_storage_write_version: u64,
     grok_secure_storage_write_version: u64,
 }
