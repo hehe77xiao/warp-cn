@@ -158,7 +158,7 @@ impl TuiApiKeysMenuModel {
     fn start_grok_oauth(&mut self, ctx: &mut ModelContext<Self>) {
         let policy_error = if !FeatureFlag::SuperGrok.is_enabled() {
             Some("Grok subscriptions aren't available in this build.")
-        } else if !UserWorkspaces::as_ref(ctx).is_byo_api_key_enabled(ctx) {
+        } else if !warp::tui_export::plan_policy::is_byo_api_key_enabled(ctx) {
             Some("Grok subscriptions require BYOK access for this workspace.")
         } else if !self.member_byo_keys_allowed() {
             Some("Your organization doesn't allow member-provided credentials.")

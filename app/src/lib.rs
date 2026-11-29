@@ -1812,11 +1812,11 @@ pub(crate) fn initialize_app(
             use crate::workspaces::user_workspaces::UserWorkspacesEvent;
             ctx.subscribe_to_model(&UserWorkspaces::handle(ctx), |manager, _, event, ctx| {
                 if matches!(event, UserWorkspacesEvent::TeamsChanged) {
-                    let allowed = UserWorkspaces::as_ref(ctx).is_byo_api_key_enabled(ctx);
+                    let allowed = crate::plan::policy::is_byo_api_key_enabled(ctx);
                     manager.set_grok_refresh_allowed(allowed, ctx);
                 }
             });
-            let allowed = UserWorkspaces::as_ref(ctx).is_byo_api_key_enabled(ctx);
+            let allowed = crate::plan::policy::is_byo_api_key_enabled(ctx);
             manager.set_grok_refresh_allowed(allowed, ctx);
         }
         manager

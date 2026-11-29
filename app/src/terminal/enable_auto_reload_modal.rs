@@ -161,8 +161,7 @@ impl EnableAutoReloadModalBody {
             .map(|opts| opts.to_vec())
             .unwrap_or_default();
 
-        let premium_bps = UserWorkspaces::as_ref(ctx)
-            .purchase_policy()
+        let premium_bps = crate::plan::policy::purchase_policy()
             .map_or(0, |policy| policy.effective_premium_bps());
         let unit = usage_display_unit(ctx);
         let base_rate = self

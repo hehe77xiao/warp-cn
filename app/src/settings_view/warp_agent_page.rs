@@ -566,8 +566,8 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
             )
             .with_group(bindings::BindingGroup::WarpAi)
             .is_supported_on_current_platform(
-                UserWorkspaces::as_ref(app).is_byo_api_key_enabled(app)
-                    || UserWorkspaces::as_ref(app).is_byo_endpoint_enabled(app),
+                crate::plan::policy::is_byo_api_key_enabled(app)
+                    || crate::plan::policy::is_byo_endpoint_enabled(app),
             ),
         ],
         app,
@@ -1535,7 +1535,7 @@ impl WarpAgentPageView {
         }
         let workspaces = UserWorkspaces::as_ref(ctx);
         let team_scope = workspaces.team_context_for_view(ctx);
-        workspaces.is_byo_endpoint_enabled(ctx)
+        crate::plan::policy::is_byo_endpoint_enabled(ctx)
             && crate::plan::policy::are_member_byo_endpoints_allowed()
     }
 
@@ -5116,7 +5116,7 @@ impl ApiKeysWidget {
         let ai_settings = AISettings::as_ref(ctx);
         let workspace_handle = UserWorkspaces::handle(ctx);
         let is_any_ai_enabled = ai_settings.is_any_ai_enabled(ctx);
-        let is_byo_enabled = workspace_handle.as_ref(ctx).is_byo_api_key_enabled(ctx);
+        let is_byo_enabled = crate::plan::policy::is_byo_api_key_enabled(ctx);
         let member_byo_keys_allowed = member_byo_keys_allowed_for_view(ctx);
 
         let provider_api_key_editors = LLMProvider::API_KEY_PROVIDERS
@@ -5193,7 +5193,7 @@ impl ApiKeysWidget {
                     if is_team_policy_change_for_window(event, ctx.window_id()) {
                         let is_any_ai_enabled =
                             AISettings::handle(ctx).as_ref(ctx).is_any_ai_enabled(ctx);
-                        let is_byo_enabled = workspace.as_ref(ctx).is_byo_api_key_enabled(ctx);
+                        let is_byo_enabled = crate::plan::policy::is_byo_api_key_enabled(ctx);
                         let member_byo_keys_allowed = member_byo_keys_allowed_for_view(ctx);
                         let is_enabled = is_any_ai_enabled && is_byo_enabled;
                         let has_key = !editor_clone.as_ref(ctx).is_empty(ctx);
@@ -5385,7 +5385,7 @@ impl ApiKeysWidget {
         ctx.subscribe_to_model(&workspace_handle, move |_, workspace, event, ctx| {
             if is_team_policy_change_for_window(event, ctx.window_id()) {
                 let is_any_ai_enabled = AISettings::handle(ctx).as_ref(ctx).is_any_ai_enabled(ctx);
-                let is_byo_enabled = workspace.as_ref(ctx).is_byo_api_key_enabled(ctx);
+                let is_byo_enabled = crate::plan::policy::is_byo_api_key_enabled(ctx);
                 let member_byo_keys_allowed = member_byo_keys_allowed_for_view(ctx);
                 for button in &grok_buttons {
                     button.update(ctx, |button, ctx| {
@@ -6066,8 +6066,8 @@ impl CustomInferenceVisibility {
     fn compute(team_scope: &TeamContext<'_>, app: &AppContext) -> Self {
         let workspaces = UserWorkspaces::as_ref(app);
         let is_any_ai_enabled = AISettings::as_ref(app).is_any_ai_enabled(app);
-        let is_byo_enabled = workspaces.is_byo_api_key_enabled(app);
-        let is_custom_inference_enabled = workspaces.is_byo_endpoint_enabled(app);
+        let is_byo_enabled = crate::plan::policy::is_byo_api_key_enabled(app);
+        let is_custom_inference_enabled = crate::plan::policy::is_byo_endpoint_enabled(app);
         let member_byo_keys_allowed = workspaces.are_member_byo_keys_allowed(team_scope);
         let member_byo_endpoints_allowed = workspaces.are_member_byo_endpoints_allowed(team_scope);
 

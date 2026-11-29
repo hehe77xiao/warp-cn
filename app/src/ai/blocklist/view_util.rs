@@ -126,8 +126,7 @@ pub fn failed_output_presentation(
                 if should_show_subscribe_cta(app) {
                     FailedOutputPresentation::OutOfCredits {
                         message: format!("{ERROR_APOLOGY_TEXT}\n\n{message}"),
-                        can_use_own_api_keys: UserWorkspaces::as_ref(app)
-                            .is_byo_api_key_enabled(app),
+                        can_use_own_api_keys: crate::plan::policy::is_byo_api_key_enabled(app),
                     }
                 } else {
                     FailedOutputPresentation::Message(format!("{ERROR_APOLOGY_TEXT}\n\n{message}"))

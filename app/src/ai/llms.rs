@@ -41,7 +41,7 @@ pub fn is_using_api_key_for_provider_in_conversation(
     conversation: Option<&AIConversation>,
     app: &AppContext,
 ) -> bool {
-    if !UserWorkspaces::as_ref(app).is_byo_api_key_enabled(app) {
+    if !crate::plan::policy::is_byo_api_key_enabled(app) {
         return false;
     }
 
@@ -75,7 +75,7 @@ fn is_using_chatgpt_subscription_for_provider_in_conversation(
     app: &AppContext,
 ) -> bool {
     if !matches!(provider, LLMProvider::OpenAI)
-        || !UserWorkspaces::as_ref(app).is_byo_api_key_enabled(app)
+        || !crate::plan::policy::is_byo_api_key_enabled(app)
     {
         return false;
     }
