@@ -137,11 +137,6 @@ settings-ai-google-key = Google API 密钥
 settings-ai-upgrade-build = 升级到 Build 套餐
 settings-ai-credit-fallback = Warp 额度回退
 
-settings-ai-bedrock-managed-by-org = Warp 会加载并发送本地 AWS CLI 凭据以供支持 Bedrock 的模型使用。该设置由你所在的组织管理。
-settings-ai-bedrock-toggle = 使用 AWS Bedrock 凭据
-settings-ai-bedrock-login-cmd = 登录命令
-settings-ai-bedrock-auto-run-login = 自动运行登录命令
-settings-ai-bedrock-auto-run-login-desc = 启用后，AWS Bedrock 凭据过期时将自动运行登录命令。
 
 settings-ai-toolbar-layout = 工具栏布局
 settings-ai-show-model-picker = 在提示词中显示模型选择器

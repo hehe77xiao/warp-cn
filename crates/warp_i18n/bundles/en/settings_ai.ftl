@@ -137,11 +137,6 @@ settings-ai-google-key = Google API Key
 settings-ai-upgrade-build = Upgrade to the Build plan
 settings-ai-credit-fallback = Warp credit fallback
 
-settings-ai-bedrock-managed-by-org = Warp loads and sends local AWS CLI credentials for Bedrock-supported models. This setting is managed by your organization.
-settings-ai-bedrock-toggle = Use AWS Bedrock credentials
-settings-ai-bedrock-login-cmd = Login Command
-settings-ai-bedrock-auto-run-login = Automatically run login command
-settings-ai-bedrock-auto-run-login-desc = When enabled, the login command will run automatically when AWS Bedrock credentials expire.
 
 settings-ai-toolbar-layout = Toolbar layout
 settings-ai-show-model-picker = Show model picker in prompt
