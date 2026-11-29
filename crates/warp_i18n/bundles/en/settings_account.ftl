@@ -9,7 +9,6 @@ settings-account-sign-up = Sign up
 settings-account-free = Free
 settings-account-compare-plans = Compare plans
 settings-account-contact-support = Contact support
-settings-account-manage-billing = Manage billing
 settings-account-upgrade-turbo = Upgrade to Turbo plan
 settings-account-upgrade-lightspeed = Upgrade to Lightspeed plan
 settings-account-refer-friend = Refer a friend

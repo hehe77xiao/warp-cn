@@ -4,7 +4,6 @@
 # Top-level section labels (sidebar nav).
 settings-section-title = Settings
 settings-section-account = Account
-settings-section-billing-usage = Billing and usage
 settings-section-appearance = Appearance
 settings-section-features = Features
 settings-section-keybindings = Keyboard shortcuts
@@ -12,7 +11,6 @@ settings-section-warpify = Warpify
 settings-section-scripting = Scripting
 settings-section-referrals = Referrals
 settings-section-shared-blocks = Shared blocks
-settings-section-warp-drive = Warp Drive
 settings-section-mcp-servers = MCP Servers
 settings-section-privacy = Privacy
 settings-section-about = About

@@ -12,7 +12,7 @@
 //! widens access relative to today.
 
 use warp_core::features::FeatureFlag;
-use warpui::AppContext;
+use warpui::{AppContext, SingletonEntity};
 
 use crate::auth::AuthStateProvider;
 use crate::settings::AgentModeCommandExecutionPredicate;

@@ -24166,7 +24166,7 @@ impl View for Workspace {
             context.set.insert(flags::IS_AI_COMMAND_PREDICTION_ENABLED);
         }
         if AISettings::as_ref(app).is_voice_input_enabled(app)
-            && crate::plan::policy.is_voice_enabled()
+            && crate::plan::policy::is_voice_enabled()
         {
             context.set.insert(flags::IS_VOICE_INPUT_ENABLED);
         }

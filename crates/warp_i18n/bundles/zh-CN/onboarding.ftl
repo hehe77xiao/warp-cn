@@ -79,7 +79,6 @@ onboarding-subscribe-item-frontier-models = 使用 OpenAI、Anthropic、Google �
 onboarding-subscribe-item-reload-credits = 充值积分与按量优惠
 onboarding-subscribe-item-cloud-agents = 扩展的云端智能体使用额度
 onboarding-subscribe-item-codebase-indexing = 更高的代码库索引上限
-onboarding-subscribe-item-warp-drive = 不限量的 Warp Drive 对象与协作
 onboarding-subscribe-item-private-support = 邮件私有支持
 onboarding-subscribe-item-cloud-storage = 不限量的云端会话存储
 

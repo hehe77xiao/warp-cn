@@ -22,7 +22,6 @@ search-filter-placeholder-tabs = 搜索标签页
 search-filter-placeholder-conversations = 搜索会话
 search-filter-placeholder-historical-conversations = 搜索历史会话
 search-filter-placeholder-launch-configurations = 搜索启动配置
-search-filter-placeholder-drive = 搜索云盘对象
 search-filter-placeholder-environment-variables = 搜索环境变量
 search-filter-placeholder-prompt-history = 搜索提示词历史
 search-filter-placeholder-files = 搜索文件

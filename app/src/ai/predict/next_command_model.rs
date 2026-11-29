@@ -74,7 +74,7 @@ const MAX_DIRECTORY_HISTORY_COMMANDS: usize = 15;
 
 pub fn is_next_command_enabled(app: &warpui::AppContext) -> bool {
     AISettings::as_ref(app).is_intelligent_autosuggestions_enabled(app)
-        && crate::plan::policy.is_next_command_enabled()
+        && crate::plan::policy::is_next_command_enabled()
 }
 
 /// Substrings that mark a command as touching a credential. The filter is

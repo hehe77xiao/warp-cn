@@ -79,7 +79,6 @@ onboarding-subscribe-item-frontier-models = Access to frontier OpenAI, Anthropic
 onboarding-subscribe-item-reload-credits = Access to Reload credits and volume-based discounts
 onboarding-subscribe-item-cloud-agents = Extended cloud agents access
 onboarding-subscribe-item-codebase-indexing = Highest codebase indexing limits
-onboarding-subscribe-item-warp-drive = Unlimited Warp Drive objects and collaboration
 onboarding-subscribe-item-private-support = Private email support
 onboarding-subscribe-item-cloud-storage = Unlimited cloud conversation storage
 

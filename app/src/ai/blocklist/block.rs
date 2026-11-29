@@ -3199,7 +3199,7 @@ impl AIBlock {
         // Only show the speedbump once, update the setting afterwards.
         let should_show_code_suggestion_speedbump =
             self.model.request_type(ctx).is_passive_code_diff()
-                && crate::plan::policy.is_code_suggestions_toggleable()
+                && crate::plan::policy::is_code_suggestions_toggleable()
                 && AISettings::as_ref(ctx).show_code_suggestion_speedbump(ctx);
         if should_show_code_suggestion_speedbump {
             AISettings::handle(ctx).update(ctx, |settings, ctx| {
@@ -4357,7 +4357,7 @@ impl AIBlock {
             .model
             .request_type(ctx)
             .is_passive_unit_test_suggestion()
-            && crate::plan::policy.is_code_suggestions_toggleable()
+            && crate::plan::policy::is_code_suggestions_toggleable()
             && AISettings::as_ref(ctx).show_code_suggestion_speedbump(ctx);
         if should_show_speedbump {
             AISettings::handle(ctx).update(ctx, |settings, ctx| {

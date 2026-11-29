@@ -66,7 +66,6 @@ ai-ui-update-agent = Update Agent
 ai-ui-update-agent-tooltip = This plan has changes the agent isn't aware of. { $shortcut } to stop the agent's current task and send the updated plan
 ai-ui-restore = Restore
 ai-ui-plan-save-sync-tooltip = Save and auto-sync this plan to your Warp Drive
-ai-ui-show-in-warp-drive = Show in Warp Drive
 ai-ui-save-markdown-file = Save as markdown file
 ai-ui-attach-active-session = Attach to active session
 ai-ui-copy-plan-id = Copy plan ID
@@ -100,7 +99,6 @@ ai-ui-agent-tip-slash-menu = `/` to open the slash-command menu and access quick
 ai-ui-agent-tip-toggle-input-mode = <keybinding> to toggle natural language detection and switch between agent and terminal input.
 ai-ui-agent-tip-plan = `/plan` <prompt> to create a plan for the agent before executing.
 ai-ui-agent-tip-command-palette = <keybinding> to open the Command Palette and access Warp actions and shortcuts.
-ai-ui-agent-tip-warp-drive = Store reusable workflows, notebooks, and prompts in your
 ai-ui-agent-tip-redirect-agent = Enter a new prompt to redirect the agent while it's running.
 ai-ui-agent-tip-at-context = `@` to add context from files, blocks, or Warp Drive objects to your prompt.
 ai-ui-agent-tip-prior-output-context = <keybinding> to attach the prior command output as agent context.
@@ -134,7 +132,6 @@ ai-ui-agent-tip-desktop-notifications = Enable desktop notifications to get an a
 ai-ui-agent-tip-cancel-task = <keybinding> to cancel the current agent task.
 ai-ui-agent-tip-voice-input = Hold <keybinding> to speak your prompt directly to the agent.
 ai-ui-agent-tip-action-open-palette = Open palette
-ai-ui-agent-tip-action-warp-drive = Warp Drive.
 ai-ui-agent-tip-action-show-diff-view = Show diff view
 
 # Agent view shortcuts

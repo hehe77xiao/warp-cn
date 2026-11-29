@@ -66,7 +66,6 @@ ai-ui-update-agent = 更新智能体
 ai-ui-update-agent-tooltip = 此计划包含智能体尚不知道的更改。按 { $shortcut } 可停止智能体当前任务并发送更新后的计划
 ai-ui-restore = 恢复
 ai-ui-plan-save-sync-tooltip = 保存并自动同步此计划到你的 Warp 云盘
-ai-ui-show-in-warp-drive = 在 Warp 云盘中显示
 ai-ui-save-markdown-file = 保存为 Markdown 文件
 ai-ui-attach-active-session = 附加到当前会话
 ai-ui-copy-plan-id = 复制计划 ID
@@ -100,7 +99,6 @@ ai-ui-agent-tip-slash-menu = 使用 `/` 打开斜杠菜单，快速访问智能�
 ai-ui-agent-tip-toggle-input-mode = 使用 <keybinding> 切换自然语言检测，并在智能体输入和终端输入之间切换。
 ai-ui-agent-tip-plan = 使用 `/plan` <prompt> 先让智能体制定计划，再执行任务。
 ai-ui-agent-tip-command-palette = 使用 <keybinding> 打开命令面板，访问 Warp 动作和快捷键。
-ai-ui-agent-tip-warp-drive = 把可复用的工作流、Notebook 和提示词存到你的
 ai-ui-agent-tip-redirect-agent = 智能体运行时，输入新的提示词即可改变它接下来的任务。
 ai-ui-agent-tip-at-context = 使用 `@` 将文件、区块或 Warp Drive 对象作为上下文加入提示词。
 ai-ui-agent-tip-prior-output-context = 使用 <keybinding> 将上一条命令输出作为智能体上下文。
@@ -134,7 +132,6 @@ ai-ui-agent-tip-desktop-notifications = 启用桌面通知，当智能体需要�
 ai-ui-agent-tip-cancel-task = 使用 <keybinding> 取消当前智能体任务。
 ai-ui-agent-tip-voice-input = 按住 <keybinding>，直接对智能体说出你的提示词。
 ai-ui-agent-tip-action-open-palette = 打开命令面板
-ai-ui-agent-tip-action-warp-drive = Warp Drive。
 ai-ui-agent-tip-action-show-diff-view = 显示 diff 视图
 
 # 智能体视图快捷键

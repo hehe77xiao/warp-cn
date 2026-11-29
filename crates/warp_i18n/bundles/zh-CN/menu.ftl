@@ -100,7 +100,6 @@ menu-user-feedback = 反馈
 menu-user-view-warp-logs = 查看 Warp 日志
 menu-user-slack = Slack
 menu-user-sign-up = 注册
-menu-user-billing-and-usage = 账单与用量
 menu-user-upgrade = 升级
 menu-user-invite-a-friend = 邀请好友
 menu-user-log-out = 退出登录

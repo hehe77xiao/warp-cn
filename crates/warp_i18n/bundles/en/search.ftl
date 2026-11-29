@@ -22,7 +22,6 @@ search-filter-placeholder-tabs = Search tabs
 search-filter-placeholder-conversations = Search conversations
 search-filter-placeholder-historical-conversations = Search historical conversations
 search-filter-placeholder-launch-configurations = Search launch configurations
-search-filter-placeholder-drive = Search objects in drive
 search-filter-placeholder-environment-variables = Search environment variables
 search-filter-placeholder-prompt-history = Search prompt history
 search-filter-placeholder-files = Search files

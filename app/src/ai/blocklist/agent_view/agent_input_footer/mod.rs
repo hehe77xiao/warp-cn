@@ -1896,7 +1896,7 @@ impl AgentInputFooter {
         source: &voice_input::VoiceInputToggledFrom,
         ctx: &mut ViewContext<Self>,
     ) {
-        if !crate::plan::policy.is_voice_enabled() {
+        if !crate::plan::policy::is_voice_enabled() {
             return;
         }
 

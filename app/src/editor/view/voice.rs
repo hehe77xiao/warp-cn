@@ -127,7 +127,7 @@ impl EditorView {
         options: VoiceTranscriptionOptions,
         ctx: &mut ViewContext<Self>,
     ) {
-        if !crate::plan::policy.is_voice_enabled() {
+        if !crate::plan::policy::is_voice_enabled() {
             return;
         }
 
@@ -153,7 +153,7 @@ impl EditorView {
         cancel_transcription: bool,
         ctx: &mut ViewContext<Self>,
     ) {
-        if !crate::plan::policy.is_voice_enabled() {
+        if !crate::plan::policy::is_voice_enabled() {
             return;
         }
         if cancel_transcription {
@@ -207,7 +207,7 @@ impl EditorView {
         source: &voice_input::VoiceInputToggledFrom,
         ctx: &mut ViewContext<Self>,
     ) -> bool {
-        if !crate::plan::policy.is_voice_enabled() {
+        if !crate::plan::policy::is_voice_enabled() {
             return false;
         }
 
@@ -422,7 +422,7 @@ impl EditorView {
     ) {
         let mut state = self.voice_input_state.clone();
         state.recording_handle = None;
-        if !crate::plan::policy.is_voice_enabled() {
+        if !crate::plan::policy::is_voice_enabled() {
             if state.lifecycle.fail() {
                 self.set_voice_input_state(state, ctx);
             }

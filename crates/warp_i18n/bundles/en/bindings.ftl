@@ -350,7 +350,6 @@ binding-workspace-toggle-notifications-off = Turn notifications off
 binding-workspace-launch-config-palette = Launch configuration palette
 binding-workspace-toggle-files-palette = Toggle Files Palette
 binding-workspace-save-launch-configuration = Save new launch configuration
-binding-workspace-search-warp-drive = Search Warp Drive
 # Updates
 binding-workspace-update-and-relaunch = Install update and relaunch
 binding-workspace-check-for-updates = Check for updates
@@ -364,8 +363,6 @@ binding-workspace-view-changelog = View latest changelog
 binding-workspace-toggle-warp-ai = Toggle Warp AI
 binding-workspace-shift-focus-left = Switch Focus to Left Panel
 binding-workspace-shift-focus-right = Switch Focus to Right Panel
-binding-workspace-import-to-personal-drive = Import To Personal Drive
-binding-workspace-import-to-team-drive = Import To Team Drive
 binding-workspace-copy-access-token = Copy access token to clipboard
 binding-workspace-jump-to-latest-toast = Jump to latest agent task
 binding-workspace-toggle-notification-mailbox = Toggle notification mailbox

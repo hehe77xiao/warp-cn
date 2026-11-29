@@ -100,7 +100,6 @@ menu-user-feedback = Feedback
 menu-user-view-warp-logs = View Warp logs
 menu-user-slack = Slack
 menu-user-sign-up = Sign up
-menu-user-billing-and-usage = Billing and usage
 menu-user-upgrade = Upgrade
 menu-user-invite-a-friend = Invite a friend
 menu-user-log-out = Log out

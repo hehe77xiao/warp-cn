@@ -350,7 +350,6 @@ binding-workspace-toggle-notifications-off = 关闭通知
 binding-workspace-launch-config-palette = 启动配置命令面板
 binding-workspace-toggle-files-palette = 切换文件面板
 binding-workspace-save-launch-configuration = 另存为新启动配置
-binding-workspace-search-warp-drive = 搜索 Warp 云盘
 # 更新
 binding-workspace-update-and-relaunch = 安装更新并重启
 binding-workspace-check-for-updates = 检查更新
@@ -364,8 +363,6 @@ binding-workspace-view-changelog = 查看最新更新日志
 binding-workspace-toggle-warp-ai = 切换 Warp AI
 binding-workspace-shift-focus-left = 切换焦点到左侧面板
 binding-workspace-shift-focus-right = 切换焦点到右侧面板
-binding-workspace-import-to-personal-drive = 导入到个人云盘
-binding-workspace-import-to-team-drive = 导入到团队云盘
 binding-workspace-copy-access-token = 复制访问令牌到剪贴板
 binding-workspace-jump-to-latest-toast = 跳转到最近的智能体任务
 binding-workspace-toggle-notification-mailbox = 切换通知收件箱

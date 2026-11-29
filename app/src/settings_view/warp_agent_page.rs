@@ -449,7 +449,7 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
                 AISettings::as_ref(app)
                     .git_operations_autogen_enabled_internal
                     .is_supported_on_current_platform()
-                    && crate::plan::policy.is_git_operations_ai_enabled(),
+                    && crate::plan::policy::is_git_operations_ai_enabled(),
             ),
         ],
         app,
@@ -2709,7 +2709,7 @@ impl TypedActionView for WarpAgentPageView {
                 ctx.notify();
             }
             WarpAgentPageAction::TogglePromptSuggestions => {
-                if !crate::plan::policy.is_prompt_suggestions_toggleable() {
+                if !crate::plan::policy::is_prompt_suggestions_toggleable() {
                     return;
                 }
                 match AISettings::handle(ctx).update(ctx, |settings, ctx| {
@@ -2775,7 +2775,7 @@ impl TypedActionView for WarpAgentPageView {
                 ctx.notify();
             }
             WarpAgentPageAction::ToggleGitOperationsAutogen => {
-                if !crate::plan::policy.is_git_operations_ai_enabled() {
+                if !crate::plan::policy::is_git_operations_ai_enabled() {
                     return;
                 }
                 match AISettings::handle(ctx).update(ctx, |settings, ctx| {
@@ -3327,7 +3327,7 @@ fn render_global_ai_toggle(
 }
 
 fn is_next_command_toggleable(app: &AppContext) -> bool {
-    crate::plan::policy.is_next_command_enabled()
+    crate::plan::policy::is_next_command_enabled()
         && AISettings::as_ref(app)
             .intelligent_autosuggestions_enabled_internal
             .is_supported_on_current_platform()
@@ -3348,7 +3348,7 @@ fn is_ai_command_prediction_available(app: &AppContext) -> bool {
 }
 
 fn is_prompt_suggestions_toggleable(app: &AppContext) -> bool {
-    crate::plan::policy.is_prompt_suggestions_toggleable()
+    crate::plan::policy::is_prompt_suggestions_toggleable()
         && AISettings::as_ref(app)
             .prompt_suggestions_enabled_internal
             .is_supported_on_current_platform()
@@ -3356,7 +3356,7 @@ fn is_prompt_suggestions_toggleable(app: &AppContext) -> bool {
 
 fn is_suggested_code_banners_toggleable(app: &AppContext) -> bool {
     (is_prompt_suggestions_toggleable(app)
-        || crate::plan::policy.is_code_suggestions_toggleable())
+        || crate::plan::policy::is_code_suggestions_toggleable())
         && AISettings::as_ref(app)
             .code_suggestions_enabled_internal
             .is_supported_on_current_platform()
@@ -3374,7 +3374,7 @@ fn is_git_operations_autogen_toggleable(app: &AppContext) -> bool {
         && AISettings::as_ref(app)
             .git_operations_autogen_enabled_internal
             .is_supported_on_current_platform()
-        && crate::plan::policy.is_git_operations_ai_enabled()
+        && crate::plan::policy::is_git_operations_ai_enabled()
 }
 
 /// The "Active AI" category's header trailing widget: the master switch for all of
@@ -4281,7 +4281,7 @@ impl SettingsWidget for VoiceWidget {
     }
 
     fn should_render(&self, app: &AppContext) -> bool {
-        cfg!(feature = "voice_input") && crate::plan::policy.is_voice_enabled()
+        cfg!(feature = "voice_input") && crate::plan::policy::is_voice_enabled()
     }
 
     fn render(

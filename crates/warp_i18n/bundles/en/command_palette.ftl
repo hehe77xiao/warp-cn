@@ -17,7 +17,6 @@ command-close-focused-panel = Close focused panel
 command-toggle-project-explorer = Toggle project explorer
 command-toggle-vertical-tabs-panel = Toggle vertical tabs panel
 command-toggle-code-review = Toggle code review
-command-toggle-warp-drive = Toggle Warp Drive
 command-toggle-agent-conversation-list = Toggle Agent conversation list view
 command-toggle-command-palette = Toggle command palette
 command-toggle-navigation-palette = Toggle navigation palette
@@ -25,19 +24,13 @@ command-open-global-search = Open global search
 command-left-panel-agent-conversations = Left Panel: Agent conversations
 command-left-panel-project-explorer = Left Panel: Project explorer
 command-left-panel-global-search = Left Panel: Global search
-command-left-panel-warp-drive = Left Panel: Warp Drive
 
 # Drive: notebooks / workflows / folders / prompts / env vars.
-command-new-team-notebook = Create a new team notebook
 command-new-personal-notebook = Create a new personal notebook
-command-new-team-workflow = Create a new team workflow
 command-new-personal-workflow = Create a new personal workflow
-command-new-team-folder = Create a new team folder
 command-new-personal-folder = Create a new personal folder
-command-new-team-env-vars = Create new team environment variables
 command-new-personal-env-vars = Create new personal environment variables
 command-new-personal-prompt = Create a new personal prompt
-command-new-team-prompt = Create a new team prompt
 
 # Repository / configuration.
 command-open-repository = Open repository
@@ -53,7 +46,6 @@ command-open-settings-about = Open Settings: About
 command-open-settings-privacy = Open Settings: Privacy
 command-open-settings-warpify = Open Settings: Warpify
 command-open-settings-ai = Open Settings: AI
-command-open-settings-billing = Open Settings: Billing and usage
 command-open-settings-code = Open Settings: Code
 command-open-settings-referrals = Open Settings: Referrals
 command-open-settings-environments = Open Settings: Environments
@@ -74,25 +66,19 @@ command-add-folder-as-project = Add current folder as project
 # macOS menu bar short forms (MAC_MENUS_CONTEXT). Often title-cased and shorter
 # than the command palette descriptions; live alongside their long-form siblings.
 command-project-explorer-mac = Project Explorer
-command-new-team-notebook-mac = New Team Notebook
 command-new-personal-notebook-mac = New Personal Notebook
-command-new-team-workflow-mac = New Team Workflow
 command-new-personal-workflow-mac = New Personal Workflow
-command-new-team-folder-mac = New Team Folder
 command-new-personal-folder-mac = New Personal Folder
 command-toggle-code-review-mac = Toggle Code Review
 command-toggle-vertical-tabs-panel-mac = Toggle Vertical Tabs Panel
 command-global-search-mac = Global Search
-command-warp-drive-mac = Warp Drive
 command-agent-conversation-list-mac = Agent conversation list view
 command-close-focused-panel-mac = Close focused panel
 command-command-palette-mac = Command Palette
 command-close-window-mac = Close Window
 command-navigation-palette-mac = Navigation Palette
-command-new-team-env-vars-mac = New Team Environment Variables
 command-new-personal-env-vars-mac = New Personal Environment Variables
 command-new-personal-prompt-mac = New Personal Prompt
-command-new-team-prompt-mac = New Team Prompt
 command-open-repository-mac = Open Repository
 command-open-ai-rules-mac = Open AI Rules
 command-open-mcp-servers-mac = Open MCP Servers

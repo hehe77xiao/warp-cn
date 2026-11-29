@@ -9,7 +9,6 @@ settings-account-sign-up = 注册
 settings-account-free = 免费版
 settings-account-compare-plans = 比较方案
 settings-account-contact-support = 联系支持
-settings-account-manage-billing = 管理账单
 settings-account-upgrade-turbo = 升级到 Turbo 方案
 settings-account-upgrade-lightspeed = 升级到 Lightspeed 方案
 settings-account-refer-friend = 邀请好友
