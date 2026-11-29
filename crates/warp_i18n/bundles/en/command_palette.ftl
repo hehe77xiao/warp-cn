@@ -50,7 +50,6 @@ command-open-settings-appearance = Open Settings: Appearance
 command-open-settings-shared-blocks = Open Settings: Shared Blocks
 command-open-settings-keyboard-shortcuts = Open Settings: Keyboard Shortcuts
 command-open-settings-about = Open Settings: About
-command-open-settings-teams = Open Settings: Teams
 command-open-settings-privacy = Open Settings: Privacy
 command-open-settings-warpify = Open Settings: Warpify
 command-open-settings-ai = Open Settings: AI
@@ -102,7 +101,6 @@ command-appearance-mac = Appearance...
 command-view-shared-blocks-mac = View Shared Blocks...
 command-configure-keyboard-shortcuts-mac = Configure Keyboard Shortcuts...
 command-about-warp-mac = About Warp
-command-open-team-settings-mac = Open Team Settings
 command-configure-warpify-mac = Configure Warpify...
 command-attach-selection-as-agent-context-mac = Attach Selection as Agent Context
 

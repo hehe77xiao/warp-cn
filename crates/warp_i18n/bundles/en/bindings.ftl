@@ -96,7 +96,6 @@ binding-terminal-view-find-in-terminal = Find in Terminal
 binding-terminal-view-select-bookmark-up = Select the closest bookmark up
 binding-terminal-view-select-bookmark-down = Select the closest bookmark down
 binding-terminal-view-open-block-list-context-menu = Open block context menu
-binding-terminal-view-toggle-teams-modal = Toggle team workflows modal
 binding-terminal-view-copy-git-branch = Copy git branch
 binding-terminal-view-clear-blocks = Clear Blocks
 binding-terminal-view-executing-command-move-word-left = Move cursor one word to the left within an executing command

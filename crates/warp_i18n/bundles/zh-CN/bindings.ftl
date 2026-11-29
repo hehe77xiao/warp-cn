@@ -96,7 +96,6 @@ binding-terminal-view-find-in-terminal = 在终端中查找
 binding-terminal-view-select-bookmark-up = 选择上方最近的书签
 binding-terminal-view-select-bookmark-down = 选择下方最近的书签
 binding-terminal-view-open-block-list-context-menu = 打开块上下文菜单
-binding-terminal-view-toggle-teams-modal = 切换团队工作流弹窗
 binding-terminal-view-copy-git-branch = 复制 Git 分支
 binding-terminal-view-clear-blocks = 清空块
 binding-terminal-view-executing-command-move-word-left = 在执行中的命令内向左移动一个单词

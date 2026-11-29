@@ -5,7 +5,6 @@
 settings-section-title = Settings
 settings-section-account = Account
 settings-section-billing-usage = Billing and usage
-settings-section-teams = Teams
 settings-section-appearance = Appearance
 settings-section-features = Features
 settings-section-keybindings = Keyboard shortcuts

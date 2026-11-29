@@ -50,7 +50,6 @@ command-open-settings-appearance = 打开设置：外观
 command-open-settings-shared-blocks = 打开设置：共享块
 command-open-settings-keyboard-shortcuts = 打开设置：键盘快捷键
 command-open-settings-about = 打开设置：关于
-command-open-settings-teams = 打开设置：团队
 command-open-settings-privacy = 打开设置：隐私
 command-open-settings-warpify = 打开设置：Warpify
 command-open-settings-ai = 打开设置：AI
@@ -101,7 +100,6 @@ command-appearance-mac = 外观…
 command-view-shared-blocks-mac = 查看共享块…
 command-configure-keyboard-shortcuts-mac = 配置键盘快捷键…
 command-about-warp-mac = 关于 Warp
-command-open-team-settings-mac = 打开团队设置
 command-configure-warpify-mac = 配置 Warpify…
 command-attach-selection-as-agent-context-mac = 将所选内容附加为 Agent 上下文
 

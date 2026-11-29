@@ -5,7 +5,6 @@
 settings-section-title = 设置
 settings-section-account = 账户
 settings-section-billing-usage = 计费与用量
-settings-section-teams = 团队
 settings-section-appearance = 外观
 settings-section-features = 功能
 settings-section-keybindings = 键盘快捷键
