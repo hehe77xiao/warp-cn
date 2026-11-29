@@ -5,10 +5,21 @@ use std::time::Duration;
 use warp::settings::{AISettings, TuiVoiceSettings};
 pub(crate) use warp::tui_export::VoiceInputLifecycleState as TuiVoiceInputState;
 use warp::tui_export::{
-    AIRequestUsageModel, BlocklistAIInputModel, RequestTeamScope, StartListeningError,
-    TeamContextResolver, TelemetryEvent, TranscribeError, UserWorkspaces, VoiceInput,
-    VoiceInputToggledFrom, VoiceSessionResult, VoiceTranscriber,
+    AIRequestUsageModel,
+    BlocklistAIInputModel,
+    RequestTeamScope,
+    StartListeningError,
+    TeamContextResolver,
+    TelemetryEvent,
+    TranscribeError,
+    UserWorkspaces,
+    VoiceInput,
+    VoiceInputToggledFrom,
+    VoiceSessionResult,
+    VoiceTranscriber,
+    plan_policy,
 };
+
 use warp_core::settings::Setting as _;
 use warp_errors::report_error;
 use warpui::event::KeyState;
@@ -132,7 +143,7 @@ impl TuiVoiceInputModel {
 
         let available = local_skills_available
             && AISettings::as_ref(ctx).is_voice_input_enabled(ctx)
-            && UserWorkspaces::as_ref(ctx).is_voice_enabled()
+            && plan_policy::is_voice_enabled()
             && AIRequestUsageModel::as_ref(ctx).can_request_voice();
         if !available {
             ctx.emit(TuiVoiceInputEvent::Failed(

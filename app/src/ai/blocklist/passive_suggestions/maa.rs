@@ -867,12 +867,12 @@ fn classify_edit_format(file_edits: &[FileEdit]) -> RequestFileEditsFormatKind {
 
 fn is_passive_code_diffs_enabled(ctx: &ModelContext<PassiveSuggestionsModel>) -> bool {
     AISettings::as_ref(ctx).is_code_suggestions_enabled(ctx)
-        && UserWorkspaces::as_ref(ctx).is_code_suggestions_toggleable()
+        && crate::plan::policy.is_code_suggestions_toggleable()
 }
 
 fn is_prompt_suggestions_enabled(ctx: &ModelContext<PassiveSuggestionsModel>) -> bool {
     AISettings::as_ref(ctx).is_prompt_suggestions_enabled(ctx)
-        && UserWorkspaces::as_ref(ctx).is_prompt_suggestions_toggleable()
+        && crate::plan::policy.is_prompt_suggestions_toggleable()
 }
 
 /// Maximum total byte length of block text to scan for file paths when building passive

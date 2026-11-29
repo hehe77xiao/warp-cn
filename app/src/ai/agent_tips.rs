@@ -444,7 +444,7 @@ pub fn get_agent_tips(ctx: &AppContext) -> Vec<AgentTip> {
     let mut tips = DEFAULT_TIPS.clone();
 
     if cfg!(feature = "voice_input")
-        && UserWorkspaces::as_ref(ctx).is_voice_enabled()
+        && crate::plan::policy.is_voice_enabled()
         && AISettings::as_ref(ctx).is_voice_input_enabled(ctx)
     {
         tips.push(AgentTip {

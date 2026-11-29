@@ -114,7 +114,7 @@ impl TuiSlashCommandDataSource {
         let gates = self.common_command_gates(ctx);
         #[cfg(feature = "voice_input")]
         let voice_command_is_available = AISettings::as_ref(ctx).is_voice_input_enabled(ctx)
-            && UserWorkspaces::as_ref(ctx).is_voice_enabled()
+            && crate::plan::policy.is_voice_enabled()
             && AIRequestUsageModel::as_ref(ctx).can_request_voice()
             && self.local_skills_available(ctx);
         #[cfg(not(feature = "voice_input"))]

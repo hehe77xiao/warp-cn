@@ -55,6 +55,7 @@ mod notebooks;
 mod notification;
 mod palette;
 mod persistence;
+mod plan;
 mod platform;
 mod prefix;
 #[cfg(target_os = "macos")]
