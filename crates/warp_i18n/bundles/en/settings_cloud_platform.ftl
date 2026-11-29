@@ -1,4 +1,4 @@
-# Cloud platform settings page strings (Environments, Oz Cloud API Keys).
+# Cloud platform settings page strings (Environments).
 # Keys MUST start with `settings-platform-`.
 
 settings-cloud-title = Cloud platform

@@ -294,7 +294,6 @@ impl UriHost {
                 // - warp://settings?widget={widget_id} - opens settings scrolled to a widget
                 // - warp://settings/environments - opens environments settings page
                 // - warp://settings/mcp - opens MCP servers settings page
-                // - warp://settings/platform - opens platform settings page
                 // - warp://settings/appearance - opens appearance settings page (themes, fonts, etc.)
                 // - warp://settings/warp_agent - opens the Warp Agent settings page (inference / API keys)
                 let query_string: HashMap<_, _> = url.query_pairs().collect();
