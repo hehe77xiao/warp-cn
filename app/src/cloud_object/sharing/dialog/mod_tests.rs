@@ -75,40 +75,6 @@ fn install_workspace_with_teams(app: &mut App, teams: Vec<Team>) {
     });
 }
 
-#[test]
-fn link_sharing_gates_follow_a_window_onto_its_new_team() {
-    App::test((), |mut app| async move {
-        initialize_app_for_terminal_view(&mut app);
-
-        let (window_id, _terminal) = add_window_with_id_and_terminal(&mut app, None);
-
-        let permitted_team = team_with_link_sharing(123, "permits-sharing", true);
-        let forbidden_team = team_with_link_sharing(456, "forbids-sharing", false);
-        install_workspace_with_teams(
-            &mut app,
-            vec![permitted_team.clone(), forbidden_team.clone()],
-        );
-
-        let user_workspaces = UserWorkspaces::handle(&app);
-        user_workspaces.update(&mut app, |user_workspaces, ctx| {
-            user_workspaces.set_team_for_window(window_id, permitted_team.uid, ctx);
-        });
-
-        let dialog = app.add_typed_action_view(window_id, |ctx| SharingDialog::new(None, ctx));
-        dialog.read(&app, |dialog, ctx| {
-            assert!(dialog.can_anyone_with_link_share(ctx));
-            assert!(dialog.can_direct_link_share(ctx));
-        });
-
-        install_workspace_with_teams(&mut app, vec![forbidden_team]);
-
-        dialog.read(&app, |dialog, ctx| {
-            assert!(!dialog.can_anyone_with_link_share(ctx));
-            assert!(!dialog.can_direct_link_share(ctx));
-        });
-    });
-}
-
 fn initialize_app_for_drive_object_dialog(app: &mut App) {
     initialize_app_for_terminal_view(app);
     app.add_singleton_model(CloudViewModel::mock);
@@ -184,11 +150,6 @@ fn assert_set_link_permissions_dispatch(
             expected
         );
     });
-}
-
-#[test]
-fn set_link_permissions_refuses_to_grant_under_a_forbidding_team() {
-    assert_set_link_permissions_dispatch(false, Some(SharingAccessLevel::View), false);
 }
 
 #[test]

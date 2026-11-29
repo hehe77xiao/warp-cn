@@ -34,7 +34,7 @@ use crate::auth::AuthStateProvider;
 use crate::plan::policy;
 use crate::settings::PrivacySettings;
 use crate::terminal::{CLIAgent, TerminalView};
-use crate::workspaces::user_workspaces::{TeamScope, UserWorkspaces};
+use crate::workspaces::user_workspaces::TeamScope;
 
 pub enum FocusedTerminalInfoEvent {
     TerminalInfoUpdated,
@@ -2236,18 +2236,16 @@ impl AISettings {
 
     pub fn is_ai_disabled_due_to_remote_session_org_policy(&self, app: &AppContext) -> bool {
         let focused_terminal = FocusedTerminalInfo::as_ref(app);
-        let Some(terminal) = focused_terminal.terminal() else {
+        if focused_terminal.terminal().is_none() {
             return false;
-        };
+        }
         if !focused_terminal.contains_any_remote_blocks()
             && !focused_terminal.contains_any_restored_remote_blocks()
         {
             return false;
         }
 
-        let user_workspaces = UserWorkspaces::as_ref(app);
-        let scope = user_workspaces.team_context(terminal, app);
-        !user_workspaces.is_ai_allowed_in_remote_sessions(&scope)
+        !policy::is_ai_allowed_in_remote_sessions()
     }
 
     pub fn is_any_ai_enabled(&self, app: &AppContext) -> bool {
@@ -2452,7 +2450,7 @@ impl AISettings {
             return false;
         }
         !matches!(
-            UserWorkspaces::as_ref(app).get_cloud_conversation_storage_enablement_setting(),
+            policy::get_cloud_conversation_storage_enablement_setting(),
             crate::workspaces::workspace::AdminEnablementSetting::Disable
         )
     }

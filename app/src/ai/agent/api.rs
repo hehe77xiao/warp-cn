@@ -35,12 +35,13 @@ use crate::ai::execution_profiles::AIExecutionProfileAppExt;
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::ai::llms::{LLMId, LLMPreferences};
 use crate::ai::mcp::TemplatableMCPServerManager;
+use crate::plan::policy;
 use crate::send_telemetry_from_app_ctx;
 use crate::server::server_api::AIApiError;
 use crate::server::telemetry::TelemetryEvent;
 use crate::settings::AISettings;
 use crate::terminal::safe_mode_settings::get_secret_obfuscation_mode;
-use crate::workspaces::user_workspaces::{TeamScope, UserWorkspaces};
+use crate::workspaces::user_workspaces::TeamScope;
 
 /// Unique, server-generated conversation-scoped token to be roundtripped to the API when sending
 /// requests that follow-up within a given conversation.
@@ -336,16 +337,12 @@ impl RequestParams {
 
         let should_redact_secrets = get_secret_obfuscation_mode(app).should_redact_secret();
 
-        let user_workspaces = UserWorkspaces::as_ref(app);
         let api_key_manager = ApiKeyManager::as_ref(app);
-        // Bedrock and Gemini Enterprise are admin-configured host credentials rather than member
-        // BYO keys, so they deliberately skip this gate.
-        let member_byo_credentials_allowed = user_workspaces.are_member_byo_keys_allowed(scope);
-        let is_byo_enabled =
-            user_workspaces.is_byo_api_key_enabled(app) && member_byo_credentials_allowed;
+        let member_byo_credentials_allowed = policy::are_member_byo_keys_allowed();
+        let is_byo_enabled = policy::is_byo_api_key_enabled(app) && member_byo_credentials_allowed;
         let api_keys = api_key_manager.api_keys_for_request(is_byo_enabled);
-        let is_custom_inference_enabled = user_workspaces.is_byo_endpoint_enabled(app)
-            && user_workspaces.are_member_byo_endpoints_allowed(scope);
+        let is_custom_inference_enabled =
+            policy::is_byo_endpoint_enabled(app) && policy::are_member_byo_endpoints_allowed();
         let custom_model_providers =
             api_key_manager.custom_model_providers_for_request(is_custom_inference_enabled);
         let custom_model_routers = FeatureFlag::CustomModelRouters.is_enabled().then(|| {

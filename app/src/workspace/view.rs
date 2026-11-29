@@ -285,6 +285,7 @@ use crate::pane_group::{
     TabBarHoverIndex, TerminalPaneId,
 };
 use crate::persistence::ModelEvent;
+use crate::plan::policy;
 use crate::projects::ProjectManagementModel;
 use crate::prompt::editor_modal::{
     EditorModal as PromptEditorModal, EditorModalEvent as PromptEditorModalEvent,
@@ -5852,9 +5853,6 @@ impl Workspace {
         });
         menu
     }
-
-
-
 
     fn show_header_toolbar_context_menu(
         &mut self,
@@ -21213,7 +21211,7 @@ impl Workspace {
         }
         if !privacy_settings.is_telemetry_force_enabled()
             && matches!(
-                UserWorkspaces::as_ref(app).get_cloud_conversation_storage_enablement_setting(),
+                policy::get_cloud_conversation_storage_enablement_setting(),
                 AdminEnablementSetting::RespectUserSetting
             )
         {
@@ -24576,7 +24574,6 @@ impl View for Workspace {
                 ),
             );
         }
-
 
         match tab_bar_mode {
             ShowTabBar::Stacked => (), // The tab bar was rendered in the content column.

@@ -86,16 +86,17 @@ use crate::editor::{
     SingleLineEditorOptions, TextColors, TextOptions,
 };
 use crate::modal::{Modal, ModalEvent, ModalViewState};
+use crate::plan::policy;
 use crate::server::telemetry::{
     AgentModeAutoDetectionSettingOrigin, ToggleCodeSuggestionsSettingSource,
 };
 use crate::settings::{
     AIAutoDetectionEnabled, AICommandDenylist, AICommandPredictionEnabled, AISettings,
     AISettingsChangedEvent, AgentModeQuerySuggestionsEnabled, AutoApproveBypassesCommandDenylist,
-    CanUseWarpCreditsForFallback,
-    EnableAiCommandSearchHashTrigger, GitOperationsAutogenEnabled, IncludeAgentCommandsInHistory, InputSettings,
-    IntelligentAutosuggestionsEnabled, LongRunningCommandSubmissionMode, NLDInTerminalEnabled,
-    NaturalLanguageAutosuggestionsEnabled, OrchestrationMessageDisplayMode, PromptSubmissionMode,
+    CanUseWarpCreditsForFallback, EnableAiCommandSearchHashTrigger, GitOperationsAutogenEnabled,
+    IncludeAgentCommandsInHistory, InputSettings, IntelligentAutosuggestionsEnabled,
+    LongRunningCommandSubmissionMode, NLDInTerminalEnabled, NaturalLanguageAutosuggestionsEnabled,
+    OrchestrationMessageDisplayMode, PromptSubmissionMode,
     ShouldRenderUseAgentToolbarForUserCommands, ShouldShowOzUpdatesInZeroState, ShowAgentTips,
     ShowConversationHistory, ShowHintText, ThinkingDisplayMode, VOICE_INPUT_LANGUAGES,
     VoiceInputEnabled, VoiceInputLanguage, VoiceInputToggleKey,
@@ -443,7 +444,7 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
                 AISettings::as_ref(app)
                     .git_operations_autogen_enabled_internal
                     .is_supported_on_current_platform()
-                    && crate::plan::policy::is_git_operations_ai_enabled(),
+                    && policy::is_git_operations_ai_enabled(),
             ),
         ],
         app,
@@ -560,8 +561,7 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
             )
             .with_group(bindings::BindingGroup::WarpAi)
             .is_supported_on_current_platform(
-                crate::plan::policy::is_byo_api_key_enabled(app)
-                    || crate::plan::policy::is_byo_endpoint_enabled(app),
+                policy::is_byo_api_key_enabled(app) || policy::is_byo_endpoint_enabled(app),
             ),
         ],
         app,
@@ -591,7 +591,7 @@ fn is_team_policy_change_for_window(event: &UserWorkspacesEvent, window_id: Wind
 fn member_byo_keys_allowed_for_view(ctx: &ViewContext<WarpAgentPageView>) -> bool {
     let workspaces = UserWorkspaces::as_ref(ctx);
     let team_scope = workspaces.team_context_for_view(ctx);
-    crate::plan::policy::are_member_byo_keys_allowed()
+    policy::are_member_byo_keys_allowed()
 }
 
 /// Object id shared by the SuperGrok connect-flow toasts, so a completion
@@ -1529,8 +1529,7 @@ impl WarpAgentPageView {
         }
         let workspaces = UserWorkspaces::as_ref(ctx);
         let team_scope = workspaces.team_context_for_view(ctx);
-        crate::plan::policy::is_byo_endpoint_enabled(ctx)
-            && crate::plan::policy::are_member_byo_endpoints_allowed()
+        policy::is_byo_endpoint_enabled(ctx) && policy::are_member_byo_endpoints_allowed()
     }
 
     fn show_add_custom_endpoint_modal(&mut self, ctx: &mut ViewContext<Self>) {
@@ -2688,7 +2687,7 @@ impl TypedActionView for WarpAgentPageView {
                 ctx.notify();
             }
             WarpAgentPageAction::TogglePromptSuggestions => {
-                if !crate::plan::policy::is_prompt_suggestions_toggleable() {
+                if !policy::is_prompt_suggestions_toggleable() {
                     return;
                 }
                 match AISettings::handle(ctx).update(ctx, |settings, ctx| {
@@ -2754,7 +2753,7 @@ impl TypedActionView for WarpAgentPageView {
                 ctx.notify();
             }
             WarpAgentPageAction::ToggleGitOperationsAutogen => {
-                if !crate::plan::policy::is_git_operations_ai_enabled() {
+                if !policy::is_git_operations_ai_enabled() {
                     return;
                 }
                 match AISettings::handle(ctx).update(ctx, |settings, ctx| {
@@ -3266,7 +3265,7 @@ fn render_global_ai_toggle(
 }
 
 fn is_next_command_toggleable(app: &AppContext) -> bool {
-    crate::plan::policy::is_next_command_enabled()
+    policy::is_next_command_enabled()
         && AISettings::as_ref(app)
             .intelligent_autosuggestions_enabled_internal
             .is_supported_on_current_platform()
@@ -3287,15 +3286,14 @@ fn is_ai_command_prediction_available(app: &AppContext) -> bool {
 }
 
 fn is_prompt_suggestions_toggleable(app: &AppContext) -> bool {
-    crate::plan::policy::is_prompt_suggestions_toggleable()
+    policy::is_prompt_suggestions_toggleable()
         && AISettings::as_ref(app)
             .prompt_suggestions_enabled_internal
             .is_supported_on_current_platform()
 }
 
 fn is_suggested_code_banners_toggleable(app: &AppContext) -> bool {
-    (is_prompt_suggestions_toggleable(app)
-        || crate::plan::policy::is_code_suggestions_toggleable())
+    (is_prompt_suggestions_toggleable(app) || policy::is_code_suggestions_toggleable())
         && AISettings::as_ref(app)
             .code_suggestions_enabled_internal
             .is_supported_on_current_platform()
@@ -3313,7 +3311,7 @@ fn is_git_operations_autogen_toggleable(app: &AppContext) -> bool {
         && AISettings::as_ref(app)
             .git_operations_autogen_enabled_internal
             .is_supported_on_current_platform()
-        && crate::plan::policy::is_git_operations_ai_enabled()
+        && policy::is_git_operations_ai_enabled()
 }
 
 /// The "Active AI" category's header trailing widget: the master switch for all of
@@ -4220,7 +4218,7 @@ impl SettingsWidget for VoiceWidget {
     }
 
     fn should_render(&self, app: &AppContext) -> bool {
-        cfg!(feature = "voice_input") && crate::plan::policy::is_voice_enabled()
+        cfg!(feature = "voice_input") && policy::is_voice_enabled()
     }
 
     fn render(
@@ -4613,9 +4611,7 @@ impl SettingsWidget for AgentAttributionWidget {
         let ai_settings = AISettings::as_ref(app);
         let is_any_ai_enabled = ai_settings.is_any_ai_enabled(app);
 
-        let workspaces = UserWorkspaces::as_ref(app);
-        let scope = workspaces.team_context(&view.self_handle, app);
-        let org_setting = workspaces.get_agent_attribution_setting(&scope);
+        let org_setting = policy::get_agent_attribution_setting();
         let state = derive_agent_attribution_toggle_state(
             &org_setting,
             *ai_settings.agent_attribution_enabled,
@@ -4805,7 +4801,7 @@ impl SettingsWidget for CloudHandoffWidget {
         let privacy = PrivacySettings::as_ref(app);
         let cloud_convos_off = !privacy.is_cloud_conversation_storage_enabled
             || matches!(
-                UserWorkspaces::as_ref(app).get_cloud_conversation_storage_enablement_setting(),
+                policy::get_cloud_conversation_storage_enablement_setting(),
                 AdminEnablementSetting::Disable
             );
         let is_force_disabled = !is_any_ai_enabled || cloud_convos_off;
@@ -5055,7 +5051,7 @@ impl ApiKeysWidget {
         let ai_settings = AISettings::as_ref(ctx);
         let workspace_handle = UserWorkspaces::handle(ctx);
         let is_any_ai_enabled = ai_settings.is_any_ai_enabled(ctx);
-        let is_byo_enabled = crate::plan::policy::is_byo_api_key_enabled(ctx);
+        let is_byo_enabled = policy::is_byo_api_key_enabled(ctx);
         let member_byo_keys_allowed = member_byo_keys_allowed_for_view(ctx);
 
         let provider_api_key_editors = LLMProvider::API_KEY_PROVIDERS
@@ -5132,7 +5128,7 @@ impl ApiKeysWidget {
                     if is_team_policy_change_for_window(event, ctx.window_id()) {
                         let is_any_ai_enabled =
                             AISettings::handle(ctx).as_ref(ctx).is_any_ai_enabled(ctx);
-                        let is_byo_enabled = crate::plan::policy::is_byo_api_key_enabled(ctx);
+                        let is_byo_enabled = policy::is_byo_api_key_enabled(ctx);
                         let member_byo_keys_allowed = member_byo_keys_allowed_for_view(ctx);
                         let is_enabled = is_any_ai_enabled && is_byo_enabled;
                         let has_key = !editor_clone.as_ref(ctx).is_empty(ctx);
@@ -5324,7 +5320,7 @@ impl ApiKeysWidget {
         ctx.subscribe_to_model(&workspace_handle, move |_, workspace, event, ctx| {
             if is_team_policy_change_for_window(event, ctx.window_id()) {
                 let is_any_ai_enabled = AISettings::handle(ctx).as_ref(ctx).is_any_ai_enabled(ctx);
-                let is_byo_enabled = crate::plan::policy::is_byo_api_key_enabled(ctx);
+                let is_byo_enabled = policy::is_byo_api_key_enabled(ctx);
                 let member_byo_keys_allowed = member_byo_keys_allowed_for_view(ctx);
                 for button in &grok_buttons {
                     button.update(ctx, |button, ctx| {
@@ -5387,10 +5383,8 @@ impl ApiKeysWidget {
             description_learn_more_index: Default::default(),
         }
     }
-    fn has_team_first_party_key(&self, provider: LLMProvider, app: &AppContext) -> bool {
-        let workspaces = UserWorkspaces::as_ref(app);
-        let team_scope = workspaces.team_context(&self.view_handle, app);
-        crate::plan::policy::has_team_first_party_key()
+    fn has_team_first_party_key(&self) -> bool {
+        policy::has_team_first_party_key()
     }
 
     /// The section's visibility for the team this page's window is on.
@@ -5487,7 +5481,7 @@ impl ApiKeysWidget {
         let mut label_row = Flex::row()
             .with_cross_axis_alignment(CrossAxisAlignment::Center)
             .with_child(label);
-        if self.has_team_first_party_key(provider, app) {
+        if self.has_team_first_party_key() {
             label_row.add_child(
                 Container::new(self.render_team_key_info_icon(
                     &provider,
@@ -6003,12 +5997,11 @@ struct CustomInferenceVisibility {
 impl CustomInferenceVisibility {
     /// Resolves the section's visibility for `team_scope`'s team.
     fn compute(team_scope: &TeamContext<'_>, app: &AppContext) -> Self {
-        let workspaces = UserWorkspaces::as_ref(app);
         let is_any_ai_enabled = AISettings::as_ref(app).is_any_ai_enabled(app);
-        let is_byo_enabled = crate::plan::policy::is_byo_api_key_enabled(app);
-        let is_custom_inference_enabled = crate::plan::policy::is_byo_endpoint_enabled(app);
-        let member_byo_keys_allowed = workspaces.are_member_byo_keys_allowed(team_scope);
-        let member_byo_endpoints_allowed = workspaces.are_member_byo_endpoints_allowed(team_scope);
+        let is_byo_enabled = policy::is_byo_api_key_enabled(app);
+        let is_custom_inference_enabled = policy::is_byo_endpoint_enabled(app);
+        let member_byo_keys_allowed = policy::are_member_byo_keys_allowed();
+        let member_byo_endpoints_allowed = policy::are_member_byo_endpoints_allowed();
 
         // BYOK: shown even when BYO is off so the upgrade CTA can render.
         let show_provider_keys = member_byo_keys_allowed;
@@ -6025,7 +6018,7 @@ impl CustomInferenceVisibility {
             provider_keys_enabled,
             show_custom_inference,
             custom_inference_controls_enabled,
-            managed_byok_byoe_enabled: workspaces.is_managed_byok_byoe_enabled(),
+            managed_byok_byoe_enabled: policy::is_managed_byok_byoe_enabled(),
         }
     }
 

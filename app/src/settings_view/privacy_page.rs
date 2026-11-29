@@ -40,6 +40,7 @@ use crate::appearance::Appearance;
 use crate::auth::auth_manager::AuthManager;
 use crate::channel::ChannelState;
 use crate::modal::{Modal, ModalEvent, ModalViewState};
+use crate::plan::policy;
 use crate::send_telemetry_from_ctx;
 use crate::server::telemetry::TelemetryEvent;
 use crate::settings::{
@@ -1461,7 +1462,7 @@ impl AppAnalyticsWidget {
     }
 
     fn should_show_zdr_badge(&self, app: &AppContext) -> bool {
-        let setting = UserWorkspaces::as_ref(app).get_ugc_collection_enablement_setting();
+        let setting = policy::get_ugc_collection_enablement_setting();
         matches!(setting, UgcCollectionEnablementSetting::Disable)
     }
 }
@@ -1503,9 +1504,7 @@ impl SettingsWidget for AppAnalyticsWidget {
             telemetry_description()
         };
 
-        let org_setting = UserWorkspaces::handle(app)
-            .as_ref(app)
-            .get_ugc_collection_enablement_setting();
+        let org_setting = policy::get_ugc_collection_enablement_setting();
 
         let (is_toggleable, is_checked) = match org_setting {
             UgcCollectionEnablementSetting::Enable => (false, true),
@@ -1780,8 +1779,7 @@ impl SettingsWidget for CloudConversationStorageWidget {
     ) -> Box<dyn Element> {
         let ui_builder = appearance.ui_builder();
         let privacy_settings = PrivacySettings::as_ref(app);
-        let org_setting =
-            UserWorkspaces::as_ref(app).get_cloud_conversation_storage_enablement_setting();
+        let org_setting = policy::get_cloud_conversation_storage_enablement_setting();
 
         let (toggle_state, is_checked) = match org_setting {
             AdminEnablementSetting::Enable => (ToggleState::Disabled, true),

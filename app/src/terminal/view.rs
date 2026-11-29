@@ -30,6 +30,7 @@ use warp_util::standardized_path::StandardizedPath;
 
 use crate::ai::block_context::BlockContext;
 use crate::global_resource_handles::GlobalResourceHandlesProvider;
+use crate::plan::policy;
 pub(crate) mod docker_sandbox;
 mod link_detection;
 mod open_in_warp;
@@ -89,11 +90,10 @@ use init::{INPUT_BOX_VISIBLE_KEY, TOGGLE_BLOCK_FILTER_KEYBINDING};
 use inline_banner::{
     AliasExpansionBanner, AliasExpansionBannerAction, AwsCliNotInstalledBannerAction,
     AwsCliNotInstalledBannerState, OpenInWarpBannerState, VimModeBannerAction,
-    render_alias_expansion_banner,
-    render_aws_cli_not_installed_banner, render_inline_notifications_discovery_banner,
-    render_inline_notifications_error_banner, render_inline_shared_session_ended_banner,
-    render_inline_shared_session_started_banner, render_open_in_warp_banner,
-    render_shell_process_terminated_banner, render_vim_mode_banner,
+    render_alias_expansion_banner, render_aws_cli_not_installed_banner,
+    render_inline_notifications_discovery_banner, render_inline_notifications_error_banner,
+    render_inline_shared_session_ended_banner, render_inline_shared_session_started_banner,
+    render_open_in_warp_banner, render_shell_process_terminated_banner, render_vim_mode_banner,
 };
 pub use inline_banner::{NotificationsDiscoveryBannerAction, NotificationsErrorBannerAction};
 use instant::Instant;
@@ -11590,9 +11590,7 @@ impl TerminalView {
             return false;
         };
 
-        let user_workspaces = UserWorkspaces::as_ref(app);
-        let scope = user_workspaces.team_context(&self.view_handle, app);
-        let remote_session_regex_list = user_workspaces.get_remote_session_regex_list(&scope);
+        let remote_session_regex_list = policy::get_remote_session_regex_list();
 
         // Almost nobody has org patterns at all, so there is nothing further to check.
         if remote_session_regex_list.is_empty() {

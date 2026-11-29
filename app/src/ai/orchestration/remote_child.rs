@@ -29,11 +29,11 @@ use crate::ai::blocklist::StartAgentRequest;
 #[cfg(not(target_family = "wasm"))]
 use crate::ai::skills::resolve_skill_spec;
 use crate::ai::skills::{SkillManager, SkillReference};
+use crate::plan::policy;
 use crate::server::server_api::ai::{AgentConfigSnapshot, SpawnAgentRequest};
 use crate::server::server_api::{AIApiError, ClientError, CloudAgentCapacityError};
 use crate::server::team_scope::RequestTeamScope;
 use crate::settings::PrivacySettings;
-use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::workspaces::workspace::AdminEnablementSetting;
 
 /// Remote execution fields carried by [`crate::ai::agent::StartAgentExecutionMode`].
@@ -369,7 +369,7 @@ pub(crate) fn should_disable_snapshot(ctx: &AppContext) -> bool {
         return true;
     }
     matches!(
-        UserWorkspaces::as_ref(ctx).get_cloud_conversation_storage_enablement_setting(),
+        policy::get_cloud_conversation_storage_enablement_setting(),
         AdminEnablementSetting::Disable
     )
 }

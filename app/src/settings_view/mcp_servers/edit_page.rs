@@ -43,6 +43,7 @@ use crate::code::editor::view::{CodeEditorRenderOptions, CodeEditorView};
 use crate::persistence::ModelEvent;
 #[cfg(feature = "local_fs")]
 use crate::persistence::{database_file_path_for_current_scope, establish_ro_connection};
+use crate::plan::policy;
 use crate::server::cloud_objects::update_manager::InitiatedBy;
 use crate::server::telemetry::{MCPTemplateCreationSource, TelemetryEvent};
 use crate::settings_view::mcp_servers::destructive_mcp_confirmation_dialog::{
@@ -559,8 +560,7 @@ impl MCPServersEditPageView {
         templatable_mcp_server: &TemplatableMCPServer,
     ) -> Result<(), String> {
         let safe_mode_enabled = *SafeModeSettings::as_ref(ctx).safe_mode_enabled.value();
-        let enterprise_enforced =
-            UserWorkspaces::as_ref(ctx).is_enterprise_secret_redaction_enabled();
+        let enterprise_enforced = policy::is_enterprise_secret_redaction_enabled();
         let contains_secrets =
             !find_secrets_in_text(&templatable_mcp_server.template.json).is_empty();
 
