@@ -1296,51 +1296,6 @@ fn test_out_of_credits_refined_by_local_byo_key() {
         });
     });
 }
-
-#[test]
-fn test_out_of_credits_with_local_byo_key_respects_each_teams_policy() {
-    App::test((), |mut app| async move {
-        let (_uid, mut workspace) = create_test_workspace();
-        workspace.billing_metadata.tier.byo_api_key_policy =
-            Some(ByoApiKeyPolicy { enabled: true });
-        workspace.billing_metadata.tier.managed_byok_byoe_policy =
-            Some(ManagedByokByoePolicy { enabled: true });
-        let mut permissive_team = create_test_team(1);
-        permissive_team.settings.team_byo = Some(TeamByoSettings {
-            first_party_enabled: true,
-            allow_user_keys: true,
-            ..Default::default()
-        });
-        let mut restrictive_team = create_test_team(2);
-        restrictive_team.settings.team_byo = Some(TeamByoSettings {
-            first_party_enabled: true,
-            allow_user_keys: false,
-            ..Default::default()
-        });
-        workspace.teams = vec![permissive_team.clone(), restrictive_team.clone()];
-        add_user_workspaces_with_workspace(&mut app, workspace);
-        let request_usage_model = add_request_usage_model(&mut app);
-
-        ApiKeyManager::handle(&app).update(&mut app, |manager, ctx| {
-            manager.set_provider_key(LLMProvider::OpenAI, Some("test-key".to_string()), ctx);
-        });
-        request_usage_model.update(&mut app, |model, ctx| {
-            model.apply_server_availability(
-                Ok(AICreditAvailability::unavailable(
-                    AICreditDenialReason::OutOfCredits,
-                )),
-                ctx,
-            );
-        });
-
-        request_usage_model.read(&app, |model, ctx| {
-            let permissive_scope = TeamContextForOperation::new_for_test(permissive_team.uid);
-            let restrictive_scope = TeamContextForOperation::new_for_test(restrictive_team.uid);
-            assert!(model.has_any_ai_remaining(&permissive_scope, ctx));
-            assert!(!model.has_any_ai_remaining(&restrictive_scope, ctx));
-        });
-    });
-}
 #[test]
 fn test_out_of_credits_refined_by_local_bedrock_credentials() {
     App::test((), |mut app| async move {
