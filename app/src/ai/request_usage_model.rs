@@ -550,7 +550,7 @@ impl AIRequestUsageModel {
             || api_keys.has_grok_subscription()
             || api_keys.has_chatgpt_subscription();
         if user_workspaces.is_byo_api_key_enabled(ctx)
-            && user_workspaces.are_member_byo_keys_allowed(scope)
+            && crate::plan::policy::are_member_byo_keys_allowed()
             && has_provider_key
         {
             return true;
@@ -561,7 +561,7 @@ impl AIRequestUsageModel {
             .iter()
             .any(|endpoint| !endpoint.api_key.trim().is_empty());
         if user_workspaces.is_byo_endpoint_enabled(ctx)
-            && user_workspaces.are_member_byo_endpoints_allowed(scope)
+            && crate::plan::policy::are_member_byo_endpoints_allowed()
             && has_custom_endpoint_key
         {
             return true;

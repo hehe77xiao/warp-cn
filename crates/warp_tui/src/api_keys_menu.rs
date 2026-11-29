@@ -150,10 +150,9 @@ impl TuiApiKeysMenuModel {
         }
     }
 
-    /// Whether this session's team allows members to bring their own provider credentials.
-    fn member_byo_keys_allowed(&self, ctx: &AppContext) -> bool {
-        let scope = (self.team_context)(ctx);
-        UserWorkspaces::as_ref(ctx).are_member_byo_keys_allowed(&scope)
+    /// Members always keep their own provider credentials: this build has no admin policy layer.
+    fn member_byo_keys_allowed(&self) -> bool {
+        warp::tui_export::plan_policy::are_member_byo_keys_allowed()
     }
 
     fn start_grok_oauth(&mut self, ctx: &mut ModelContext<Self>) {
@@ -161,7 +160,7 @@ impl TuiApiKeysMenuModel {
             Some("Grok subscriptions aren't available in this build.")
         } else if !UserWorkspaces::as_ref(ctx).is_byo_api_key_enabled(ctx) {
             Some("Grok subscriptions require BYOK access for this workspace.")
-        } else if !self.member_byo_keys_allowed(ctx) {
+        } else if !self.member_byo_keys_allowed() {
             Some("Your organization doesn't allow member-provided credentials.")
         } else {
             None

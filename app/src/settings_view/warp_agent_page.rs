@@ -597,7 +597,7 @@ fn is_team_policy_change_for_window(event: &UserWorkspacesEvent, window_id: Wind
 fn member_byo_keys_allowed_for_view(ctx: &ViewContext<WarpAgentPageView>) -> bool {
     let workspaces = UserWorkspaces::as_ref(ctx);
     let team_scope = workspaces.team_context_for_view(ctx);
-    workspaces.are_member_byo_keys_allowed(&team_scope)
+    crate::plan::policy::are_member_byo_keys_allowed()
 }
 
 /// Object id shared by the SuperGrok connect-flow toasts, so a completion
@@ -1536,7 +1536,7 @@ impl WarpAgentPageView {
         let workspaces = UserWorkspaces::as_ref(ctx);
         let team_scope = workspaces.team_context_for_view(ctx);
         workspaces.is_byo_endpoint_enabled(ctx)
-            && workspaces.are_member_byo_endpoints_allowed(&team_scope)
+            && crate::plan::policy::are_member_byo_endpoints_allowed()
     }
 
     fn show_add_custom_endpoint_modal(&mut self, ctx: &mut ViewContext<Self>) {
@@ -5451,7 +5451,7 @@ impl ApiKeysWidget {
     fn has_team_first_party_key(&self, provider: LLMProvider, app: &AppContext) -> bool {
         let workspaces = UserWorkspaces::as_ref(app);
         let team_scope = workspaces.team_context(&self.view_handle, app);
-        workspaces.has_team_first_party_key(&team_scope, provider)
+        crate::plan::policy::has_team_first_party_key()
     }
 
     /// The section's visibility for the team this page's window is on.

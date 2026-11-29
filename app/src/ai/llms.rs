@@ -132,7 +132,7 @@ pub fn first_party_key_source_for_provider(
     app: &AppContext,
 ) -> Option<ByoKeySource> {
     let workspaces = UserWorkspaces::as_ref(app);
-    if workspaces.are_member_byo_keys_allowed(scope)
+    if crate::plan::policy::are_member_byo_keys_allowed()
         && is_using_api_key_for_provider_in_conversation(provider, conversation, app)
     {
         return Some(
@@ -147,9 +147,6 @@ pub fn first_party_key_source_for_provider(
             },
         );
     }
-    if workspaces.has_team_first_party_key(scope, *provider) {
-        return Some(ByoKeySource::TeamProvided);
-    }
     None
 }
 
@@ -163,11 +160,8 @@ pub fn byo_key_source_for_model(
     let is_custom_endpoint = LLMPreferences::as_ref(app)
         .custom_llm_info_for_id(&llm.id)
         .is_some();
-    if is_custom_endpoint && workspaces.are_member_byo_endpoints_allowed(scope) {
+    if is_custom_endpoint && crate::plan::policy::are_member_byo_endpoints_allowed() {
         return Some(ByoKeySource::UserProvided);
-    }
-    if workspaces.has_team_byo_endpoint(scope, &llm.id) {
-        return Some(ByoKeySource::TeamProvided);
     }
     first_party_key_source_for_provider(&llm.provider, conversation, scope, app)
 }
@@ -209,7 +203,7 @@ pub fn is_model_allowed_for_scope(
     app: &AppContext,
 ) -> bool {
     prefs.custom_llm_info_for_id(&llm.id).is_none()
-        || UserWorkspaces::as_ref(app).are_member_byo_endpoints_allowed(scope)
+        || crate::plan::policy::are_member_byo_endpoints_allowed()
 }
 
 fn should_show_host_icon_for_model(
@@ -1407,7 +1401,7 @@ impl LLMPreferences {
     }
 
     fn custom_inference_enabled(app: &AppContext) -> bool {
-        UserWorkspaces::as_ref(app).is_byo_endpoint_enabled_for_any_team(app)
+        crate::plan::policy::is_byo_endpoint_enabled_for_any_team(app)
     }
 
     /// Resolves a custom model router by its `config_key`/`LLMId`.
