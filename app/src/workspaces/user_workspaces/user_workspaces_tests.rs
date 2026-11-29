@@ -369,8 +369,6 @@ fn team_with_llm_host(
     team
 }
 
-const TEST_GCP_AUDIENCE: &str = "//iam.googleapis.com/projects/123456/locations/global/workloadIdentityPools/warp-pool/providers/warp-provider";
-const TEST_GCP_SA_EMAIL: &str = "warp-geap@test-project.iam.gserviceaccount.com";
 
 fn workspace_for_test(team: &Team) -> Workspace {
     Workspace {
