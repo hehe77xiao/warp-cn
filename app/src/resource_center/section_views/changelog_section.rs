@@ -366,7 +366,7 @@ impl SectionView for ChangelogSectionView {
         // warp-cn fork redirects "View all changelog" to its own GitHub
         // Releases page; non-Oss channels keep the upstream docs link.
         let url = if ChannelState::channel() == Channel::Oss {
-            crate::github_update::REPO_RELEASES_URL.to_string()
+            crate::github_update::repo_releases_url()
         } else {
             "https://docs.warp.dev/changelog".to_string()
         };

@@ -40,7 +40,6 @@ const WORKSPACE_SPEND_LIMIT_PRIMARY_TEXT: &str = "You've reached this workspace'
 const ANONYMOUS_USER_REQUEST_LIMIT_ACTION_TEXT: &str = "Sign up for more AI credits";
 const DELINQUENT_DUE_TO_PAYMENT_ISSUE_ACTION_TEXT: &str = "Manage billing";
 const MANAGE_LIMIT_TEXT: &str = "Manage limit";
-const JOIN_A_TEAM_TEXT: &str = "join a team";
 const UPGRADE_TEXT: &str = "Upgrade";
 const COMPARE_PLANS_TEXT: &str = "Compare plans";
 const CONTACT_SUPPORT_TEXT: &str = "Contact support";
@@ -59,7 +58,7 @@ fn enterprise_limit_cta(
     user_email: Option<&str>,
 ) -> Option<Vec<FormattedTextFragment>> {
     let user_email = user_email.unwrap_or_default();
-    let (admin_panel_link, non_admin_text, can_join_team) = match state {
+    let (admin_panel_link, non_admin_text, _) = match state {
         PromptAlertState::EnterpriseTeamSpendLimitReached
         | PromptAlertState::EnterpriseIndividualSpendLimitReached => (
             team.filter(|team| {
@@ -94,27 +93,10 @@ fn enterprise_limit_cta(
         | PromptAlertState::RequestLimitReached
         | PromptAlertState::NoAlert => return None,
     };
-    let has_joinable_team = can_join_team
-        && !cfg!(target_family = "wasm")
-        && workspace.is_some_and(|workspace| workspace.joinable_teams().next().is_some());
     if let Some(link) = admin_panel_link {
-        let mut fragments = vec![
+        return Some(vec![
             FormattedTextFragment::plain_text("  "),
             FormattedTextFragment::hyperlink(MANAGE_LIMIT_TEXT, link),
-        ];
-        if has_joinable_team {
-            fragments.push(FormattedTextFragment::plain_text(" or "));
-            fragments.push(FormattedTextFragment::hyperlink_action(
-                JOIN_A_TEAM_TEXT,
-                WorkspaceAction::BrowseTeams,
-            ));
-        }
-        return Some(fragments);
-    }
-    if has_joinable_team {
-        return Some(vec![
-            FormattedTextFragment::plain_text(format!("{non_admin_text}, or ")),
-            FormattedTextFragment::hyperlink_action(JOIN_A_TEAM_TEXT, WorkspaceAction::BrowseTeams),
         ]);
     }
     Some(vec![FormattedTextFragment::plain_text(non_admin_text)])

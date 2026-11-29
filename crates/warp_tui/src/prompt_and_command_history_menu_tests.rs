@@ -322,9 +322,7 @@ fn accepting_selected_item_returns_its_kind() {
             assert_eq!(accepted.text, "echo command");
             assert!(matches!(
                 accepted.kind,
-                TuiUpArrowHistoryItemKind::Command {
-                    linked_workflow_data: None
-                }
+TuiUpArrowHistoryItemKind::Command
             ));
         });
     });
@@ -504,9 +502,7 @@ fn reconciled_selection_preserves_full_row_identity() {
     };
     let command = TuiPromptAndCommandHistoryRow {
         text: "build".to_owned(),
-        kind: TuiUpArrowHistoryItemKind::Command {
-            linked_workflow_data: None,
-        },
+        kind: TuiUpArrowHistoryItemKind::Command,
     };
     let rows = vec![prompt.clone(), command.clone()];
 

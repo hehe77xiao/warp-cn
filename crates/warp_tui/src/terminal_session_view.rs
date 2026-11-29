@@ -2321,7 +2321,6 @@ impl TuiTerminalSessionView {
             usage_toggle: UsageToggle::default(),
             hidden_response_summary_exchange_ids: HashSet::new(),
             model_label_hover: MouseStateHandle::default(),
-            team_label_hover: MouseStateHandle::default(),
             todo_list_mouse: MouseStateHandle::default(),
             #[cfg(feature = "voice_input")]
             voice_input_mouse: MouseStateHandle::default(),
@@ -5095,8 +5094,6 @@ impl TuiTerminalSessionView {
                     ExecuteCommandEvent {
                         command: command.clone(),
                         session_id,
-                        workflow_id: None,
-                        workflow_command: None,
                         should_add_command_to_history: true,
                         source: CommandExecutionSource::AI {
                             metadata: AgentInteractionMetadata::new_hidden(

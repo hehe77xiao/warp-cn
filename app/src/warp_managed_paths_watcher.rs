@@ -264,10 +264,15 @@ impl WarpManagedPathsWatcher {
             let config_local_dir = warp_core::paths::config_local_dir();
             let should_register_config_local_dir = config_local_dir != data_dir;
             let worktrees_dir = data_dir.join("worktrees");
+            // The remote-server artifact directory holds per-version binaries of
+            // hundreds of MB, and nothing here consumes them incrementally.
+            let remote_server_dir = data_dir.join("remote-server");
             // Safe to use for both directory registration and event emission.
-            // If this rejects `worktrees_dir`, every descendant should be rejected too,
+            // If this rejects a directory, every descendant should be rejected too,
             // so the recursive watcher never prunes an ancestor needed to reach an allowed path.
-            let filter = Arc::new(move |path: &Path| !path.starts_with(&worktrees_dir));
+            let filter = Arc::new(move |path: &Path| {
+                !path.starts_with(&worktrees_dir) && !path.starts_with(&remote_server_dir)
+            });
             Self::register_path(
                 ctx,
                 &watcher,

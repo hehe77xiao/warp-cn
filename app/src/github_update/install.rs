@@ -53,6 +53,15 @@ use super::InstallableRelease;
 const REQUEST_TIMEOUT_SECS: u64 = 300; // tarballs ~ 50-150 MB; allow slow links
 const USER_AGENT: &str = "warp-cn-update-install/0.1";
 
+/// Staging root segment under `cache_dir()`, holding `<tag>/<unix-secs>` leaves.
+const STAGING_ROOT_SEGMENT: &str = "updates";
+
+/// Age past which a per-attempt staging dir is reclaimed. Each attempt holds a
+/// 50-150 MB tarball plus an extracted `.app`, and nothing prunes them
+/// otherwise. The detached helper's whole polling budget is 10 s, so this
+/// leaves three orders of magnitude of margin for an in-flight swap.
+const STAGING_MAX_AGE_SECS: u64 = 60 * 60;
+
 pub(super) async fn run_install(
     target: InstallableRelease,
     progress: Arc<AtomicU64>,
@@ -70,6 +79,7 @@ pub(super) async fn run_install(
         .context("could not locate current .app bundle (running outside an .app?)")?;
 
     let staging = staging_dir(&target.tag)?;
+    prune_staging_dirs(Some(&staging));
     let tarball = staging.join("warp.tar.gz");
     let sig = staging.join("warp.tar.gz.minisig");
 
@@ -144,14 +154,119 @@ fn staging_dir(tag: &str) -> Result<PathBuf> {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    // Per-attempt subdir avoids collision if a prior failed attempt left
-    // partial files behind. The per-tag root is reused so retries cluster.
-    let dir = paths::cache_dir()
-        .join("updates")
-        .join(sanitize_for_path(tag))
-        .join(format!("{now}"));
+    let dir = staging_dir_path(&paths::cache_dir(), tag, now);
     fs::create_dir_all(&dir).context("create staging dir")?;
     Ok(dir)
+}
+
+fn staging_root(cache_dir: &Path) -> PathBuf {
+    cache_dir.join(STAGING_ROOT_SEGMENT)
+}
+
+/// Per-attempt subdir avoids collision if a prior failed attempt left partial
+/// files behind. The per-tag root is reused so retries cluster.
+fn staging_dir_path(cache_dir: &Path, tag: &str, now_secs: u64) -> PathBuf {
+    staging_root(cache_dir)
+        .join(sanitize_for_path(tag))
+        .join(now_secs.to_string())
+}
+
+/// Reclaims staging dirs left by earlier attempts, including ones that exited
+/// the process mid-install. `keep` protects the attempt currently in flight.
+pub(crate) fn prune_staging_dirs(keep: Option<&Path>) {
+    let cache_dir = paths::cache_dir();
+    // An empty cache dir means `project_dirs()` is unset; never prune a
+    // relative `updates/`.
+    if cache_dir.as_os_str().is_empty() {
+        return;
+    }
+    let root = staging_root(&cache_dir);
+    let now_secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let (removed, freed_bytes) = prune_staging_root(&root, now_secs, keep);
+    if removed > 0 {
+        log::info!(
+            "github_update: pruned {removed} stale update staging dir(s), freed {} MB",
+            freed_bytes / (1024 * 1024)
+        );
+    }
+}
+
+fn prune_staging_root(root: &Path, now_secs: u64, keep: Option<&Path>) -> (usize, u64) {
+    let mut removed = 0usize;
+    let mut freed_bytes = 0u64;
+
+    let Ok(tags) = fs::read_dir(root) else {
+        return (removed, freed_bytes);
+    };
+    for tag in tags.flatten() {
+        let tag_dir = tag.path();
+        let Ok(attempts) = fs::read_dir(&tag_dir) else {
+            continue;
+        };
+        for attempt in attempts.flatten() {
+            let attempt_dir = attempt.path();
+            if !attempt_dir.is_dir() {
+                continue;
+            }
+            if keep == Some(attempt_dir.as_path()) {
+                continue;
+            }
+            if !is_stale_attempt(&attempt_dir, now_secs) {
+                continue;
+            }
+            let freed = dir_size(&attempt_dir);
+            match fs::remove_dir_all(&attempt_dir) {
+                Ok(()) => {
+                    removed += 1;
+                    freed_bytes += freed;
+                }
+                Err(e) => log::debug!(
+                    "github_update: failed to prune staging dir {}: {e}",
+                    attempt_dir.display()
+                ),
+            }
+        }
+        // Only succeeds once every attempt under the tag is gone.
+        let _ = fs::remove_dir(&tag_dir);
+    }
+
+    (removed, freed_bytes)
+}
+
+/// The leaf name of an attempt dir is its creation time in unix seconds.
+fn is_stale_attempt(dir: &Path, now_secs: u64) -> bool {
+    let created_from_name = dir
+        .file_name()
+        .and_then(|name| name.to_str())
+        .and_then(|name| name.parse::<u64>().ok());
+
+    match created_from_name {
+        Some(created) => now_secs.saturating_sub(created) > STAGING_MAX_AGE_SECS,
+        // `elapsed` (not `duration_since`) so a future-dated mtime from clock
+        // skew errors out instead of panicking.
+        None => fs::metadata(dir)
+            .and_then(|metadata| metadata.modified())
+            .ok()
+            .and_then(|modified| modified.elapsed().ok())
+            .is_some_and(|age| age.as_secs() > STAGING_MAX_AGE_SECS),
+    }
+}
+
+fn dir_size(dir: &Path) -> u64 {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return 0;
+    };
+    entries.flatten().fold(0u64, |total, entry| {
+        let path = entry.path();
+        if path.is_dir() {
+            total + dir_size(&path)
+        } else {
+            total + entry.metadata().map(|m| m.len()).unwrap_or(0)
+        }
+    })
 }
 
 fn sanitize_for_path(s: &str) -> String {
@@ -349,9 +464,14 @@ fn shell_quote(p: &Path) -> String {
     format!("'{escaped}'")
 }
 
-/// Best-effort cleanup of the previous-install rollback copy, called from
-/// app startup once the new version has booted successfully.
+/// Best-effort cleanup of the previous-install rollback copy and of stale
+/// per-attempt staging dirs, called from app startup once the new version has
+/// booted successfully.
 pub(crate) fn cleanup_previous() {
+    // Runs before the bundle lookup: an app launched outside a bundle (a dev
+    // build) still needs its staging dirs reclaimed.
+    prune_staging_dirs(None);
+
     let Ok(install_path) = current_app_bundle_path() else {
         return;
     };
@@ -373,21 +493,5 @@ pub(crate) fn cleanup_previous() {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn sanitize_keeps_alnum_and_safe_punct() {
-        assert_eq!(
-            sanitize_for_path("v0.2026.05.02-cn.0"),
-            "v0.2026.05.02-cn.0"
-        );
-        assert_eq!(sanitize_for_path("v 0/../etc"), "v_0_.._etc");
-    }
-
-    #[test]
-    fn shell_quote_escapes_single_quote() {
-        let p = Path::new("/tmp/it's a test/x.app");
-        assert_eq!(shell_quote(p), r"'/tmp/it'\''s a test/x.app'");
-    }
-}
+#[path = "install_tests.rs"]
+mod tests;

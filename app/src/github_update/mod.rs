@@ -4,7 +4,8 @@
 //! infrastructure and is unreachable on a fork). Drives the Settings page
 //! Version row:
 //!   * Shows current version.
-//!   * Polls the latest release on `Heartcoolman/warp-cn`.
+//!   * Polls the latest release on the repo baked from `WARP_UPDATE_REPO`
+//!     (default `Heartcoolman/warp-cn`).
 //!   * Lets the user trigger an in-place download/verify/extract/replace
 //!     pipeline (see [`install`]) when the release publishes a signed
 //!     tarball + `.minisig`. Falls back to "Open on GitHub" otherwise.
@@ -12,14 +13,15 @@
 //! Auto-update path is macOS-only; on other targets the install module is
 //! not compiled.
 
-use anyhow::{Context as _, Result, anyhow, bail};
-use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
 use std::io::{Read as _, Write as _};
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering as AtomicOrdering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use anyhow::{Context as _, Result, anyhow, bail};
+use serde::{Deserialize, Serialize};
 use warp_core::channel::ChannelState;
 use warp_core::paths;
 use warpui::r#async::Timer;
@@ -51,14 +53,78 @@ pub(crate) fn pending_update_visible(app: &AppContext) -> bool {
     )
 }
 
-const REPO_API_URL: &str = "https://api.github.com/repos/Heartcoolman/warp-cn/releases/latest";
-pub(crate) const REPO_RELEASES_URL: &str = "https://github.com/Heartcoolman/warp-cn/releases";
-const REPO_TAGS_API: &str =
-    "https://api.github.com/repos/Heartcoolman/warp-cn/git/matching-refs/tags/";
-const REPO_GIT_TAGS_API: &str = "https://api.github.com/repos/Heartcoolman/warp-cn/git/tags/";
+/// GitHub repo whose releases this build checks and installs from. Baked at
+/// compile time from `WARP_UPDATE_REPO`, so a fork that cannot publish to the
+/// default repo can consume its own releases. The default keeps CI builds
+/// pointed at the repo that carries the published artifacts.
+const UPDATE_REPO: &str = match option_env!("WARP_UPDATE_REPO") {
+    Some(repo) => repo,
+    None => "Heartcoolman/warp-cn",
+};
+
+/// Page size for the tag list; GitHub caps `per_page` at 100.
+const TAGS_PER_PAGE: u32 = 100;
+
+/// Refs prefix for the fallback lookup. Release tags are all `v0.*`, and
+/// narrowing the list keeps the dereference ceiling meaningful.
+const RELEASE_TAG_REF_PREFIX: &str = "v0";
+
+fn api_releases_latest_url() -> String {
+    format!("https://api.github.com/repos/{UPDATE_REPO}/releases/latest")
+}
+
+/// Tag list with peeled commit shas: one page covers a SHA→tag lookup, where
+/// `matching-refs` needs an extra dereference per annotated tag.
+fn api_tags_list_url() -> String {
+    format!("https://api.github.com/repos/{UPDATE_REPO}/tags?per_page={TAGS_PER_PAGE}")
+}
+
+fn api_matching_refs_tags_url() -> String {
+    format!(
+        "https://api.github.com/repos/{UPDATE_REPO}/git/matching-refs/tags/{RELEASE_TAG_REF_PREFIX}"
+    )
+}
+
+fn api_git_tag_url(tag_sha: &str) -> String {
+    format!("https://api.github.com/repos/{UPDATE_REPO}/git/tags/{tag_sha}")
+}
+
+pub(crate) fn repo_releases_url() -> String {
+    format!("https://github.com/{UPDATE_REPO}/releases")
+}
+
+fn repo_release_tag_url(tag: &str) -> String {
+    format!("{}{tag}", repo_release_tag_prefix())
+}
+
+fn repo_release_tag_prefix() -> String {
+    format!("{}/tag/", repo_releases_url())
+}
+
+fn repo_release_download_prefix() -> String {
+    format!("{}/download/", repo_releases_url())
+}
+/// Ceiling on tag-list pages, so tag growth (upstream syncs add many at once)
+/// cannot turn resolution into an unbounded request chain.
+const MAX_TAG_PAGES: usize = 10;
+/// Ceiling on annotated-tag dereferences per resolve, so a repo with many
+/// annotated tags cannot fan out unbounded requests against a 60/h budget.
+const MAX_ANNOTATED_TAG_DEREFERENCES: usize = 3;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 const USER_AGENT: &str = "warp-cn-update-check/0.1";
 const ACCEPT_HEADER: &str = "application/vnd.github+json";
+
+/// A token is a filesystem read plus, at worst, a `gh` subprocess. Checks fan
+/// out to several requests, so cache the result instead of re-resolving per
+/// request.
+const TOKEN_CACHE_TTL: Duration = Duration::from_secs(15 * 60);
+/// Long enough that a machine with no token at all stops paying the `gh`
+/// probe on every request, short enough that a `gh auth login` in the same
+/// session is picked up.
+const TOKEN_MISS_TTL: Duration = Duration::from_secs(60 * 60);
+
+static TOKEN_CACHE: Mutex<Option<CachedToken>> = Mutex::new(None);
+
 /// Cache lifetime for SHA→tag resolution. SHA→tag is stable unless the user
 /// retags the same commit; 24h re-validation is the right balance for honoring
 /// retags without burning the GitHub unauthenticated rate budget (60/h/IP).
@@ -76,6 +142,8 @@ const LATEST_RELEASE_CACHE_FILE: &str = "latest_release.json";
 /// payload for warp-cn sits around 8 KB; 1 MiB is generous headroom while
 /// still keeping a runaway-corrupt cache from blocking startup.
 const MAX_LATEST_RELEASE_CACHE_BYTES: u64 = 1024 * 1024;
+/// Cap on the SHA→tag cache: the payload is a handful of scalar fields.
+const MAX_VERSION_CACHE_BYTES: u64 = 16 * 1024;
 
 /// Set when a user-initiated `trigger_check(_, true)` arrives while an earlier
 /// check is still in flight. The in-flight check's spawn callback honors and
@@ -381,13 +449,7 @@ pub async fn fetch_release_notes() -> Result<ReleaseNotes> {
         .timeout(REQUEST_TIMEOUT)
         .build()
         .context("Failed to construct reqwest client")?;
-    let mut request = client
-        .get(REPO_API_URL)
-        .header(reqwest::header::USER_AGENT, USER_AGENT)
-        .header(reqwest::header::ACCEPT, ACCEPT_HEADER);
-    if let Some(token) = resolve_github_token() {
-        request = request.header(reqwest::header::AUTHORIZATION, format!("Bearer {token}"));
-    }
+    let request = github_request(&client, &api_releases_latest_url()).await;
     let release: GithubRelease = request
         .send()
         .await
@@ -467,13 +529,7 @@ async fn check_for_update(force: bool) -> Result<CheckResult> {
         .timeout(REQUEST_TIMEOUT)
         .build()
         .context("Failed to construct reqwest client")?;
-    let mut request = client
-        .get(REPO_API_URL)
-        .header(reqwest::header::USER_AGENT, USER_AGENT)
-        .header(reqwest::header::ACCEPT, ACCEPT_HEADER);
-    if let Some(token) = resolve_github_token() {
-        request = request.header(reqwest::header::AUTHORIZATION, format!("Bearer {token}"));
-    }
+    let mut request = github_request(&client, &api_releases_latest_url()).await;
     if let Some(etag) = cached.as_ref().and_then(|c| c.etag.clone()) {
         request = request.header(reqwest::header::IF_NONE_MATCH, etag);
     }
@@ -606,7 +662,7 @@ fn check_result_from_cache(cache: &LatestReleaseCache) -> CheckResult {
         None => CheckResult::UpdateAvailable {
             tag,
             html_url,
-            installable,
+            installable: None,
         },
         Some(current_tag) => match ParsedGithubVersion::parse(current_tag) {
             Ok(current) if latest.cmp_numeric(&current) == Ordering::Greater => {
@@ -618,11 +674,14 @@ fn check_result_from_cache(cache: &LatestReleaseCache) -> CheckResult {
             }
             Ok(_) => CheckResult::UpToDate,
             Err(err) => {
+                // With an unparsable baseline we cannot tell whether the
+                // "latest" release is newer, so offer no one-click install:
+                // the UI falls back to the GitHub page and the user chooses.
                 log::warn!("Failed to parse current version tag {current_tag}: {err:#}");
                 CheckResult::UpdateAvailable {
                     tag,
                     html_url,
-                    installable,
+                    installable: None,
                 }
             }
         },
@@ -635,7 +694,7 @@ fn check_result_from_cache(cache: &LatestReleaseCache) -> CheckResult {
 /// falls back to the browser link, which is the safe behavior when the
 /// API has refused to talk to us.
 async fn check_via_tags_fallback(client: &reqwest::Client) -> Result<LatestReleaseCache> {
-    let refs: Vec<GitRef> = github_get(client, REPO_TAGS_API)
+    let refs: Vec<GitRef> = github_get(client, &api_matching_refs_tags_url())
         .await
         .context("tags fallback: list refs")?;
     let (tag, _latest) = refs
@@ -793,16 +852,15 @@ fn github_forbidden_rate_limit_pattern(
 /// tampered cache, a redirect that snuck past, etc.) gets rebuilt from
 /// the tag so the link the user clicks is always under our control.
 fn release_html_url(tag: &str, candidate: Option<&str>) -> String {
-    let expected_prefix = format!("{REPO_RELEASES_URL}/tag/");
+    let expected_prefix = repo_release_tag_prefix();
     candidate
         .filter(|url| !url.is_empty() && url.starts_with(&expected_prefix))
         .map(str::to_string)
-        .unwrap_or_else(|| format!("{REPO_RELEASES_URL}/tag/{tag}"))
+        .unwrap_or_else(|| repo_release_tag_url(tag))
 }
 
 fn is_repo_release_download_url(url: &str) -> bool {
-    let expected_prefix = format!("{REPO_RELEASES_URL}/download/");
-    url.starts_with(&expected_prefix)
+    url.starts_with(&repo_release_download_prefix())
 }
 
 /// Boot-time helper: synthesize a `CheckResult` from an existing on-disk
@@ -829,10 +887,19 @@ struct ParsedGithubVersion {
 }
 
 impl ParsedGithubVersion {
-    /// Accepts two tag shapes:
+    /// Accepts three version shapes:
     ///   - `v<major>.<YYYY>.<MM>.<DD>.<HH>.<mm>.<channel>_<patch>`  (7-segment, CI)
     ///   - `v<major>.<YYYY>.<MM>.<DD>-<channel>.<patch>`            (5-segment, GitHub Releases)
+    ///   - `<YYYYMMDD>.<HHMMSS>`                                    (fork-local build stamp)
     fn parse(tag: &str) -> Result<Self> {
+        // `script/macos/bundle` stamps untagged local builds with the
+        // Beijing-time form, which carries no `v`. A baseline that fails to
+        // parse reads as "update available", so it must stay comparable.
+        let stamp: Vec<&str> = tag.split('.').collect();
+        if stamp.len() == 2 {
+            return Self::parse_build_stamp(stamp[0], stamp[1]);
+        }
+
         let body = tag
             .strip_prefix('v')
             .ok_or_else(|| anyhow!("Version tag must start with 'v'"))?;
@@ -873,6 +940,27 @@ impl ParsedGithubVersion {
         }
     }
 
+    /// `<YYYYMMDD>.<HHMMSS>` — ordered by (year, month, day, hour, minute) so a
+    /// local build compares correctly against a dated release tag.
+    fn parse_build_stamp(date: &str, time: &str) -> Result<Self> {
+        let is_digits = |value: &str, len: usize| {
+            value.len() == len && value.chars().all(|c| c.is_ascii_digit())
+        };
+        if !is_digits(date, 8) || !is_digits(time, 6) {
+            bail!("Version stamp must be YYYYMMDD.HHMMSS");
+        }
+        Ok(Self {
+            major: 0,
+            year: date[..4].parse().context("Invalid year")?,
+            month: date[4..6].parse().context("Invalid month")?,
+            day: date[6..8].parse().context("Invalid day")?,
+            hour: time[..2].parse().context("Invalid hour")?,
+            minute: time[2..4].parse().context("Invalid minute")?,
+            channel: "local".to_string(),
+            patch: 0,
+        })
+    }
+
     fn cmp_numeric(&self, other: &Self) -> Ordering {
         (
             self.major,
@@ -895,41 +983,119 @@ impl ParsedGithubVersion {
     }
 }
 
-fn resolve_github_token() -> Option<String> {
-    if let Ok(token) = std::env::var("GITHUB_TOKEN") {
-        if !token.is_empty() {
+/// Resolves a GitHub token, memoized for [`TOKEN_CACHE_TTL`] (or
+/// [`TOKEN_MISS_TTL`] when no token exists) so a request fan-out pays for the
+/// lookup once.
+async fn resolve_github_token() -> Option<String> {
+    let resolved_at_secs = now_secs();
+    if let Ok(cache) = TOKEN_CACHE.lock()
+        && let Some(entry) = cache.as_ref()
+    {
+        let ttl = if entry.token.is_some() {
+            TOKEN_CACHE_TTL
+        } else {
+            TOKEN_MISS_TTL
+        };
+        if resolved_at_secs.saturating_sub(entry.resolved_at_secs) < ttl.as_secs() {
+            return entry.token.clone();
+        }
+    }
+
+    let token = lookup_github_token().await;
+    if let Ok(mut cache) = TOKEN_CACHE.lock() {
+        *cache = Some(CachedToken {
+            token: token.clone(),
+            resolved_at_secs,
+        });
+    }
+    token
+}
+
+#[derive(Clone)]
+struct CachedToken {
+    token: Option<String>,
+    resolved_at_secs: u64,
+}
+
+/// Precedence: explicit env token, then gh's hosts.yml, then the gh CLI.
+/// Env goes first so it can override a stale gh login without editing files;
+/// the CLI goes last because a macOS `gh auth login` keeps its token in the
+/// keychain, which only gh itself can read.
+async fn lookup_github_token() -> Option<String> {
+    for var in ["GH_TOKEN", "GITHUB_TOKEN"] {
+        if let Some(token) = std::env::var(var).ok().filter(|token| !token.is_empty()) {
             return Some(token);
         }
     }
-    read_gh_cli_token()
-}
 
-fn read_gh_cli_token() -> Option<String> {
-    // gh CLI stores its config at `~/.config/gh/hosts.yml` on every platform
-    // (XDG-style), not at `dirs::config_dir()/gh/...` — which on macOS resolves
-    // to `~/Library/Application Support/gh/`, where gh never writes. Try the
-    // XDG path first (covers the gh-on-macOS case), then $XDG_CONFIG_HOME if
-    // set, then fall back to `dirs::config_dir()` for any platform where gh
-    // does honor it.
-    let mut candidates: Vec<std::path::PathBuf> = Vec::with_capacity(3);
-    if let Some(home) = dirs::home_dir() {
-        candidates.push(home.join(".config").join("gh").join("hosts.yml"));
-    }
-    if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME") {
-        if !xdg.is_empty() {
-            candidates.push(std::path::PathBuf::from(xdg).join("gh").join("hosts.yml"));
-        }
-    }
-    if let Some(cfg) = dirs::config_dir() {
-        candidates.push(cfg.join("gh").join("hosts.yml"));
-    }
-
-    for path in candidates {
+    for path in gh_hosts_yaml_paths() {
         if let Some(token) = parse_gh_hosts_yaml(&path) {
             return Some(token);
         }
     }
+
+    read_gh_auth_token().await
+}
+
+fn gh_hosts_yaml_paths() -> Vec<std::path::PathBuf> {
+    // gh CLI stores its config at `~/.config/gh/hosts.yml` on every platform
+    // (XDG-style), not at `dirs::config_dir()/gh/...` — which on macOS resolves
+    // to `~/Library/Application Support/gh/`, where gh never writes. `$GH_CONFIG_DIR`
+    // wins, then `$XDG_CONFIG_HOME`, then the home default, then `dirs::config_dir()`.
+    let mut candidates: Vec<std::path::PathBuf> = Vec::with_capacity(4);
+    if let Some(dir) = std::env::var("GH_CONFIG_DIR")
+        .ok()
+        .filter(|dir| !dir.is_empty())
+    {
+        candidates.push(std::path::PathBuf::from(dir).join("hosts.yml"));
+    }
+    if let Some(xdg) = std::env::var("XDG_CONFIG_HOME")
+        .ok()
+        .filter(|xdg| !xdg.is_empty())
+    {
+        candidates.push(std::path::PathBuf::from(xdg).join("gh").join("hosts.yml"));
+    }
+    if let Some(home) = dirs::home_dir() {
+        candidates.push(home.join(".config").join("gh").join("hosts.yml"));
+    }
+    if let Some(cfg) = dirs::config_dir() {
+        candidates.push(cfg.join("gh").join("hosts.yml"));
+    }
+    candidates
+}
+
+#[cfg(not(target_family = "wasm"))]
+async fn read_gh_auth_token() -> Option<String> {
+    let gh = gh_executable()?;
+    let output = command::r#async::Command::new(gh)
+        .arg("auth")
+        .arg("token")
+        .output()
+        .await
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let token = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    (!token.is_empty()).then_some(token)
+}
+
+#[cfg(target_family = "wasm")]
+async fn read_gh_auth_token() -> Option<String> {
     None
+}
+
+/// A Finder-launched `.app` does not inherit the shell's `PATH`, so probe the
+/// usual install locations when the `PATH` lookup comes up empty.
+#[cfg(not(target_family = "wasm"))]
+fn gh_executable() -> Option<std::path::PathBuf> {
+    if let Some(gh) = warp_util::path::resolve_executable("gh") {
+        return Some(gh.into_owned());
+    }
+    ["/opt/homebrew/bin/gh", "/usr/local/bin/gh"]
+        .into_iter()
+        .map(std::path::PathBuf::from)
+        .find(|path| path.exists())
 }
 
 fn parse_gh_hosts_yaml(path: &std::path::Path) -> Option<String> {
@@ -982,8 +1148,23 @@ struct GitTagInner {
 #[derive(Serialize, Deserialize)]
 struct VersionCache {
     sha: String,
-    tag: String,
+    /// `None` records a resolved miss: no release-shaped tag points at `sha`.
+    /// Caching it keeps restarts from re-billing the anonymous rate budget.
+    /// `#[serde(default)]` keeps caches written by earlier builds readable.
+    #[serde(default)]
+    tag: Option<String>,
     ts: u64,
+}
+
+#[derive(Deserialize)]
+struct RepoTag {
+    name: String,
+    commit: RepoTagCommit,
+}
+
+#[derive(Deserialize)]
+struct RepoTagCommit {
+    sha: String,
 }
 
 /// Triggers a one-shot SHA→tag resolution against the fork's GitHub Releases.
@@ -1023,8 +1204,12 @@ pub fn trigger_app_version_resolve(ctx: &mut AppContext) {
 
 async fn resolve_app_version_from_sha(sha: &str) -> Result<()> {
     if let Some(cache) = read_version_cache() {
-        if cache.sha == sha && now_secs().saturating_sub(cache.ts) < VERSION_CACHE_TTL.as_secs() {
-            apply_resolved_tag(&cache.tag);
+        let fresh = now_secs().saturating_sub(cache.ts) < VERSION_CACHE_TTL.as_secs();
+        if cache.sha == sha && fresh {
+            match cache.tag {
+                Some(tag) => apply_resolved_tag(&tag),
+                None => log::debug!("github_update: no release tag for {sha} (cached miss)"),
+            }
             return Ok(());
         }
     }
@@ -1034,20 +1219,99 @@ async fn resolve_app_version_from_sha(sha: &str) -> Result<()> {
         .build()
         .context("Failed to construct reqwest client")?;
 
-    let refs: Vec<GitRef> = github_get(&client, REPO_TAGS_API)
-        .await
-        .context("Failed to list git refs")?;
+    // `/tags` carries peeled commit shas, so a page of it answers the lookup;
+    // `matching-refs` needs an extra request per annotated tag.
+    let tags = match list_peeled_tags(&client).await {
+        Ok(tags) => tags,
+        Err(err) => {
+            log::debug!("github_update: tag list unavailable, using git refs: {err:#}");
+            Vec::new()
+        }
+    };
 
-    for git_ref in &refs {
+    let resolved = match tag_for_commit(&tags, sha) {
+        Some(tag) => Some(tag),
+        None => resolve_tag_from_matching_refs(&client, sha).await,
+    };
+
+    let Some(tag) = resolved else {
+        // Cache the miss so the next launch does not re-bill the rate budget.
+        if let Err(err) = write_version_cache(&VersionCache {
+            sha: sha.to_string(),
+            tag: None,
+            ts: now_secs(),
+        }) {
+            log::debug!("write version cache failed: {err:#}");
+        }
+        bail!("no release-shaped tag points at {sha}");
+    };
+
+    apply_resolved_tag(&tag);
+    if let Err(err) = write_version_cache(&VersionCache {
+        sha: sha.to_string(),
+        tag: Some(tag),
+        ts: now_secs(),
+    }) {
+        log::debug!("write version cache failed: {err:#}");
+    }
+    Ok(())
+}
+
+/// Walks the tag list to completion, bounded by [`MAX_TAG_PAGES`].
+async fn list_peeled_tags(client: &reqwest::Client) -> Result<Vec<RepoTag>> {
+    let mut url = api_tags_list_url();
+    let mut tags: Vec<RepoTag> = Vec::new();
+
+    for _ in 0..MAX_TAG_PAGES {
+        let (page, next) = github_get_page(client, &url).await?;
+        tags.extend(page);
+        let Some(next) = next else {
+            return Ok(tags);
+        };
+        url = next;
+    }
+
+    log::debug!("github_update: tag list truncated at {MAX_TAG_PAGES} pages");
+    Ok(tags)
+}
+
+fn tag_for_commit(tags: &[RepoTag], sha: &str) -> Option<String> {
+    tags.iter()
+        .find(|repo_tag| repo_tag.commit.sha == sha)
+        .map(|repo_tag| repo_tag.name.clone())
+        .filter(|tag| ParsedGithubVersion::parse(tag).is_ok())
+}
+
+/// Fallback over the `matching-refs` endpoint, whose annotated-tag objects
+/// each need a dereference to reach their commit. The release-tag prefix keeps
+/// the ref list to version-shaped tags, and refs are walked newest-name first
+/// so the dereference ceiling lands on recent releases rather than the oldest.
+async fn resolve_tag_from_matching_refs(client: &reqwest::Client, sha: &str) -> Option<String> {
+    let refs: Vec<GitRef> = match github_get(client, &api_matching_refs_tags_url()).await {
+        Ok(refs) => refs,
+        Err(err) => {
+            log::debug!("github_update: failed to list git refs: {err:#}");
+            return None;
+        }
+    };
+
+    let mut dereferences = 0usize;
+    for git_ref in refs.iter().rev() {
         let commit_sha = match git_ref.object.obj_type.as_str() {
             "commit" => git_ref.object.sha.clone(),
-            "tag" => match dereference_annotated_tag(&client, &git_ref.object.sha).await {
-                Ok(s) => s,
-                Err(err) => {
-                    log::debug!("dereference annotated tag failed: {err:#}");
+            "tag" => {
+                if dereferences >= MAX_ANNOTATED_TAG_DEREFERENCES {
                     continue;
                 }
-            },
+                dereferences += 1;
+                match dereference_annotated_tag(client, &git_ref.object.sha).await {
+                    Ok(sha) => sha,
+                    Err(err) => {
+                        log::debug!("dereference annotated tag failed: {err:#}");
+                        continue;
+                    }
+                }
+            }
             _ => continue,
         };
         if commit_sha != sha {
@@ -1058,35 +1322,34 @@ async fn resolve_app_version_from_sha(sha: &str) -> Result<()> {
             .strip_prefix("refs/tags/")
             .unwrap_or(&git_ref.ref_name)
             .to_string();
-        if ParsedGithubVersion::parse(&tag).is_err() {
-            continue;
+        if ParsedGithubVersion::parse(&tag).is_ok() {
+            return Some(tag);
         }
-        apply_resolved_tag(&tag);
-        if let Err(err) = write_version_cache(&VersionCache {
-            sha: sha.to_string(),
-            tag,
-            ts: now_secs(),
-        }) {
-            log::debug!("write version cache failed: {err:#}");
-        }
-        return Ok(());
     }
 
-    bail!("no release-shaped tag points at {sha}");
+    None
+}
+
+/// Builds a GET against the fork's GitHub API with UA / Accept / optional token.
+/// Every caller pairs this with a fresh `reqwest::Client`, never
+/// `http_client::Client`, so Warp telemetry headers do not leak to GitHub.
+async fn github_request(client: &reqwest::Client, url: &str) -> reqwest::RequestBuilder {
+    let mut request = client
+        .get(url)
+        .header(reqwest::header::USER_AGENT, USER_AGENT)
+        .header(reqwest::header::ACCEPT, ACCEPT_HEADER);
+    if let Some(token) = resolve_github_token().await {
+        request = request.header(reqwest::header::AUTHORIZATION, format!("Bearer {token}"));
+    }
+    request
 }
 
 async fn github_get<T: for<'de> Deserialize<'de>>(
     client: &reqwest::Client,
     url: &str,
 ) -> Result<T> {
-    let mut request = client
-        .get(url)
-        .header(reqwest::header::USER_AGENT, USER_AGENT)
-        .header(reqwest::header::ACCEPT, ACCEPT_HEADER);
-    if let Some(token) = resolve_github_token() {
-        request = request.header(reqwest::header::AUTHORIZATION, format!("Bearer {token}"));
-    }
-    Ok(request
+    let body = github_request(client, url)
+        .await
         .send()
         .await
         .context("send")?
@@ -1094,12 +1357,49 @@ async fn github_get<T: for<'de> Deserialize<'de>>(
         .context("status")?
         .json()
         .await
-        .context("json")?)
+        .context("json")?;
+    Ok(body)
+}
+
+/// One page of a list endpoint plus the `rel="next"` URL, if any.
+async fn github_get_page<T: for<'de> Deserialize<'de>>(
+    client: &reqwest::Client,
+    url: &str,
+) -> Result<(Vec<T>, Option<String>)> {
+    let response = github_request(client, url)
+        .await
+        .send()
+        .await
+        .context("send")?
+        .error_for_status()
+        .context("status")?;
+    let next = parse_link_rel_next(response.headers());
+    let items = response.json::<Vec<T>>().await.context("json")?;
+    Ok((items, next))
+}
+
+fn parse_link_rel_next(headers: &reqwest::header::HeaderMap) -> Option<String> {
+    let link = headers.get(reqwest::header::LINK)?.to_str().ok()?;
+    for candidate in link.split(',') {
+        let (target, params) = candidate.split_once(';')?;
+        let is_next = params
+            .split(';')
+            .any(|param| matches!(param.trim(), r#"rel="next""# | "rel=next"));
+        if is_next {
+            return Some(
+                target
+                    .trim()
+                    .trim_start_matches('<')
+                    .trim_end_matches('>')
+                    .to_string(),
+            );
+        }
+    }
+    None
 }
 
 async fn dereference_annotated_tag(client: &reqwest::Client, tag_sha: &str) -> Result<String> {
-    let url = format!("{REPO_GIT_TAGS_API}{tag_sha}");
-    let obj: GitTagObject = github_get(client, &url).await?;
+    let obj: GitTagObject = github_get(client, &api_git_tag_url(tag_sha)).await?;
     Ok(obj.object.sha)
 }
 
@@ -1114,8 +1414,9 @@ fn version_cache_path() -> std::path::PathBuf {
 }
 
 fn read_version_cache() -> Option<VersionCache> {
-    let bytes = std::fs::read(version_cache_path()).ok()?;
-    serde_json::from_slice(&bytes).ok()
+    // Capped + symlink-refusing read, as for the release cache: a corrupt or
+    // substituted cache must not block startup.
+    read_capped_json(&version_cache_path(), MAX_VERSION_CACHE_BYTES)
 }
 
 fn write_version_cache(cache: &VersionCache) -> Result<()> {
@@ -1133,63 +1434,5 @@ fn now_secs() -> u64 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parse_7_segment() {
-        let p = ParsedGithubVersion::parse("v0.2026.04.27.15.32.stable_03").unwrap();
-        assert_eq!(p.major, 0);
-        assert_eq!(p.year, 2026);
-        assert_eq!(p.month, 4);
-        assert_eq!(p.day, 27);
-        assert_eq!(p.hour, 15);
-        assert_eq!(p.minute, 32);
-        assert_eq!(p.channel, "stable");
-        assert_eq!(p.patch, 3);
-    }
-
-    #[test]
-    fn parse_5_segment() {
-        let p = ParsedGithubVersion::parse("v0.2026.05.02-cn.0").unwrap();
-        assert_eq!(p.major, 0);
-        assert_eq!(p.year, 2026);
-        assert_eq!(p.month, 5);
-        assert_eq!(p.day, 2);
-        assert_eq!(p.hour, 0);
-        assert_eq!(p.minute, 0);
-        assert_eq!(p.channel, "cn");
-        assert_eq!(p.patch, 0);
-    }
-
-    #[test]
-    fn newer_patch_is_greater() {
-        let a = ParsedGithubVersion::parse("v0.2026.04.27.15.32.stable_03").unwrap();
-        let b = ParsedGithubVersion::parse("v0.2026.04.27.15.32.stable_05").unwrap();
-        assert_eq!(b.cmp_numeric(&a), Ordering::Greater);
-        assert_eq!(a.cmp_numeric(&b), Ordering::Less);
-        assert_eq!(a.cmp_numeric(&a.clone()), Ordering::Equal);
-    }
-
-    #[test]
-    fn newer_date_5_segment() {
-        let a = ParsedGithubVersion::parse("v0.2026.05.01-cn.0").unwrap();
-        let b = ParsedGithubVersion::parse("v0.2026.05.02-cn.0").unwrap();
-        assert_eq!(b.cmp_numeric(&a), Ordering::Greater);
-    }
-
-    #[test]
-    fn newer_date_is_greater() {
-        let a = ParsedGithubVersion::parse("v0.2026.04.27.15.32.stable_03").unwrap();
-        let b = ParsedGithubVersion::parse("v0.2026.04.28.10.00.stable_01").unwrap();
-        assert_eq!(b.cmp_numeric(&a), Ordering::Greater);
-    }
-
-    #[test]
-    fn missing_prefix_or_components_fails() {
-        assert!(ParsedGithubVersion::parse("0.2026.04.27.15.32.stable_03").is_err());
-        assert!(ParsedGithubVersion::parse("v0.2026.04.27.15.stable_03").is_err());
-        assert!(ParsedGithubVersion::parse("v0.2026.04.27.15.32.stable").is_err());
-        assert!(ParsedGithubVersion::parse("v0.2026.05.02cn.0").is_err());
-    }
-}
+#[path = "mod_tests.rs"]
+mod tests;
