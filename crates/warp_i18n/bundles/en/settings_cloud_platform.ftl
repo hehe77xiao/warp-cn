@@ -2,35 +2,12 @@
 # Keys MUST start with `settings-platform-`.
 
 settings-cloud-title = Cloud platform
-settings-platform-new-api-key = New API key
-settings-platform-save-your-key = Save your key
-settings-platform-never = Never
-settings-platform-no-api-keys = No API Keys
-settings-platform-create-key-description = Create a key to manage external access to Warp
-settings-platform-documentation-link = Documentation.
-settings-platform-col-name = Name
-settings-platform-col-key = Key
-settings-platform-col-scope = Scope
-settings-platform-col-created = Created
-settings-platform-col-last-used = Last used
-settings-platform-col-expires-at = Expires at
-settings-platform-scope-personal = Personal
-settings-platform-scope-team = Team
-settings-platform-scope-agent = Agent
 
 settings-environments-no-match = No environments match your search.
 settings-environments-empty-title = You haven't set up any environments yet.
 settings-environments-setup-prompt = Choose how you'd like to set up your environment:
 
-settings-platform-api-key-secret-info = This secret key is shown only once. Copy and store it securely.
-settings-platform-api-key-name-label = Name
-settings-platform-api-key-type-label = Type
-settings-platform-api-key-agent-label = Agent
-settings-platform-api-key-expiration-label = Expiration
-settings-platform-no-agents-available = No agents available. Create one first.
 settings-platform-api-key-deleted = API key deleted
-settings-platform-create-api-key-help-line1 = Create and manage API keys to allow cloud agents to access your Warp account.
-settings-platform-create-api-key-help-line2-prefix = For more information, visit the
 
 # Update environment form
 settings-environments-form-setup-help = Setup commands run independently. Each command runs from the workspace root (/workspace). If a command depends on the previous one, combine them with &&.
@@ -135,4 +112,3 @@ settings-environments-agent-assisted-modal-description-indexed = Select locally 
 settings-environments-agent-assisted-modal-description-default = Select repos to provide context for the environment creation agent.
 settings-environments-agent-assisted-modal-title = Select repos for your environment
 settings-platform-custom-endpoint-description = Provide your endpoint details below. You can add as many models from the endpoint as you'd like and can also provide aliases for the model picker in your input.
-settings-platform-no-api-keys-search-match = No API keys match your search

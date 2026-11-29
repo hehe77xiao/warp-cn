@@ -2,35 +2,12 @@
 # Keys MUST start with `settings-platform-`.
 
 settings-cloud-title = 云平台
-settings-platform-new-api-key = 新建 API 密钥
-settings-platform-save-your-key = 保存密钥
-settings-platform-never = 从未
-settings-platform-no-api-keys = 无 API 密钥
-settings-platform-create-key-description = 创建密钥以管理对 Warp 的外部访问
-settings-platform-documentation-link = 文档。
-settings-platform-col-name = 名称
-settings-platform-col-key = 密钥
-settings-platform-col-scope = 范围
-settings-platform-col-created = 创建时间
-settings-platform-col-last-used = 最后使用
-settings-platform-col-expires-at = 过期时间
-settings-platform-scope-personal = 个人
-settings-platform-scope-team = 团队
-settings-platform-scope-agent = 智能体
 
 settings-environments-no-match = 没有匹配您搜索的环境。
 settings-environments-empty-title = 您尚未设置任何环境。
 settings-environments-setup-prompt = 选择您希望如何设置环境：
 
-settings-platform-api-key-secret-info = 该密钥仅显示一次，请复制并妥善保管。
-settings-platform-api-key-name-label = 名称
-settings-platform-api-key-type-label = 类型
-settings-platform-api-key-agent-label = 智能体
-settings-platform-api-key-expiration-label = 过期时间
-settings-platform-no-agents-available = 暂无可用智能体，请先创建一个。
 settings-platform-api-key-deleted = API 密钥已删除
-settings-platform-create-api-key-help-line1 = 创建并管理 API 密钥，以允许云端智能体访问你的 Warp 账户。
-settings-platform-create-api-key-help-line2-prefix = 详细信息请见
 
 # 环境表单
 settings-environments-form-setup-help = 设置命令会独立运行。每条命令都在工作区根目录（/workspace）下执行。若命令之间存在依赖，请用 && 连接。
@@ -135,4 +112,3 @@ settings-environments-agent-assisted-modal-description-indexed = 选择本地已
 settings-environments-agent-assisted-modal-description-default = 选择仓库为环境创建 Agent 提供上下文。
 settings-environments-agent-assisted-modal-title = 为环境选择仓库
 settings-platform-custom-endpoint-description = 在下方填写端点信息。你可以从该端点添加任意数量的模型，也可以为模型选择器中的输入设置别名。
-settings-platform-no-api-keys-search-match = 没有与搜索匹配的 API 密钥

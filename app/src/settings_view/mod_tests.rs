@@ -74,10 +74,6 @@ fn subpage_display_names_are_correct() {
         SettingsSection::CloudEnvironments.to_string(),
         "Environments"
     );
-    assert_eq!(
-        SettingsSection::WarpCloudAgentAPIKeys.to_string(),
-        "API keys"
-    );
 }
 
 // ── slug / from_slug ───────────────────────────────────────────────
@@ -104,14 +100,12 @@ const ALL_SECTIONS: &[SettingsSection] = &[
     SettingsSection::CodeIndexing,
     SettingsSection::EditorAndCodeReview,
     SettingsSection::CloudEnvironments,
-    SettingsSection::WarpCloudAgentAPIKeys,
 ];
 
 /// Sections whose user-facing Display label has deliberately diverged from the
 /// slug it was seeded from, because the slug is a stored contract that the
 /// rename must not follow.
-const SECTIONS_WITH_RENAMED_DISPLAY_LABELS: &[SettingsSection] =
-    &[SettingsSection::WarpCloudAgentAPIKeys];
+const SECTIONS_WITH_RENAMED_DISPLAY_LABELS: &[SettingsSection] = &[];
 
 #[test]
 #[serial]
@@ -135,8 +129,7 @@ fn all_sections_list_is_exhaustive() {
             | SettingsSection::ThirdPartyCLIAgents
             | SettingsSection::CodeIndexing
             | SettingsSection::EditorAndCodeReview
-            | SettingsSection::CloudEnvironments
-            | SettingsSection::WarpCloudAgentAPIKeys => section,
+            | SettingsSection::CloudEnvironments => section,
         };
         ALL_SECTIONS.contains(&known)
     }
@@ -193,22 +186,6 @@ fn slugs_were_seeded_from_the_display_labels_they_replaced() {
 
 #[test]
 #[serial]
-fn renamed_sections_keep_the_slug_they_were_seeded_with() {
-    ensure_en();
-    // The section dropped "Oz" from what the user reads, but persisted sessions
-    // and `surface.settings.open --page` still speak the original slug.
-    assert_eq!(
-        SettingsSection::WarpCloudAgentAPIKeys.to_string(),
-        "API keys"
-    );
-    assert_eq!(
-        SettingsSection::WarpCloudAgentAPIKeys.slug(),
-        "Oz Cloud API Keys"
-    );
-}
-
-#[test]
-#[serial]
 fn from_slug_accepts_legacy_spellings() {
     ensure_en();
     // Both the legacy "Oz" name and the current "Warp Agent" slug must resolve
@@ -242,14 +219,6 @@ fn from_slug_accepts_legacy_spellings() {
     assert_eq!(
         SettingsSection::from_slug("CloudEnvironments"),
         Some(SettingsSection::CloudEnvironments)
-    );
-    assert_eq!(
-        SettingsSection::from_slug("OzCloudAPIKeys"),
-        Some(SettingsSection::WarpCloudAgentAPIKeys)
-    );
-    assert_eq!(
-        SettingsSection::from_slug("Oz Cloud API Keys"),
-        Some(SettingsSection::WarpCloudAgentAPIKeys)
     );
 }
 
@@ -325,7 +294,6 @@ fn realistic_nav_items() -> Vec<SettingsNavItem> {
             "Cloud platform".to_string(),
             vec![
                 SettingsSection::CloudEnvironments,
-                SettingsSection::WarpCloudAgentAPIKeys,
             ],
         )),
     ]
@@ -380,7 +348,7 @@ fn collapsed_umbrella_is_a_single_nav_stop() {
         NavStop::CollapsedUmbrella {
             nav_index: 4,
             first_subpage: SettingsSection::CloudEnvironments,
-            last_subpage: SettingsSection::WarpCloudAgentAPIKeys,
+            last_subpage: SettingsSection::CloudEnvironments,
         }
     ));
 }
