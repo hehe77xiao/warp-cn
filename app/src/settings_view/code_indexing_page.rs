@@ -34,7 +34,7 @@ use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::ui_components::switch::{SwitchStateHandle, TooltipConfig};
 use warpui::{
     Action, AppContext, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
-    ViewHandle, WindowId, id,
+    ViewHandle, id,
 };
 
 use super::settings_page::{
@@ -63,8 +63,6 @@ use crate::view_components::DismissibleToast;
 use crate::view_components::action_button::{ActionButton, SecondaryTheme};
 use crate::workspace::ToastStack;
 use crate::workspaces::update_manager::TeamUpdateManager;
-use crate::workspaces::user_workspaces::UserWorkspaces;
-use crate::workspaces::workspace::AdminEnablementSetting;
 use crate::{TelemetryEvent, send_telemetry_from_ctx};
 
 const MAIN_SECTION_MARGIN: f32 = 12.;
@@ -89,7 +87,6 @@ fn remote_codebase_index_limit_reached(status: &RemoteCodebaseIndexStatus) -> bo
 /// only reports the "MCP unavailable" case.
 fn codebase_indexing_tooltip_text(
     global_ai_enabled: bool,
-    window_id: WindowId,
     app: &AppContext,
 ) -> Option<String> {
     if crate::ai::codebase_index_backend::is_local_codebase_index_backend(app) {
@@ -150,7 +147,6 @@ enum IndexingRefreshAction {
 }
 pub struct CodeIndexingPageView {
     page: PageType<Self>,
-    window_id: WindowId,
     codebase_manual_resync_mouse_states: Vec<MouseStateHandle>,
     codebase_delete_mouse_states: Vec<MouseStateHandle>,
     #[cfg(not(target_family = "wasm"))]
@@ -308,7 +304,6 @@ impl CodeIndexingPageView {
 
         Self {
             page: Self::build_page(ctx),
-            window_id: ctx.window_id(),
             codebase_manual_resync_mouse_states: (0..codebase_count)
                 .map(|_| Default::default())
                 .collect(),
@@ -733,10 +728,7 @@ impl SettingsWidget for CodePageWidget {
         content.add_child(render_separator(appearance));
         content.add_child(self.render_initialization_settings_header(appearance));
         content.add_child(self.render_codebase_indexing_toggle_row(
-            global_ai_enabled,
-            view.window_id,
-            appearance,
-            app,
+            global_ai_enabled, appearance, app,
         ));
         content.add_child(self.render_settings_subtext(
             global_ai_enabled,
@@ -940,7 +932,6 @@ impl CodePageWidget {
     fn render_codebase_indexing_toggle_row(
         &self,
         global_ai_enabled: bool,
-        window_id: WindowId,
         appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
@@ -962,8 +953,7 @@ impl CodePageWidget {
             crate::ai::codebase_index_backend::is_codebase_context_enabled_for_indexing(app),
         );
 
-        let disabled_tooltip_text =
-            codebase_indexing_tooltip_text(global_ai_enabled, window_id, app);
+        let disabled_tooltip_text = codebase_indexing_tooltip_text(global_ai_enabled, app);
 
         let toggle_element = if let Some(tooltip_text) = disabled_tooltip_text {
             switch
@@ -2234,8 +2224,7 @@ impl SettingsWidget for CodeIndexingPageWidget {
             .switch(self.inner.switch_state.clone())
             .check(codebase_context_enabled);
 
-        let disabled_tooltip_text =
-            codebase_indexing_tooltip_text(global_ai_enabled, view.window_id, app);
+        let disabled_tooltip_text = codebase_indexing_tooltip_text(global_ai_enabled, app);
 
         let toggle_element = if let Some(tooltip_text) = disabled_tooltip_text {
             switch
