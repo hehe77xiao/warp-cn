@@ -292,9 +292,7 @@ fn realistic_nav_items() -> Vec<SettingsNavItem> {
         )),
         SettingsNavItem::Umbrella(SettingsUmbrella::new(
             "Cloud platform".to_string(),
-            vec![
-                SettingsSection::CloudEnvironments,
-            ],
+            vec![SettingsSection::CloudEnvironments],
         )),
     ]
 }

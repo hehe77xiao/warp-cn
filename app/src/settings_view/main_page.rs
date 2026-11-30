@@ -24,11 +24,11 @@ use warpui::{
     ViewHandle, WeakViewHandle,
 };
 
+use super::SettingsSection;
 use super::settings_page::{
     HEADER_PADDING, MatchData, PageTitle, PageType, SettingsPageMeta, SettingsPageViewHandle,
     SettingsWidget, render_customer_type_badge,
 };
-use super::SettingsSection;
 use crate::appearance::Appearance;
 use crate::auth::auth_manager::{AuthManager, LoginGatedFeature};
 use crate::auth::auth_state::AuthState;
@@ -65,10 +65,7 @@ const SHOW_PERSONAL_UPGRADE_CTA: bool = true;
 impl MainPageAction {
     fn blocked_for_anonymous_user(&self) -> bool {
         use MainPageAction::*;
-        matches!(
-            self,
-            Upgrade { .. },
-        )
+        matches!(self, Upgrade { .. },)
     }
 }
 
@@ -1299,7 +1296,6 @@ impl SettingsPageMeta for MainSettingsPageView {
     fn should_render(&self, _ctx: &AppContext) -> bool {
         true
     }
-
 
     fn update_filter(&mut self, query: &str, ctx: &mut ViewContext<Self>) -> MatchData {
         self.page.update_filter(query, ctx)

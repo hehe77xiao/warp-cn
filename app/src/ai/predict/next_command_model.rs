@@ -469,9 +469,12 @@ impl NextCommandModel {
         let cached_next_command_context = self.cached_zerostate_next_command_context.clone();
 
         let completion_context = completer_data.completion_session_context(ctx);
-        let current_directory = completion_context
-            .as_ref()
-            .map(|context| context.current_working_directory.to_string_lossy().into_owned());
+        let current_directory = completion_context.as_ref().map(|context| {
+            context
+                .current_working_directory
+                .to_string_lossy()
+                .into_owned()
+        });
         // This is only needed if we have a prefix.
         let reverse_chronological_potential_autosuggestions = if let Some(prefix) = &prefix {
             Self::get_reverse_chronological_potential_autosuggestions(prefix, &completer_data, ctx)
@@ -490,7 +493,9 @@ impl NextCommandModel {
             .flatten();
         #[cfg(feature = "direct_llm_backend")]
         if force_ai && direct_backend.is_none() {
-            log::warn!("AI command prediction: no provider resolved, falling back to local sources");
+            log::warn!(
+                "AI command prediction: no provider resolved, falling back to local sources"
+            );
         }
         #[cfg(not(feature = "direct_llm_backend"))]
         let direct_backend = Option::<()>::None;
@@ -822,7 +827,10 @@ impl NextCommandModel {
     ) -> Option<String> {
         let backend = backend?;
         let prompt = build_next_command_prompt(request, directory_history);
-        log::info!("AI command prediction prompt:\n{prompt}", prompt = prompt.user_prompt);
+        log::info!(
+            "AI command prediction prompt:\n{prompt}",
+            prompt = prompt.user_prompt
+        );
         let Ok(result) = backend
             .predict_next_command(prompt)
             .with_timeout(AI_PREDICTION_TIMEOUT)
