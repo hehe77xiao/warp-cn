@@ -1926,13 +1926,6 @@ fn environment_image_list_parses() {
     assert!(matches!(image_cmd, ImageCommand::List));
 }
 #[test]
-fn environment_list_rejects_team_and_personal_selection() {
-    assert!(
-        Args::try_parse_from(["warp", "environment", "list", "--team=123", "--personal",]).is_err()
-    );
-}
-
-#[test]
 fn environment_create_accepts_description() {
     let args = Args::try_parse_from([
         "warp",

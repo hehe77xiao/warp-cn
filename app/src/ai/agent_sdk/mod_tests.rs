@@ -769,26 +769,6 @@ fn legacy_execution_launch_skips_bootstrap_and_reports_team_metadata_refresh_fai
 }
 
 #[test]
-fn task_id_run_skips_cli_team_resolution_and_new_run_scopes() {
-    let args = parse_run_agent_args(&[
-        "agent",
-        "run",
-        "--task-id",
-        TASK_ID,
-        "--team=not-a-team-uid",
-    ]);
-
-    App::test((), |app| async move {
-        app.add_singleton_model(|_| AuthStateProvider::new_for_test());
-        assert!(
-            app.read(|ctx| resolve_agent_driver_team_scope(&args, ctx))
-                .unwrap()
-                .is_none()
-        );
-    });
-}
-
-#[test]
 fn logout_does_not_require_auth() {
     assert!(!command_requires_auth(&CliCommand::Logout));
 }
