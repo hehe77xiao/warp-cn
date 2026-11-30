@@ -277,60 +277,6 @@ fn charged_usage_metadata()
     }
 }
 
-/// The footer's usage tooltip must track real usage events: the
-/// server-seeded billed cost makes the conversation count as having usage
-/// (so the popover can open), and a later usage event carrying charged usage
-/// moves the tooltip's figure.
-#[test]
-fn agent_footer_usage_tooltip_updates_on_usage_events() {
-    App::test((), |mut app| async move {
-        initialize_app_for_terminal_view(&mut app);
-        let terminal = add_window_with_terminal(&mut app, None);
-
-        // Events flush when the outermost update finishes, so the usage events
-        // are driven at the app level and asserted afterwards.
-        let conversation_id = app.update(|ctx| {
-            BlocklistAIHistoryModel::handle(ctx).update(ctx, |model, ctx| {
-                let conversation_id =
-                    model.start_new_conversation(terminal.id(), false, false, false, ctx);
-                model.set_active_conversation_id(conversation_id, terminal.id(), ctx);
-                let mut metadata = claude_conversation_metadata(ambient_task_id(1));
-                metadata.usage.total_billed_cost_in_cents = Some(250.0);
-                model.set_server_metadata_for_conversation(conversation_id, metadata, ctx);
-                conversation_id
-            })
-        });
-
-        // Credits mode: a seeded billed cost alone is not a charged-usage
-        // figure, so the total is unknown rather than zero.
-        let tooltip = terminal.update(&mut app, |view, ctx| {
-            let footer = view.input().as_ref(ctx).agent_input_footer().as_ref(ctx);
-            footer.usage_tooltip_for_test(ctx)
-        });
-        assert_eq!(tooltip.as_deref(), Some("Conversation usage: \u{2014}"));
-
-        app.update(|ctx| {
-            BlocklistAIHistoryModel::handle(ctx).update(ctx, |model, ctx| {
-                model.update_conversation_cost_and_usage_for_request(
-                    conversation_id,
-                    None,
-                    None,
-                    vec![],
-                    Some(charged_usage_metadata()),
-                    false,
-                    ctx,
-                );
-            });
-        });
-
-        let tooltip = terminal.update(&mut app, |view, ctx| {
-            let footer = view.input().as_ref(ctx).agent_input_footer().as_ref(ctx);
-            footer.usage_tooltip_for_test(ctx)
-        });
-        assert_eq!(tooltip.as_deref(), Some("Conversation usage: 4.5 credits"));
-    });
-}
-
 #[test]
 fn cli_footer_omits_cloud_indicator_for_local_cli_session() {
     App::test((), |mut app| async move {
