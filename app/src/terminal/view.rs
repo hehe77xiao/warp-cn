@@ -255,9 +255,6 @@ use crate::ai::blocklist::telemetry_banner::{TelemetryBanner, should_collect_ai_
 use crate::ai::blocklist::usage::conversation_usage_view::{
     ConversationUsageInfo, ConversationUsageView, TimingInfo,
 };
-use crate::ai::blocklist::usage::request_metadata_turn_view::{
-    RequestMetadataTurnView, RequestMetadataTurnViewEvent,
-};
 use crate::ai::blocklist::{
     AIBlock, AIBlockEvent, ATTACH_AS_AGENT_MODE_CONTEXT_TEXT, AutofireAction,
     BlocklistAIActionEvent, BlocklistAIActionModel, BlocklistAIContextEvent,
@@ -2727,7 +2724,6 @@ pub struct TerminalView {
 
     /// Cached view ids for per-turn request-metadata "Turn" panels, keyed by the AI block
     /// view id that owns them.
-    turn_panel_view_ids: HashMap<EntityId, EntityId>,
 
     // Whether the block onboarding view is active or not.
     block_onboarding_active: bool,
@@ -4413,7 +4409,6 @@ impl TerminalView {
             last_observed_conversation_status: Default::default(),
             last_observed_active_subagent: Default::default(),
             usage_footer_view_ids: Default::default(),
-            turn_panel_view_ids: Default::default(),
             block_onboarding_active: false,
             onboarding_prompt_block: None,
             settings_import_onboarding_block: None,
@@ -6399,22 +6394,6 @@ impl TerminalView {
                         }
                     }
                 }
-                // Likewise for any open per-turn "Turn" panel(s).
-                if !self.turn_panel_view_ids.is_empty() {
-                    let owner_block_ids: Vec<EntityId> =
-                        self.turn_panel_view_ids.keys().copied().collect();
-                    for owner_id in &owner_block_ids {
-                        if let Some(ai_block_handle) = self.ai_block_handle_by_view_id(*owner_id) {
-                            ai_block_handle.update(ctx, |block, ctx| {
-                                block.handle_action(
-                                    &AIBlockAction::SetIsTurnPanelExpanded(false),
-                                    ctx,
-                                );
-                            });
-                        }
-                    }
-                }
-
                 if self.is_ambient_agent_session(ctx)
                     && self
                         .model
@@ -7278,72 +7257,6 @@ impl TerminalView {
         ctx.notify();
     }
 
-    fn handle_turn_panel_toggled(
-        &mut self,
-        source_ai_block_view_id: EntityId,
-        conversation_id: AIConversationId,
-        exchange_id: AIAgentExchangeId,
-        is_expanded: bool,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        if self
-            .turn_panel_view_ids
-            .remove(&source_ai_block_view_id)
-            .is_some()
-            && let Some(ai_block_handle) = self.ai_block_handle_by_view_id(source_ai_block_view_id)
-        {
-            ai_block_handle.update(ctx, |block, ctx| block.set_turn_panel_view(None, ctx));
-        }
-
-        if !is_expanded {
-            ctx.notify();
-            return;
-        }
-
-        match UserWorkspaces::as_ref(ctx).charge_unit() {
-            ChargeUnit::Cents => {}
-            ChargeUnit::Credits => {
-                ctx.notify();
-                return;
-            }
-        }
-
-        let Some(conversation) =
-            BlocklistAIHistoryModel::as_ref(ctx).conversation(&conversation_id)
-        else {
-            report_error!("Could not find conversation for turn panel");
-            return;
-        };
-        let Some(data) = conversation.turn_panel_data(exchange_id) else {
-            log::warn!("Exchange {exchange_id} does not close its turn; not opening turn panel");
-            return;
-        };
-
-        let turn_view = ctx.add_typed_action_view(|ctx| RequestMetadataTurnView::new(data, ctx));
-
-        // Close the panel when the user clicks its "X" button.
-        ctx.subscribe_to_view(&turn_view, move |me, _, event, ctx| match event {
-            RequestMetadataTurnViewEvent::CloseRequested => {
-                if let Some(ai_block_handle) =
-                    me.ai_block_handle_by_view_id(source_ai_block_view_id)
-                {
-                    ai_block_handle.update(ctx, |block, ctx| {
-                        block.handle_action(&AIBlockAction::SetIsTurnPanelExpanded(false), ctx);
-                    });
-                }
-            }
-        });
-
-        self.turn_panel_view_ids
-            .insert(source_ai_block_view_id, turn_view.id());
-        if let Some(ai_block_handle) = self.ai_block_handle_by_view_id(source_ai_block_view_id) {
-            ai_block_handle.update(ctx, |block, ctx| {
-                block.set_turn_panel_view(Some(turn_view), ctx)
-            });
-        }
-
-        ctx.notify();
-    }
 
     fn toggle_usage_footer(&mut self, ctx: &mut ViewContext<Self>) {
         let conversation_id = self
@@ -15803,11 +15716,6 @@ impl TerminalView {
                     block.handle_action(&AIBlockAction::ToggleIsUsageFooterExpanded, ctx);
                 });
             }
-            if self.turn_panel_view_ids.contains_key(view_id) {
-                handle.update(ctx, |block, ctx| {
-                    block.handle_action(&AIBlockAction::SetIsTurnPanelExpanded(false), ctx);
-                });
-            }
         }
 
         blocks_to_remove.into_iter().for_each(|(view_id, handle)| {
@@ -21065,19 +20973,6 @@ impl TerminalView {
                 is_expanded,
             } => {
                 self.handle_usage_footer_toggled(block.id(), *conversation_id, *is_expanded, ctx);
-            }
-            AIBlockEvent::TurnPanelToggled {
-                conversation_id,
-                exchange_id,
-                is_expanded,
-            } => {
-                self.handle_turn_panel_toggled(
-                    block.id(),
-                    *conversation_id,
-                    *exchange_id,
-                    *is_expanded,
-                    ctx,
-                );
             }
             AIBlockEvent::OpenSettings => {
                 ctx.emit(Event::OpenSettings(SettingsSection::WarpAgent));

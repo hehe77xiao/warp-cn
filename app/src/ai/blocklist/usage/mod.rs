@@ -4,7 +4,6 @@ use warpui::Element;
 
 mod colors;
 pub mod conversation_usage_view;
-pub mod request_metadata_turn_view;
 pub mod rollup;
 pub mod usage_popover_view;
 

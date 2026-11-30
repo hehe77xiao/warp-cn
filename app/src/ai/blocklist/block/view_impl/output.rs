@@ -58,7 +58,6 @@ use crate::ai::agent::api::ServerConversationToken;
 use crate::ai::agent::comment::ReviewComment;
 use crate::ai::agent::conversation::{AIConversation, RecordingSpanInfo, RecordingSpanStatus};
 use crate::ai::agent::icons::{self, gray_stop_icon, yellow_stop_icon};
-use crate::ai::agent::request_metadata::TurnPanelData;
 use crate::ai::agent::task::TaskId;
 use crate::ai::agent::{
     AIAgentAction, AIAgentActionId, AIAgentActionResult, AIAgentActionResultType,
@@ -103,9 +102,6 @@ use crate::ai::blocklist::inline_action::web_fetch::WebFetchView;
 use crate::ai::blocklist::inline_action::web_search::WebSearchView;
 use crate::ai::blocklist::keyboard_navigable_buttons::KeyboardNavigableButtons;
 use crate::ai::blocklist::secret_redaction::SecretRedactionState;
-use crate::ai::blocklist::usage::request_metadata_turn_view::{
-    RequestMetadataTurnView, turn_panel_tooltip_text_for_data, turn_panel_usage_display_unit,
-};
 use crate::ai::blocklist::usage::rollup::compute_orchestration_rollup;
 use crate::ai::blocklist::view_util::{
     FAILED_OUTPUT_USAGE_NOTICE_TEXT, effective_usage_unit, format_usage,
@@ -137,8 +133,6 @@ use crate::view_components::compactible_action_button::{
     CompactibleActionButton, RenderCompactibleActionButton, SMALL_SIZE_SWITCH_THRESHOLD,
 };
 use crate::workspace::WorkspaceAction;
-use crate::workspaces::user_workspaces::UserWorkspaces;
-use crate::workspaces::workspace::ChargeUnit;
 use crate::{AIAgentTodoList, FeatureFlag};
 
 const BLOCKED_ACTION_MESSAGE_FOR_UPLOADING_ARTIFACT: &str = "Grant access to upload this artifact?";
@@ -189,8 +183,6 @@ pub(crate) struct Props<'a> {
     pub(super) has_accepted_edits: bool,
     pub(super) finish_reason: Option<&'a FinishReason>,
     pub(super) is_usage_footer_expanded: bool,
-    pub(super) is_turn_panel_expanded: bool,
-    pub(super) turn_panel_view: Option<&'a ViewHandle<RequestMetadataTurnView>>,
     pub(super) shared_session_status: &'a SharedSessionStatus,
     pub(super) terminal_view_id: EntityId,
     pub(super) is_conversation_transcript_viewer: bool,
@@ -1172,9 +1164,6 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                     .then(|| render_response_footer(props, app))
                     .flatten()
                 {
-                    if let Some(turn_panel_view) = props.turn_panel_view {
-                        output_items.add_child(ChildView::new(turn_panel_view).finish());
-                    }
                     output_items.add_child(footer);
                 }
 
@@ -3537,13 +3526,6 @@ fn footer_icon_button_styles(app: &AppContext) -> (UiComponentStyles, UiComponen
     (style_override, style_override_with_background)
 }
 
-/// The Turn panel contents for the user-visible turn this block closes
-fn turn_panel_data_for_block(props: Props, app: &AppContext) -> Option<TurnPanelData> {
-    let exchange_id = props.model.exchange_id(app)?;
-    let conversation = props.model.conversation(app)?;
-    conversation.turn_panel_data(exchange_id)
-}
-
 fn render_response_footer(props: Props, app: &AppContext) -> Option<Box<dyn Element>> {
     if props.model.status(app).is_streaming() {
         return None;
@@ -3713,25 +3695,7 @@ fn render_response_footer(props: Props, app: &AppContext) -> Option<Box<dyn Elem
         flex.add_child(fork_button);
     }
 
-    let turn_panel_data = match UserWorkspaces::as_ref(app).charge_unit() {
-        ChargeUnit::Cents => turn_panel_data_for_block(props, app),
-        ChargeUnit::Credits => None,
-    };
-    if let Some(data) = turn_panel_data {
-        flex.add_child(
-            Container::new(render_turn_panel_button(
-                props,
-                &data,
-                style_override,
-                style_override_with_background,
-                app,
-            ))
-            .with_margin_left(4.)
-            .finish(),
-        );
-    } else {
-        flex.add_child(render_usage_button(props, app));
-    }
+    flex.add_child(render_usage_button(props, app));
 
     // Review changes button.
     if props.has_accepted_edits && !props.shared_session_status.is_viewer() {
@@ -3761,38 +3725,6 @@ fn render_response_footer(props: Props, app: &AppContext) -> Option<Box<dyn Elem
     }
 
     Some(flex.finish().with_content_item_spacing().finish())
-}
-
-/// Renders the per-turn icon that, on click, opens/closes the docked "Turn" panel backed by the
-/// turn's usage data.
-fn render_turn_panel_button(
-    props: Props,
-    data: &TurnPanelData,
-    style_override: UiComponentStyles,
-    style_override_with_background: UiComponentStyles,
-    app: &AppContext,
-) -> Box<dyn Element> {
-    let appearance = Appearance::as_ref(app);
-    let ui_builder = appearance.ui_builder().clone();
-    let tooltip_text = turn_panel_tooltip_text_for_data(data, turn_panel_usage_display_unit());
-
-    icon_button(
-        appearance,
-        Icon::TurnUsagePie,
-        // Keep the trigger visibly "active" while the panel is open, not just while
-        // hovered/clicked, so the icon reads as the panel's open/closed toggle.
-        props.is_turn_panel_expanded,
-        props.state_handles.turn_panel_button_handle.clone(),
-    )
-    .with_tooltip(move || ui_builder.tool_tip(tooltip_text.clone()).build().finish())
-    .with_style(style_override)
-    .with_hovered_styles(style_override_with_background)
-    .with_active_styles(style_override_with_background)
-    .build()
-    .on_click(|ctx, _, _| {
-        ctx.dispatch_typed_action(AIBlockAction::ToggleIsTurnPanelExpanded);
-    })
-    .finish()
 }
 
 /// Renders the usage button that, on click, will expand & collapse the usage summary footer.

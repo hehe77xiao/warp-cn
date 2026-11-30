@@ -3,7 +3,6 @@ use warpui::App;
 use super::*;
 use crate::ai::agent::ChatGPTSubscriptionErrorActionKind;
 use crate::settings::UsageDisplayUnit;
-use crate::test_util::settings::initialize_settings_for_tests;
 
 fn chatgpt_subscription_error(actions: Vec<ChatGPTSubscriptionErrorAction>) -> RenderableAIError {
     RenderableAIError::ChatGPTSubscriptionError {
