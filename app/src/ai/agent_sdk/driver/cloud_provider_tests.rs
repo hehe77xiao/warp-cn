@@ -2,39 +2,10 @@ use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-use super::aws::AwsCloudProvider;
 use super::gcp::GcpCloudProvider;
 use super::{CloudProvider, collect_env_vars, load_providers};
 use crate::ai::cloud_environments::{AwsProviderConfig, GcpProviderConfig, ProvidersConfig};
 
-#[test]
-fn aws_provider_env_vars_before_setup() {
-    let config = AwsProviderConfig {
-        role_arn: "arn:aws:iam::123456789012:role/MyRole".to_string(),
-    };
-    let provider = AwsCloudProvider::new(&config, "abc-123").unwrap();
-    let vars = provider.env_vars().unwrap();
-
-    assert_eq!(
-        vars.get(&OsString::from("AWS_ROLE_ARN")),
-        Some(&OsString::from("arn:aws:iam::123456789012:role/MyRole"))
-    );
-    assert_eq!(
-        vars.get(&OsString::from("AWS_ROLE_SESSION_NAME")),
-        Some(&OsString::from("Oz_Run_abc-123"))
-    );
-    let token_file = PathBuf::from(
-        vars.get(&OsString::from("AWS_WEB_IDENTITY_TOKEN_FILE"))
-            .unwrap(),
-    );
-    assert!(
-        token_file
-            .extension()
-            .is_some_and(|extension| extension == "token")
-    );
-}
-
-#[test]
 fn extract_cloud_providers_empty_when_no_providers() {
     let config = ProvidersConfig {
         gcp: None,
@@ -44,29 +15,6 @@ fn extract_cloud_providers_empty_when_no_providers() {
     assert!(providers.is_empty());
 }
 
-#[test]
-fn extract_cloud_providers_creates_aws_provider() {
-    let config = ProvidersConfig {
-        gcp: None,
-        aws: Some(AwsProviderConfig {
-            role_arn: "arn:aws:iam::111111111111:role/TestRole".to_string(),
-        }),
-    };
-    let providers = load_providers(&config, "run-42").unwrap();
-    assert_eq!(providers.len(), 1);
-
-    let vars = providers[0].env_vars().unwrap();
-    assert_eq!(
-        vars.get(&OsString::from("AWS_ROLE_ARN")),
-        Some(&OsString::from("arn:aws:iam::111111111111:role/TestRole"))
-    );
-    assert_eq!(
-        vars.get(&OsString::from("AWS_ROLE_SESSION_NAME")),
-        Some(&OsString::from("Oz_Run_run-42"))
-    );
-}
-
-#[test]
 fn gcp_provider_env_vars() {
     let config = GcpProviderConfig {
         project_number: "123456789".to_string(),

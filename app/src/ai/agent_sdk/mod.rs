@@ -60,7 +60,6 @@ use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::ai::ambient_agents::task::{HarnessConfig, TaskAttachment};
 use crate::ai::attachment_utils::attachments_download_dir;
 #[cfg(not(target_family = "wasm"))]
-use crate::ai::aws_credentials::{BedrockOidcCredentialsConfig, refresh_aws_credentials_oidc};
 use crate::ai::cloud_environments::{
     AmbientAgentEnvironment, CloudAmbientAgentEnvironment, SourceRepo,
 };
@@ -129,24 +128,6 @@ fn maybe_warn_team_api_key(ctx: &AppContext) {
         "\x1b[33mWarning: Free cloud credits apply to personal runs only but this run uses \
          a team API key. If you want to use free cloud credits, consider using a personal API key instead.\x1b[0m"
     );
-}
-
-fn bedrock_oidc_credentials_config(
-    options: &AgentDriverOptions,
-    role_arn: String,
-    region: String,
-) -> Result<BedrockOidcCredentialsConfig, AgentDriverError> {
-    let task_id = options.task_id.ok_or_else(|| {
-        AgentDriverError::AwsBedrockCredentialsFailed(
-            "AWS Bedrock inference requires an ambient task ID before credentials can be minted"
-                .to_string(),
-        )
-    })?;
-    Ok(BedrockOidcCredentialsConfig {
-        task_id: task_id.to_string(),
-        role_arn,
-        region,
-    })
 }
 
 pub(crate) fn run_environment_checkout(
@@ -671,7 +652,6 @@ fn build_execution_task_and_options(
         harness_transport: args.harness_transport.unwrap_or_default(),
         third_party_harness_model_config,
         team_scope: None,
-        bedrock_oidc_credentials: None,
         snapshot_disabled: Some(config.snapshot_disabled),
         snapshot_upload_timeout: args.snapshot.snapshot_upload_timeout.map(Into::into),
         snapshot_script_timeout: args.snapshot.snapshot_script_timeout.map(Into::into),
@@ -897,18 +877,6 @@ impl AgentDriverRunner {
                 .await?;
 
             // Pull relevant variables out of args before moving it into the closure.
-            let bedrock_inference_role = match execution_config {
-                Some(config) => config.inference_providers.as_ref()
-                    .and_then(|providers| providers.aws_bedrock.as_ref())
-                    .map(|bedrock| bedrock.role_arn.clone()),
-                None => args.bedrock_inference_role.clone(),
-            };
-            let bedrock_role_region = match execution_config {
-                Some(config) => config.inference_providers.as_ref()
-                    .and_then(|providers| providers.aws_bedrock.as_ref())
-                    .and_then(|bedrock| bedrock.region.clone()),
-                None => args.bedrock_role_region.clone(),
-            };
             let has_task_id = args.task_id.is_some();
             let resume_conversation_id = if has_execution_config {
                 None
@@ -945,45 +913,6 @@ impl AgentDriverRunner {
                     task.harness.harness(),
                 )
                 .await?;
-            }
-
-            #[cfg(not(target_family = "wasm"))]
-            if let Some(role_arn) = bedrock_inference_role {
-                // clap's `requires` constraint enforces this at parse time, so a missing
-                // region here means a caller is constructing `RunAgentArgs` directly
-                // without the flag. Fail loudly so callers don't silently fall back to a
-                // hard-coded STS region.
-                let role_region = bedrock_role_region.ok_or_else(|| {
-                    AgentDriverError::AwsBedrockCredentialsFailed(
-                        "--bedrock-role-region is required when --bedrock-inference-role is set"
-                            .to_string(),
-                    )
-                })?;
-                let config =
-                    bedrock_oidc_credentials_config(&driver_options, role_arn, role_region)?;
-                let request_scope = driver_options
-                    .team_scope
-                    .as_ref()
-                    .map(RequestTeamScope::from_scope);
-                driver_options.bedrock_oidc_credentials = Some(config.clone());
-                // Set the OIDC strategy on the UI thread and kick off the refresh; the
-                // returned future resolves when credentials are committed to the model.
-                let refresh_future = foreground
-                    .spawn(move |_, ctx| {
-                        ApiKeyManager::handle(ctx).update(ctx, |manager, ctx| {
-                            // From here on, refresh credentials via OIDC federation only.
-                            manager.set_aws_credentials_refresh_strategy(
-                                AwsCredentialsRefreshStrategy::OidcManaged,
-                                ctx,
-                            );
-                            refresh_aws_credentials_oidc(config, request_scope, manager, ctx)
-                        })
-                    })
-                    .await?;
-
-                refresh_future
-                    .await
-                    .map_err(AgentDriverError::AwsBedrockCredentialsFailed)?;
             }
 
             match &task.harness {
@@ -1508,7 +1437,6 @@ impl AgentDriverRunner {
                     harness_transport: args.harness_transport.unwrap_or_default(),
                     third_party_harness_model_config,
                     team_scope: None,
-                    bedrock_oidc_credentials: None,
                     snapshot_disabled: args.snapshot.no_snapshot.then_some(true),
                     snapshot_upload_timeout: args
                         .snapshot
