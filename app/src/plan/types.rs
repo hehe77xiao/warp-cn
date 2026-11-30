@@ -10,17 +10,6 @@ use crate::ai::execution_profiles::{
 };
 use crate::settings::AgentModeCommandExecutionPredicate;
 
-/// The unit a plan charges AI usage in, as the server states it on the tier. The rollout signal
-/// for dollars-first displays: while a plan charges in credits, the credit figures stay
-/// authoritative even when a response also carries cents.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ChargeUnit {
-    #[default]
-    Credits,
-    /// US cents: usage is billed in dollars.
-    Cents,
-}
-
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub enum AdminEnablementSetting {
     Disable,
@@ -134,5 +123,4 @@ impl PurchaseAddOnCreditsPolicy {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct UserTier {
     pub purchase_policy: Option<PurchaseAddOnCreditsPolicy>,
-    pub charge_unit: ChargeUnit,
 }

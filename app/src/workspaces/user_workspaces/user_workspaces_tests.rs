@@ -77,7 +77,7 @@ use crate::workspaces::team_tester::TeamTesterStatus;
 use crate::workspaces::update_manager::TeamUpdateManager;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::workspaces::workspace::{
-    AdminEnablementSetting, ChargeUnit, HostEnablementSetting, LlmHostSettings,
+    AdminEnablementSetting, HostEnablementSetting, LlmHostSettings,
     ManagedByokByoePolicy, MultiAdminPolicy, PurchaseAddOnCreditsPolicy, SplitListSetting,
     TeamByoSettings, TeamLinkSharingSettings, Workspace, WorkspaceMember, WorkspaceMemberUsageInfo,
 };
@@ -2283,83 +2283,6 @@ fn test_user_level_policy_survives_placeholder_filtering_for_teamless_users() {
             assert_eq!(
                 policy.map_or(0, |policy| policy.effective_premium_bps()),
                 1000
-            );
-        });
-    })
-}
-
-#[test]
-fn test_billing_unit_falls_back_to_the_user_level_tier_for_teamless_users() {
-    App::test((), |mut app| async move {
-        initialize_window_team_test_app(&mut app, vec![]);
-        register_ai_usage_model(&mut app);
-
-        let response = workspaces_metadata_response_from_gql(
-            gql_user_with_tier(
-                Some(UserPurchasePolicyTier {
-                    charge_unit: GqlChargeUnit::Cents,
-                    purchase_add_on_credits_policy: None,
-                }),
-                vec![gql_workspace(PLACEHOLDER_WORKSPACE_UID, None)],
-            ),
-            false,
-        );
-        assert_eq!(response.user_tier.charge_unit, ChargeUnit::Cents);
-        apply_workspaces_metadata(&mut app, response);
-
-        app.read(|ctx| {
-            let user_workspaces = UserWorkspaces::as_ref(ctx);
-            assert!(user_workspaces.current_workspace().is_none());
-            assert_eq!(
-                user_workspaces.charge_unit(),
-                ChargeUnit::Cents,
-                "the user-level tier should decide the charge unit without a workspace"
-            );
-        });
-    })
-}
-
-#[test]
-fn test_workspace_tier_decides_the_billing_unit_over_the_user_level_tier() {
-    App::test((), |mut app| async move {
-        initialize_window_team_test_app(&mut app, vec![]);
-        register_ai_usage_model(&mut app);
-
-        let mut dollars_workspace = gql_workspace("workspace_uid123456789", None);
-        dollars_workspace.billing_metadata.tier.charge_unit = GqlChargeUnit::Cents;
-        apply_workspaces_metadata(
-            &mut app,
-            workspaces_metadata_response_from_gql(
-                gql_user_with_tier(None, vec![dollars_workspace]),
-                false,
-            ),
-        );
-        app.read(|ctx| {
-            assert_eq!(
-                UserWorkspaces::as_ref(ctx).charge_unit(),
-                ChargeUnit::Cents,
-                "a cents-charged workspace tier should win without any user-level tier"
-            );
-        });
-
-        apply_workspaces_metadata(
-            &mut app,
-            workspaces_metadata_response_from_gql(
-                gql_user_with_tier(
-                    Some(UserPurchasePolicyTier {
-                        charge_unit: GqlChargeUnit::Cents,
-                        purchase_add_on_credits_policy: None,
-                    }),
-                    vec![gql_workspace("workspace_uid123456789", None)],
-                ),
-                false,
-            ),
-        );
-        app.read(|ctx| {
-            assert_eq!(
-                UserWorkspaces::as_ref(ctx).charge_unit(),
-                ChargeUnit::Credits,
-                "a credits-charged workspace tier should win over the user-level fallback"
             );
         });
     })

@@ -414,7 +414,7 @@ pub struct ManagedByokByoePolicy {
 }
 
 pub use crate::plan::types::{
-    AdminEnablementSetting, AiAutonomySettings, ChargeUnit, PurchaseAddOnCreditsPolicy, UserTier,
+    AdminEnablementSetting, AiAutonomySettings, PurchaseAddOnCreditsPolicy, UserTier,
 };
 
 #[derive(Clone, Debug, Copy, Serialize, Deserialize)]
@@ -504,7 +504,6 @@ pub enum HostEnablementSetting {
 pub struct Tier {
     pub name: String,
     pub description: String,
-    pub charge_unit: ChargeUnit,
     pub warp_ai_policy: Option<WarpAiPolicy>,
     pub workspace_size_policy: Option<WorkspaceSizePolicy>,
     pub shared_notebooks_policy: Option<SharedNotebooksPolicy>,

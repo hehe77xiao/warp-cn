@@ -287,7 +287,7 @@ pub use crate::workspaces::user_workspaces::{
     UserWorkspaces, UserWorkspacesEvent,
 };
 pub use crate::workspaces::workspace::{
-    AiCreditsUsageAndCostType, ChargeUnit, UsageVisibilityGranularity,
+    AiCreditsUsageAndCostType, UsageVisibilityGranularity,
 };
 
 pub fn format_usage_cost_cents(cents: i64) -> String {

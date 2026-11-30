@@ -18,7 +18,7 @@ use warpui::{AppContext, SingletonEntity};
 use crate::auth::AuthStateProvider;
 use crate::settings::AgentModeCommandExecutionPredicate;
 use crate::workspaces::workspace::{
-    AdminEnablementSetting, AiAutonomySettings, ChargeUnit, PurchaseAddOnCreditsPolicy,
+    AdminEnablementSetting, AiAutonomySettings, PurchaseAddOnCreditsPolicy,
     UgcCollectionEnablementSetting,
 };
 
@@ -76,10 +76,6 @@ pub fn is_byo_endpoint_enabled_for_any_team(app: &AppContext) -> bool {
 /// No workspace tier means no member-configurable add-on purchases.
 pub fn purchase_policy() -> Option<PurchaseAddOnCreditsPolicy> {
     None
-}
-
-pub fn charge_unit() -> ChargeUnit {
-    ChargeUnit::default()
 }
 
 /// Without a plan that manages credentials centrally there is no admin restriction to enforce,

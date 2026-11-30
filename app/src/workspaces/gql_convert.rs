@@ -9,7 +9,7 @@ use warp_graphql::billing::{
     BillingCycleUsageHistory as GqlBillingCycleUsageHistory, BillingMetadata as GqlBillingMetadata,
     BonusGrant as GqlBonusGrant, BonusGrantScope as GqlBonusGrantScope,
     ByoApiKeyPolicy as GqlByoApiKeyPolicy, ByoEndpointPolicy as GqlByoEndpointPolicy,
-    ChargeUnit as GqlChargeUnit, CodebaseContextPolicy as GqlCodebaseContextPolicy,
+    CodebaseContextPolicy as GqlCodebaseContextPolicy,
     CustomerType as GqlCustomerType, DelinquencyStatus as GqlDelinquencyStatus,
     EnterpriseCreditsAutoReloadPolicy as GqlEnterpriseCreditsAutoReloadPolicy,
     EnterprisePayAsYouGoPolicy as GqlEnterprisePayAsYouGoPolicy, InstanceShape as GqlInstanceShape,
@@ -86,7 +86,7 @@ use crate::server::graphql::schema::object_action_history_from_gql;
 use crate::server::ids::ServerId;
 use crate::settings::AgentModeCommandExecutionPredicate;
 use crate::workspaces::workspace::{
-    AiOverages, BonusGrantsPurchased, ByoApiKeyPolicy, ByoEndpointPolicy, ChargeUnit,
+    AiOverages, BonusGrantsPurchased, ByoApiKeyPolicy, ByoEndpointPolicy,
     CodebaseContextPolicy, EnterpriseCreditsAutoReloadPolicy, EnterprisePayAsYouGoPolicy,
     ManagedByokByoePolicy, MultiAdminPolicy, NativeWorkspacesPolicy, PurchaseAddOnCreditsPolicy,
     UsageBasedPricingSettings, UserTier, WorkspaceUid,
@@ -703,30 +703,11 @@ fn convert_billing_cycle_usage(history: GqlBillingCycleUsageHistory) -> BillingC
     }
 }
 
-impl From<GqlChargeUnit> for ChargeUnit {
-    fn from(gql_charge_unit: GqlChargeUnit) -> ChargeUnit {
-        match gql_charge_unit {
-            GqlChargeUnit::Credits => ChargeUnit::Credits,
-            GqlChargeUnit::Cents => ChargeUnit::Cents,
-            GqlChargeUnit::Other(value) => {
-                report_error!(
-                    "Invalid ChargeUnit. Make sure to update client GraphQL types!",
-                    extra: { "value" => %value },
-                    warp_errors::ReportErrorLogMode::OncePerRun
-                );
-                // Fail closed to the unit every server supports.
-                ChargeUnit::Credits
-            }
-        }
-    }
-}
-
 impl From<GqlTier> for Tier {
     fn from(gql_tier: GqlTier) -> Tier {
         Self {
             name: gql_tier.name,
             description: gql_tier.description,
-            charge_unit: gql_tier.charge_unit.into(),
             warp_ai_policy: gql_tier.warp_ai_policy.map(From::from),
             workspace_size_policy: gql_tier.team_size_policy.map(From::from),
             shared_notebooks_policy: gql_tier.shared_notebooks_policy.map(From::from),
@@ -1553,7 +1534,6 @@ pub fn workspaces_metadata_response_from_gql(
                 .tier
                 .purchase_add_on_credits_policy
                 .map(Into::into),
-            charge_unit: billing_metadata.tier.charge_unit.into(),
         })
         .unwrap_or_default();
 
