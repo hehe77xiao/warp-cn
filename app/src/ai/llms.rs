@@ -818,7 +818,7 @@ impl LLMPreferences {
             &ApiKeyManager::handle(ctx),
             |me, _, event: &ApiKeyManagerEvent, ctx| {
                 me.rebuild_custom_llms(ctx);
-                me.reconcile_disabled_model_preferences_for_known_scopes(ctx);
+                me.reconcile_disabled_model_preferences(None, ctx);
                 ctx.emit(LLMPreferencesEvent::UpdatedAvailableLLMs);
                 if matches!(event, ApiKeyManagerEvent::ChatGPTConnectionUpdated) {
                     me.refresh_models_if_chatgpt_subscription_changed(ctx);
@@ -2205,17 +2205,6 @@ impl LLMPreferences {
                 }
             }
         });
-    }
-
-    fn reconcile_disabled_model_preferences_for_known_scopes(&self, ctx: &mut ModelContext<Self>) {
-        self.reconcile_disabled_model_preferences(None, ctx);
-        let team_uids: Vec<ServerId> = UserWorkspaces::as_ref(ctx)
-            .current_workspace()
-            .map(|workspace| workspace.teams.iter().map(|team| team.uid).collect())
-            .unwrap_or_default();
-        for team_uid in team_uids {
-            self.reconcile_disabled_model_preferences(Some(team_uid), ctx);
-        }
     }
 
     pub fn vision_supported(
