@@ -19,14 +19,8 @@ use crate::ai::cloud_environments::{
 use crate::server::ids::ServerId;
 use crate::workspaces::user_workspaces::HeadlessTeamScope;
 
-pub(super) fn team_scope(team_id: Option<&cynic::Id>) -> anyhow::Result<HeadlessTeamScope> {
-    match team_id {
-        Some(team_id) => Ok(HeadlessTeamScope::Team(
-            ServerId::try_from(team_id.inner())
-                .context("Execution task has an invalid team UID")?,
-        )),
-        None => Ok(HeadlessTeamScope::Personal),
-    }
+pub(super) fn team_scope(_team_id: Option<&cynic::Id>) -> anyhow::Result<HeadlessTeamScope> {
+    Ok(HeadlessTeamScope::Personal)
 }
 
 pub(super) fn harness(value: &AgentHarness) -> anyhow::Result<Harness> {

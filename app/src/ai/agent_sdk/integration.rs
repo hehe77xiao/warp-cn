@@ -13,6 +13,7 @@ use super::common::{EnvironmentChoice, ResolveConfigurationError};
 use super::integration_output;
 use super::oauth_flow::poll_oauth_until_terminal;
 use crate::server::server_api::ServerApiProvider;
+use crate::workspaces::user_workspaces::HeadlessTeamScope;
 
 pub fn run(
     ctx: &mut AppContext,
@@ -74,14 +75,7 @@ impl IntegrationCommandRunner {
                 ctx.terminate_app(TerminationMode::ForceTerminate, Some(Err(err)));
                 return;
             }
-            let team_scope =
-                match super::common::resolve_team_scope(&TeamSelection { team: None }, ctx) {
-                    Ok(team_scope) => team_scope,
-                    Err(err) => {
-                        ctx.terminate_app(TerminationMode::ForceTerminate, Some(Err(err)));
-                        return;
-                    }
-                };
+            let team_scope = HeadlessTeamScope::Personal;
 
             let loaded_file = match args.config_file.file.as_deref() {
                 Some(path) => match super::config_file::load_config_file(path) {

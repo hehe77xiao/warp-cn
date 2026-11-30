@@ -38,6 +38,7 @@ use crate::server::server_api::ServerApiProvider;
 use crate::server::server_api::factory::FactoryClient;
 use crate::util::time_format::format_approx_duration_from_now_utc;
 use crate::workspaces::user_profiles::UserProfiles;
+use crate::workspaces::user_workspaces::HeadlessTeamScope;
 
 const WARP_DEV_ENVIRONMENTS_REPO: &str = "https://github.com/warpdotdev/warp-dev-environments";
 
@@ -204,17 +205,7 @@ impl EnvironmentCommandRunner {
                 super::report_fatal_error(err, ctx);
                 return;
             }
-            let team_scope = if scope.is_team() || scope.personal {
-                match super::common::resolve_object_scope(&scope, ctx) {
-                    Ok(team_scope) => Some(team_scope),
-                    Err(err) => {
-                        super::report_fatal_error(err, ctx);
-                        return;
-                    }
-                }
-            } else {
-                None
-            };
+            let team_scope = Some(HeadlessTeamScope::Personal);
 
             let environments = CloudAmbientAgentEnvironment::get_all(ctx);
 
@@ -767,7 +758,7 @@ impl EnvironmentCommandRunner {
         );
         let client_id = ClientId::default();
 
-        let owner = match super::common::resolve_owner(&scope, ctx) {
+        let owner = match super::common::resolve_owner(ctx) {
             Ok(owner) => owner,
             Err(e) => {
                 super::report_fatal_error(e, ctx);

@@ -110,7 +110,7 @@ impl AgentManagementRunner {
         ctx: &mut ModelContext<Self>,
     ) -> anyhow::Result<()> {
         let ai_client = ServerApiProvider::as_ref(ctx).get_ai_client();
-        let team_scope = super::common::request_team_scope_for_cli(&args.team_selection, ctx)?;
+        let team_scope = super::common::request_team_scope_for_cli(ctx)?;
         let future = async move {
             ensure_json_sort_is_not_requested(output_format, &args.json_output, &args)?;
 
@@ -175,7 +175,7 @@ impl AgentManagementRunner {
         ctx: &mut ModelContext<Self>,
     ) -> anyhow::Result<()> {
         let ai_client = ServerApiProvider::as_ref(ctx).get_ai_client();
-        let team_scope = super::common::request_team_scope_for_cli(&args.team_selection, ctx)?;
+        let team_scope = super::common::request_team_scope_for_cli(ctx)?;
         let future = async move {
             let json_output = args.json_output.clone();
             let request = build_create_request(args);

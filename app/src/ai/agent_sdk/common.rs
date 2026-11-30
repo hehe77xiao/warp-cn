@@ -9,7 +9,6 @@ use futures::TryFutureExt;
 use inquire::{InquireError, Select};
 use warp_cli::agent::Harness;
 use warp_cli::environment::{EnvironmentCreateArgs, EnvironmentUpdateArgs};
-use warp_cli::scope::{ObjectScope, TeamSelection};
 use warpui::r#async::FutureExt;
 use warpui::{AppContext, GetSingletonModelHandle, SingletonEntity as _, UpdateModel};
 
@@ -27,9 +26,7 @@ use crate::server::server_api::ServerApiProvider;
 use crate::server::server_api::ai::AIClient;
 use crate::server::team_scope::RequestTeamScope;
 use crate::workspaces::update_manager::TeamUpdateManager;
-use crate::workspaces::user_workspaces::team_workspace_settings::{
-    HeadlessTeamScope, NotATeamMemberError, TeamScopeForCliError,
-};
+use crate::workspaces::user_workspaces::team_workspace_settings::HeadlessTeamScope;
 use crate::workspaces::user_workspaces::{SoleTeamError, TeamScope, UserWorkspaces};
 
 /// How long to wait for workspace metadata to refresh.
@@ -136,42 +133,17 @@ fn describe_team_choices(team_uids: &[ServerId], ctx: &AppContext) -> String {
         .join("\n")
 }
 
-fn describe_team_resolution_error(error: TeamScopeForCliError, ctx: &AppContext) -> anyhow::Error {
-    match error {
-        TeamScopeForCliError::InvalidTeamUid { team_uid, message } => {
-            anyhow::anyhow!("Invalid --team '{team_uid}': {message}")
-        }
-        TeamScopeForCliError::NoSoleTeam(error) => describe_sole_team_error(error, ctx),
-        TeamScopeForCliError::NotAMember(NotATeamMemberError { team_uid }) => {
-            anyhow::anyhow!("You are not on team {team_uid}")
-        }
-    }
+/// Teams are removed in this fork, so every headless CLI request is personal-scoped: the
+/// request carries no `X-Warp-Team-Uid`.
+pub(super) fn request_team_scope_for_cli(ctx: &AppContext) -> anyhow::Result<RequestTeamScope> {
+    let _ = ctx;
+    Ok(RequestTeamScope::from_scope(&HeadlessTeamScope::Personal))
 }
 
-/// The team a CLI command's policy reads are scoped to.
-pub(super) fn resolve_team_scope(
-    team_selection: &TeamSelection,
-    ctx: &AppContext,
-) -> anyhow::Result<HeadlessTeamScope> {
-    UserWorkspaces::as_ref(ctx)
-        .team_scope_for_cli(team_selection)
-        .map_err(|err| describe_team_resolution_error(err, ctx))
-}
-pub(super) fn request_team_scope_for_cli(
-    team_selection: &TeamSelection,
-    ctx: &AppContext,
-) -> anyhow::Result<RequestTeamScope> {
-    let team_scope = resolve_team_scope(team_selection, ctx)?;
-    Ok(RequestTeamScope::from_scope(&team_scope))
-}
-
-pub(super) fn resolve_object_scope(
-    object_scope: &ObjectScope,
-    ctx: &AppContext,
-) -> anyhow::Result<HeadlessTeamScope> {
-    UserWorkspaces::as_ref(ctx)
-        .team_scope_for_cli_object(object_scope)
-        .map_err(|err| describe_team_resolution_error(err, ctx))
+pub fn resolve_owner(ctx: &AppContext) -> anyhow::Result<Owner> {
+    Ok(Owner::User {
+        user_uid: current_user_uid(ctx)?,
+    })
 }
 
 pub(super) fn validate_agent_mode_base_model_id_for_scope(
@@ -216,31 +188,6 @@ fn current_user_uid(ctx: &AppContext) -> anyhow::Result<UserUid> {
 /// With neither flag, a user on exactly one team gets a team object and a user on no team gets
 /// a personal one. A user on several teams is asked to choose rather than silently handed a
 /// personal object.
-pub fn resolve_owner(scope: &ObjectScope, ctx: &AppContext) -> anyhow::Result<Owner> {
-    if scope.personal {
-        return Ok(Owner::User {
-            user_uid: current_user_uid(ctx)?,
-        });
-    }
-    match resolve_team_scope(&scope.team_selection, ctx)?.team_uid() {
-        Some(team_uid) => Ok(Owner::Team { team_uid }),
-        None => Ok(Owner::User {
-            user_uid: current_user_uid(ctx)?,
-        }),
-    }
-}
-
-pub(super) fn resolve_owner_for_team_scope(
-    team_scope: &impl TeamScope,
-    ctx: &AppContext,
-) -> anyhow::Result<Owner> {
-    match team_scope.team_uid() {
-        Some(team_uid) => Ok(Owner::Team { team_uid }),
-        None => Ok(Owner::User {
-            user_uid: current_user_uid(ctx)?,
-        }),
-    }
-}
 
 /// Refresh workspace metadata before executing an operation.
 ///

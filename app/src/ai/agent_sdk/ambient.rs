@@ -420,13 +420,7 @@ impl AmbientAgentRunner {
                 vec![]
             };
 
-            let team_scope = match super::common::resolve_object_scope(&args.scope, ctx) {
-                Ok(team_scope) => team_scope,
-                Err(err) => {
-                    super::report_fatal_error(err, ctx);
-                    return;
-                }
-            };
+            let team_scope = HeadlessTeamScope::Personal;
 
             let mut environment_args = args.environment;
             if environment_args.environment.is_none() && !environment_args.no_environment
@@ -572,10 +566,7 @@ impl AmbientAgentRunner {
                 mode,
                 config,
                 title: args.title,
-                team: Some(match &team_scope {
-                    HeadlessTeamScope::Personal => false,
-                    HeadlessTeamScope::Team(_) => true,
-                }),
+                team: Some(false),
                 agent_identity_uid: args.agent_uid,
                 skill,
                 attachments,
@@ -719,14 +710,7 @@ impl AmbientAgentRunner {
         json_output: JsonOutput,
         ctx: &mut ModelContext<Self>,
     ) {
-        let request_team_scope =
-            match UserWorkspaces::as_ref(ctx).team_scope_for_cli(&team_selection) {
-                Ok(scope) => RequestTeamScope::from_scope(&scope),
-                Err(err) => {
-                    super::report_fatal_error(err.into(), ctx);
-                    return;
-                }
-            };
+        let request_team_scope = RequestTeamScope::from_scope(&HeadlessTeamScope::Personal);
         let ai_client = ServerApiProvider::as_ref(ctx).get_ai_client();
         let list_future = async move {
             match load_tasks_for_output(

@@ -10,7 +10,6 @@ use warp_cli::runner::{
     CreateRunnerArgs, DeleteRunnerArgs, ListRunnersArgs, RunnerArchArg, RunnerCommand,
     RunnerMacosVersionArg, RunnerOsArg, RunnerSortByArg, UpdateRunnerArgs, validate_os_config,
 };
-use warp_cli::scope::ObjectScope;
 use warp_graphql::mutations::upsert_runner::{
     LinuxConfigInput, MacOsConfigInput, RunnerInput, RunnerInstanceShapeInput, UpsertRunnerInput,
 };
@@ -28,6 +27,7 @@ use crate::server::server_api::ServerApiProvider;
 use crate::server::server_api::factory::FactoryClient;
 use crate::server::team_scope::RequestTeamScope;
 use crate::util::time_format::format_approx_duration_from_now_utc;
+use crate::workspaces::user_workspaces::HeadlessTeamScope;
 
 /// Handle runner-related CLI commands.
 pub fn run(
@@ -86,13 +86,7 @@ impl RunnerCommandRunner {
                 super::report_fatal_error(anyhow!("Timed out refreshing team metadata"), ctx);
                 return;
             }
-            let team_scope = match super::common::resolve_team_scope(&args.team_selection, ctx) {
-                Ok(team_scope) => Some(RequestTeamScope::from_scope(&team_scope)),
-                Err(error) => {
-                    super::report_fatal_error(error, ctx);
-                    return;
-                }
-            };
+            let team_scope = Some(RequestTeamScope::from_scope(&HeadlessTeamScope::Personal));
             ctx.spawn(
                 execute_list(factory, args, team_scope, output_format),
                 |_, result: Result<()>, ctx| finish_command(result, ctx),
@@ -122,14 +116,14 @@ impl RunnerCommandRunner {
                 return;
             }
 
-            let owner = match super::common::resolve_owner(&args.scope, ctx) {
+            let owner = match super::common::resolve_owner(ctx) {
                 Ok(owner) => owner,
                 Err(e) => {
                     super::report_fatal_error(e, ctx);
                     return;
                 }
             };
-            let team_scope = match resolve_create_request_scope(&args.scope, ctx) {
+            let team_scope = match resolve_create_request_scope() {
                 Ok(team_scope) => team_scope,
                 Err(error) => {
                     super::report_fatal_error(error, ctx);
@@ -179,13 +173,7 @@ impl RunnerCommandRunner {
                 super::report_fatal_error(anyhow!("Timed out refreshing team metadata"), ctx);
                 return;
             }
-            let team_scope = match super::common::resolve_team_scope(&args.team_selection, ctx) {
-                Ok(team_scope) => Some(RequestTeamScope::from_scope(&team_scope)),
-                Err(error) => {
-                    super::report_fatal_error(error, ctx);
-                    return;
-                }
-            };
+            let team_scope = Some(RequestTeamScope::from_scope(&HeadlessTeamScope::Personal));
             ctx.spawn(
                 execute_update(factory, args, team_scope, output_format),
                 |_, result, ctx| finish_command(result, ctx),
@@ -232,15 +220,8 @@ impl warpui::Entity for RunnerCommandRunner {
 }
 impl SingletonEntity for RunnerCommandRunner {}
 
-fn resolve_create_request_scope(
-    scope: &ObjectScope,
-    ctx: &AppContext,
-) -> Result<Option<RequestTeamScope>> {
-    if !scope.is_team() {
-        return Ok(None);
-    }
-    let team_scope = super::common::resolve_object_scope(scope, ctx)?;
-    Ok(Some(RequestTeamScope::from_scope(&team_scope)))
+fn resolve_create_request_scope() -> Result<Option<RequestTeamScope>> {
+    Ok(None)
 }
 
 async fn execute_list(

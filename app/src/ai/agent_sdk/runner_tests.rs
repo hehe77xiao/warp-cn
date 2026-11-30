@@ -68,59 +68,6 @@ fn request_team_scope() -> RequestTeamScope {
     ))
 }
 
-#[test]
-fn create_without_explicit_team_uses_unscoped_request_for_sole_team_user() {
-    App::test((), |app| async move {
-        let team = Team {
-            uid: ServerId::from(7),
-            name: "Sole team".to_string(),
-            color: None,
-            invite_link: None,
-            members: vec![],
-            pending_email_invites: vec![],
-            invite_link_domain_restrictions: vec![],
-            billing_metadata: Default::default(),
-            stripe_customer_id: None,
-            settings: Default::default(),
-            feature_model_choice: Default::default(),
-            is_eligible_for_discovery: false,
-            has_billing_history: false,
-            visibility: TeamVisibility::Open,
-        };
-        let mut workspace = Workspace::from_local_cache(
-            WorkspaceUid::from(ServerId::from(1)),
-            "Workspace".to_string(),
-            None,
-            None,
-        );
-        workspace.teams = vec![team];
-        app.add_singleton_model(|ctx| {
-            UserWorkspaces::mock(
-                Arc::new(MockTeamClient::new()),
-                Arc::new(MockWorkspaceClient::new()),
-                vec![workspace],
-                ctx,
-            )
-        });
-        for scope in [
-            ObjectScope {
-                team_selection: TeamSelection { team: None },
-                personal: false,
-            },
-            ObjectScope {
-                team_selection: TeamSelection { team: None },
-                personal: true,
-            },
-        ] {
-            let request_scope = app
-                .read(|ctx| resolve_create_request_scope(&scope, ctx))
-                .unwrap();
-
-            assert_eq!(request_scope, None);
-        }
-    });
-}
-
 #[tokio::test]
 async fn name_update_scopes_discovery_but_not_uid_mutation() {
     let team_scope = request_team_scope();

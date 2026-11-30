@@ -29,9 +29,7 @@ use super::{
 use crate::ai::agent_sdk::driver::environment::WorkspaceConfiguration;
 use crate::ai::agent_sdk::driver::harness::HarnessKind;
 use crate::ai::agent_sdk::driver::{AgentDriverError, AgentDriverOptions, AgentRunPrompt, Task};
-use crate::ai::ambient_agents::task::{
-    AmbientAgentTask, AmbientAgentTaskState, TaskAttachment, TaskScope,
-};
+use crate::ai::ambient_agents::task::{AmbientAgentTask, AmbientAgentTaskState, TaskAttachment};
 use crate::ai::cloud_environments::{AmbientAgentEnvironment, SourceRepo};
 use crate::ai::skills::ResolvedSkill;
 use crate::auth::AuthStateProvider;
@@ -886,40 +884,6 @@ fn service_account_task_id_run_uses_sole_team_for_agent_driver() {
 
         assert_eq!(team_scope.team_uid(), Some(owning_team_uid));
     });
-}
-
-#[test]
-fn agent_run_scope_resolves_a_team_scoped_task() {
-    let owning_team_uid = ServerId::from(7);
-    let scope = TaskScope {
-        scope_type: "team".to_string(),
-        uid: owning_team_uid.to_string(),
-    };
-
-    assert_eq!(
-        HeadlessTeamScope::from_task_scope(&scope).team_uid(),
-        Some(owning_team_uid)
-    );
-}
-
-#[test]
-fn agent_run_scope_resolves_a_personal_task() {
-    let scope = TaskScope {
-        scope_type: "user".to_string(),
-        uid: "some-user-uid".to_string(),
-    };
-
-    assert_eq!(HeadlessTeamScope::from_task_scope(&scope).team_uid(), None);
-}
-
-#[test]
-fn agent_run_scope_falls_back_to_personal_for_an_unparseable_team_uid() {
-    let scope = TaskScope {
-        scope_type: "team".to_string(),
-        uid: "not-a-valid-uid".to_string(),
-    };
-
-    assert_eq!(HeadlessTeamScope::from_task_scope(&scope).team_uid(), None);
 }
 
 #[test]

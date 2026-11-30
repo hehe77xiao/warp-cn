@@ -55,8 +55,6 @@ use warpui::{AddSingletonModel, App, Element, TypedActionView, View, ViewHandle,
 use warpui_extras::user_preferences;
 
 use super::*;
-use crate::ai::execution_profiles::ActionPermission;
-use crate::ai::llms::{LLMModelHost, LLMProvider};
 use crate::auth::AuthManager;
 use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::sharing::{SharingAccessLevel, Subject, UserKind};
@@ -69,22 +67,19 @@ use crate::server::server_api::ServerApiProvider;
 use crate::server::server_api::team::{MockTeamClient, TeamClient};
 use crate::server::sync_queue::SyncQueue;
 use crate::server::telemetry::context_provider::AppTelemetryContextProvider;
-use crate::settings::{
-    AISettings, AgentModeCommandExecutionPredicate, CodeSettings, FocusedTerminalInfo,
-};
+use crate::settings::{AISettings, CodeSettings, FocusedTerminalInfo};
 use crate::system::SystemStats;
 use crate::workspaces::gql_convert::{
     PLACEHOLDER_WORKSPACE_UID, workspaces_metadata_response_from_gql,
 };
-use crate::workspaces::team::{DiscoverableWorkspace, Team, TeamMember, TeamVisibility};
+use crate::workspaces::team::{Team, TeamMember, TeamVisibility};
 use crate::workspaces::team_tester::TeamTesterStatus;
 use crate::workspaces::update_manager::TeamUpdateManager;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::workspaces::workspace::{
-    AdminEnablementSetting, ByoFirstPartyKey, ChargeUnit, EnforceableSetting,
-    HostEnablementSetting, LlmHostSettings, ManagedByokByoePolicy, MultiAdminPolicy,
-    PurchaseAddOnCreditsPolicy, SplitListSetting, TeamByoSettings, TeamLinkSharingSettings,
-    Workspace, WorkspaceMember, WorkspaceMemberUsageInfo,
+    AdminEnablementSetting, ChargeUnit, HostEnablementSetting, LlmHostSettings,
+    ManagedByokByoePolicy, MultiAdminPolicy, PurchaseAddOnCreditsPolicy, SplitListSetting,
+    TeamByoSettings, TeamLinkSharingSettings, Workspace, WorkspaceMember, WorkspaceMemberUsageInfo,
 };
 
 #[derive(Default)]
@@ -361,174 +356,6 @@ fn workspace_for_teams(teams: Vec<Team>) -> Workspace {
     workspace
 }
 
-fn team_selection(team: Option<Option<String>>) -> warp_cli::scope::TeamSelection {
-    warp_cli::scope::TeamSelection { team }
-}
-
-fn object_scope(team: Option<Option<String>>, personal: bool) -> warp_cli::scope::ObjectScope {
-    warp_cli::scope::ObjectScope {
-        team_selection: team_selection(team),
-        personal,
-    }
-}
-
-#[test]
-fn cli_scope_without_selection_is_teamless_without_teams() {
-    App::test((), |mut app| async move {
-        initialize_window_team_test_app(&mut app, vec![workspace_for_teams(vec![])]);
-
-        app.read(|ctx| {
-            let scope = UserWorkspaces::as_ref(ctx)
-                .team_scope_for_cli(&team_selection(None))
-                .expect("no selection should be teamless when the user has no teams");
-            assert!(matches!(scope, HeadlessTeamScope::Personal));
-        });
-    })
-}
-
-#[test]
-fn cli_scope_without_selection_uses_the_sole_team() {
-    let team = team_for_test();
-    let team_uid = team.uid;
-    App::test((), |mut app| async move {
-        initialize_window_team_test_app(&mut app, vec![workspace_for_teams(vec![team])]);
-
-        app.read(|ctx| {
-            let scope = UserWorkspaces::as_ref(ctx)
-                .team_scope_for_cli(&team_selection(None))
-                .expect("no selection should use the sole team");
-            assert!(matches!(scope, HeadlessTeamScope::Team(uid) if uid == team_uid));
-        });
-    })
-}
-
-#[test]
-fn cli_scope_without_selection_rejects_multiple_teams() {
-    let (first_team, second_team) = two_teams();
-    App::test((), |mut app| async move {
-        initialize_window_team_test_app(
-            &mut app,
-            vec![workspace_for_teams(vec![first_team, second_team])],
-        );
-
-        app.read(|ctx| {
-            let result = UserWorkspaces::as_ref(ctx).team_scope_for_cli(&team_selection(None));
-            assert!(matches!(
-                result,
-                Err(team_workspace_settings::TeamScopeForCliError::NoSoleTeam(
-                    SoleTeamError::MoreThanOneTeam { .. }
-                ))
-            ));
-        });
-    })
-}
-
-#[test]
-fn cli_object_scope_personal_is_teamless_with_multiple_teams() {
-    let (first_team, second_team) = two_teams();
-    App::test((), |mut app| async move {
-        initialize_window_team_test_app(
-            &mut app,
-            vec![workspace_for_teams(vec![first_team, second_team])],
-        );
-
-        app.read(|ctx| {
-            let scope = UserWorkspaces::as_ref(ctx)
-                .team_scope_for_cli_object(&object_scope(None, true))
-                .expect("explicit personal scope should not require a team");
-            assert!(matches!(scope, HeadlessTeamScope::Personal));
-        });
-    })
-}
-#[test]
-fn cli_scope_bare_team_requires_a_sole_team() {
-    App::test((), |mut app| async move {
-        initialize_window_team_test_app(&mut app, vec![workspace_for_teams(vec![])]);
-
-        app.read(|ctx| {
-            let result =
-                UserWorkspaces::as_ref(ctx).team_scope_for_cli(&team_selection(Some(None)));
-            assert!(matches!(
-                result,
-                Err(team_workspace_settings::TeamScopeForCliError::NoSoleTeam(
-                    SoleTeamError::NoTeam
-                ))
-            ));
-        });
-    })
-}
-
-#[test]
-fn cli_scope_bare_team_uses_the_sole_team() {
-    let team = team_for_test();
-    let team_uid = team.uid;
-    App::test((), |mut app| async move {
-        initialize_window_team_test_app(&mut app, vec![workspace_for_teams(vec![team])]);
-
-        app.read(|ctx| {
-            let scope = UserWorkspaces::as_ref(ctx)
-                .team_scope_for_cli(&team_selection(Some(None)))
-                .expect("bare --team should use the sole team");
-            assert!(matches!(scope, HeadlessTeamScope::Team(uid) if uid == team_uid));
-        });
-    })
-}
-
-#[test]
-fn cli_scope_bare_team_rejects_multiple_teams() {
-    let (first_team, second_team) = two_teams();
-    App::test((), |mut app| async move {
-        initialize_window_team_test_app(
-            &mut app,
-            vec![workspace_for_teams(vec![first_team, second_team])],
-        );
-
-        app.read(|ctx| {
-            let result =
-                UserWorkspaces::as_ref(ctx).team_scope_for_cli(&team_selection(Some(None)));
-            assert!(matches!(
-                result,
-                Err(team_workspace_settings::TeamScopeForCliError::NoSoleTeam(
-                    SoleTeamError::MoreThanOneTeam { .. }
-                ))
-            ));
-        });
-    })
-}
-#[test]
-fn cli_scope_explicit_team_validates_the_uid_and_membership() {
-    let (first_team, second_team) = two_teams();
-    let second_team_uid = second_team.uid;
-    let missing_team_uid: ServerId = 789.into();
-    App::test((), |mut app| async move {
-        initialize_window_team_test_app(
-            &mut app,
-            vec![workspace_for_teams(vec![first_team, second_team])],
-        );
-
-        app.read(|ctx| {
-            let user_workspaces = UserWorkspaces::as_ref(ctx);
-            let scope = user_workspaces
-                .team_scope_for_cli(&team_selection(Some(Some(second_team_uid.to_string()))))
-                .expect("an explicit member team should resolve");
-            assert!(matches!(scope, HeadlessTeamScope::Team(uid) if uid == second_team_uid));
-
-            let invalid =
-                user_workspaces.team_scope_for_cli(&team_selection(Some(Some("invalid".into()))));
-            assert!(matches!(
-                invalid,
-                Err(team_workspace_settings::TeamScopeForCliError::InvalidTeamUid { .. })
-            ));
-
-            let not_a_member = user_workspaces
-                .team_scope_for_cli(&team_selection(Some(Some(missing_team_uid.to_string()))));
-            assert!(matches!(
-                not_a_member,
-                Err(team_workspace_settings::TeamScopeForCliError::NotAMember(_))
-            ));
-        });
-    })
-}
 #[test]
 fn test_current_workspace_billing_metadata_uses_selected_teamless_workspace() {
     let first_team = team_for_test();

@@ -28,6 +28,7 @@ use crate::server::ids::ServerId;
 use crate::server::server_api::managed_secrets::AppManagedSecretManager as ManagedSecretManager;
 use crate::server::team_scope::RequestTeamScope;
 use crate::util::time_format::format_approx_duration_from_now_utc;
+use crate::workspaces::user_workspaces::HeadlessTeamScope;
 
 #[derive(Serialize)]
 struct SecretInfo {
@@ -63,12 +64,9 @@ impl TableFormat for SecretInfo {
     }
 }
 
-fn resolve_secret_owner_and_request_scope(
-    scope: &ObjectScope,
-    ctx: &AppContext,
-) -> Result<(Owner, RequestTeamScope)> {
-    let team_scope = super::common::resolve_object_scope(scope, ctx)?;
-    let owner = super::common::resolve_owner_for_team_scope(&team_scope, ctx)?;
+fn resolve_secret_owner_and_request_scope(ctx: &AppContext) -> Result<(Owner, RequestTeamScope)> {
+    let team_scope = HeadlessTeamScope::Personal;
+    let owner = super::common::resolve_owner(ctx)?;
     Ok((owner, RequestTeamScope::from_scope(&team_scope)))
 }
 
@@ -265,7 +263,7 @@ fn create_secret_with_input(
                 return;
             }
 
-            let (owner, request_scope) = match resolve_secret_owner_and_request_scope(&scope, ctx) {
+            let (owner, request_scope) = match resolve_secret_owner_and_request_scope(ctx) {
                 Ok(resolved) => resolved,
                 Err(err) => {
                     super::report_fatal_error(err, ctx);
@@ -331,7 +329,7 @@ fn delete_secret(ctx: &mut AppContext, args: DeleteSecretArgs) -> Result<()> {
             }
 
             let (owner, request_scope) =
-                match resolve_secret_owner_and_request_scope(&scope, ctx) {
+                match resolve_secret_owner_and_request_scope(ctx) {
                     Ok(resolved) => resolved,
                     Err(err) => {
                         super::report_fatal_error(err, ctx);
@@ -416,14 +414,13 @@ fn update_secret(ctx: &mut AppContext, args: UpdateSecretArgs) -> Result<()> {
                 return;
             }
 
-            let (owner, request_scope) =
-                match resolve_secret_owner_and_request_scope(&args.scope, ctx) {
-                    Ok(resolved) => resolved,
-                    Err(err) => {
-                        super::report_fatal_error(err, ctx);
-                        return;
-                    }
-                };
+            let (owner, request_scope) = match resolve_secret_owner_and_request_scope(ctx) {
+                Ok(resolved) => resolved,
+                Err(err) => {
+                    super::report_fatal_error(err, ctx);
+                    return;
+                }
+            };
 
             // Read the secret value if either --value or --value-file is provided.
             let secret_value = if args.value || args.value_args.value_file.is_some() {
@@ -540,7 +537,7 @@ fn list_secrets(
             let include_user_secrets = !args.scope.is_team();
             let include_team_secrets = !args.scope.personal;
             let request_scope = if args.scope.is_team() {
-                match super::common::request_team_scope_for_cli(&args.scope.team_selection, ctx) {
+                match super::common::request_team_scope_for_cli(ctx) {
                     Ok(request_scope) => Some(request_scope),
                     Err(err) => {
                         super::report_fatal_error(err, ctx);

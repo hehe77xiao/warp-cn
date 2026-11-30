@@ -9,7 +9,6 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
-use ai::api_keys::{ApiKeyManager, AwsCredentialsRefreshStrategy};
 use anyhow::Context;
 use cloud_object_models::Workflow;
 pub use driver::AgentDriver;
@@ -798,7 +797,7 @@ fn resolve_agent_driver_team_scope(
     if args.task_id.is_some() && !AuthStateProvider::as_ref(ctx).get().is_service_account() {
         return Ok(None);
     }
-    let scope = common::resolve_team_scope(&args.team_selection, ctx)?;
+    let scope = HeadlessTeamScope::Personal;
     Ok(Some(scope))
 }
 
@@ -1783,10 +1782,7 @@ impl AgentDriverRunner {
                 let additional_source_repos = agent_config_snapshot
                     .and_then(|config| config.additional_source_repos)
                     .unwrap_or_default();
-                let task_team_scope = task_metadata
-                    .scope
-                    .as_ref()
-                    .map(HeadlessTeamScope::from_task_scope);
+                let task_team_scope: Option<HeadlessTeamScope> = None;
                 (
                     task_metadata.parent_run_id,
                     task_metadata.conversation_id,

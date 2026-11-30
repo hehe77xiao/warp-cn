@@ -74,7 +74,7 @@ impl AgentConfigRunner {
         args: ListAgentSkillsArgs,
         ctx: &mut ModelContext<Self>,
     ) -> anyhow::Result<()> {
-        let team_scope = super::common::request_team_scope_for_cli(&args.team_selection, ctx)?;
+        let team_scope = super::common::request_team_scope_for_cli(ctx)?;
         let repo = args.repo;
         // If a repo is specified, check auth first
         if let Some(ref repo_spec) = repo {
