@@ -244,10 +244,7 @@ fn render_failure_section(
         FailedOutputPresentation::RedMessage(message) => {
             TuiText::from_spans([(message.clone(), error_style)]).finish()
         }
-        FailedOutputPresentation::Message(message)
-        | FailedOutputPresentation::AwsBedrockCredentialsExpiredOrInvalid {
-            fallback_message: message,
-        } => TuiText::from_spans([
+        FailedOutputPresentation::Message(message) => TuiText::from_spans([
             (FAILURE_WARNING_PREFIX.to_owned(), error_style),
             (message.clone(), body_style),
         ])
@@ -349,9 +346,6 @@ fn render_usage_notice(app: &AppContext) -> Box<dyn TuiElement> {
 fn failure_text(presentation: &FailedOutputPresentation, app: &AppContext) -> String {
     match presentation {
         FailedOutputPresentation::Message(message)
-        | FailedOutputPresentation::AwsBedrockCredentialsExpiredOrInvalid {
-            fallback_message: message,
-        }
         | FailedOutputPresentation::ContextWindowExceeded { message }
         | FailedOutputPresentation::RedMessage(message) => message.clone(),
         FailedOutputPresentation::OutOfCredits { .. } => {

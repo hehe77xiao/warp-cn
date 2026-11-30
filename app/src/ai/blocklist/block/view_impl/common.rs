@@ -3124,9 +3124,6 @@ pub fn render_failed_output(props: FailedOutputProps, app: &AppContext) -> Box<d
                 .render(app)
                 .finish();
         }
-        FailedOutputPresentation::AwsBedrockCredentialsExpiredOrInvalid { fallback_message } => {
-            fallback_message
-        }
         FailedOutputPresentation::ChatGPTSubscription {
             title,
             message,

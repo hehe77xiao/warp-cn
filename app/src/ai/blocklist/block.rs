@@ -4086,8 +4086,6 @@ impl AIBlock {
         ctx.notify();
     }
 
-    /// Creates the AWS Bedrock credentials error view if the error is `AwsBedrockCredentialsExpiredOrInvalid`
-    /// and we don't already have one. If auto-login is enabled, automatically runs the login command.
     fn maybe_create_chatgpt_subscription_action_handles(&mut self, error: &RenderableAIError) {
         let RenderableAIError::ChatGPTSubscriptionError { actions, .. } = error else {
             return;
