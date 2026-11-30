@@ -105,7 +105,6 @@ mod set_default_model_modal;
 mod settings_file_footer;
 pub(crate) mod settings_page;
 mod telemetry;
-mod transfer_ownership_confirmation_modal;
 pub mod update_environment_form;
 mod warp_agent_page;
 mod warpify_page;
@@ -1359,9 +1358,7 @@ impl SettingsView {
             )),
             SettingsNavItem::Umbrella(SettingsUmbrella::new(
                 warp_i18n::t!("settings-umbrella-cloud-platform"),
-                vec![
-                    SettingsSection::CloudEnvironments,
-                ],
+                vec![SettingsSection::CloudEnvironments],
             )),
             SettingsNavItem::Page(SettingsSection::Appearance),
             SettingsNavItem::Page(SettingsSection::Features),
@@ -2027,7 +2024,6 @@ impl SettingsView {
             SettingsPageViewHandle::EditorAndCodeReview(v) => v.as_ref(app).should_render(app),
         }
     }
-
 
     /// Open the MCP servers page, optionally to list page or edit page.
     /// If `autoinstall_gallery_title` is provided, triggers auto-install of the specified gallery MCP.

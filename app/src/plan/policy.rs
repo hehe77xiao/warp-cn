@@ -18,15 +18,9 @@ use warpui::{AppContext, SingletonEntity};
 use crate::auth::AuthStateProvider;
 use crate::settings::AgentModeCommandExecutionPredicate;
 use crate::workspaces::workspace::{
-    AdminEnablementSetting, AiAutonomySettings, ChargeUnit, HostEnablementSetting, LlmHostSettings,
-    PurchaseAddOnCreditsPolicy, UgcCollectionEnablementSetting,
+    AdminEnablementSetting, AiAutonomySettings, ChargeUnit, PurchaseAddOnCreditsPolicy,
+    UgcCollectionEnablementSetting,
 };
-
-/// Whether active AI may run at all. Upstream proxied this to "any active AI feature is
-/// toggleable", which is true for a user with no workspace.
-pub fn is_active_ai_allowed() -> bool {
-    true
-}
 
 pub fn is_prompt_suggestions_toggleable() -> bool {
     true
@@ -104,51 +98,8 @@ pub fn is_managed_byok_byoe_enabled() -> bool {
     false
 }
 
-pub fn has_team_byo_endpoint() -> bool {
-    false
-}
-
 pub fn has_team_first_party_key() -> bool {
     false
-}
-
-pub fn aws_bedrock_host_settings() -> Option<&'static LlmHostSettings> {
-    None
-}
-
-pub fn is_aws_bedrock_available() -> bool {
-    false
-}
-
-pub fn is_aws_bedrock_credentials_enabled() -> bool {
-    false
-}
-
-pub fn is_aws_bedrock_credentials_enabled_for_any_team() -> bool {
-    false
-}
-
-pub fn aws_bedrock_host_enablement_setting() -> HostEnablementSetting {
-    HostEnablementSetting::default()
-}
-
-pub fn is_gemini_enterprise_available() -> bool {
-    false
-}
-
-pub fn is_gemini_enterprise_credentials_enabled() -> bool {
-    false
-}
-
-pub fn is_gemini_enterprise_credentials_toggleable() -> bool {
-    matches!(
-        HostEnablementSetting::default(),
-        HostEnablementSetting::RespectUserSetting
-    )
-}
-
-pub fn gemini_enterprise_host_enablement_setting() -> HostEnablementSetting {
-    HostEnablementSetting::default()
 }
 
 pub fn get_agent_attribution_setting() -> AdminEnablementSetting {
@@ -208,8 +159,4 @@ pub fn is_codebase_context_enabled(app: &AppContext) -> bool {
         && *crate::settings::CodeSettings::as_ref(app)
             .codebase_context_enabled
             .value()
-}
-
-pub fn teams_allow_codebase_context() -> AdminEnablementSetting {
-    AdminEnablementSetting::default()
 }
