@@ -146,7 +146,6 @@ command-slash-statusline-desc = Configure the statusline
 command-slash-reset-statusline-desc = Reset the statusline to its default items and ordering
 command-slash-api-keys-desc = View and manage API keys
 command-slash-connect-grok-desc = Connect your Grok (X Premium / SuperGrok) account
-command-slash-manage-billing-desc = Open the team billing page in your browser
 command-slash-upgrade-desc = Open the Warp upgrade page in your browser
 command-slash-theme-desc = Set color theme
 command-slash-clear-desc = Clear the transcript and start a new conversation (alias for /agent)

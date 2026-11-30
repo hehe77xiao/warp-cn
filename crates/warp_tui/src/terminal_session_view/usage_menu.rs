@@ -321,7 +321,6 @@ fn pay_as_you_go_section(
 
 pub(super) fn render(
     info: &TuiUsageSnapshot,
-    manage_billing_link: &TuiLink,
     upgrade_link: &TuiLink,
     upgrade_url: &str,
     builder: &TuiUiBuilder,
@@ -331,25 +330,13 @@ pub(super) fn render(
     let muted = builder.read_only_menu_label_style();
     let shortcut = builder.link_text_style();
 
-    let mut metadata = format!("Plan: {}", info.plan_name);
-    if let Some(team_name) = &info.team_name {
-        metadata.push_str(&format!(" | Team: {team_name}"));
-    }
+    let metadata = format!("Plan: {}", info.plan_name);
     let mut trailing = TuiFlex::row().child(
         TuiText::new(metadata)
             .with_style(primary)
             .truncate()
             .finish(),
     );
-    if let Some(manage_billing_url) = info.manage_billing_url.clone() {
-        trailing = trailing
-            .child(TuiText::new(" | ").with_style(primary).truncate().finish())
-            .child(manage_billing_link.render(
-                "Manage billing and usage",
-                primary,
-                move |_, app| app.open_url(&manage_billing_url),
-            ));
-    }
     let header = TuiContainer::new(
         TuiFlex::row()
             .child(

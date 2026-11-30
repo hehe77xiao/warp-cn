@@ -751,7 +751,6 @@ pub(crate) struct TuiTerminalSessionView {
     auto_approve_feedback_timer: Option<SpawnedFutureHandle>,
     footer_auto_approve_mouse: MouseStateHandle,
     warping_auto_approve_mouse: MouseStateHandle,
-    usage_manage_billing_link: TuiLink,
     usage_upgrade_link: TuiLink,
     conversation_restore_state: ConversationRestoreState,
     next_restore_request_id: u64,
@@ -2333,7 +2332,6 @@ impl TuiTerminalSessionView {
             auto_approve_feedback_timer: None,
             footer_auto_approve_mouse: MouseStateHandle::default(),
             warping_auto_approve_mouse: MouseStateHandle::default(),
-            usage_manage_billing_link: TuiLink::default(),
             usage_upgrade_link: TuiLink::default(),
             conversation_restore_state: ConversationRestoreState::Idle,
             next_restore_request_id: 0,
@@ -2796,7 +2794,6 @@ impl TuiTerminalSessionView {
             TuiReadOnlyMenuKind::Usage => self.usage_snapshot.as_ref().map(|snapshot| {
                 usage_menu::render(
                     snapshot,
-                    &self.usage_manage_billing_link,
                     &self.usage_upgrade_link,
                     &upgrade_url(ctx),
                     builder,
@@ -4590,22 +4587,6 @@ impl TuiTerminalSessionView {
             SlashCommandKind::Upgrade => {
                 self.input_view.update(ctx, |input, ctx| input.clear(ctx));
                 ctx.open_url(&upgrade_url(ctx));
-                record_static_slash_command_accepted(command.name, true, ctx);
-            }
-            SlashCommandKind::ManageBilling => {
-                self.input_view.update(ctx, |input, ctx| input.clear(ctx));
-                let Some(url) = self
-                    .slash_commands_source
-                    .as_ref(ctx)
-                    .manage_billing_url(ctx)
-                else {
-                    self.show_error_hint(
-                        "Billing management is only available to team admins".to_owned(),
-                        ctx,
-                    );
-                    return;
-                };
-                ctx.open_url(&url);
                 record_static_slash_command_accepted(command.name, true, ctx);
             }
             SlashCommandKind::Cost => {

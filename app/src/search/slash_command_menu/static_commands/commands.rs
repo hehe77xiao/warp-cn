@@ -138,15 +138,6 @@ pub const CONNECT_GROK: StaticCommand = StaticCommand {
     argument: None,
 };
 
-pub const MANAGE_BILLING: StaticCommand = StaticCommand {
-    name: "/manage-billing",
-    description_key: "command-slash-manage-billing-desc",
-    kind: SlashCommandKind::ManageBilling,
-    supported_surfaces: SlashCommandSurfaces::TuiOnly,
-    availability: Availability::ALWAYS,
-    auto_enter_ai_mode: false,
-    argument: None,
-};
 pub const UPGRADE: StaticCommand = StaticCommand {
     name: "/upgrade",
     description_key: "command-slash-upgrade-desc",
@@ -969,7 +960,6 @@ fn all_commands_for_all_surfaces() -> Vec<StaticCommand> {
         API_KEYS,
         CONNECT_GROK,
         UPGRADE,
-        MANAGE_BILLING,
         LOGOUT,
         MCP,
         OPEN_PROJECT_RULES,

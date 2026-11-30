@@ -1,7 +1,7 @@
 use chrono::Utc;
 use warp::tui_export::{
-    AIRequestUsageModel, AiCreditsUsageAndCostType, AuthStateProvider, BonusGrantType,
-    UsageVisibilityGranularity, UserWorkspaces,
+    AIRequestUsageModel, AiCreditsUsageAndCostType, BonusGrantType, UsageVisibilityGranularity,
+    UserWorkspaces,
 };
 use warpui::SingletonEntity;
 use warpui_core::AppContext;
@@ -23,11 +23,9 @@ pub(super) struct TuiUsagePayAsYouGo {
 /// Account usage captured when the usage panel opens.
 pub(in crate::terminal_session_view) struct TuiUsageSnapshot {
     pub(super) plan_name: String,
-    pub(super) team_name: Option<String>,
     pub(super) base_credits: Option<TuiUsageCreditBar>,
     pub(super) addon_credits: Option<TuiUsageCreditBar>,
     pub(super) pay_as_you_go: Option<TuiUsagePayAsYouGo>,
-    pub(super) manage_billing_url: Option<String>,
 }
 
 impl TuiUsageSnapshot {
@@ -35,11 +33,6 @@ impl TuiUsageSnapshot {
         let ai_model = AIRequestUsageModel::as_ref(ctx);
         let workspaces = UserWorkspaces::as_ref(ctx);
         let workspace = workspaces.current_workspace();
-        let team = workspace.and_then(|workspace| workspace.teams.first());
-        let user_email = AuthStateProvider::as_ref(ctx).get().user_email();
-        let is_admin = team
-            .zip(user_email.as_deref())
-            .is_some_and(|(team, email)| team.has_admin_permissions(email));
         let refresh_time = ai_model
             .next_refresh_time_local()
             .format("%B %-d at %-I:%M%P");
@@ -104,13 +97,12 @@ impl TuiUsageSnapshot {
                     .is_enterprise_pay_as_you_go_enabled();
             if !payg_available
                 || !matches!(
-                    workspace.resolve_usage_visibility(is_admin).granularity,
+                    workspace.resolve_usage_visibility(false).granularity,
                     UsageVisibilityGranularity::OwnOnly | UsageVisibilityGranularity::FullBreakdown
                 )
             {
                 return None;
             }
-            let team_uid = team.map(|team| team.uid.to_string());
             let (credits_used, cost_cents) = workspace
                 .billing_cycle_usage
                 .as_ref()
@@ -123,11 +115,6 @@ impl TuiUsageSnapshot {
                 .into_iter()
                 .flat_map(|summary| &summary.entries)
                 .filter(|entry| entry.cost_type == AiCreditsUsageAndCostType::Payg)
-                .filter(|entry| {
-                    team_uid.as_deref().is_none_or(|team_uid| {
-                        entry.attributed_team_uid.as_deref() == Some(team_uid)
-                    })
-                })
                 .fold((0i64, 0i64), |(credits, cost), entry| {
                     (
                         credits + i64::from(entry.credits_used),
@@ -141,20 +128,14 @@ impl TuiUsageSnapshot {
             })
         });
 
-        let manage_billing_url = team
-            .filter(|_| is_admin)
-            .map(|team| UserWorkspaces::admin_billing_link_for_team(team.uid));
-
         Self {
             plan_name: workspace
                 .map(|workspace| workspace.billing_metadata.tier.name.clone())
                 .filter(|name| !name.is_empty())
                 .unwrap_or_else(|| "Free".to_owned()),
-            team_name: team.map(|team| team.name.clone()),
             base_credits,
             addon_credits,
             pay_as_you_go,
-            manage_billing_url,
         }
     }
 }

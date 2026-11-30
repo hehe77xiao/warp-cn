@@ -34,7 +34,6 @@ fn render_snapshot(snapshot: TuiUsageSnapshot) -> Vec<String> {
             render(
                 &snapshot,
                 &TuiLink::default(),
-                &TuiLink::default(),
                 "https://example.com/upgrade",
                 &TuiUiBuilder::from_app(ctx),
             )
@@ -58,7 +57,6 @@ fn credit_bar(used: i64, limit: i64, note: &str) -> TuiUsageCreditBar {
 fn snapshot(pay_as_you_go: TuiUsagePayAsYouGo) -> TuiUsageSnapshot {
     TuiUsageSnapshot {
         plan_name: "Build".to_owned(),
-        team_name: Some("Product Eng".to_owned()),
         base_credits: Some(credit_bar(1500, 1500, "Resets July 31 at 5:00pm")),
         addon_credits: Some(credit_bar(
             100,
@@ -66,7 +64,6 @@ fn snapshot(pay_as_you_go: TuiUsagePayAsYouGo) -> TuiUsageSnapshot {
             "Auto-reload 500 credits July 31 at 5:00pm",
         )),
         pay_as_you_go: Some(pay_as_you_go),
-        manage_billing_url: Some("https://example.com/billing".to_owned()),
     }
 }
 
@@ -83,7 +80,7 @@ fn renders_account_usage_summary() {
     }));
 
     assert!(rendered[0].starts_with(" ◔ Usage"));
-    assert!(rendered[0].ends_with("Plan: Build | Team: Product Eng | Manage billing and usage"));
+    assert!(rendered[0].ends_with("Plan: Build"));
     assert!(rendered.iter().any(|line| line.contains("Base credits")));
     assert!(rendered.iter().any(|line| line.contains("Add-on credits")));
     assert!(

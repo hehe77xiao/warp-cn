@@ -57,7 +57,6 @@ pub enum SlashCommandKind {
     ApiKeys,
     ConnectGrok,
     Upgrade,
-    ManageBilling,
     AutoApprove,
     Statusline,
     ResetStatusline,

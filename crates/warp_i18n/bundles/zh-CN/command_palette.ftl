@@ -145,7 +145,6 @@ command-slash-statusline-desc = 配置状态栏
 command-slash-reset-statusline-desc = 将状态栏重置为默认项与顺序
 command-slash-api-keys-desc = 查看和管理 API 密钥
 command-slash-connect-grok-desc = 连接你的 Grok（X Premium / SuperGrok）账户
-command-slash-manage-billing-desc = 在浏览器中打开团队账单页面
 command-slash-upgrade-desc = 在浏览器中打开 Warp 升级页面
 command-slash-theme-desc = 设置配色主题
 command-slash-clear-desc = 清空记录并开始新会话（/agent 的别名）

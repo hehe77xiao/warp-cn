@@ -1297,7 +1297,6 @@ impl Input {
             | SlashCommandKind::ApiKeys
             | SlashCommandKind::ConnectGrok
             | SlashCommandKind::Upgrade
-            | SlashCommandKind::ManageBilling
             | SlashCommandKind::Usage
             | SlashCommandKind::ViewLogs
             | SlashCommandKind::Voice
