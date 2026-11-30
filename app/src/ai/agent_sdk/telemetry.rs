@@ -118,12 +118,6 @@ pub(super) enum CliTelemetryEvent {
     ArtifactGet,
     /// Executing `warp artifact download`
     ArtifactDownload,
-    /// Executing `warp api-key list`
-    ApiKeyList,
-    /// Executing `warp api-key create`
-    ApiKeyCreate,
-    /// Executing `warp api-key expire`
-    ApiKeyExpire,
     /// Executing `warp schedule create`
     ScheduleCreate,
     /// Executing `warp schedule list`
@@ -146,10 +140,6 @@ pub(super) enum CliTelemetryEvent {
     SecretUpdate,
     /// Executing `warp secret list`
     SecretList,
-    /// Executing `warp federate issue-token`
-    FederateIssueToken,
-    /// Executing `warp federate issue-gcp-token`
-    FederateIssueGcpToken,
     /// Executing `warp harness-support ping`
     HarnessSupportPing,
     /// Executing `warp harness-support report-artifact`
@@ -242,9 +232,6 @@ impl TelemetryEvent for CliTelemetryEvent {
             CliTelemetryEvent::ArtifactUpload => None,
             CliTelemetryEvent::ArtifactGet => None,
             CliTelemetryEvent::ArtifactDownload => None,
-            CliTelemetryEvent::ApiKeyList => None,
-            CliTelemetryEvent::ApiKeyCreate => None,
-            CliTelemetryEvent::ApiKeyExpire => None,
             CliTelemetryEvent::ScheduleCreate => None,
             CliTelemetryEvent::ScheduleList => None,
             CliTelemetryEvent::ScheduleGet => None,
@@ -256,8 +243,6 @@ impl TelemetryEvent for CliTelemetryEvent {
             CliTelemetryEvent::SecretDelete => None,
             CliTelemetryEvent::SecretUpdate => None,
             CliTelemetryEvent::SecretList => None,
-            CliTelemetryEvent::FederateIssueToken => None,
-            CliTelemetryEvent::FederateIssueGcpToken => None,
             CliTelemetryEvent::HarnessSupportPing => None,
             CliTelemetryEvent::HarnessSupportReportArtifact { artifact_type } => {
                 Some(json!({ "artifact_type": artifact_type }))
@@ -365,9 +350,6 @@ impl TelemetryEventDesc for CliTelemetryEventDiscriminants {
             CliTelemetryEventDiscriminants::ArtifactUpload => "CLI.Execute.Artifact.Upload",
             CliTelemetryEventDiscriminants::ArtifactGet => "CLI.Execute.Artifact.Get",
             CliTelemetryEventDiscriminants::ArtifactDownload => "CLI.Execute.Artifact.Download",
-            CliTelemetryEventDiscriminants::ApiKeyList => "CLI.Execute.ApiKey.List",
-            CliTelemetryEventDiscriminants::ApiKeyCreate => "CLI.Execute.ApiKey.Create",
-            CliTelemetryEventDiscriminants::ApiKeyExpire => "CLI.Execute.ApiKey.Expire",
             CliTelemetryEventDiscriminants::ScheduleCreate => "CLI.Execute.Schedule.Create",
             CliTelemetryEventDiscriminants::ScheduleList => "CLI.Execute.Schedule.List",
             CliTelemetryEventDiscriminants::ScheduleGet => "CLI.Execute.Schedule.Get",
@@ -379,10 +361,6 @@ impl TelemetryEventDesc for CliTelemetryEventDiscriminants {
             CliTelemetryEventDiscriminants::SecretDelete => "CLI.Execute.Secret.Delete",
             CliTelemetryEventDiscriminants::SecretUpdate => "CLI.Execute.Secret.Update",
             CliTelemetryEventDiscriminants::SecretList => "CLI.Execute.Secret.List",
-            CliTelemetryEventDiscriminants::FederateIssueToken => "CLI.Execute.Federate.IssueToken",
-            CliTelemetryEventDiscriminants::FederateIssueGcpToken => {
-                "CLI.Execute.Federate.IssueGcpToken"
-            }
             CliTelemetryEventDiscriminants::HarnessSupportPing => "CLI.Execute.HarnessSupport.Ping",
             CliTelemetryEventDiscriminants::HarnessSupportReportArtifact => {
                 "CLI.Execute.HarnessSupport.ReportArtifact"
@@ -514,9 +492,6 @@ impl TelemetryEventDesc for CliTelemetryEventDiscriminants {
             CliTelemetryEventDiscriminants::ArtifactDownload => {
                 "Downloaded an artifact from the Warp CLI"
             }
-            CliTelemetryEventDiscriminants::ApiKeyList => "Listed API keys from the Warp CLI",
-            CliTelemetryEventDiscriminants::ApiKeyCreate => "Created an API key from the Warp CLI",
-            CliTelemetryEventDiscriminants::ApiKeyExpire => "Expired an API key from the Warp CLI",
             CliTelemetryEventDiscriminants::ScheduleCreate => {
                 "Created a scheduled agent from the Warp CLI"
             }
@@ -542,12 +517,6 @@ impl TelemetryEventDesc for CliTelemetryEventDiscriminants {
             CliTelemetryEventDiscriminants::SecretDelete => "Deleted a secret from the Warp CLI",
             CliTelemetryEventDiscriminants::SecretUpdate => "Updated a secret from the Warp CLI",
             CliTelemetryEventDiscriminants::SecretList => "Listed secrets from the Warp CLI",
-            CliTelemetryEventDiscriminants::FederateIssueToken => {
-                "Issued a federated identity token from the Warp CLI"
-            }
-            CliTelemetryEventDiscriminants::FederateIssueGcpToken => {
-                "Issued a GCP federated identity token from the Warp CLI"
-            }
             CliTelemetryEventDiscriminants::HarnessSupportPing => {
                 "Pinged harness-support from the Warp CLI"
             }
@@ -572,18 +541,12 @@ impl TelemetryEventDesc for CliTelemetryEventDiscriminants {
 
     fn enablement_state(&self) -> EnablementState {
         match self {
-            Self::FederateIssueToken | Self::FederateIssueGcpToken => {
-                EnablementState::Flag(FeatureFlag::OzIdentityFederation)
-            }
             Self::HarnessSupportPing
             | Self::HarnessSupportReportArtifact
             | Self::HarnessSupportNotifyUser
             | Self::HarnessSupportFinishTask => EnablementState::Flag(FeatureFlag::AgentHarness),
             Self::ArtifactUpload | Self::ArtifactGet | Self::ArtifactDownload => {
                 EnablementState::Flag(FeatureFlag::ArtifactCommand)
-            }
-            Self::ApiKeyList | Self::ApiKeyCreate | Self::ApiKeyExpire => {
-                EnablementState::Flag(FeatureFlag::APIKeyManagement)
             }
             Self::RunnerList | Self::RunnerCreate | Self::RunnerUpdate | Self::RunnerDelete => {
                 EnablementState::Flag(FeatureFlag::CloudAgentRunners)

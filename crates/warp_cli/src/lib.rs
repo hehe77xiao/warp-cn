@@ -20,13 +20,11 @@ mod sort_order;
 pub use sort_order::SortOrderArg;
 
 pub mod agent;
-pub mod api_key;
 pub mod completions;
 pub mod config_file;
 mod date_time;
 pub mod environment;
 pub mod environment_checkout;
-pub mod federate;
 pub mod harness_support;
 pub mod integration;
 pub mod json_filter;
@@ -259,28 +257,10 @@ impl Args {
                     }
                 }
 
-                if !FeatureFlag::OzIdentityFederation.is_enabled() {
-                    let args: Vec<String> = env::args().collect();
-                    if args.len() > 1 && args[1] == "federate" {
-                        eprintln!("error: unrecognized subcommand 'federate'\n");
-                        eprintln!("For more information, try '--help'");
-                        std::process::exit(2);
-                    }
-                }
-
                 if !FeatureFlag::ArtifactCommand.is_enabled() {
                     let args: Vec<String> = env::args().collect();
                     if args.len() > 1 && args[1] == "artifact" {
                         eprintln!("error: unrecognized subcommand 'artifact'\n");
-                        eprintln!("For more information, try '--help'");
-                        std::process::exit(2);
-                    }
-                }
-
-                if !FeatureFlag::APIKeyManagement.is_enabled() {
-                    let args: Vec<String> = env::args().collect();
-                    if args.len() > 1 && args[1] == "api-key" {
-                        eprintln!("error: unrecognized subcommand 'api-key'\n");
                         eprintln!("For more information, try '--help'");
                         std::process::exit(2);
                     }
@@ -383,11 +363,6 @@ impl Args {
             command = command.mut_subcommand("secret", |c| c.hide(true));
         }
 
-        // Hide the federate subcommand from help text.
-        if !FeatureFlag::OzIdentityFederation.is_enabled() {
-            command = command.mut_subcommand("federate", |c| c.hide(true));
-        }
-
         // Hide the harness-support subcommand from help text.
         if !FeatureFlag::AgentHarness.is_enabled() {
             command = command.mut_subcommand("harness-support", |c| c.hide(true));
@@ -407,11 +382,6 @@ impl Args {
         // Hide the artifact subcommand from help text.
         if !FeatureFlag::ArtifactCommand.is_enabled() {
             command = command.mut_subcommand("artifact", |c| c.hide(true));
-        }
-
-        // Hide the api-key subcommand from help text.
-        if !FeatureFlag::APIKeyManagement.is_enabled() {
-            command = command.mut_subcommand("api-key", |c| c.hide(true));
         }
 
         // Hide the runner subcommand from help text.
@@ -607,10 +577,6 @@ pub enum CliCommand {
     #[command(subcommand)]
     Secret(crate::secret::SecretCommand),
 
-    /// Issue and manage federated identity tokens.
-    #[command(subcommand)]
-    Federate(crate::federate::FederateCommand),
-
     /// Support commands for agent harnesses to integrate with Oz.
     #[command(hide = true)]
     HarnessSupport(crate::harness_support::HarnessSupportArgs),
@@ -618,10 +584,6 @@ pub enum CliCommand {
     /// Manage artifacts.
     #[command(subcommand)]
     Artifact(crate::artifact::ArtifactCommand),
-
-    /// Manage API keys.
-    #[command(subcommand)]
-    ApiKey(crate::api_key::ApiKeyCommand),
 
     /// Manage cloud agent runners.
     #[command(subcommand)]
@@ -645,10 +607,8 @@ impl CliCommand {
             CliCommand::Integration(command) => command.as_str_for_tracing(),
             CliCommand::Schedule(command) => command.as_str_for_tracing(),
             CliCommand::Secret(command) => command.as_str_for_tracing(),
-            CliCommand::Federate(command) => command.as_str_for_tracing(),
             CliCommand::HarnessSupport(args) => args.command.as_str_for_tracing(),
             CliCommand::Artifact(command) => command.as_str_for_tracing(),
-            CliCommand::ApiKey(command) => command.as_str_for_tracing(),
             CliCommand::MemoryStore(command) => command.as_str_for_tracing(),
             CliCommand::Memory(command) => command.as_str_for_tracing(),
             CliCommand::Runner(command) => command.as_str_for_tracing(),

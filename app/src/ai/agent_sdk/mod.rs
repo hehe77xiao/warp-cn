@@ -21,10 +21,8 @@ use warp_cli::agent::{
     AgentCommand, AgentProfileCommand, Harness, HarnessTransport, OutputFormat, Prompt,
     RunAgentArgs,
 };
-use warp_cli::api_key::ApiKeyCommand;
 use warp_cli::artifact::ArtifactCommand;
 use warp_cli::environment::{EnvironmentCommand, ImageCommand};
-use warp_cli::federate::FederateCommand;
 use warp_cli::harness_support::{HarnessSupportCommand, ReportArtifactCommand, TaskStatus};
 use warp_cli::integration::IntegrationCommand;
 use warp_cli::mcp::MCPCommand;
@@ -92,7 +90,6 @@ mod admin;
 mod agent_config;
 mod agent_management;
 mod ambient;
-mod api_key;
 mod artifact;
 pub(crate) mod artifact_upload;
 mod common;
@@ -101,7 +98,6 @@ pub(crate) mod driver;
 mod environment;
 pub(crate) mod environment_snapshot;
 mod execution_config;
-mod federate;
 mod harness_support;
 #[cfg(not(target_family = "wasm"))]
 mod integration;
@@ -240,12 +236,6 @@ fn dispatch_command(
             }
             secret::run(ctx, global_options, secret_cmd)
         }
-        CliCommand::Federate(federate_cmd) => {
-            if !FeatureFlag::OzIdentityFederation.is_enabled() {
-                return Err(anyhow::anyhow!("invalid value 'federate'"));
-            }
-            federate::run(ctx, global_options, federate_cmd)
-        }
         CliCommand::HarnessSupport(args) => {
             if !FeatureFlag::AgentHarness.is_enabled() {
                 return Err(anyhow::anyhow!("invalid value 'harness-support'"));
@@ -257,12 +247,6 @@ fn dispatch_command(
                 return Err(anyhow::anyhow!("invalid value 'artifact'"));
             }
             artifact::run(ctx, global_options, artifact_cmd)
-        }
-        CliCommand::ApiKey(api_key_cmd) => {
-            if !FeatureFlag::APIKeyManagement.is_enabled() {
-                return Err(anyhow::anyhow!("invalid value 'api-key'"));
-            }
-            api_key::run(ctx, global_options, api_key_cmd)
         }
         CliCommand::Runner(runner_cmd) => {
             if !FeatureFlag::CloudAgentRunners.is_enabled() {
@@ -2173,10 +2157,8 @@ fn command_requires_auth(command: &CliCommand) -> bool {
         CliCommand::Integration(_) => true,
         CliCommand::Schedule(_) => true,
         CliCommand::Secret(_) => true,
-        CliCommand::Federate(_) => true,
         CliCommand::HarnessSupport(_) => true,
         CliCommand::Artifact(_) => true,
-        CliCommand::ApiKey(_) => true,
         CliCommand::Runner(_) => true,
     }
 }
@@ -2456,10 +2438,6 @@ fn command_to_telemetry_event(command: &CliCommand) -> CliTelemetryEvent {
             SecretCommand::Update(_) => CliTelemetryEvent::SecretUpdate,
             SecretCommand::List(_) => CliTelemetryEvent::SecretList,
         },
-        CliCommand::Federate(federate_cmd) => match federate_cmd {
-            FederateCommand::IssueToken(_) => CliTelemetryEvent::FederateIssueToken,
-            FederateCommand::IssueGcpToken(_) => CliTelemetryEvent::FederateIssueGcpToken,
-        },
         CliCommand::HarnessSupport(args) => match &args.command {
             HarnessSupportCommand::Ping => CliTelemetryEvent::HarnessSupportPing,
             HarnessSupportCommand::ReportArtifact(report_args) => match &report_args.command {
@@ -2488,11 +2466,6 @@ fn command_to_telemetry_event(command: &CliCommand) -> CliTelemetryEvent {
             ArtifactCommand::Upload(_) => CliTelemetryEvent::ArtifactUpload,
             ArtifactCommand::Get(_) => CliTelemetryEvent::ArtifactGet,
             ArtifactCommand::Download(_) => CliTelemetryEvent::ArtifactDownload,
-        },
-        CliCommand::ApiKey(api_key_cmd) => match api_key_cmd {
-            ApiKeyCommand::List(_) => CliTelemetryEvent::ApiKeyList,
-            ApiKeyCommand::Create(_) => CliTelemetryEvent::ApiKeyCreate,
-            ApiKeyCommand::Expire(_) => CliTelemetryEvent::ApiKeyExpire,
         },
         CliCommand::Runner(runner_cmd) => match runner_cmd {
             RunnerCommand::List(_) => CliTelemetryEvent::RunnerList,
