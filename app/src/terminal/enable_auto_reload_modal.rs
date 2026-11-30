@@ -163,7 +163,7 @@ impl EnableAutoReloadModalBody {
 
         let premium_bps = crate::plan::policy::purchase_policy()
             .map_or(0, |policy| policy.effective_premium_bps());
-        let unit = usage_display_unit(ctx);
+        let unit = usage_display_unit();
         let base_rate = self
             .addon_credits_options
             .first()

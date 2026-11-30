@@ -3,14 +3,7 @@ use warpui::App;
 use super::*;
 use crate::ai::agent::ChatGPTSubscriptionErrorActionKind;
 use crate::settings::UsageDisplayUnit;
-use crate::test_util::billing_unit::{set_charge_unit, set_usage_display_unit};
 use crate::test_util::settings::initialize_settings_for_tests;
-
-/// Registers the settings and workspaces the unit resolver reads.
-fn initialize_usage_unit_test_app(app: &mut App) {
-    initialize_settings_for_tests(app);
-    app.add_singleton_model(UserWorkspaces::default_mock);
-}
 
 fn chatgpt_subscription_error(actions: Vec<ChatGPTSubscriptionErrorAction>) -> RenderableAIError {
     RenderableAIError::ChatGPTSubscriptionError {
@@ -141,66 +134,6 @@ fn format_usage_floors_positive_sub_cent_dollar_amounts() {
         format_usage(20.0, Some(0.4), UsageDisplayUnit::Dollars),
         "<$0.01"
     );
-}
-
-/// A viewer charged in cents follows the display preference, which defaults to credits.
-#[test]
-fn usage_display_unit_follows_the_preference_for_cents_charged_viewers() {
-    App::test((), |mut app| async move {
-        initialize_usage_unit_test_app(&mut app);
-        set_charge_unit(&mut app, ChargeUnit::Cents);
-
-        app.read(|ctx| {
-            assert_eq!(usage_display_unit(ctx), UsageDisplayUnit::Credits);
-            assert_eq!(
-                effective_usage_unit(Some(36.0), ctx),
-                UsageDisplayUnit::Credits
-            );
-        });
-
-        set_usage_display_unit(&mut app, UsageDisplayUnit::Dollars);
-        app.read(|ctx| {
-            assert_eq!(usage_display_unit(ctx), UsageDisplayUnit::Dollars);
-            assert_eq!(
-                effective_usage_unit(Some(36.0), ctx),
-                UsageDisplayUnit::Dollars
-            );
-        });
-    });
-}
-
-/// Without a cents figure there is nothing to show in dollars, so a viewer who prefers dollars
-/// falls back to the credits string for that figure.
-#[test]
-fn effective_usage_unit_falls_back_to_credits_without_a_cents_figure() {
-    App::test((), |mut app| async move {
-        initialize_usage_unit_test_app(&mut app);
-        set_charge_unit(&mut app, ChargeUnit::Cents);
-        set_usage_display_unit(&mut app, UsageDisplayUnit::Dollars);
-
-        app.read(|ctx| {
-            assert_eq!(effective_usage_unit(None, ctx), UsageDisplayUnit::Credits);
-        });
-    });
-}
-
-/// A tier charged in credits is always displayed in credits: neither a cents figure nor a
-/// dollars preference changes that.
-#[test]
-fn usage_display_unit_is_credits_for_credit_charged_viewers() {
-    App::test((), |mut app| async move {
-        initialize_usage_unit_test_app(&mut app);
-        set_charge_unit(&mut app, ChargeUnit::Credits);
-        set_usage_display_unit(&mut app, UsageDisplayUnit::Dollars);
-
-        app.read(|ctx| {
-            assert_eq!(usage_display_unit(ctx), UsageDisplayUnit::Credits);
-            assert_eq!(
-                effective_usage_unit(Some(36.0), ctx),
-                UsageDisplayUnit::Credits
-            );
-        });
-    });
 }
 
 #[test]

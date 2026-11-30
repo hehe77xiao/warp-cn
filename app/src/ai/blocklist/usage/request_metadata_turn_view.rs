@@ -603,8 +603,7 @@ impl View for RequestMetadataTurnView {
         }
         let appearance = Appearance::as_ref(app);
         let theme = appearance.theme();
-        let usage_display_unit =
-            effective_usage_unit(turn_cost_in_cents(&self.summary.records), app);
+        let usage_display_unit = effective_usage_unit();
 
         let (labels, values) = self.build_label_value_columns(appearance, usage_display_unit);
 
@@ -669,11 +668,8 @@ fn turn_cost_in_cents(records: &[RequestMetadataRecord]) -> Option<f32> {
 }
 
 /// The unit the turn's charges display in (see [`effective_usage_unit`]).
-pub(crate) fn turn_panel_usage_display_unit(
-    data: &TurnPanelData,
-    app: &AppContext,
-) -> UsageDisplayUnit {
-    effective_usage_unit(turn_cost_in_cents(data.records()), app)
+pub(crate) fn turn_panel_usage_display_unit() -> UsageDisplayUnit {
+    effective_usage_unit()
 }
 
 pub(crate) fn turn_panel_tooltip_text_for_data(

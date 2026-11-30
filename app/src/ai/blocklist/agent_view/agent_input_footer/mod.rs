@@ -2240,10 +2240,7 @@ impl AgentInputFooter {
             .map(|conversation| {
                 format!(
                     "Conversation usage: {}",
-                    conversation_total_text(
-                        conversation,
-                        conversation_usage_display_unit(conversation, ctx),
-                    )
+                    conversation_total_text(conversation, conversation_usage_display_unit(),)
                 )
             })
             .unwrap_or_else(|| "Conversation usage".to_string());

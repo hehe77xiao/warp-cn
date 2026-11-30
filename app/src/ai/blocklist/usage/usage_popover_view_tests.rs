@@ -16,9 +16,7 @@ use crate::persistence::model::{
 use crate::server::ids::ServerId;
 use crate::settings::UsageDisplayUnit;
 use crate::test_util::add_window_with_terminal;
-use crate::test_util::billing_unit::{set_charge_unit, set_usage_display_unit};
 use crate::test_util::terminal::initialize_app_for_terminal_view;
-use crate::workspaces::workspace::ChargeUnit;
 
 fn identity_labels(config_key: &str) -> String {
     config_key.to_string()
@@ -739,59 +737,6 @@ fn conversation_total_text_falls_back_to_the_billed_snapshot() {
         conversation_total_text(&conversation, UsageDisplayUnit::Dollars),
         "$2.50"
     );
-}
-
-/// A cents-charged viewer who prefers dollars sees the popover's figures in dollars whenever the
-/// conversation has a billed total; without one it falls back to credits.
-#[test]
-fn popover_unit_follows_the_display_unit() {
-    App::test((), |mut app| async move {
-        initialize_app_for_terminal_view(&mut app);
-        set_charge_unit(&mut app, ChargeUnit::Cents);
-        set_usage_display_unit(&mut app, UsageDisplayUnit::Dollars);
-
-        let mut conversation = AIConversation::new(false, false);
-        conversation.set_credits_spent_for_test(2.5);
-        app.read(|ctx| {
-            let unit = conversation_usage_display_unit(&conversation, ctx);
-            assert_eq!(unit, UsageDisplayUnit::Credits);
-            assert_eq!(conversation_total_text(&conversation, unit), "2.5 credits");
-        });
-
-        conversation.set_charged_usage_for_test(Some(ChargedUsageTotals {
-            input_cost_in_cents: 25.0,
-            input_cost_in_credits: 2.5,
-            ..Default::default()
-        }));
-        app.read(|ctx| {
-            let unit = conversation_usage_display_unit(&conversation, ctx);
-            assert_eq!(unit, UsageDisplayUnit::Dollars);
-            assert_eq!(conversation_total_text(&conversation, unit), "$0.25");
-        });
-    });
-}
-
-/// A viewer whose tier charges in credits always sees credits, even when the server streamed
-/// cents for the conversation and the dollars preference is set.
-#[test]
-fn popover_unit_stays_credits_for_credit_charged_viewers() {
-    App::test((), |mut app| async move {
-        initialize_app_for_terminal_view(&mut app);
-        set_charge_unit(&mut app, ChargeUnit::Credits);
-        set_usage_display_unit(&mut app, UsageDisplayUnit::Dollars);
-
-        let mut conversation = AIConversation::new(false, false);
-        conversation.set_charged_usage_for_test(Some(ChargedUsageTotals {
-            input_cost_in_cents: 25.0,
-            input_cost_in_credits: 2.5,
-            ..Default::default()
-        }));
-        app.read(|ctx| {
-            let unit = conversation_usage_display_unit(&conversation, ctx);
-            assert_eq!(unit, UsageDisplayUnit::Credits);
-            assert_eq!(conversation_total_text(&conversation, unit), "2.5 credits");
-        });
-    });
 }
 
 /// Restored conversations can carry token counts without any cost figures.

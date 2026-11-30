@@ -911,7 +911,7 @@ impl View for UsagePopoverView {
         let Some(conversation) = history.conversation(&conversation_id) else {
             return Empty::new().finish();
         };
-        let usage_display_unit = conversation_usage_display_unit(conversation, app);
+        let usage_display_unit = conversation_usage_display_unit();
         let llm_preferences = LLMPreferences::as_ref(app);
         let custom_endpoint_label =
             |config_key: &str| llm_preferences.custom_endpoint_usage_display_label(config_key);
@@ -1596,11 +1596,8 @@ pub(crate) fn conversation_total_cost_in_cents(conversation: &AIConversation) ->
 }
 
 /// The unit the conversation's usage figures display in (see [`effective_usage_unit`]).
-pub(crate) fn conversation_usage_display_unit(
-    conversation: &AIConversation,
-    app: &AppContext,
-) -> UsageDisplayUnit {
-    effective_usage_unit(conversation_total_cost_in_cents(conversation), app)
+pub(crate) fn conversation_usage_display_unit() -> UsageDisplayUnit {
+    effective_usage_unit()
 }
 
 /// The conversation-level total: [`conversation_charged_totals`] when known,

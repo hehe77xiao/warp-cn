@@ -3774,8 +3774,7 @@ fn render_turn_panel_button(
 ) -> Box<dyn Element> {
     let appearance = Appearance::as_ref(app);
     let ui_builder = appearance.ui_builder().clone();
-    let tooltip_text =
-        turn_panel_tooltip_text_for_data(data, turn_panel_usage_display_unit(data, app));
+    let tooltip_text = turn_panel_tooltip_text_for_data(data, turn_panel_usage_display_unit());
 
     icon_button(
         appearance,
@@ -3845,7 +3844,7 @@ fn render_usage_button(props: Props, app: &AppContext) -> Box<dyn Element> {
     };
 
     let total_credits_spent = headline_credits;
-    let mut usage_text = usage_pill_text(total_credits_spent, headline_cost_in_cents, app);
+    let mut usage_text = usage_pill_text(total_credits_spent, headline_cost_in_cents);
     if let Some(credits_spent_for_last_block) = conversation.credits_spent_for_last_block() {
         // Only show the credits spent for the last block if it is different from the total credits spent
         // and we spent a non-zero amount of credits for the last block.
@@ -3863,7 +3862,6 @@ fn render_usage_button(props: Props, app: &AppContext) -> Box<dyn Element> {
                 conversation
                     .charged_usage_for_last_block()
                     .map(|usage| usage.total_cost_in_cents()),
-                app,
             );
             usage_text = format!("{usage_text} (+{last_block_text})");
         }
@@ -3959,12 +3957,8 @@ fn render_usage_button(props: Props, app: &AppContext) -> Box<dyn Element> {
 }
 
 /// One figure of the block footer's usage pill, in the unit resolved for it.
-fn usage_pill_text(credits: f32, cost_in_cents: Option<f32>, app: &AppContext) -> String {
-    format_usage(
-        credits,
-        cost_in_cents,
-        effective_usage_unit(cost_in_cents, app),
-    )
+fn usage_pill_text(credits: f32, cost_in_cents: Option<f32>) -> String {
+    format_usage(credits, cost_in_cents, effective_usage_unit())
 }
 
 pub fn action_icon<V: View>(

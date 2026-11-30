@@ -45,7 +45,7 @@ impl BonusGrantNotificationModel {
     fn check_for_new_bonus_grants(&mut self, ctx: &mut ModelContext<Self>) {
         let usage_model = AIRequestUsageModel::as_ref(ctx);
         let bonus_grants = usage_model.bonus_grants();
-        let unit = usage_display_unit(ctx);
+        let unit = usage_display_unit();
 
         let shown_grants = GeneralSettings::as_ref(ctx)
             .bonus_grants_shown

@@ -2201,7 +2201,7 @@ impl View for ConversationDetailsPanel {
 
         if let Some(credits) = self.data.credits {
             let cost_in_cents = self.data.cost_in_cents;
-            let usage_display_unit = effective_usage_unit(cost_in_cents, app);
+            let usage_display_unit = effective_usage_unit();
             let formatted = format_usage(credits, cost_in_cents, usage_display_unit);
             let label = usage_label(
                 UsageLabelKind::DetailsPanel,

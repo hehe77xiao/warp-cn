@@ -19,11 +19,10 @@ use crate::ai::AIRequestUsageModel;
 use crate::ai::agent::{
     ChatGPTSubscriptionErrorAction, ChatGPTSubscriptionErrorActionKind, RenderableAIError,
 };
-use crate::settings::{AISettings, UsageDisplayUnit};
+use crate::settings::UsageDisplayUnit;
 use crate::themes::theme::{AnsiColorIdentifier, Fill, WarpTheme};
 use crate::ui_components::icons::Icon;
 use crate::workspaces::user_workspaces::UserWorkspaces;
-use crate::workspaces::workspace::ChargeUnit;
 
 const PROVIDER_BUTTON_ICON_SIZE: f32 = 14.;
 const PROVIDER_BUTTON_ICON_TEXT_GAP: f32 = 8.;
@@ -371,25 +370,15 @@ pub fn format_dollars(cost_in_cents: f32) -> String {
 }
 
 /// The unit the viewer's usage, balances and purchases display in. A tier that charges usage in
-/// cents (`Tier.chargeUnit`, via [`UserWorkspaces::charge_unit`]) follows the `usage_display_unit`
-/// setting; a tier that charges in credits is always credits, whatever the setting says.
-pub fn usage_display_unit(app: &AppContext) -> UsageDisplayUnit {
-    match UserWorkspaces::as_ref(app).charge_unit() {
-        ChargeUnit::Cents => AISettings::as_ref(app).usage_display_unit,
-        ChargeUnit::Credits => UsageDisplayUnit::Credits,
-    }
+/// cents is a cloud-platform plan signal this build never receives, so the answer is always
+/// credits.
+pub fn usage_display_unit() -> UsageDisplayUnit {
+    UsageDisplayUnit::Credits
 }
 
-/// Resolves the unit one usage figure is displayed in: dollars only when [`usage_display_unit`]
-/// is dollars and the figure carries a cents value, so a figure without one still renders as
-/// credits rather than blank.
-pub fn effective_usage_unit(cost_in_cents: Option<f32>, app: &AppContext) -> UsageDisplayUnit {
-    match (usage_display_unit(app), cost_in_cents) {
-        (UsageDisplayUnit::Dollars, Some(_)) => UsageDisplayUnit::Dollars,
-        (UsageDisplayUnit::Dollars, None) | (UsageDisplayUnit::Credits, Some(_) | None) => {
-            UsageDisplayUnit::Credits
-        }
-    }
+/// Resolves the unit one usage figure is displayed in; see [`usage_display_unit`].
+pub fn effective_usage_unit() -> UsageDisplayUnit {
+    usage_display_unit()
 }
 
 /// Formats a usage figure in `unit`. Dollars fall back to the plain credits string when no cents

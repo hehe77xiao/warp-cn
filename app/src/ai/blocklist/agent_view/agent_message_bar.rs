@@ -380,7 +380,7 @@ impl View for AgentMessageBar {
                         && !request_usage_model.is_ambient_credits_banner_dismissed()
                 })
                 .map(|credits| {
-                    let usage_cents = match usage_display_unit(app) {
+                    let usage_cents = match usage_display_unit() {
                         UsageDisplayUnit::Dollars => {
                             request_usage_model.ambient_only_usage_cents_remaining()
                         }

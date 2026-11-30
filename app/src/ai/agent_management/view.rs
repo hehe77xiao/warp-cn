@@ -1901,7 +1901,7 @@ impl AgentManagementView {
             metadata_parts.push(format_request_usage(
                 credits,
                 entry.display.cost_in_cents,
-                effective_usage_unit(entry.display.cost_in_cents, app),
+                effective_usage_unit(),
             ));
         }
 

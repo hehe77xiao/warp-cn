@@ -355,7 +355,7 @@ impl View for FirstTimeCloudAgentSetupView {
             .filter(|&credits| credits >= AMBIENT_AGENT_TRIAL_CREDIT_THRESHOLD)
             .map(|credits| TrialCredits {
                 credits,
-                usage_cents: match usage_display_unit(app) {
+                usage_cents: match usage_display_unit() {
                     UsageDisplayUnit::Dollars => {
                         request_usage_model.ambient_only_usage_cents_remaining()
                     }

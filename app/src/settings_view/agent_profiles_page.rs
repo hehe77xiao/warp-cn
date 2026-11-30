@@ -2146,7 +2146,7 @@ impl SettingsWidget for UsageWidget {
         .finish();
 
         let allowance_cents = allowance_cents(
-            usage_display_unit(app),
+            usage_display_unit(),
             ai_request_usage_model.is_unlimited(),
             ai_request_usage_model.usage_cents_used(),
             ai_request_usage_model.included_usage_cents(),

@@ -347,14 +347,13 @@ impl ConversationUsageView {
             .as_ref()
             .map(|r| r.total_cost_in_cents)
             .unwrap_or(self.usage_info.total_cost_in_cents);
-        let total_usage_display_unit = effective_usage_unit(total_cost_in_cents_value, app);
+        let total_usage_display_unit = effective_usage_unit();
 
         if self.display_mode == DisplayMode::Footer
             && self.usage_info.credits_spent_for_last_block.is_some()
         {
             let last_block_credits = self.usage_info.credits_spent_for_last_block.unwrap();
-            let last_block_usage_display_unit =
-                effective_usage_unit(self.usage_info.cost_in_cents_for_last_block, app);
+            let last_block_usage_display_unit = effective_usage_unit();
             labels.push(render_label_text(
                 &usage_label(
                     UsageLabelKind::LastResponse,
