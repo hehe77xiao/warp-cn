@@ -375,14 +375,6 @@ impl UserWorkspaces {
         ctx.notify();
     }
 
-    /// Returns `true` when the user belongs to more than one team in the current
-    /// workspace, meaning the team-switcher pill and dropdown should be shown.
-    /// Single-team and no-workspace users return `false` so their UI is unchanged.
-    pub fn can_switch_teams(&self) -> bool {
-        self.current_workspace()
-            .map(|ws| ws.teams.len() > 1)
-            .unwrap_or(false)
-    }
     pub fn team_for_window(&self, window_id: WindowId) -> Option<&Team> {
         self.team_uid_for_window(window_id)
             .and_then(|team_uid| self.team_from_uid(team_uid))
@@ -1117,55 +1109,21 @@ impl UserWorkspaces {
             .unwrap_or(false)
     }
 
-    /// Returns whether codebase context is enabled across all of the user's teams.
+    /// Whether codebase context is enabled: the workspace's own policy, which for a user
+    /// with no teams is what this build always yields.
     pub fn is_codebase_context_enabled(&self, app: &AppContext) -> bool {
         let ai_globally_enabled = AISettings::as_ref(app).is_any_ai_enabled(app);
-        match self.teams_allow_codebase_context() {
+        match self
+            .current_workspace()
+            .map(|workspace| workspace.settings.codebase_context_settings.setting.clone())
+            .unwrap_or_default()
+        {
             AdminEnablementSetting::Enable => ai_globally_enabled,
             AdminEnablementSetting::Disable => false,
             AdminEnablementSetting::RespectUserSetting => {
                 ai_globally_enabled && *CodeSettings::as_ref(app).codebase_context_enabled.value()
             }
         }
-    }
-
-    pub fn teams_allow_codebase_context(&self) -> AdminEnablementSetting {
-        let mut team_settings = self
-            .workspaces
-            .iter()
-            .flat_map(|workspace| workspace.teams.iter())
-            .map(|team| &team.settings.codebase_context.value)
-            .peekable();
-
-        if team_settings.peek().is_none() {
-            return self
-                .current_workspace()
-                .map(|workspace| workspace.settings.codebase_context_settings.setting.clone())
-                .unwrap_or_default();
-        }
-
-        // TODO(isaiah): Enforce codebase-indexing policy per team and window.
-        let mut respects_user_setting = false;
-        for setting in team_settings {
-            match setting {
-                AdminEnablementSetting::Enable => {}
-                AdminEnablementSetting::Disable => return AdminEnablementSetting::Disable,
-                AdminEnablementSetting::RespectUserSetting => respects_user_setting = true,
-            }
-        }
-
-        if respects_user_setting {
-            AdminEnablementSetting::RespectUserSetting
-        } else {
-            AdminEnablementSetting::Enable
-        }
-    }
-
-    pub fn team_disabling_codebase_context(&self) -> Option<&Team> {
-        self.workspaces
-            .iter()
-            .flat_map(|workspace| workspace.teams.iter())
-            .find(|team| team.settings.codebase_context.value == AdminEnablementSetting::Disable)
     }
 
     /// Updates whether or not session sharing is enabled based on the current team's tier policy.

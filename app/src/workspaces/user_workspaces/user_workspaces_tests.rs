@@ -779,24 +779,6 @@ fn switching_a_window_to_its_current_team_announces_nothing() {
     })
 }
 
-/// The switcher's own visibility rule, which the TUI indicator reuses rather than
-/// reimplementing so the two front-ends cannot disagree about who counts as multi-team.
-#[test]
-fn can_switch_teams_only_with_more_than_one_team() {
-    let (_, _, two_team_workspace) = platform_and_security();
-    let one_team_workspace = workspace_for_test(&team_for_test());
-
-    App::test((), |mut app| async move {
-        initialize_window_team_test_app(&mut app, vec![one_team_workspace]);
-        app.read(|ctx| assert!(!UserWorkspaces::as_ref(ctx).can_switch_teams()));
-
-        UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
-            user_workspaces.update_workspaces(vec![two_team_workspace], ctx);
-        });
-        app.read(|ctx| assert!(UserWorkspaces::as_ref(ctx).can_switch_teams()));
-    })
-}
-
 #[test]
 fn test_team_contexts_represent_a_registered_teamless_window() {
     App::test((), |mut app| async move {
@@ -917,100 +899,6 @@ fn test_unassigned_window_is_initialized_after_workspace_metadata_loads() {
 }
 
 #[test]
-fn test_codebase_context_enabled_when_all_teams_enable_it() {
-    let (mut team_a, mut team_b) = two_teams();
-    team_a.settings.codebase_context.value = AdminEnablementSetting::Enable;
-    team_b.settings.codebase_context.value = AdminEnablementSetting::Enable;
-    let mut workspace = workspace_for_test(&team_a);
-    workspace.teams.push(team_b);
-
-    App::test((), |mut app| async move {
-        initialize_app(
-            &mut app,
-            CachedResources {
-                workspaces: vec![workspace],
-            },
-            Arc::new(MockTeamClient::new()),
-            Arc::new(MockWorkspaceClient::new()),
-        );
-
-        app.read(|ctx| {
-            let user_workspaces = UserWorkspaces::as_ref(ctx);
-            assert_eq!(
-                user_workspaces.teams_allow_codebase_context(),
-                AdminEnablementSetting::Enable
-            );
-            assert!(user_workspaces.is_codebase_context_enabled(ctx));
-        });
-    })
-}
-
-#[test]
-fn test_codebase_context_disabled_when_any_team_disables_it() {
-    let (mut team_a, mut team_b) = two_teams();
-    team_a.settings.codebase_context.value = AdminEnablementSetting::Enable;
-    team_b.settings.codebase_context.value = AdminEnablementSetting::Disable;
-    let disabled_team_uid = team_b.uid;
-    let mut workspace = workspace_for_test(&team_a);
-    workspace.teams.push(team_b);
-
-    App::test((), |mut app| async move {
-        initialize_app(
-            &mut app,
-            CachedResources {
-                workspaces: vec![workspace],
-            },
-            Arc::new(MockTeamClient::new()),
-            Arc::new(MockWorkspaceClient::new()),
-        );
-
-        app.read(|ctx| {
-            let user_workspaces = UserWorkspaces::as_ref(ctx);
-            assert_eq!(
-                user_workspaces.teams_allow_codebase_context(),
-                AdminEnablementSetting::Disable
-            );
-            assert_eq!(
-                user_workspaces
-                    .team_disabling_codebase_context()
-                    .map(|team| team.uid),
-                Some(disabled_team_uid)
-            );
-            assert!(!user_workspaces.is_codebase_context_enabled(ctx));
-        });
-    })
-}
-
-#[test]
-fn test_codebase_context_respects_user_setting_when_any_team_does() {
-    let (mut team_a, mut team_b) = two_teams();
-    team_a.settings.codebase_context.value = AdminEnablementSetting::Enable;
-    team_b.settings.codebase_context.value = AdminEnablementSetting::RespectUserSetting;
-    let mut workspace = workspace_for_test(&team_a);
-    workspace.teams.push(team_b);
-
-    App::test((), |mut app| async move {
-        initialize_app(
-            &mut app,
-            CachedResources {
-                workspaces: vec![workspace],
-            },
-            Arc::new(MockTeamClient::new()),
-            Arc::new(MockWorkspaceClient::new()),
-        );
-
-        app.read(|ctx| {
-            let user_workspaces = UserWorkspaces::as_ref(ctx);
-            assert_eq!(
-                user_workspaces.teams_allow_codebase_context(),
-                AdminEnablementSetting::RespectUserSetting
-            );
-            assert!(user_workspaces.is_codebase_context_enabled(ctx));
-        });
-    })
-}
-
-#[test]
 fn test_codebase_context_uses_workspace_setting_without_teams() {
     let team = team_for_test();
     let mut workspace = workspace_for_test(&team);
@@ -1029,10 +917,6 @@ fn test_codebase_context_uses_workspace_setting_without_teams() {
 
         app.read(|ctx| {
             let user_workspaces = UserWorkspaces::as_ref(ctx);
-            assert_eq!(
-                user_workspaces.teams_allow_codebase_context(),
-                AdminEnablementSetting::Disable
-            );
             assert!(!user_workspaces.is_codebase_context_enabled(ctx));
         });
     })
@@ -1220,58 +1104,6 @@ fn test_default_host_slug_reads_workspace_settings_for_a_teamless_user() {
                 user_workspaces.default_host_slug(&scope),
                 Some("workspace-host"),
                 "a genuinely teamless user reads the workspace's own default host"
-            );
-        });
-    })
-}
-
-#[test]
-fn test_team_switcher_hidden_with_zero_teams() {
-    // When the user is in no workspace / no teams, `can_switch_teams` must return
-    // false so the pill does not render.
-    App::test((), |mut app| async move {
-        initialize_window_team_test_app(&mut app, vec![]);
-        app.read(|ctx| {
-            assert!(
-                !UserWorkspaces::as_ref(ctx).can_switch_teams(),
-                "0 teams: switcher should be hidden"
-            );
-        });
-    })
-}
-
-#[test]
-fn test_team_switcher_hidden_with_single_team() {
-    // With exactly 1 team, `can_switch_teams` must return false.
-    let team = team_for_test();
-    let workspace = workspace_for_test(&team);
-    App::test((), |mut app| async move {
-        initialize_window_team_test_app(&mut app, vec![workspace]);
-        app.read(|ctx| {
-            assert!(
-                !UserWorkspaces::as_ref(ctx).can_switch_teams(),
-                "1 team: switcher should be hidden"
-            );
-        });
-    })
-}
-
-#[test]
-fn test_team_switcher_visible_with_multiple_teams() {
-    // With 2+ teams, `can_switch_teams` must return true so the pill is shown.
-    let team1 = team_for_test();
-    let mut team2 = team_for_test();
-    team2.uid = 456.into();
-    team2.name = "Second Team".to_string();
-    let mut workspace = workspace_for_test(&team1);
-    workspace.teams.push(team2);
-
-    App::test((), |mut app| async move {
-        initialize_window_team_test_app(&mut app, vec![workspace]);
-        app.read(|ctx| {
-            assert!(
-                UserWorkspaces::as_ref(ctx).can_switch_teams(),
-                "2 teams: switcher should be visible"
             );
         });
     })
@@ -1935,68 +1767,6 @@ fn current_team_names(user_workspaces: &UserWorkspaces) -> Vec<String> {
                 .collect()
         })
         .unwrap_or_default()
-}
-
-#[test]
-fn test_team_switcher_drops_teams_the_admin_is_not_a_member_of() {
-    App::test((), |mut app| async move {
-        initialize_window_team_test_app(&mut app, vec![]);
-        register_ai_usage_model(&mut app);
-
-        // The server hands a workspace admin every team in the workspace, but only
-        // the team they actually joined is one they can operate as in the client.
-        let mut workspace = gql_workspace("workspace_uid123456789", None);
-        workspace.teams = vec![
-            gql_team("member-team", "Member Team", &["test-user"]),
-            gql_team("other-team", "Other Team", &["someone-else"]),
-        ];
-
-        apply_workspaces_metadata(
-            &mut app,
-            workspaces_metadata_response_from_gql(gql_user(None, vec![workspace]), false),
-        );
-
-        app.read(|ctx| {
-            let user_workspaces = UserWorkspaces::as_ref(ctx);
-            assert_eq!(current_team_names(user_workspaces), ["Member Team"]);
-            assert!(
-                !user_workspaces.can_switch_teams(),
-                "a single membership should hide the switcher"
-            );
-        });
-    })
-}
-
-#[test]
-fn test_team_switcher_keeps_every_team_the_user_is_a_member_of() {
-    App::test((), |mut app| async move {
-        initialize_window_team_test_app(&mut app, vec![]);
-        register_ai_usage_model(&mut app);
-
-        let mut workspace = gql_workspace("workspace_uid123456789", None);
-        workspace.teams = vec![
-            gql_team("first-team", "First Team", &["test-user"]),
-            gql_team("other-team", "Other Team", &["someone-else"]),
-            gql_team("second-team", "Second Team", &["test-user"]),
-        ];
-
-        apply_workspaces_metadata(
-            &mut app,
-            workspaces_metadata_response_from_gql(gql_user(None, vec![workspace]), false),
-        );
-
-        app.read(|ctx| {
-            let user_workspaces = UserWorkspaces::as_ref(ctx);
-            assert_eq!(
-                current_team_names(user_workspaces),
-                ["First Team", "Second Team"]
-            );
-            assert!(
-                user_workspaces.can_switch_teams(),
-                "multiple memberships should keep the switcher visible"
-            );
-        });
-    })
 }
 
 #[test]
