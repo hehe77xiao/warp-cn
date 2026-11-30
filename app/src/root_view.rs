@@ -1577,16 +1577,9 @@ impl NewWorkspaceSource {
             | Self::FromCloudConversationId { .. }
             | Self::NotebookFromFilePath { .. }
             | Self::AgentSession { .. }
-            | Self::AmbientAgent => None,
+            | Self::AmbientAgent
+            | Self::Restored { .. } => None,
             Self::TeamSwitched { team_uid } => return Some(*team_uid),
-            Self::Restored {
-                window_snapshot, ..
-            } => {
-                if let Some(team_uid) = window_snapshot.team_uid {
-                    return Some(team_uid);
-                }
-                None
-            }
         };
 
         UserWorkspaces::as_ref(ctx).inherited_or_default_team_uid(source_window_id)
