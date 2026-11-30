@@ -148,7 +148,6 @@ use crate::tui_builder::TuiUiBuilder;
 use crate::tui_cli_subagent_view::{HAND_BACK_KEY_BINDING, TuiCLISubagentView};
 use crate::tui_permission_prompt::TuiPermissionPrompt;
 use crate::ui::{abbreviate_home_prefix, conversation_restore_failed, conversation_restoring};
-use crate::usage::UsageToggle;
 #[cfg(feature = "voice_input")]
 use crate::voice_input::{
     TuiVoiceInputEvent, TuiVoiceInputState, VoiceInputStartSource, configured_hold_key,
@@ -616,7 +615,6 @@ pub(crate) enum TuiTerminalSessionAction {
     RejectBlockedTerminalUseAction,
     /// Click on the footer's usage entry: flips the persisted credits⇄cost
     /// display-mode setting.
-    ToggleUsageDisplay,
     /// Toggle the completed-response summary for the selected conversation.
     ToggleResponseSummaryVisibility,
     /// Toggle the selected conversation's active TODO list above the input.
@@ -717,7 +715,6 @@ pub(crate) struct TuiTerminalSessionView {
     /// The footer shows [`CTRL_C_EXIT_HINT`] while armed.
     exit_confirmation: ExitConfirmation,
     /// Credits⇄cost display state for the footer's clickable usage entry.
-    usage_toggle: UsageToggle,
     /// Last-response exchanges whose completed summary has been hidden with
     /// `/cost`. A later response has a new exchange ID and starts visible,
     /// matching the GUI's per-last-block state.
@@ -2140,15 +2137,14 @@ impl TuiTerminalSessionView {
             }
             _ => {}
         });
-        // Re-render when the configured statusline or usage-display mode
-        // changes (click or settings-file hot reload). Model, working
+        // Re-render when the configured statusline changes (settings-file hot
+        // reload). Model, working
         // directory, git, queue, and conversation subscriptions below cover
         // changes in the configured items' live values.
         ctx.subscribe_to_model(&AISettings::handle(ctx), |view, _, event, ctx| {
             if matches!(
                 event,
-                AISettingsChangedEvent::TuiUsageDisplayMode { .. }
-                    | AISettingsChangedEvent::TuiStatusline { .. }
+                AISettingsChangedEvent::TuiStatusline { .. }
                     | AISettingsChangedEvent::VoiceInputEnabled { .. }
                     | AISettingsChangedEvent::ExecutionProfiles { .. }
             ) {
@@ -2318,7 +2314,6 @@ impl TuiTerminalSessionView {
             github_repo: None,
             terminal_surface_id,
             exit_confirmation: ExitConfirmation::default(),
-            usage_toggle: UsageToggle::default(),
             hidden_response_summary_exchange_ids: HashSet::new(),
             model_label_hover: MouseStateHandle::default(),
             todo_list_mouse: MouseStateHandle::default(),
@@ -3734,16 +3729,6 @@ impl TuiTerminalSessionView {
         render_warping_indicator_row(label, elapsed, auto_approve, ctx)
     }
 
-    /// Flips the footer usage entry's persisted credits⇄cost display mode.
-    /// The settings-changed event re-renders every subscribed surface.
-    fn toggle_usage_display(&mut self, ctx: &mut ViewContext<Self>) {
-        let next = AISettings::as_ref(ctx).usage_display_mode.toggled();
-        AISettings::handle(ctx).update(ctx, |settings, ctx| {
-            if let Err(error) = settings.usage_display_mode.set_value(next, ctx) {
-                report_error!(error.context("failed to persist the TUI usage display mode"));
-            }
-        });
-    }
     /// Mirrors the GUI `/cost` eligibility checks, then toggles the selected
     /// conversation's completed-response summary without changing the
     /// persistent footer's independent credits⇄cost setting.
@@ -5642,7 +5627,6 @@ impl TypedActionView for TuiTerminalSessionView {
             TuiTerminalSessionAction::RejectBlockedTerminalUseAction => {
                 self.reject_active_cli_subagent_action(ctx);
             }
-            TuiTerminalSessionAction::ToggleUsageDisplay => self.toggle_usage_display(ctx),
             TuiTerminalSessionAction::ToggleResponseSummaryVisibility => {
                 self.toggle_response_summary_visibility(ctx)
             }

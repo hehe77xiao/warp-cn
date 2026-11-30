@@ -7,7 +7,7 @@ use vim::vim::{MotionType, VimMode};
 use warp::settings::{AISettings, TuiStatuslineConfig, TuiStatuslineItem};
 use warp::tui_export::{
     ConversationUsageTotals, GitRepoModels, GitStatusMetadata, LLMPreferences, ResolvedTeamScope,
-    UserWorkspaces,
+    UserWorkspaces, format_credits,
 };
 use warp_util::local_or_remote_path::LocalOrRemotePath;
 use warpui::SingletonEntity;
@@ -531,19 +531,12 @@ impl TuiTerminalSessionView {
                     .then(|| self.selected_conversation_usage_totals(ctx))
                     .flatten()
                     .map(|totals| {
-                        let mode = AISettings::as_ref(ctx).usage_display_mode;
-                        let charge_unit = UserWorkspaces::as_ref(ctx).charge_unit();
-                        FooterSegment::CreditUsage(self.usage_toggle.render_entry(
-                            mode,
-                            totals,
-                            charge_unit,
-                            ctx,
-                            |event_ctx, _| {
-                                event_ctx.dispatch_typed_action(
-                                    TuiTerminalSessionAction::ToggleUsageDisplay,
-                                );
-                            },
-                        ))
+                        FooterSegment::CreditUsage(
+                            TuiText::new(format_credits(totals.credits_spent))
+                                .with_style(builder.muted_text_style())
+                                .truncate()
+                                .finish(),
+                        )
                     }),
                 TuiStatuslineItem::ContextWindowUsage => (!shell_mode)
                     .then(|| {

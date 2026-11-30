@@ -639,42 +639,6 @@ settings::macros::implement_setting_for_enum!(
     description: "Controls how child-agent messages are displayed.",
 );
 
-/// Which unit the usage entry displays in Warp Agent CLI.
-#[derive(
-    Default,
-    Debug,
-    serde::Serialize,
-    serde::Deserialize,
-    PartialEq,
-    Copy,
-    Clone,
-    EnumIter,
-    schemars::JsonSchema,
-    settings_value::SettingsValue,
-)]
-#[schemars(
-    description = "Which unit the usage entry displays in Warp Agent CLI.",
-    rename_all = "snake_case"
-)]
-pub enum TuiUsageDisplayMode {
-    /// Credits spent — the same number the GUI's usage footer shows (default).
-    #[default]
-    Credits,
-    /// Billed dollar cost.
-    Cost,
-}
-
-settings::macros::implement_setting_for_enum!(
-    TuiUsageDisplayMode,
-    AISettings,
-    SupportedPlatforms::ALL,
-    SyncToCloud::Never,
-    surface: settings::SettingSurfaces::TUI,
-    private: false,
-    toml_path: "agents.usage_display_mode",
-    description: "Which unit the usage entry displays in Warp Agent CLI: credits or dollars.",
-);
-
 /// Unit for GUI usage and spend displays.
 #[derive(
     Default,
@@ -855,16 +819,6 @@ impl TuiStatuslineConfig {
 
     pub fn is_enabled(&self, item: TuiStatuslineItem) -> bool {
         self.enabled.contains(&item)
-    }
-}
-
-impl TuiUsageDisplayMode {
-    /// The other unit — clicking the usage entry flips to this.
-    pub fn toggled(self) -> Self {
-        match self {
-            TuiUsageDisplayMode::Credits => TuiUsageDisplayMode::Cost,
-            TuiUsageDisplayMode::Cost => TuiUsageDisplayMode::Credits,
-        }
     }
 }
 
@@ -1539,11 +1493,6 @@ define_settings_group!(AISettings, settings: [
         max_table_depth: 2,
         description: "Custom inference endpoint definitions.",
     }
-    // Which unit the TUI footer's usage entry displays (credits or provider
-    // cost), flipped by clicking the entry.
-    //
-    // TUI-only and file-backed so the choice persists across TUI sessions.
-    usage_display_mode: TuiUsageDisplayMode,
     usage_display_unit: UsageDisplayUnit,
     // Ordered visibility configuration for the TUI's bottom statusline.
     // TUI-only and local so separate devices can use different terminal layouts.

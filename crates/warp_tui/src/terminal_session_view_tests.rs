@@ -14,7 +14,7 @@ use warp::appearance::Appearance;
 use warp::settings::TuiVoiceSettings;
 use warp::settings::{
     AISettings, SettingsFileError, TuiStatuslineConfig, TuiStatuslineItem, TuiTheme,
-    TuiThemeSettings, TuiUsageDisplayMode, TuiVoiceInputHoldKey, TuiZeroStateObject,
+    TuiThemeSettings, TuiVoiceInputHoldKey, TuiZeroStateObject,
 };
 use warp::terminal::model::ansi::{Handler, InputBufferValue, Mode};
 use warp::terminal::model::session::SessionInfo;
@@ -26,13 +26,14 @@ use warp::tui_export::{
     AIBlockModel, AIBlockOutputStatus, AIConversationAutoexecuteMode, AIConversationId,
     AIRequestType, AgentViewEntryOrigin, AskUserQuestionItem, AskUserQuestionOption,
     AskUserQuestionType, BlockPadding, BlocklistAIHistoryEvent, BlocklistAIHistoryModel,
-    ChargeUnit, ConversationStatus, ConversationUsageTotals, Harness, InputTypeAutoDetectionSource,
+    ConversationStatus, ConversationUsageTotals, Harness, InputTypeAutoDetectionSource,
     LLMId, LLMPreferences, LongRunningCommandControlState, MessageId, OutputStatusUpdateCallback,
     ParsedSlashCommandInput, PtyIntent, PtyIntentEvent, ResolvedTeamScope, ServerOutputId, Session,
     Shared, SizeInfo, SizeUpdate, SlashCommandDataSource as _, SlashCommandKind, TaskId,
     TranscriptScope, TuiMcpAction, TuiMcpServerId, TuiOnboardingMarker, TuiOnboardingMarkers,
     TuiUpArrowHistoryItemKind, UserTakeOverReason, UserWorkspaces, WarpConfig,
-    WarpConfigUpdateEvent, export_conversation_markdown, forkable_tui_conversation_for_test,
+    WarpConfigUpdateEvent, export_conversation_markdown, format_credits,
+    forkable_tui_conversation_for_test,
     queue_tui_permission_action, register_tui_session_view_test_singletons,
     set_tui_workspace_teams_for_test, slash_commands,
 };
@@ -119,7 +120,6 @@ use crate::test_fixtures::{
 use crate::transcript_view::TRANSCRIPT_BLOCK_SPACING;
 use crate::transient_hint::TransientHintTone;
 use crate::tui_builder::TuiUiBuilder;
-use crate::usage::UsageToggle;
 #[cfg(feature = "voice_input")]
 use crate::voice_input::{TuiVoiceInputState, requires_modifier_key_reporting};
 use crate::zero_state_animation::{
@@ -2437,13 +2437,14 @@ fn cost_command_uses_the_gui_eligibility_rules() {
 }
 
 /// Renders the agent-mode footer row (`render_status_footer_row` + the real
-/// `UsageToggle::render_entry`) to text lines with fixed totals.
+/// usage entry) to text lines with fixed totals.
 fn render_usage_footer_row(app: &mut App, totals: ConversationUsageTotals) -> Vec<String> {
     app.update(|ctx| {
         let builder = TuiUiBuilder::from_app(ctx);
-        let mode = AISettings::as_ref(ctx).usage_display_mode;
-        let usage =
-            UsageToggle::default().render_entry(mode, totals, ChargeUnit::Credits, ctx, |_, _| {});
+        let usage = TuiText::new(format_credits(totals.credits_spent))
+            .with_style(builder.muted_text_style())
+            .truncate()
+            .finish();
         let row = render_status_footer_row(
             FooterSegments {
                 ordered: vec![
@@ -2477,10 +2478,6 @@ fn response_summary_visibility_is_independent_from_the_footer_usage_mode() {
             charged_usage: None,
         };
 
-        assert_eq!(
-            app.read(|ctx| AISettings::as_ref(ctx).usage_display_mode),
-            TuiUsageDisplayMode::Credits,
-        );
         let footer_before = render_usage_footer_row(&mut app, totals);
         let summary_before = view.read(&app, |view, ctx| {
             view.render_response_summary_for_exchange(
@@ -2505,10 +2502,6 @@ fn response_summary_visibility_is_independent_from_the_footer_usage_mode() {
             )
         });
         assert!(summary_hidden.is_none());
-        assert_eq!(
-            app.read(|ctx| AISettings::as_ref(ctx).usage_display_mode),
-            TuiUsageDisplayMode::Credits,
-        );
         assert_eq!(
             render_usage_footer_row(&mut app, totals),
             footer_before,
@@ -4808,18 +4801,10 @@ fn footer_renders_agent_sections_left_aligned() {
         app.update(|ctx| {
             ctx.add_singleton_model(|_| Appearance::mock());
             let builder = TuiUiBuilder::from_app(ctx);
-            let usage = UsageToggle::default().render_entry(
-                TuiUsageDisplayMode::default(),
-                ConversationUsageTotals {
-                    credits_spent: 2.5,
-                    billed_cost_in_cents: Some(0.0),
-                    has_usage: true,
-                    charged_usage: None,
-                },
-                ChargeUnit::Credits,
-                ctx,
-                |_, _| {},
-            );
+            let usage = TuiText::new(format_credits(2.5))
+                .with_style(builder.muted_text_style())
+                .truncate()
+                .finish();
             let row = render_status_footer_row(
                 FooterSegments {
                     ordered: vec![
@@ -4886,57 +4871,6 @@ fn footer_usage_entry_is_hidden_until_the_conversation_reports_usage() {
             assert!(
                 view.selected_conversation_usage_totals(ctx).is_none(),
                 "a conversation without usage must not surface footer totals"
-            );
-        });
-    });
-}
-
-/// A conversation with usage but an unknown historical cost (legacy restore)
-/// still renders the usage entry — `Cost unavailable` in cost mode, never
-/// `$0.00` — even when credits happen to be zero. Cost mode is only reachable
-/// on a tier that charges in cents, so this exercises that path.
-#[test]
-fn footer_usage_entry_shows_unknown_cost_even_with_zero_credits() {
-    App::test((), |mut app| async move {
-        app.update(|ctx| {
-            ctx.add_singleton_model(|_| Appearance::mock());
-            let builder = TuiUiBuilder::from_app(ctx);
-            let usage = UsageToggle::default().render_entry(
-                TuiUsageDisplayMode::Cost,
-                ConversationUsageTotals {
-                    credits_spent: 0.0,
-                    billed_cost_in_cents: None,
-                    has_usage: true,
-                    charged_usage: None,
-                },
-                ChargeUnit::Cents,
-                ctx,
-                |_, _| {},
-            );
-            let row = render_status_footer_row(
-                FooterSegments {
-                    ordered: vec![
-                        FooterSegment::Model(
-                            TuiText::new("TestModel")
-                                .with_style(builder.primary_text_style())
-                                .truncate()
-                                .finish(),
-                        ),
-                        FooterSegment::CreditUsage(usage),
-                    ],
-                },
-                &builder,
-            )
-            .finish();
-            let line = render_element(row, ctx, 80).to_lines().join("\n");
-
-            assert!(
-                line.contains("Cost unavailable"),
-                "unknown historical cost renders the stable fallback text, got: {line}"
-            );
-            assert!(
-                !line.contains("$0.00"),
-                "unknown cost must never render as $0.00, got: {line}"
             );
         });
     });
