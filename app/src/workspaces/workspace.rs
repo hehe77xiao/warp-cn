@@ -1,5 +1,4 @@
 use std::cmp::Ordering;
-use std::path::PathBuf;
 
 use chrono::Utc;
 use ordered_float::OrderedFloat;

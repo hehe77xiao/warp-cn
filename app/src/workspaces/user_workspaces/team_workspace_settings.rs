@@ -14,8 +14,6 @@
 
 use std::rc::Rc;
 
-use regex::Regex;
-use settings::Setting;
 #[cfg(not(target_family = "wasm"))]
 use warp_cli::scope::{ObjectScope, TeamSelection};
 use warpui::{AppContext, Entity, SingletonEntity, ViewContext, WeakViewHandle, WindowId};
@@ -25,14 +23,9 @@ use super::SoleTeamError;
 use super::UserWorkspaces;
 #[cfg(not(target_family = "wasm"))]
 use crate::ai::ambient_agents::task::TaskScope;
-use crate::ai::llms::{LLMId, LLMProvider};
 use crate::server::ids::ServerId;
-use crate::settings::AgentModeCommandExecutionPredicate;
-use crate::workspaces::gql_convert::ToAgentModeCommandExecutionPredicates;
 use crate::workspaces::team::Team;
-use crate::workspaces::workspace::{
-    AdminEnablementSetting, AiAutonomySettings, LlmSettings, TeamByoSettings, Workspace,
-};
+use crate::workspaces::workspace::Workspace;
 
 mod sealed {
     pub trait Sealed {}
@@ -330,90 +323,6 @@ impl UserWorkspaces {
             .and_then(|team_uid| self.team_from_uid(team_uid))
     }
 
-    /// Whether `scope`'s team admins allows its members to use their own provider API keys.
-    ///
-    /// Without the managed BYOK/BYOE policy there is no team-level restriction, so this returns
-    /// true and the normal BYO entitlement applies.
-    pub fn are_member_byo_keys_allowed<S: TeamScope + ?Sized>(&self, scope: &S) -> bool {
-        !self.is_managed_byok_byoe_enabled()
-            || self
-                .team_byo_for_scope(scope)
-                .is_some_and(|team_byo| team_byo.first_party_enabled && team_byo.allow_user_keys)
-    }
-
-    /// [`Self::are_member_byo_keys_allowed`] for member-configured custom endpoints. Its
-    /// entitlement half is [`Self::is_byo_endpoint_enabled`].
-    pub(crate) fn are_member_byo_endpoints_allowed<S: TeamScope + ?Sized>(
-        &self,
-        scope: &S,
-    ) -> bool {
-        !self.is_managed_byok_byoe_enabled()
-            || self
-                .team_byo_for_scope(scope)
-                .is_some_and(|team_byo| team_byo.endpoints_enabled && team_byo.allow_user_endpoints)
-    }
-
-    /// Whether `scope`'s team provides a managed endpoint serving `llm_id`.
-    pub fn has_team_byo_endpoint<S: TeamScope + ?Sized>(&self, scope: &S, llm_id: &LLMId) -> bool {
-        self.is_managed_byok_byoe_enabled()
-            && self.team_byo_for_scope(scope).is_some_and(|team_byo| {
-                team_byo.endpoints_enabled
-                    && team_byo.endpoints.iter().any(|endpoint| {
-                        endpoint.enabled
-                            && endpoint
-                                .models
-                                .iter()
-                                .any(|model| model.enabled && model.config_key == llm_id.as_str())
-                    })
-            })
-    }
-
-    /// Whether a first-party key for `provider` has been configured for `scope`.
-    pub fn has_team_first_party_key<S: TeamScope + ?Sized>(
-        &self,
-        scope: &S,
-        provider: LLMProvider,
-    ) -> bool {
-        self.is_managed_byok_byoe_enabled()
-            && self.team_byo_for_scope(scope).is_some_and(|team_byo| {
-                team_byo.first_party_enabled
-                    && team_byo
-                        .first_party_keys
-                        .iter()
-                        .any(|key| key.provider == provider)
-            })
-    }
-
-    /// [`Self::are_member_byo_endpoints_allowed`] across every team at once, for callers with no
-    /// window: id resolution and preference reconciliation act on state that follows the user
-    /// between teams and devices, so neither may turn on one arbitrarily elected team's policy.
-    pub fn is_byo_endpoint_enabled_for_any_team(&self, app: &AppContext) -> bool {
-        self.is_byo_endpoint_enabled(app) && self.any_team_allows_member_byo_endpoints()
-    }
-
-    /// Unlike [`Self::team_byo_for_scope`], several teams is not ambiguous here: any one
-    /// allowing is enough. No teams still falls back to the workspace's own policy.
-    fn any_team_allows_member_byo_endpoints(&self) -> bool {
-        if !self.is_managed_byok_byoe_enabled() {
-            return true;
-        }
-        fn allows(team_byo: &TeamByoSettings) -> bool {
-            team_byo.endpoints_enabled && team_byo.allow_user_endpoints
-        }
-        let mut teams = self
-            .workspaces
-            .iter()
-            .flat_map(|workspace| workspace.teams.iter())
-            .peekable();
-        if teams.peek().is_none() {
-            return self
-                .current_workspace()
-                .and_then(|workspace| workspace.settings.team_byo.as_ref())
-                .is_some_and(allows);
-        }
-        teams.any(|team| team.settings.team_byo.as_ref().is_some_and(allows))
-    }
-
     /// Resolves a per-team setting for `scope`: the scope's own team when it names one, otherwise
     /// `current_workspace().settings`.
     ///
@@ -436,17 +345,6 @@ impl UserWorkspaces {
         }
     }
 
-    /// The `team_byo` policy that governs `scope`. See [`Self::scoped_or_workspace_setting`] for
-    /// the no-team fallback.
-    fn team_byo_for_scope<S: TeamScope + ?Sized>(&self, scope: &S) -> Option<&TeamByoSettings> {
-        self.scoped_or_workspace_setting(
-            scope,
-            |team| team.settings.team_byo.as_ref(),
-            |workspace| workspace.settings.team_byo.as_ref(),
-            None,
-        )
-    }
-
     /// The self-hosted worker host slug configured as the default for `scope`'s team. See
     /// [`Self::scoped_or_workspace_setting`] for the no-team fallback.
     pub(crate) fn default_host_slug<S: TeamScope + ?Sized>(&self, scope: &S) -> Option<&str> {
@@ -455,212 +353,6 @@ impl UserWorkspaces {
             |team| team.settings.default_host_slug.as_deref(),
             |workspace| workspace.settings.default_host_slug.as_deref(),
             None,
-        )
-    }
-
-    /// The agent attribution policy for `scope`'s team: `Enable` and `Disable` lock the user's
-    /// attribution toggle, `RespectUserSetting` leaves it editable. See
-    /// [`Self::scoped_or_workspace_setting`] for the no-team fallback.
-    pub(crate) fn get_agent_attribution_setting<S: TeamScope + ?Sized>(
-        &self,
-        scope: &S,
-    ) -> AdminEnablementSetting {
-        self.scoped_or_workspace_setting(
-            scope,
-            |team| team.settings.enable_warp_attribution.clone(),
-            |workspace| workspace.settings.enable_warp_attribution.clone(),
-            AdminEnablementSetting::default(),
-        )
-    }
-
-    pub(crate) fn is_anyone_with_link_sharing_enabled<S: TeamScope + ?Sized>(
-        &self,
-        scope: &S,
-    ) -> bool {
-        self.scoped_or_workspace_setting(
-            scope,
-            |team| {
-                team.settings
-                    .link_sharing
-                    .anyone_with_link_sharing_enabled
-                    .value
-            },
-            |workspace| {
-                workspace
-                    .settings
-                    .link_sharing_settings
-                    .anyone_with_link_sharing_enabled
-            },
-            true,
-        )
-    }
-
-    pub(crate) fn is_direct_link_sharing_enabled<S: TeamScope + ?Sized>(&self, scope: &S) -> bool {
-        self.scoped_or_workspace_setting(
-            scope,
-            |team| team.settings.link_sharing.direct_link_sharing_enabled.value,
-            |workspace| {
-                workspace
-                    .settings
-                    .link_sharing_settings
-                    .direct_link_sharing_enabled
-            },
-            true,
-        )
-    }
-
-    /// Every team the user belongs to, across all of their workspaces.
-    #[cfg(not(target_family = "wasm"))]
-    fn all_teams(&self) -> impl Iterator<Item = &Team> {
-        self.workspaces
-            .iter()
-            .flat_map(|workspace| workspace.teams.iter())
-    }
-
-    /// The LLM host settings (which hosts an admin has enabled, and how) that apply to
-    /// `scope`'s team. See [`Self::scoped_or_workspace_setting`] for the no-team fallback.
-    /// `llm_settings` lives on both [`crate::workspaces::workspace::WorkspaceSettings`] and
-    /// [`crate::workspaces::workspace::TeamSettings`] for exactly this reason: unlike a plan
-    /// entitlement, which host an admin enabled is per-team, not workspace-wide.
-    fn llm_settings_for_scope<S: TeamScope + ?Sized>(&self, scope: &S) -> Option<&LlmSettings> {
-        self.scoped_or_workspace_setting(
-            scope,
-            |team| Some(&team.settings.llm_settings),
-            |workspace| Some(&workspace.settings.llm_settings),
-            None,
-        )
-    }
-
-    /// The AI autonomy policy that applies to `scope`'s team. See
-    /// [`Self::scoped_or_workspace_setting`] for the no-team fallback.
-    pub(crate) fn ai_autonomy_settings<S: TeamScope + ?Sized>(
-        &self,
-        scope: &S,
-    ) -> AiAutonomySettings {
-        self.scoped_or_workspace_setting(
-            scope,
-            |team| AiAutonomySettings::from(&team.settings.ai_autonomy),
-            |workspace| workspace.settings.ai_autonomy_settings.clone(),
-            AiAutonomySettings::default(),
-        )
-    }
-
-    /// The organization-managed command denylist a sandboxed agent must obey, for `scope`'s
-    /// team. An empty or unconfigured list is no constraint (a denylist blocks only what it
-    /// lists), so both lower to `None`. See [`Self::scoped_or_workspace_setting`] for the
-    /// no-team fallback.
-    pub(crate) fn sandboxed_agent_execute_commands_denylist_for_scope<S: TeamScope + ?Sized>(
-        &self,
-        scope: &S,
-    ) -> Option<Vec<AgentModeCommandExecutionPredicate>> {
-        self.scoped_or_workspace_setting(
-            scope,
-            |team| {
-                // A denylist blocks only what it lists, so an empty list is no constraint.
-                let values = &team
-                    .settings
-                    .sandboxed_agent
-                    .execute_commands_denylist
-                    .values;
-                (!values.is_empty()).then(|| values.clone().to_predicates())
-            },
-            |workspace| {
-                workspace
-                    .settings
-                    .sandboxed_agent_settings
-                    .clone()
-                    .and_then(|settings| settings.execute_commands_denylist)
-            },
-            None,
-        )
-    }
-
-    /// Returns true iff AI autonomy features are allowed for `scope`'s team.
-    /// TODO: This should be deleted soon. AI autonomy settings have been moved into organization
-    /// settings (see `ai_autonomy_settings` above), but there could be an interim time where we
-    /// have not set up the org settings yet for an enterprise that previously had the entire
-    /// feature set disabled. To capture that case, we'll see if all the settings are `None`;
-    /// if so, we'll fall back to their billing metadata's value. Once we've migrated everyone
-    /// into org settings, we should remove `is_enabled` from the policy and delete this function.
-    pub fn is_ai_autonomy_allowed<S: TeamScope + ?Sized>(&self, scope: &S) -> bool {
-        let settings = self.ai_autonomy_settings(scope);
-        let all_settings_none = settings.apply_code_diffs_setting.is_none()
-            && settings.read_files_setting.is_none()
-            && settings.read_files_allowlist.is_none()
-            && settings.execute_commands_setting.is_none()
-            && settings.execute_commands_allowlist.is_none()
-            && settings.execute_commands_denylist.is_none();
-
-        if !all_settings_none {
-            return true;
-        }
-
-        self.current_workspace().is_none_or(|workspace| {
-            workspace
-                .billing_metadata
-                .tier
-                .ai_autonomy_policy
-                .is_some_and(|policy| policy.is_enabled)
-        })
-    }
-
-    /// Whether AI is allowed in remote sessions under `scope`'s team. See
-    /// [`Self::scoped_or_workspace_setting`] for the no-team fallback. An unresolvable named
-    /// team denies rather than guessing, for a control gating AI in an environment the user
-    /// may not control.
-    ///
-    /// `current_workspace()` is only `None` when logged out or before the first metadata fetch
-    /// (an authenticated user, teamless or not, always has at least a personal workspace). There
-    /// is no admin policy to read in that state, so it permits, preserving the pre-refactor
-    /// default. The helper's single `absent` value cannot express both that and the
-    /// unresolvable-team deny, so the no-workspace case is handled explicitly first.
-    pub(crate) fn is_ai_allowed_in_remote_sessions<S: TeamScope + ?Sized>(
-        &self,
-        scope: &S,
-    ) -> bool {
-        if scope.team_uid().is_none() && self.current_workspace().is_none() {
-            return true;
-        }
-        self.scoped_or_workspace_setting(
-            scope,
-            |team| {
-                team.settings
-                    .ai_permissions
-                    .allow_ai_in_remote_sessions
-                    .value
-            },
-            |workspace| {
-                workspace
-                    .settings
-                    .ai_permissions_settings
-                    .allow_ai_in_remote_sessions
-            },
-            false,
-        )
-    }
-
-    /// The remote-session command patterns configured by `scope`'s team. See
-    /// [`Self::scoped_or_workspace_setting`] for the no-team fallback.
-    pub(crate) fn get_remote_session_regex_list<S: TeamScope + ?Sized>(
-        &self,
-        scope: &S,
-    ) -> &[Regex] {
-        self.scoped_or_workspace_setting(
-            scope,
-            |team| {
-                team.settings
-                    .ai_permissions
-                    .remote_session_regex_list
-                    .as_slice()
-            },
-            |workspace| {
-                workspace
-                    .settings
-                    .ai_permissions_settings
-                    .remote_session_regex_list
-                    .as_slice()
-            },
-            &[],
         )
     }
 }
