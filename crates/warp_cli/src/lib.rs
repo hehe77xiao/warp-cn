@@ -30,11 +30,9 @@ pub mod integration;
 pub mod json_filter;
 pub mod local_control;
 pub mod mcp;
-pub mod memory_store;
 pub mod model;
 pub mod provider;
 pub mod runner;
-pub mod schedule;
 pub mod secret;
 pub mod share;
 pub mod task;
@@ -353,11 +351,6 @@ impl Args {
             command = command.mut_subcommand("integration", |c| c.hide(true));
         }
 
-        // Hide the schedule subcommand from help text.
-        if !FeatureFlag::ScheduledAmbientAgents.is_enabled() {
-            command = command.mut_subcommand("schedule", |c| c.hide(true));
-        }
-
         // Hide the secret subcommand from help text.
         if !FeatureFlag::WarpManagedSecrets.is_enabled() {
             command = command.mut_subcommand("secret", |c| c.hide(true));
@@ -546,12 +539,6 @@ pub enum CliCommand {
     /// Manage available models.
     #[command(subcommand)]
     Model(crate::model::ModelCommand),
-    /// Manage memory stores.
-    #[command(subcommand, alias = "memory-stores")]
-    MemoryStore(crate::memory_store::MemoryStoreCommand),
-    /// Manage memories.
-    #[command(subcommand)]
-    Memory(crate::memory_store::MemoryCommand),
 
     /// Log in to Warp.
     Login,
@@ -567,11 +554,6 @@ pub enum CliCommand {
     /// Manage integrations.
     #[command(subcommand)]
     Integration(crate::integration::IntegrationCommand),
-
-    /// Create and manage scheduled Oz agents. Scheduled agents run a user-defined task periodically, according to a cron schedule.
-    ///
-    /// As a shorthand, the `schedule` command behaves identically to `schedule create`.
-    Schedule(crate::schedule::ScheduleCommand),
 
     /// Manage secrets.
     #[command(subcommand)]
@@ -605,12 +587,9 @@ impl CliCommand {
             CliCommand::Whoami => "whoami",
             CliCommand::Provider(command) => command.as_str_for_tracing(),
             CliCommand::Integration(command) => command.as_str_for_tracing(),
-            CliCommand::Schedule(command) => command.as_str_for_tracing(),
             CliCommand::Secret(command) => command.as_str_for_tracing(),
             CliCommand::HarnessSupport(args) => args.command.as_str_for_tracing(),
             CliCommand::Artifact(command) => command.as_str_for_tracing(),
-            CliCommand::MemoryStore(command) => command.as_str_for_tracing(),
-            CliCommand::Memory(command) => command.as_str_for_tracing(),
             CliCommand::Runner(command) => command.as_str_for_tracing(),
         }
     }

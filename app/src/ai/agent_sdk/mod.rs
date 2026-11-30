@@ -26,11 +26,9 @@ use warp_cli::environment::{EnvironmentCommand, ImageCommand};
 use warp_cli::harness_support::{HarnessSupportCommand, ReportArtifactCommand, TaskStatus};
 use warp_cli::integration::IntegrationCommand;
 use warp_cli::mcp::MCPCommand;
-use warp_cli::memory_store::{MemoryCommand, MemoryStoreCommand};
 use warp_cli::model::ModelCommand;
 use warp_cli::provider::ProviderCommand;
 use warp_cli::runner::RunnerCommand;
-use warp_cli::schedule::ScheduleSubcommand;
 use warp_cli::secret::SecretCommand;
 use warp_cli::skill::SkillSpec;
 use warp_cli::task::{MessageCommand, TaskCommand};
@@ -105,7 +103,6 @@ mod integration;
 mod integration_output;
 mod mcp;
 mod mcp_config;
-mod memory_store;
 mod model;
 mod oauth_flow;
 pub mod output;
@@ -113,7 +110,6 @@ mod profiles;
 mod provider;
 pub(crate) mod retry;
 mod runner;
-mod schedule;
 mod secret;
 pub(crate) mod setup_observability;
 mod telemetry;
@@ -200,10 +196,6 @@ fn dispatch_command(
         CliCommand::MCP(mcp_cmd) => mcp::run(ctx, global_options, mcp_cmd),
         CliCommand::Run(task_cmd) => run_task(ctx, global_options, task_cmd),
         CliCommand::Model(model_cmd) => model::run(ctx, global_options, model_cmd),
-        CliCommand::MemoryStore(memory_store_cmd) => {
-            memory_store::run(ctx, global_options, memory_store_cmd)
-        }
-        CliCommand::Memory(memory_cmd) => memory_store::run_memory(ctx, global_options, memory_cmd),
         CliCommand::Login => admin::login(ctx),
         CliCommand::Logout => admin::logout(ctx),
         CliCommand::Whoami => admin::whoami(ctx, global_options.output_format),
@@ -223,12 +215,6 @@ fn dispatch_command(
         #[cfg(target_family = "wasm")]
         CliCommand::Integration(_) => {
             return Err(anyhow::anyhow!("invalid value 'integration'"));
-        }
-        CliCommand::Schedule(schedule_cmd) => {
-            if !FeatureFlag::ScheduledAmbientAgents.is_enabled() {
-                return Err(anyhow::anyhow!("invalid value 'schedule'"));
-            }
-            schedule::run(ctx, global_options, schedule_cmd)
         }
         CliCommand::Secret(secret_cmd) => {
             if !FeatureFlag::WarpManagedSecrets.is_enabled() {
@@ -2147,15 +2133,12 @@ fn command_requires_auth(command: &CliCommand) -> bool {
         CliCommand::Model(model_cmd) => match model_cmd {
             ModelCommand::List(_) => true,
         },
-        CliCommand::MemoryStore(_) => true,
         CliCommand::EnvironmentCheckout(_) => false,
-        CliCommand::Memory(_) => true,
         CliCommand::Login => false,
         CliCommand::Logout => false,
         CliCommand::Whoami => true,
         CliCommand::Provider(_) => true,
         CliCommand::Integration(_) => true,
-        CliCommand::Schedule(_) => true,
         CliCommand::Secret(_) => true,
         CliCommand::HarnessSupport(_) => true,
         CliCommand::Artifact(_) => true,
@@ -2400,19 +2383,6 @@ fn command_to_telemetry_event(command: &CliCommand) -> CliTelemetryEvent {
             },
         },
         CliCommand::Model(ModelCommand::List(_)) => CliTelemetryEvent::ModelList,
-        CliCommand::MemoryStore(memory_store_cmd) => match memory_store_cmd {
-            MemoryStoreCommand::List(_) => CliTelemetryEvent::MemoryStoreList,
-            MemoryStoreCommand::Get(_) => CliTelemetryEvent::MemoryStoreGetStore,
-            MemoryStoreCommand::Update(_) => CliTelemetryEvent::MemoryStoreUpdateStore,
-            MemoryStoreCommand::ListStoreAgents(_) => CliTelemetryEvent::MemoryStoreListStoreAgents,
-        },
-        CliCommand::Memory(memory_cmd) => match memory_cmd {
-            MemoryCommand::List(_) => CliTelemetryEvent::MemoryStoreListMemories,
-            MemoryCommand::Create(_) => CliTelemetryEvent::MemoryStoreCreateMemory,
-            MemoryCommand::Update(_) => CliTelemetryEvent::MemoryStoreUpdateMemory,
-            MemoryCommand::Delete(_) => CliTelemetryEvent::MemoryStoreDeleteMemory,
-            MemoryCommand::Versions(_) => CliTelemetryEvent::MemoryStoreListVersions,
-        },
         CliCommand::Login => CliTelemetryEvent::Login,
         CliCommand::Logout => CliTelemetryEvent::Logout,
         CliCommand::Whoami => CliTelemetryEvent::Whoami,
@@ -2422,15 +2392,6 @@ fn command_to_telemetry_event(command: &CliCommand) -> CliTelemetryEvent {
             IntegrationCommand::Create(_) => CliTelemetryEvent::IntegrationCreate,
             IntegrationCommand::Update(_) => CliTelemetryEvent::IntegrationUpdate,
             IntegrationCommand::List => CliTelemetryEvent::IntegrationList,
-        },
-        CliCommand::Schedule(c) => match c.subcommand() {
-            None | Some(ScheduleSubcommand::Create(_)) => CliTelemetryEvent::ScheduleCreate,
-            Some(ScheduleSubcommand::List) => CliTelemetryEvent::ScheduleList,
-            Some(ScheduleSubcommand::Get(_)) => CliTelemetryEvent::ScheduleGet,
-            Some(ScheduleSubcommand::Pause(_)) => CliTelemetryEvent::SchedulePause,
-            Some(ScheduleSubcommand::Unpause(_)) => CliTelemetryEvent::ScheduleUnpause,
-            Some(ScheduleSubcommand::Update(_)) => CliTelemetryEvent::ScheduleUpdate,
-            Some(ScheduleSubcommand::Delete(_)) => CliTelemetryEvent::ScheduleDelete,
         },
         CliCommand::Secret(secret_cmd) => match secret_cmd {
             SecretCommand::Create(_) => CliTelemetryEvent::SecretCreate,
