@@ -158,10 +158,6 @@ ai-ui-check-now-suffix = { " · " }立即检查
 ai-ui-invalid-api-key = 提供的 API 密钥无效
 ai-ui-debug-output = 调试输出
 
-# AWS Bedrock 凭据
-ai-ui-aws-creds-error = AWS 凭据已过期或缺失
-ai-ui-always-auto-run = 始终自动运行
-
 # 代码 Diff 视图
 ai-ui-file-renamed-no-change = 文件仅重命名，内容未改
 

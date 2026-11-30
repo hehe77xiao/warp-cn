@@ -24,7 +24,3 @@ banner-notifications-error-title-permissions = Warp 想为上一个区块发送�
 banner-notifications-error-title-other = Warp 想为上一个区块发送通知，但出现错误。
 banner-notifications-error-title-generic = 发送通知时出错
 banner-notifications-error-a11y-help = 请确认已在「系统设置」中允许 Warp 发送通知。
-
-# AWS Bedrock 内联横幅
-banner-aws-bedrock-enabled = 你的 Warp 管理员已为团队启用 AWS Bedrock。
-banner-aws-cli-required = 需要 AWS CLI 才能与你组织的 AWS Bedrock 进行身份验证。请安装后继续。

@@ -24,7 +24,3 @@ banner-notifications-error-title-permissions = Warp tried to send you a notifica
 banner-notifications-error-title-other = Warp tried to send you a notification for the last block, but something went wrong.
 banner-notifications-error-title-generic = Error sending notification
 banner-notifications-error-a11y-help = Make sure you have enabled access for Warp notifications in System Preferences.
-
-# AWS Bedrock inline banners
-banner-aws-bedrock-enabled = Your Warp admin has enabled AWS Bedrock for your team.
-banner-aws-cli-required = The AWS CLI is required to authenticate with your organization's AWS Bedrock. Install it to continue.

@@ -158,10 +158,6 @@ ai-ui-check-now-suffix = { " · " }Check now
 ai-ui-invalid-api-key = Provided API key is not valid
 ai-ui-debug-output = Debug output
 
-# AWS Bedrock credentials
-ai-ui-aws-creds-error = AWS credentials expired or missing
-ai-ui-always-auto-run = Always run automatically
-
 # Code diff view
 ai-ui-file-renamed-no-change = File renamed without changes
 
