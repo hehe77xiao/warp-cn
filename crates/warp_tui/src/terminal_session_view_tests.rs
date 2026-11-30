@@ -329,8 +329,6 @@ fn upgrade_slash_command_is_always_available_and_opens_the_upgrade_page() {
     });
 }
 #[test]
-#[test]
-#[test]
 fn mcp_menu_footer_hides_unavailable_primary_control() {
     App::test((), |mut app| async move {
         app.update(|ctx| {

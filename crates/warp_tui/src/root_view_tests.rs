@@ -29,17 +29,6 @@ fn add_root(app: &mut App) -> (WindowId, warpui_core::ViewHandle<RootTuiView>) {
 }
 
 #[test]
-
-#[test]
-
-#[test]
-
-#[test]
-
-#[test]
-
-#[test]
-#[test]
 fn start_device_login_action_retries_from_failure() {
     App::test((), |mut app| async move {
         register_tui_session_view_test_singletons(&mut app);

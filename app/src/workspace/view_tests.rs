@@ -288,23 +288,6 @@ pub(crate) fn mock_workspace(app: &mut App) -> ViewHandle<Workspace> {
     workspace
 }
 
-#[test]
-#[cfg(not(target_family = "wasm"))]
-#[test]
-#[cfg(not(target_family = "wasm"))]
-#[test]
-#[cfg(target_family = "wasm")]
-#[cfg(target_family = "wasm")]
-fn pane_group_ids(workspace: &ViewHandle<Workspace>, app: &App) -> Vec<EntityId> {
-    workspace.read(app, |workspace, _| {
-        workspace
-            .tabs
-            .iter()
-            .map(|tab| tab.pane_group.id())
-            .collect()
-    })
-}
-
 fn restored_workspace(
     app: &mut App,
     window_snapshot: crate::app_state::WindowSnapshot,
