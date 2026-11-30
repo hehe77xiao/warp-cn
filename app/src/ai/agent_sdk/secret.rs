@@ -8,7 +8,6 @@ use inquire::{Confirm, InquireError, Password};
 use serde::Serialize;
 use warp_cli::GlobalOptions;
 use warp_cli::agent::OutputFormat;
-use warp_cli::scope::ObjectScope;
 use warp_cli::secret::{
     AnthropicMethod, CodexMethod, CreateProvider, CreateSecretArgs, DeleteSecretArgs,
     ListSecretsArgs, SecretCommand, SecretType, UpdateSecretArgs, ValueArgs,
@@ -170,7 +169,7 @@ impl SecretInput {
 /// Create a new secret. Dispatches to the provider subcommand if present.
 fn create_secret(ctx: &mut AppContext, args: CreateSecretArgs) -> Result<()> {
     // Resolve provider subcommand into common fields plus a deferred value reader.
-    let (name, input, description, scope) = match args.provider {
+    let (name, input, description) = match args.provider {
         Some(CreateProvider::Anthropic(anthropic)) => match anthropic.method {
             AnthropicMethod::ApiKey(a) => (
                 a.common.name,
@@ -179,7 +178,6 @@ fn create_secret(ctx: &mut AppContext, args: CreateSecretArgs) -> Result<()> {
                     value_args: a.value,
                 },
                 a.common.description,
-                a.common.scope,
             ),
             AnthropicMethod::BedrockApiKey(a) => (
                 a.common.name,
@@ -188,7 +186,6 @@ fn create_secret(ctx: &mut AppContext, args: CreateSecretArgs) -> Result<()> {
                     region: a.region,
                 },
                 a.common.description,
-                a.common.scope,
             ),
             AnthropicMethod::BedrockAccessKey(a) => (
                 a.common.name,
@@ -199,7 +196,6 @@ fn create_secret(ctx: &mut AppContext, args: CreateSecretArgs) -> Result<()> {
                     region: a.region,
                 },
                 a.common.description,
-                a.common.scope,
             ),
         },
         Some(CreateProvider::Codex(codex)) => match codex.method {
@@ -210,7 +206,6 @@ fn create_secret(ctx: &mut AppContext, args: CreateSecretArgs) -> Result<()> {
                     base_url: a.base_url,
                 },
                 a.common.description,
-                a.common.scope,
             ),
         },
         Some(CreateProvider::DockerRegistry(a)) => (
@@ -222,7 +217,6 @@ fn create_secret(ctx: &mut AppContext, args: CreateSecretArgs) -> Result<()> {
                 password_file: a.password_file,
             },
             a.common.description,
-            a.common.scope,
         ),
         None => {
             let name = args.name.ok_or_else(|| {
@@ -235,12 +229,11 @@ fn create_secret(ctx: &mut AppContext, args: CreateSecretArgs) -> Result<()> {
                     value_args: args.value,
                 },
                 args.description,
-                args.scope,
             )
         }
     };
 
-    create_secret_with_input(ctx, name, input, description, scope)
+    create_secret_with_input(ctx, name, input, description)
 }
 
 /// Shared creation logic: refreshes metadata, resolves the owner, reads the secret value, and
@@ -250,7 +243,6 @@ fn create_secret_with_input(
     name: String,
     input: SecretInput,
     description: Option<String>,
-    scope: ObjectScope,
 ) -> Result<()> {
     ManagedSecretManager::handle(ctx).update(ctx, move |_manager, ctx| {
         // Perform as much validation as possible up-front, before prompting the user for a secret.
@@ -317,7 +309,6 @@ fn create_secret_with_input(
 fn delete_secret(ctx: &mut AppContext, args: DeleteSecretArgs) -> Result<()> {
     let name = args.name;
     let force = args.force;
-    let scope = args.scope;
 
     ManagedSecretManager::handle(ctx).update(ctx, move |_manager, ctx| {
         let refresh_future = super::common::refresh_workspace_metadata(ctx);
@@ -534,19 +525,9 @@ fn list_secrets(
                 super::report_fatal_error(err, ctx);
                 return;
             }
-            let include_user_secrets = !args.scope.is_team();
-            let include_team_secrets = !args.scope.personal;
-            let request_scope = if args.scope.is_team() {
-                match super::common::request_team_scope_for_cli(ctx) {
-                    Ok(request_scope) => Some(request_scope),
-                    Err(err) => {
-                        super::report_fatal_error(err, ctx);
-                        return;
-                    }
-                }
-            } else {
-                None
-            };
+            let include_user_secrets = true;
+            let include_team_secrets = false;
+            let request_scope = None;
             ctx.spawn(
                 manager.list_secrets(request_scope),
                 move |_, result, ctx| match result {

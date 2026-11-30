@@ -5,7 +5,6 @@ use bytes::Bytes;
 use chrono::{TimeZone, Utc};
 use warp_cli::SortOrderArg;
 use warp_cli::json_filter::{JsonOutput, parse_jq_filter};
-use warp_cli::scope::TeamSelection;
 use warp_cli::task::{
     ArtifactTypeArg, ExecutionLocationArg, ListTasksArgs, RunSortByArg, RunSourceArg, RunStateArg,
 };
@@ -38,7 +37,6 @@ const OTHER_TASK_ID: &str = "00000000-0000-0000-0000-000000000002";
 /// A `ListTasksArgs` whose fields are all at their defaults.
 fn empty_args() -> ListTasksArgs {
     ListTasksArgs {
-        team_selection: TeamSelection { team: None },
         limit: 10,
         state: vec![],
         source: None,
@@ -153,7 +151,6 @@ fn every_field_maps_through() {
     let updated_after = Utc.with_ymd_and_hms(2026, 4, 3, 12, 30, 0).unwrap();
 
     let args = ListTasksArgs {
-        team_selection: TeamSelection { team: None },
         limit: 20,
         state: vec![RunStateArg::InProgress],
         source: Some(RunSourceArg::Api),

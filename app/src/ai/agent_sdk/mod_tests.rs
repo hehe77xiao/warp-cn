@@ -769,80 +769,6 @@ fn legacy_execution_launch_skips_bootstrap_and_reports_team_metadata_refresh_fai
 }
 
 #[test]
-fn multi_team_run_passes_selected_team_to_task_creation_and_headless_window() {
-    App::test((), |mut app| async move {
-        let first_team = team(7, "First");
-        let first_team_uid = first_team.uid;
-        let selected_team = team(8, "Selected");
-        let selected_team_uid = selected_team.uid;
-        initialize_team_scope_test_app(&mut app, vec![first_team, selected_team]);
-        app.add_singleton_model(|_| ServerApiProvider::new_for_test());
-        let existing_window_id = WindowId::new();
-        UserWorkspaces::handle(&app).update(&mut app, |workspaces, ctx| {
-            workspaces.register_window(existing_window_id, Some(first_team_uid), ctx);
-        });
-        let args = parse_run_agent_args(&[
-            "agent",
-            "run",
-            "--prompt",
-            "hello",
-            &format!("--team={selected_team_uid}"),
-        ]);
-        let team_scope = app
-            .read(|ctx| resolve_agent_driver_team_scope(&args, ctx))
-            .unwrap()
-            .expect("new local run should resolve a scope");
-        assert_eq!(team_scope.team_uid(), Some(selected_team_uid));
-
-        let mut ai_client = MockAIClient::new();
-        ai_client
-            .expect_create_agent_task()
-            .times(1)
-            .withf(move |_, _, _, _, scope| scope.team_uid() == Some(selected_team_uid))
-            .returning(|_, _, _, _, _| Ok(TASK_ID.parse().unwrap()));
-        let ai_client: Arc<dyn AIClient> = Arc::new(ai_client);
-        let mut driver_options = agent_driver_options();
-        let runner = app.add_singleton_model(|_| AgentDriverRunner);
-        let foreground = runner.update(&mut app, |_, ctx| ctx.spawner());
-
-        AgentDriverRunner::initialize_new_task(
-            &foreground,
-            &ai_client,
-            "hello".to_string(),
-            AgentConfigSnapshot::default(),
-            team_scope,
-            &mut driver_options,
-        )
-        .await
-        .unwrap();
-
-        assert_eq!(
-            driver_options
-                .team_scope
-                .as_ref()
-                .and_then(TeamScope::team_uid),
-            Some(selected_team_uid)
-        );
-        let workspace_source = NewWorkspaceSource::Session {
-            options: Box::default(),
-            initial_team_uid: driver_options
-                .team_scope
-                .as_ref()
-                .and_then(TeamScope::team_uid),
-        };
-        let initial_team_uid = app.read(|ctx| workspace_source.team_uid(ctx));
-        let headless_window_id = WindowId::new();
-        UserWorkspaces::handle(&app).update(&mut app, |workspaces, ctx| {
-            workspaces.register_window(headless_window_id, initial_team_uid, ctx);
-        });
-        assert_eq!(
-            app.read(|ctx| UserWorkspaces::as_ref(ctx).team_uid_for_window(headless_window_id)),
-            Some(selected_team_uid)
-        );
-    });
-}
-
-#[test]
 fn task_id_run_skips_cli_team_resolution_and_new_run_scopes() {
     let args = parse_run_agent_args(&[
         "agent",
@@ -859,30 +785,6 @@ fn task_id_run_skips_cli_team_resolution_and_new_run_scopes() {
                 .unwrap()
                 .is_none()
         );
-    });
-}
-
-#[test]
-fn service_account_task_id_run_uses_sole_team_for_agent_driver() {
-    let args = parse_run_agent_args(&["agent", "run", "--task-id", TASK_ID]);
-
-    App::test((), |mut app| async move {
-        let owning_team = team(7, "Owning team");
-        let owning_team_uid = owning_team.uid;
-        initialize_team_scope_test_app(&mut app, vec![owning_team]);
-        app.add_singleton_model(|_| AuthStateProvider::new_for_test());
-        app.update(|ctx| {
-            let mut user = User::test();
-            user.principal_type = PrincipalType::ServiceAccount;
-            AuthStateProvider::as_ref(ctx).get().set_user(Some(user));
-        });
-
-        let team_scope = app
-            .read(|ctx| resolve_agent_driver_team_scope(&args, ctx))
-            .unwrap()
-            .expect("service-account task runs should initialize the driver team scope");
-
-        assert_eq!(team_scope.team_uid(), Some(owning_team_uid));
     });
 }
 

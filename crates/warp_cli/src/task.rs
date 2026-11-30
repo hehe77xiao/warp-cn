@@ -4,7 +4,6 @@ use clap::{Args, Subcommand, ValueEnum};
 use crate::SortOrderArg;
 use crate::date_time::parse_rfc3339;
 use crate::json_filter::JsonOutput;
-use crate::scope::TeamSelection;
 
 /// Task-related subcommands.
 #[allow(clippy::large_enum_variant)]
@@ -132,8 +131,6 @@ pub struct MessageDeliveredArgs {
 
 #[derive(Debug, Clone, Args)]
 pub struct ListTasksArgs {
-    #[command(flatten)]
-    pub team_selection: TeamSelection,
     /// Maximum number of tasks to return (default: 10).
     #[arg(short = 'L', long = "limit", default_value = "10")]
     pub limit: i32,

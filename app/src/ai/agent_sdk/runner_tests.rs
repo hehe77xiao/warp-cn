@@ -3,7 +3,6 @@ use std::sync::Arc;
 use chrono::Utc;
 use warp_cli::agent::OutputFormat;
 use warp_cli::runner::{RunnerMacosVersionArg, UpdateRunnerArgs};
-use warp_cli::scope::{ObjectScope, TeamSelection};
 use warp_graphql::object::{Space, SpaceType};
 use warp_graphql::queries::get_runners::{
     MacOsConfig, Runner, RunnerConfig, RunnerMacOsVersion, RunnerOs,
@@ -58,7 +57,6 @@ fn update_args(id: Option<&str>, name: Option<&str>) -> UpdateRunnerArgs {
         macos_version: None,
         vcpus: None,
         memory_gb: None,
-        team_selection: TeamSelection { team: None },
     }
 }
 

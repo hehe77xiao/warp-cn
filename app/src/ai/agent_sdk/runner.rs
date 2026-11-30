@@ -73,13 +73,11 @@ impl RunnerCommandRunner {
         ctx: &mut ModelContext<Self>,
     ) {
         let factory = ServerApiProvider::as_ref(ctx).get_factory_client();
-        if !args.team_selection.is_team() {
-            ctx.spawn(
-                execute_list(factory, args, None, output_format),
-                |_, result, ctx| finish_command(result, ctx),
-            );
-            return;
-        }
+        ctx.spawn(
+            execute_list(factory, args, None, output_format),
+            |_, result, ctx| finish_command(result, ctx),
+        );
+        return;
         let refresh = super::common::refresh_workspace_metadata(ctx);
         ctx.spawn(refresh, move |_, result, ctx| {
             if result.is_err() {
@@ -159,13 +157,11 @@ impl RunnerCommandRunner {
             );
             return;
         }
-        if !args.team_selection.is_team() {
-            ctx.spawn(
-                execute_update(factory, args, None, output_format),
-                |_, result, ctx| finish_command(result, ctx),
-            );
-            return;
-        }
+        ctx.spawn(
+            execute_update(factory, args, None, output_format),
+            |_, result, ctx| finish_command(result, ctx),
+        );
+        return;
 
         let refresh = super::common::refresh_workspace_metadata(ctx);
         ctx.spawn(refresh, move |_, result, ctx| {

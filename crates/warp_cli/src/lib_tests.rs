@@ -248,23 +248,6 @@ fn agent_run_accepts_git_valid_substituted_branch_override() {
 }
 
 #[test]
-fn runner_list_accepts_team_uid() {
-    let args =
-        Args::try_parse_from(["warp", "runner", "list", "--team=team_uid00000000000123"]).unwrap();
-
-    let Some(Command::CommandLine(boxed_cmd)) = args.command else {
-        panic!("Expected `warp runner list` command");
-    };
-    let CliCommand::Runner(RunnerCommand::List(args)) = boxed_cmd.as_ref() else {
-        panic!("Expected `warp runner list` command");
-    };
-
-    assert_eq!(
-        args.team_selection.requested_team_uid(),
-        Some("team_uid00000000000123")
-    );
-}
-#[test]
 fn agent_run_parses_sparse_repository_substitution() {
     let args = Args::try_parse_from([
         "warp",
@@ -365,30 +348,6 @@ fn agent_run_parses_harness_transport() {
         "telepathy",
     ])
     .expect_err("unknown transports must fail parsing");
-}
-
-#[test]
-fn runner_name_update_accepts_bare_team_selection() {
-    let args = Args::try_parse_from([
-        "warp",
-        "runner",
-        "update",
-        "--name",
-        "runner-name",
-        "--team",
-    ])
-    .unwrap();
-
-    let Some(Command::CommandLine(boxed_cmd)) = args.command else {
-        panic!("Expected `warp runner update` command");
-    };
-    let CliCommand::Runner(RunnerCommand::Update(args)) = boxed_cmd.as_ref() else {
-        panic!("Expected `warp runner update` command");
-    };
-
-    assert!(args.id.is_none());
-    assert!(args.team_selection.is_team());
-    assert!(args.team_selection.requested_team_uid().is_none());
 }
 
 /// Pins that each pair of constants names the same variable under both prefixes. A typo in
@@ -638,31 +597,6 @@ fn agent_run_accepts_model() {
 }
 
 #[test]
-fn agent_run_accepts_team_selection() {
-    let args = Args::try_parse_from([
-        "warp",
-        "agent",
-        "run",
-        "--prompt",
-        "hello",
-        "--team=team-uid",
-    ])
-    .unwrap();
-
-    let Some(Command::CommandLine(boxed_cmd)) = args.command else {
-        panic!("Expected `warp agent run` command");
-    };
-    let CliCommand::Agent(AgentCommand::Run(run_args)) = boxed_cmd.as_ref() else {
-        panic!("Expected `warp agent run` command");
-    };
-
-    assert_eq!(
-        run_args.team_selection.requested_team_uid(),
-        Some("team-uid")
-    );
-}
-
-#[test]
 fn agent_run_parses_repeated_repository_head_override_json() {
     let args = Args::try_parse_from([
         "warp",
@@ -798,38 +732,6 @@ fn agent_run_rejects_invalid_repository_head_override_shape() {
         ])
         .expect_err("invalid repository head override JSON must fail parsing");
     }
-}
-
-#[test]
-fn model_list_parses() {
-    let args = Args::try_parse_from(["warp", "model", "list"]).unwrap();
-
-    let Some(Command::CommandLine(boxed_cmd)) = args.command else {
-        panic!("Expected `warp model list` command");
-    };
-    let CliCommand::Model(model_cmd) = boxed_cmd.as_ref() else {
-        panic!("Expected `warp model` command");
-    };
-    let crate::model::ModelCommand::List(list_args) = model_cmd;
-    assert_eq!(list_args.team_selection.team, None);
-}
-
-#[test]
-fn model_list_accepts_team_selection() {
-    let args =
-        Args::try_parse_from(["warp", "model", "list", "--team=team_uid00000000000123"]).unwrap();
-
-    let Some(Command::CommandLine(boxed_cmd)) = args.command else {
-        panic!("Expected `warp model list` command");
-    };
-    let CliCommand::Model(crate::model::ModelCommand::List(list_args)) = boxed_cmd.as_ref() else {
-        panic!("Expected `warp model list` command");
-    };
-
-    assert_eq!(
-        list_args.team_selection.requested_team_uid(),
-        Some("team_uid00000000000123")
-    );
 }
 
 #[test]
@@ -1445,53 +1347,6 @@ fn agent_create_accepts_prompt() {
 }
 
 #[test]
-fn agent_list_accepts_team_selection() {
-    let parsed = Args::try_parse_from(["warp", "agent", "list", "--team=team-123"]).unwrap();
-    let Some(Command::CommandLine(boxed)) = parsed.command else {
-        panic!("Expected a CLI command");
-    };
-    let CliCommand::Agent(AgentCommand::List(args)) = boxed.as_ref() else {
-        panic!("Expected `agent list` command");
-    };
-
-    assert_eq!(args.team_selection.requested_team_uid(), Some("team-123"));
-}
-
-#[test]
-fn agent_create_accepts_team_selection() {
-    let parsed = Args::try_parse_from([
-        "warp",
-        "agent",
-        "create",
-        "--name",
-        "agent",
-        "--team=team-123",
-    ])
-    .unwrap();
-    let Some(Command::CommandLine(boxed)) = parsed.command else {
-        panic!("Expected a CLI command");
-    };
-    let CliCommand::Agent(AgentCommand::Create(args)) = boxed.as_ref() else {
-        panic!("Expected `agent create` command");
-    };
-
-    assert_eq!(args.team_selection.requested_team_uid(), Some("team-123"));
-}
-
-#[test]
-fn agent_skills_accepts_team_selection() {
-    let parsed = Args::try_parse_from(["warp", "agent", "skills", "--team=team-123"]).unwrap();
-    let Some(Command::CommandLine(boxed)) = parsed.command else {
-        panic!("Expected a CLI command");
-    };
-    let CliCommand::Agent(AgentCommand::Skills(args)) = boxed.as_ref() else {
-        panic!("Expected `agent skills` command");
-    };
-
-    assert_eq!(args.team_selection.requested_team_uid(), Some("team-123"));
-}
-
-#[test]
 fn agent_update_rejects_remove_all_secret_deltas() {
     let result = Args::try_parse_from([
         "warp",
@@ -2057,53 +1912,6 @@ fn integration_update_accepts_mcp_json_and_remove_mcp() {
     assert_eq!(args.remove_mcp, vec!["existing".to_string()]);
 }
 
-/// `--team` predates taking a uid, so a detached value must still reach the positional it
-/// always did rather than being read as the team.
-#[test]
-fn secret_delete_bare_team_leaves_the_name_positional_alone() {
-    warp_core::features::mark_initialized();
-
-    let args = Args::try_parse_from(["warp", "secret", "delete", "--team", "my-secret"]).unwrap();
-
-    let Some(Command::CommandLine(boxed_cmd)) = args.command else {
-        panic!("Expected `warp secret delete` command");
-    };
-    let CliCommand::Secret(SecretCommand::Delete(delete_args)) = boxed_cmd.as_ref() else {
-        panic!("Expected `warp secret delete` command");
-    };
-
-    assert_eq!(delete_args.name, "my-secret");
-    assert!(delete_args.scope.is_team());
-    assert!(delete_args.scope.requested_team_uid().is_none());
-}
-
-#[test]
-fn secret_delete_accepts_team_uid_alongside_the_name_positional() {
-    warp_core::features::mark_initialized();
-
-    let args = Args::try_parse_from([
-        "warp",
-        "secret",
-        "delete",
-        "--team=team_uid00000000000123",
-        "my-secret",
-    ])
-    .unwrap();
-
-    let Some(Command::CommandLine(boxed_cmd)) = args.command else {
-        panic!("Expected `warp secret delete` command");
-    };
-    let CliCommand::Secret(SecretCommand::Delete(delete_args)) = boxed_cmd.as_ref() else {
-        panic!("Expected `warp secret delete` command");
-    };
-
-    assert_eq!(delete_args.name, "my-secret");
-    assert_eq!(
-        delete_args.scope.requested_team_uid(),
-        Some("team_uid00000000000123")
-    );
-}
-
 #[test]
 fn environment_image_list_parses() {
     let args = Args::try_parse_from(["warp", "environment", "image", "list"]).unwrap();
@@ -2117,41 +1925,6 @@ fn environment_image_list_parses() {
 
     assert!(matches!(image_cmd, ImageCommand::List));
 }
-fn parse_environment_list(args: &[&str]) -> crate::scope::ObjectScope {
-    let full_args = std::iter::once("warp")
-        .chain(["environment", "list"])
-        .chain(args.iter().copied());
-    let args = Args::try_parse_from(full_args).expect("environment list args should parse");
-
-    let Some(Command::CommandLine(boxed_cmd)) = args.command else {
-        panic!("Expected `warp environment list` command");
-    };
-    let CliCommand::Environment(EnvironmentCommand::List { scope }) = boxed_cmd.as_ref() else {
-        panic!("Expected `warp environment list` command");
-    };
-    scope.clone()
-}
-
-#[test]
-fn environment_list_parses_scope_filters() {
-    let all = parse_environment_list(&[]);
-    let sole_team = parse_environment_list(&["--team"]);
-    let explicit_team = parse_environment_list(&["--team=123"]);
-    let personal = parse_environment_list(&["--personal"]);
-
-    assert_eq!(all.team_selection.team, None);
-    assert!(!all.personal);
-    assert_eq!(sole_team.team_selection.team, Some(None));
-    assert!(!sole_team.personal);
-    assert_eq!(
-        explicit_team.team_selection.team,
-        Some(Some("123".to_string()))
-    );
-    assert!(!explicit_team.personal);
-    assert_eq!(personal.team_selection.team, None);
-    assert!(personal.personal);
-}
-
 #[test]
 fn environment_list_rejects_team_and_personal_selection() {
     assert!(
@@ -3019,59 +2792,6 @@ fn secret_create_codex_api_key_parses_minimal() {
     assert!(api_key_args.common.description.is_none());
     assert!(api_key_args.value.value_file.is_none());
     assert!(api_key_args.base_url.is_none());
-}
-
-#[test]
-fn secret_create_codex_api_key_accepts_base_url_and_value_file() {
-    warp_core::features::mark_initialized();
-
-    let args = Args::try_parse_from([
-        "warp",
-        "secret",
-        "create",
-        "codex",
-        "api-key",
-        "my-openai-key",
-        "--value-file",
-        "key.txt",
-        "--base-url",
-        "https://us.api.openai.com/v1",
-        "--description",
-        "OpenAI key for Codex",
-        "--team",
-    ])
-    .unwrap();
-
-    let Some(Command::CommandLine(boxed_cmd)) = args.command else {
-        panic!("Expected `warp secret create codex api-key` command");
-    };
-    let CliCommand::Secret(SecretCommand::Create(create_args)) = boxed_cmd.as_ref() else {
-        panic!("Expected `warp secret create` command");
-    };
-    let Some(CreateProvider::Codex(codex)) = &create_args.provider else {
-        panic!("Expected `codex` provider subcommand");
-    };
-    let CodexMethod::ApiKey(api_key_args) = &codex.method;
-
-    assert_eq!(api_key_args.common.name, "my-openai-key");
-    assert_eq!(
-        api_key_args.common.description.as_deref(),
-        Some("OpenAI key for Codex")
-    );
-    assert!(api_key_args.common.scope.is_team());
-    assert!(!api_key_args.common.scope.personal);
-    assert_eq!(
-        api_key_args
-            .value
-            .value_file
-            .as_ref()
-            .and_then(|p| p.to_str()),
-        Some("key.txt")
-    );
-    assert_eq!(
-        api_key_args.base_url.as_deref(),
-        Some("https://us.api.openai.com/v1")
-    );
 }
 
 #[test]

@@ -1,20 +1,6 @@
 use warp_graphql::queries::execution_config::ExecutionRepositoryRef;
 
 use super::*;
-use crate::workspaces::user_workspaces::TeamScope;
-
-#[test]
-fn execution_scope_uses_configuration_team_uid() {
-    let team_id = ServerId::from(7);
-    assert_eq!(
-        team_scope(Some(&cynic::Id::new(team_id.to_string())))
-            .unwrap()
-            .team_uid(),
-        Some(team_id)
-    );
-    assert_eq!(team_scope(None).unwrap().team_uid(), None);
-    assert!(team_scope(Some(&cynic::Id::new("invalid-uid"))).is_err());
-}
 
 #[test]
 fn execution_mcp_config_preserves_literal_environment_and_headers() {

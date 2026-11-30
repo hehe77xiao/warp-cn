@@ -3,8 +3,6 @@ use std::path::PathBuf;
 
 use clap::{Args, Subcommand, ValueEnum};
 
-use crate::scope::ObjectScope;
-
 /// Secret-related subcommands.
 #[derive(Debug, Clone, Subcommand)]
 pub enum SecretCommand {
@@ -56,9 +54,6 @@ pub struct CreateSecretArgs {
     /// Description of the secret.
     #[arg(long = "description", short = 'd')]
     pub description: Option<String>,
-
-    #[clap(flatten)]
-    pub scope: ObjectScope,
 }
 
 /// Provider-specific secret creation subcommands.
@@ -103,9 +98,6 @@ pub struct CommonSecretCreateArgs {
     /// Description of the secret.
     #[arg(long = "description", short = 'd')]
     pub description: Option<String>,
-
-    #[clap(flatten)]
-    pub scope: ObjectScope,
 }
 
 /// Arguments for creating an Anthropic API key secret.
@@ -224,9 +216,6 @@ pub struct DeleteSecretArgs {
     /// Delete without asking for confirmation.
     #[arg(long, default_value_t = false)]
     pub force: bool,
-
-    #[clap(flatten)]
-    pub scope: ObjectScope,
 }
 
 #[derive(Debug, Clone, Args)]
@@ -243,16 +232,10 @@ pub struct UpdateSecretArgs {
     /// New description for the secret. If omitted, the description is not changed.
     #[arg(long = "description", short = 'd')]
     pub description: Option<String>,
-
-    #[clap(flatten)]
-    pub scope: ObjectScope,
 }
 
 #[derive(Debug, Clone, Args)]
-pub struct ListSecretsArgs {
-    #[clap(flatten)]
-    pub scope: ObjectScope,
-}
+pub struct ListSecretsArgs {}
 
 #[derive(Debug, Clone, Args)]
 pub struct ValueArgs {

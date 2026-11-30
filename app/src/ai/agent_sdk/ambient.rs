@@ -10,7 +10,6 @@ use futures::{StreamExt, future};
 use serde::{Deserialize, Serialize};
 use warp_cli::agent::{Harness, OutputFormat, Prompt, RunCloudArgs};
 use warp_cli::json_filter::JsonOutput;
-use warp_cli::scope::TeamSelection;
 use warp_cli::task::{
     ArtifactTypeArg, ExecutionLocationArg, ListTasksArgs, MessageCommand, MessageDeliveredArgs,
     MessageListArgs, MessageReadArgs, MessageSendArgs, MessageWatchArgs, RunSortByArg,
@@ -80,14 +79,7 @@ pub fn list_ambient_agent_tasks(
     let json_output = args.json_output.clone();
     let output_format = global_options.output_format;
     runner.update(ctx, |runner, ctx| {
-        runner.list_tasks(
-            args.team_selection,
-            args.limit,
-            filter,
-            output_format,
-            json_output,
-            ctx,
-        )
+        runner.list_tasks(args.limit, filter, output_format, json_output, ctx)
     })
 }
 
@@ -675,7 +667,6 @@ impl AmbientAgentRunner {
 
     fn list_tasks(
         &self,
-        team_selection: TeamSelection,
         limit: i32,
         filter: TaskListFilter,
         output_format: OutputFormat,
@@ -689,7 +680,6 @@ impl AmbientAgentRunner {
                 return;
             }
             runner.list_tasks_after_workspace_refresh(
-                team_selection,
                 limit,
                 filter,
                 output_format,
@@ -703,7 +693,6 @@ impl AmbientAgentRunner {
 
     fn list_tasks_after_workspace_refresh(
         &self,
-        team_selection: TeamSelection,
         limit: i32,
         filter: TaskListFilter,
         output_format: OutputFormat,

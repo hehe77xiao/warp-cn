@@ -9,7 +9,6 @@ use serde::Serialize;
 use warp_cli::GlobalOptions;
 use warp_cli::agent::OutputFormat;
 use warp_cli::environment::{EnvironmentCommand, ImageCommand};
-use warp_cli::scope::ObjectScope;
 use warp_graphql::object::SpaceType;
 use warp_graphql::queries::get_oauth_connect_tx_status::OauthConnectTxStatus;
 use warp_graphql::queries::list_warp_dev_images::{
@@ -67,8 +66,8 @@ pub fn run(
 ) -> anyhow::Result<()> {
     let runner = ctx.add_singleton_model(|_ctx| EnvironmentCommandRunner);
     match command {
-        EnvironmentCommand::List { scope } => {
-            runner.update(ctx, |runner, ctx| runner.list(global_options, scope, ctx));
+        EnvironmentCommand::List {} => {
+            runner.update(ctx, |runner, ctx| runner.list(global_options, ctx));
             Ok(())
         }
         EnvironmentCommand::Create {
@@ -77,20 +76,11 @@ pub fn run(
             docker_image,
             repo,
             setup_command,
-            scope,
         } => {
             let repos = parse_repos(repo)?;
 
             runner.update(ctx, |runner, ctx| {
-                runner.create(
-                    name,
-                    description,
-                    docker_image,
-                    repos,
-                    setup_command,
-                    scope,
-                    ctx,
-                )
+                runner.create(name, description, docker_image, repos, setup_command, ctx)
             });
             Ok(())
         }
@@ -190,12 +180,7 @@ impl EnvironmentCommandRunner {
         });
     }
 
-    fn list(
-        &self,
-        global_options: GlobalOptions,
-        scope: ObjectScope,
-        ctx: &mut ModelContext<Self>,
-    ) {
+    fn list(&self, global_options: GlobalOptions, ctx: &mut ModelContext<Self>) {
         let refresh_future = super::common::refresh_workspace_metadata(ctx);
         let warp_drive_sync_future = super::common::refresh_warp_drive(ctx);
         let setup_future = future::try_join(refresh_future, warp_drive_sync_future);
@@ -445,19 +430,10 @@ impl EnvironmentCommandRunner {
         docker_image: Option<String>,
         github_repos: Vec<GithubRepo>,
         setup_commands: Vec<String>,
-        scope: warp_cli::scope::ObjectScope,
         ctx: &mut ModelContext<Self>,
     ) {
         if let Some(image) = docker_image {
-            Self::create_with_image(
-                name,
-                description,
-                image,
-                github_repos,
-                setup_commands,
-                scope,
-                ctx,
-            );
+            Self::create_with_image(name, description, image, github_repos, setup_commands, ctx);
         } else {
             Self::prompt_for_docker_image(
                 move |image, ctx| {
@@ -467,7 +443,6 @@ impl EnvironmentCommandRunner {
                         image,
                         github_repos,
                         setup_commands,
-                        scope,
                         ctx,
                     );
                 },
@@ -483,7 +458,6 @@ impl EnvironmentCommandRunner {
         docker_image: String,
         github_repos: Vec<GithubRepo>,
         setup_commands: Vec<String>,
-        scope: warp_cli::scope::ObjectScope,
         ctx: &mut ModelContext<Self>,
     ) {
         let initial_sync = UpdateManager::as_ref(ctx)
@@ -511,7 +485,6 @@ impl EnvironmentCommandRunner {
                         github_repos,
                         docker_image,
                         setup_commands,
-                        scope,
                         ctx,
                     );
                 },
@@ -746,7 +719,6 @@ impl EnvironmentCommandRunner {
         github_repos: Vec<GithubRepo>,
         docker_image: String,
         setup_commands: Vec<String>,
-        scope: ObjectScope,
         ctx: &mut ModelContext<Self>,
     ) {
         let environment = AmbientAgentEnvironment::new(

@@ -1,7 +1,5 @@
 use clap::{ArgAction, ArgGroup, Args, Subcommand};
 
-use crate::scope::ObjectScope;
-
 /// Maximum length for environment descriptions.
 const MAX_DESCRIPTION_LENGTH: usize = 240;
 
@@ -28,14 +26,10 @@ fn validate_runner_uid(s: &str) -> Result<String, String> {
 
 /// Environment-related subcommands.
 #[derive(Debug, Clone, Subcommand)]
-#[command(group(ArgGroup::new("scope").required(false)))]
 #[command(visible_alias = "e")]
 pub enum EnvironmentCommand {
     /// List cloud environments.
-    List {
-        #[command(flatten)]
-        scope: ObjectScope,
-    },
+    List {},
     /// Manage base images for cloud environments.
     #[command(subcommand)]
     Image(ImageCommand),
@@ -57,9 +51,6 @@ pub enum EnvironmentCommand {
         /// Accept multiple setup command args to be run after cloning
         #[arg(long = "setup-command", short = 'c', action = ArgAction::Append)]
         setup_command: Vec<String>,
-
-        #[command(flatten)]
-        scope: ObjectScope,
     },
     /// Delete a cloud environment.
     Delete {

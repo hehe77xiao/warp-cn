@@ -33,34 +33,6 @@ fn parse_create(argv: &[&str]) -> CreateSecretArgs {
 }
 
 #[test]
-fn list_accepts_explicit_team_uid() {
-    let args = parse_list(&["list", "--team=team-uid"]);
-    assert_eq!(args.scope.requested_team_uid(), Some("team-uid"));
-}
-
-#[test]
-fn list_accepts_bare_team_selection() {
-    let args = parse_list(&["list", "--team"]);
-    assert!(args.scope.is_team());
-    assert_eq!(args.scope.requested_team_uid(), None);
-}
-
-#[test]
-fn list_accepts_no_team_flag() {
-    let args = parse_list(&["list"]);
-    assert!(!args.scope.is_team());
-    assert!(!args.scope.personal);
-}
-
-#[test]
-fn list_accepts_personal_scope() {
-    let args = parse_list(&["list", "--personal"]);
-
-    assert!(args.scope.personal);
-    assert!(!args.scope.is_team());
-}
-
-#[test]
 fn create_docker_registry_parses_minimal() {
     let args = parse_create(&["create", "docker-registry", "my-registry"]);
     let Some(CreateProvider::DockerRegistry(docker_registry)) = &args.provider else {
