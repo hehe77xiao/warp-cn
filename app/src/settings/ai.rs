@@ -639,49 +639,6 @@ settings::macros::implement_setting_for_enum!(
     description: "Controls how child-agent messages are displayed.",
 );
 
-/// Unit for GUI usage and spend displays.
-#[derive(
-    Default,
-    Debug,
-    serde::Serialize,
-    serde::Deserialize,
-    PartialEq,
-    Copy,
-    Clone,
-    EnumIter,
-    schemars::JsonSchema,
-    settings_value::SettingsValue,
-)]
-#[schemars(
-    description = "Which unit the GUI's usage/spend displays show: credits or dollars.",
-    rename_all = "snake_case"
-)]
-pub enum UsageDisplayUnit {
-    #[default]
-    Credits,
-    Dollars,
-}
-
-settings::macros::implement_setting_for_enum!(
-    UsageDisplayUnit,
-    AISettings,
-    SupportedPlatforms::ALL,
-    SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-    surface: settings::SettingSurfaces::GUI,
-    private: false,
-    toml_path: "agents.warp_agent.other.usage_display_unit",
-    description: "Which unit the GUI's usage/spend displays show: credits or dollars.",
-);
-
-impl UsageDisplayUnit {
-    pub fn display_name(&self) -> &'static str {
-        match self {
-            UsageDisplayUnit::Credits => "Credits",
-            UsageDisplayUnit::Dollars => "Dollars",
-        }
-    }
-}
-
 /// One configurable item in the Warp Agent CLI statusline.
 #[derive(
     Debug,
@@ -1493,7 +1450,6 @@ define_settings_group!(AISettings, settings: [
         max_table_depth: 2,
         description: "Custom inference endpoint definitions.",
     }
-    usage_display_unit: UsageDisplayUnit,
     // Ordered visibility configuration for the TUI's bottom statusline.
     // TUI-only and local so separate devices can use different terminal layouts.
     tui_statusline: TuiStatusline {

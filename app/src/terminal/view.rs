@@ -7184,10 +7184,6 @@ impl TerminalView {
             lines_added: tool_usage.apply_file_diff_stats.lines_added,
             lines_removed: tool_usage.apply_file_diff_stats.lines_removed,
             commands_executed: tool_usage.run_command_stats.commands_executed,
-            total_cost_in_cents: conversation.usage_totals().total_cost_in_cents(),
-            cost_in_cents_for_last_block: conversation
-                .charged_usage_for_last_block()
-                .map(|usage| usage.total_cost_in_cents()),
         };
 
         let timing_info = TimingInfo {

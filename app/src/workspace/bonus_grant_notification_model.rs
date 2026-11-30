@@ -4,11 +4,9 @@ use chrono::{Duration, Utc};
 use warp_core::settings::Setting;
 use warpui::{Entity, ModelContext, SingletonEntity};
 
-use crate::ai::blocklist::view_util::{format_dollars, usage_display_unit};
 use crate::ai::request_usage_model::{
     AIRequestUsageModel, AIRequestUsageModelEvent, BonusGrant, BonusGrantScope,
 };
-use crate::settings::UsageDisplayUnit;
 use crate::terminal::general_settings::GeneralSettings;
 
 pub struct BonusGrantNotificationModel {
@@ -45,7 +43,6 @@ impl BonusGrantNotificationModel {
     fn check_for_new_bonus_grants(&mut self, ctx: &mut ModelContext<Self>) {
         let usage_model = AIRequestUsageModel::as_ref(ctx);
         let bonus_grants = usage_model.bonus_grants();
-        let unit = usage_display_unit();
 
         let shown_grants = GeneralSettings::as_ref(ctx)
             .bonus_grants_shown
@@ -79,7 +76,7 @@ impl BonusGrantNotificationModel {
             let message = if let Some(user_facing_message) = &grant.user_facing_message {
                 user_facing_message.clone()
             } else {
-                Self::format_generic_grant_message(grant, unit)
+                Self::format_generic_grant_message(grant)
             };
 
             let grant_key = Self::create_grant_key(grant);
@@ -107,28 +104,16 @@ impl BonusGrantNotificationModel {
         }
     }
 
-    /// Describes a grant in dollars when displaying in dollars and the grant carries a dollar
-    /// value, otherwise in credits.
-    fn format_generic_grant_message(grant: &BonusGrant, unit: UsageDisplayUnit) -> String {
+    fn format_generic_grant_message(grant: &BonusGrant) -> String {
         let scope_text = match grant.scope {
             BonusGrantScope::User => "account",
             BonusGrantScope::Team(_) => "team",
             BonusGrantScope::Workspace(_) => "workspace",
         };
-        let usage_cents_granted = match unit {
-            UsageDisplayUnit::Dollars => grant.usage_cents_granted,
-            UsageDisplayUnit::Credits => None,
-        };
-        match usage_cents_granted {
-            Some(cents) => format!(
-                "{} has been added to your {scope_text}.",
-                format_dollars(cents as f32)
-            ),
-            None => format!(
-                "{} Reload Credits have been added to your {scope_text}.",
-                grant.request_credits_granted
-            ),
-        }
+        format!(
+            "{} Reload Credits have been added to your {scope_text}.",
+            grant.request_credits_granted
+        )
     }
 
     fn create_grant_key(grant: &BonusGrant) -> String {

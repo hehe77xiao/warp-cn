@@ -43,7 +43,6 @@ use super::settings_page::{
 };
 use super::{SettingsAction, SettingsSection, ToggleSettingActionPair, flags};
 use crate::ai::blocklist::BlocklistAIPermissions;
-use crate::ai::blocklist::view_util::{format_dollars, usage_display_unit};
 use crate::ai::execution_profiles::model_menu_items::{
     CollapsedModelVariants, available_model_menu_items,
 };
@@ -71,7 +70,7 @@ use crate::server::telemetry::AutonomySettingToggleSource;
 use crate::settings::{
     AISettings, AISettingsChangedEvent, AgentModeCodingPermissionsType,
     AgentModeCommandExecutionDenylist, AgentModeCommandExecutionPredicate, CodeSettings,
-    CodebaseContextEnabled, UsageDisplayUnit,
+    CodebaseContextEnabled,
 };
 use crate::terminal::session_settings::{SessionSettings, SessionSettingsChangedEvent};
 use crate::ui_components::blended_colors;
@@ -1891,47 +1890,12 @@ fn render_ai_list(
         .finish()
 }
 
-/// The dollar values of the allowance's credit figures, when displaying in dollars.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct AllowanceCents {
-    used: f64,
-    limit: f64,
-}
-
-/// The current user's allowance in cents: when displaying in dollars and the server supplied
-/// both figures. Unlimited subjects keep the credit display.
-fn allowance_cents(
-    unit: UsageDisplayUnit,
-    is_unlimited: bool,
-    usage_cents_used: Option<f64>,
-    included_usage_cents: Option<f64>,
-) -> Option<AllowanceCents> {
-    match unit {
-        UsageDisplayUnit::Credits => None,
-        UsageDisplayUnit::Dollars if is_unlimited => None,
-        UsageDisplayUnit::Dollars => Some(AllowanceCents {
-            used: usage_cents_used?,
-            limit: included_usage_cents?,
-        }),
-    }
-}
-
-/// Formats the allowance's `used/limit` figure, in dollars when available and otherwise in
-/// credits.
-fn format_allowance_count(
-    used: usize,
-    limit: usize,
-    is_unlimited: bool,
-    allowance_cents: Option<AllowanceCents>,
-) -> String {
-    match (is_unlimited, allowance_cents) {
-        (true, _) => "Unlimited".to_string(),
-        (false, Some(cents)) => format!(
-            "{}/{}",
-            format_dollars(cents.used as f32),
-            format_dollars(cents.limit as f32)
-        ),
-        (false, None) => format!("{used}/{limit}"),
+/// Formats the allowance's `used/limit` figure.
+fn format_allowance_count(used: usize, limit: usize, is_unlimited: bool) -> String {
+    if is_unlimited {
+        "Unlimited".to_string()
+    } else {
+        format!("{used}/{limit}")
     }
 }
 
@@ -1952,7 +1916,6 @@ impl UsageWidget {
         used: usize,
         limit: usize,
         is_unlimited: bool,
-        allowance_cents: Option<AllowanceCents>,
         workspace_is_delinquent_due_to_payment_issue: bool,
         appearance: &Appearance,
     ) -> Box<dyn warpui::Element> {
@@ -1973,7 +1936,7 @@ impl UsageWidget {
         let request_count_label = if workspace_is_delinquent_due_to_payment_issue {
             "Restricted due to billing issue".to_string()
         } else {
-            format_allowance_count(used, limit, is_unlimited, allowance_cents)
+            format_allowance_count(used, limit, is_unlimited)
         };
 
         row.add_child(
@@ -2016,7 +1979,6 @@ impl UsageWidget {
         used: usize,
         limit: usize,
         is_unlimited: bool,
-        allowance_cents: Option<AllowanceCents>,
         workspace_is_delinquent_due_to_payment_issue: bool,
         appearance: &Appearance,
     ) -> Box<dyn warpui::Element> {
@@ -2026,7 +1988,6 @@ impl UsageWidget {
                 used,
                 limit,
                 is_unlimited,
-                allowance_cents,
                 workspace_is_delinquent_due_to_payment_issue,
                 appearance,
             ));
@@ -2145,29 +2106,17 @@ impl SettingsWidget for UsageWidget {
         .with_padding_bottom(HEADER_PADDING)
         .finish();
 
-        let allowance_cents = allowance_cents(
-            usage_display_unit(),
-            ai_request_usage_model.is_unlimited(),
-            ai_request_usage_model.usage_cents_used(),
-            ai_request_usage_model.included_usage_cents(),
-        );
-        let (header, unit) = if allowance_cents.is_some() {
-            ("Usage", "usage")
-        } else {
-            ("Credits", "credits")
-        };
         let request_limit_description = format!(
-            "This is the {} limit of AI {unit} for your account.",
+            "This is the {} limit of AI credits for your account.",
             ai_request_usage_model.refresh_duration_to_string()
         );
 
         let request_usage_row = self.render_ai_usage_limit_row(
-            header,
+            "Credits",
             request_limit_description,
             ai_request_usage_model.requests_used(),
             ai_request_usage_model.request_limit(),
             ai_request_usage_model.is_unlimited(),
-            allowance_cents,
             workspace_is_delinquent_due_to_payment_issue,
             appearance,
         );

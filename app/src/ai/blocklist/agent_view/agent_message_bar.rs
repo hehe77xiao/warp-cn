@@ -23,7 +23,6 @@ use crate::ai::blocklist::agent_view::zero_state_block::render_ambient_credits_b
 use crate::ai::blocklist::agent_view::{
     AgentViewController, AgentViewControllerEvent, is_in_cloud_context,
 };
-use crate::ai::blocklist::view_util::usage_display_unit;
 use crate::ai::blocklist::{
     BlocklistAIContextEvent, BlocklistAIContextModel, BlocklistAIHistoryEvent,
     BlocklistAIInputEvent, BlocklistAIInputModel, ai_brand_color,
@@ -35,7 +34,7 @@ use crate::ai::request_usage_model::{
     AIRequestUsageModel, AIRequestUsageModelEvent, AMBIENT_AGENT_TRIAL_CREDIT_THRESHOLD,
 };
 use crate::search::slash_command_menu::static_commands::commands;
-use crate::settings::{AISettings, AISettingsChangedEvent, UsageDisplayUnit};
+use crate::settings::AISettings;
 use crate::terminal::input::buffer_model::{InputBufferModel, InputBufferUpdateEvent};
 use crate::terminal::input::message_bar::attached_context::{
     AttachedBlocksMessageProducer, AttachedContextArgs, AttachedTextSelectionMessageProducer,
@@ -240,12 +239,6 @@ impl AgentMessageBar {
                 ctx.notify();
             }
         });
-        ctx.subscribe_to_model(&AISettings::handle(ctx), |_, _, event, ctx| {
-            if matches!(event, AISettingsChangedEvent::UsageDisplayUnit { .. }) {
-                ctx.notify();
-            }
-        });
-
         Self {
             agent_view_controller,
             ephemeral_message_model,
@@ -380,15 +373,8 @@ impl View for AgentMessageBar {
                         && !request_usage_model.is_ambient_credits_banner_dismissed()
                 })
                 .map(|credits| {
-                    let usage_cents = match usage_display_unit() {
-                        UsageDisplayUnit::Dollars => {
-                            request_usage_model.ambient_only_usage_cents_remaining()
-                        }
-                        UsageDisplayUnit::Credits => None,
-                    };
                     render_ambient_credits_banner(
                         credits,
-                        usage_cents,
                         self.mouse_states.ambient_credits_banner_close.clone(),
                         AgentMessageBarAction::DismissAmbientCreditsBanner,
                         app,

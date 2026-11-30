@@ -19,7 +19,6 @@ use crate::ai::AIRequestUsageModel;
 use crate::ai::agent::{
     ChatGPTSubscriptionErrorAction, ChatGPTSubscriptionErrorActionKind, RenderableAIError,
 };
-use crate::settings::UsageDisplayUnit;
 use crate::themes::theme::{AnsiColorIdentifier, Fill, WarpTheme};
 use crate::ui_components::icons::Icon;
 use crate::workspaces::user_workspaces::UserWorkspaces;
@@ -353,45 +352,6 @@ pub fn format_credits(credits: f32) -> String {
     }
 }
 
-/// Formats a US-cent amount as dollars without rounding a positive charge down to zero.
-pub fn format_dollars(cost_in_cents: f32) -> String {
-    // Accumulated costs can produce negative zero, which would otherwise render as `$-0.00`.
-    let cost_in_cents = if cost_in_cents == 0.0 {
-        0.0
-    } else {
-        cost_in_cents
-    };
-    let dollars = cost_in_cents / 100.0;
-    if cost_in_cents > 0.0 && dollars < 0.01 {
-        "<$0.01".to_string()
-    } else {
-        format!("${dollars:.2}")
-    }
-}
-
-/// The unit the viewer's usage, balances and purchases display in. A tier that charges usage in
-/// cents is a cloud-platform plan signal this build never receives, so the answer is always
-/// credits.
-pub fn usage_display_unit() -> UsageDisplayUnit {
-    UsageDisplayUnit::Credits
-}
-
-/// Resolves the unit one usage figure is displayed in; see [`usage_display_unit`].
-pub fn effective_usage_unit() -> UsageDisplayUnit {
-    usage_display_unit()
-}
-
-/// Formats a usage figure in `unit`. Dollars fall back to the plain credits string when no cents
-/// figure exists.
-pub fn format_usage(credits: f32, cost_in_cents: Option<f32>, unit: UsageDisplayUnit) -> String {
-    match (unit, cost_in_cents) {
-        (UsageDisplayUnit::Dollars, Some(cost_in_cents)) => format_dollars(cost_in_cents),
-        (UsageDisplayUnit::Dollars, None) | (UsageDisplayUnit::Credits, _) => {
-            format_credits(credits)
-        }
-    }
-}
-
 #[derive(Clone, Copy)]
 pub enum UsageLabelKind {
     LastResponse,
@@ -400,29 +360,13 @@ pub enum UsageLabelKind {
     DetailsPanel,
 }
 
-/// Matches the label to the unit [`format_usage`] will render.
-pub fn usage_label(
-    kind: UsageLabelKind,
-    cost_in_cents: Option<f32>,
-    unit: UsageDisplayUnit,
-) -> String {
-    let unit = match (unit, cost_in_cents) {
-        (UsageDisplayUnit::Dollars, Some(_)) => UsageDisplayUnit::Dollars,
-        (UsageDisplayUnit::Dollars, None) | (UsageDisplayUnit::Credits, _) => {
-            UsageDisplayUnit::Credits
+/// The label that pairs with the credits figure [`format_credits`] renders.
+pub fn usage_label(kind: UsageLabelKind) -> String {
+    let base = match kind {
+        UsageLabelKind::DetailsPanel => "Credits used",
+        UsageLabelKind::LastResponse | UsageLabelKind::Total | UsageLabelKind::Plain => {
+            "Credits spent"
         }
-    };
-    let base = match (kind, unit) {
-        (UsageLabelKind::DetailsPanel, UsageDisplayUnit::Credits) => "Credits used",
-        (UsageLabelKind::DetailsPanel, UsageDisplayUnit::Dollars) => "Usage",
-        (
-            UsageLabelKind::LastResponse | UsageLabelKind::Total | UsageLabelKind::Plain,
-            UsageDisplayUnit::Credits,
-        ) => "Credits spent",
-        (
-            UsageLabelKind::LastResponse | UsageLabelKind::Total | UsageLabelKind::Plain,
-            UsageDisplayUnit::Dollars,
-        ) => "Usage charged",
     };
     let suffix = match kind {
         UsageLabelKind::LastResponse => " (last response)",

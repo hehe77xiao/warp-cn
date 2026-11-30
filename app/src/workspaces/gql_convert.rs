@@ -389,7 +389,6 @@ impl From<&gql_usage::ConversationUsage> for ConversationUsageInfo {
     fn from(gql: &gql_usage::ConversationUsage) -> Self {
         let usage_metadata =
             persistence::model::ConversationUsageMetadata::from(&gql.usage_metadata);
-        let total_cost_in_cents = usage_metadata.billed_cost_in_cents();
         let persistence::model::ConversationUsageMetadata {
             credits_spent,
             platform_credits_spent,
@@ -411,9 +410,6 @@ impl From<&gql_usage::ConversationUsage> for ConversationUsageInfo {
             lines_added: tool.apply_file_diff_stats.lines_added,
             lines_removed: tool.apply_file_diff_stats.lines_removed,
             commands_executed: tool.run_command_stats.commands_executed,
-            total_cost_in_cents,
-            // The settings usage-history query carries no per-block breakdown.
-            cost_in_cents_for_last_block: None,
         }
     }
 }

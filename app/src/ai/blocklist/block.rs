@@ -1225,8 +1225,7 @@ impl AIBlock {
                     ctx.notify();
                 }
                 AISettingsChangedEvent::ThinkingDisplayMode { .. }
-                | AISettingsChangedEvent::OrchestrationMessageDisplayMode { .. }
-                | AISettingsChangedEvent::UsageDisplayUnit { .. } => {
+                | AISettingsChangedEvent::OrchestrationMessageDisplayMode { .. } => {
                     ctx.notify();
                 }
                 _ => {}

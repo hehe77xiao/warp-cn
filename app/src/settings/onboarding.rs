@@ -4,12 +4,12 @@ use settings::Setting as _;
 use warp_errors::report_if_error;
 use warpui::{AppContext, SingletonEntity as _};
 
+use crate::settings::{AISettings, CodeSettings};
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::ai::execution_profiles::{ActionPermission, WriteToPtyPermission};
 use crate::plan::policy;
 use crate::settings::ai::DefaultSessionMode;
 use crate::settings::warp_drive_settings::WarpDriveSettings;
-use crate::settings::{AISettings, CodeSettings, UsageDisplayUnit};
 use crate::workspace::tab_settings::TabSettings;
 use crate::workspaces::user_workspaces::TeamContextForOperation;
 use crate::workspaces::workspace::FtueAccountClass;
@@ -30,17 +30,6 @@ pub(crate) fn apply_account_first_onboarding_settings(
             FtueAccountClass::Paid | FtueAccountClass::FreeIcp | FtueAccountClass::FreeStandard,
         ) => true,
     };
-
-    // Preserve an existing account's synced preference on a new device.
-    if account_class.is_some() && is_new_account {
-        AISettings::handle(app).update(app, |settings, ctx| {
-            report_if_error!(
-                settings
-                    .usage_display_unit
-                    .set_value(UsageDisplayUnit::Dollars, ctx)
-            );
-        });
-    }
 
     match selected_settings {
         SelectedSettings::AgentDrivenDevelopment {

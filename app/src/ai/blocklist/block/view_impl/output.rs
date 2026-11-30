@@ -104,8 +104,7 @@ use crate::ai::blocklist::keyboard_navigable_buttons::KeyboardNavigableButtons;
 use crate::ai::blocklist::secret_redaction::SecretRedactionState;
 use crate::ai::blocklist::usage::rollup::compute_orchestration_rollup;
 use crate::ai::blocklist::view_util::{
-    FAILED_OUTPUT_USAGE_NOTICE_TEXT, effective_usage_unit, format_usage,
-    should_show_failed_output_usage_notice,
+    FAILED_OUTPUT_USAGE_NOTICE_TEXT, format_credits, should_show_failed_output_usage_notice,
 };
 use crate::ai::blocklist::{AIBlockResponseRating, BlocklistAIActionModel, SuggestionChipView};
 use crate::ai::paths::shell_native_absolute_path;
@@ -3751,13 +3750,6 @@ fn render_usage_button(props: Props, app: &AppContext) -> Box<dyn Element> {
         .as_ref()
         .map(|r| r.total_credits)
         .unwrap_or_else(|| conversation.credits_spent());
-    // Only the rollup path (summed across sub-agents) has a matching
-    // aggregated cost figure; a non-orchestrator conversation's own dollar
-    // cost comes from its usage totals directly.
-    let headline_cost_in_cents = rollup
-        .as_ref()
-        .map(|r| r.total_cost_in_cents)
-        .unwrap_or_else(|| conversation.usage_totals().total_cost_in_cents());
     let has_any_usage = headline_credits > 0.0
         || conversation.credits_spent_for_last_block().is_some()
         || !conversation.token_usage().is_empty()
@@ -3776,7 +3768,7 @@ fn render_usage_button(props: Props, app: &AppContext) -> Box<dyn Element> {
     };
 
     let total_credits_spent = headline_credits;
-    let mut usage_text = usage_pill_text(total_credits_spent, headline_cost_in_cents);
+    let mut usage_text = usage_pill_text(total_credits_spent);
     if let Some(credits_spent_for_last_block) = conversation.credits_spent_for_last_block() {
         // Only show the credits spent for the last block if it is different from the total credits spent
         // and we spent a non-zero amount of credits for the last block.
@@ -3789,12 +3781,7 @@ fn render_usage_button(props: Props, app: &AppContext) -> Box<dyn Element> {
             // The last-block figure has no rollup equivalent: it stays
             // bound to the orchestrator's own last block, same as
             // `credits_spent_for_last_block` above.
-            let last_block_text = usage_pill_text(
-                credits_spent_for_last_block,
-                conversation
-                    .charged_usage_for_last_block()
-                    .map(|usage| usage.total_cost_in_cents()),
-            );
+            let last_block_text = usage_pill_text(credits_spent_for_last_block);
             usage_text = format!("{usage_text} (+{last_block_text})");
         }
     }
@@ -3888,9 +3875,9 @@ fn render_usage_button(props: Props, app: &AppContext) -> Box<dyn Element> {
     .finish()
 }
 
-/// One figure of the block footer's usage pill, in the unit resolved for it.
-fn usage_pill_text(credits: f32, cost_in_cents: Option<f32>) -> String {
-    format_usage(credits, cost_in_cents, effective_usage_unit())
+/// One figure of the block footer's usage pill.
+fn usage_pill_text(credits: f32) -> String {
+    format_credits(credits)
 }
 
 pub fn action_icon<V: View>(

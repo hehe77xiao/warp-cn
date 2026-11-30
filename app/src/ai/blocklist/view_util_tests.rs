@@ -2,7 +2,6 @@ use warpui::App;
 
 use super::*;
 use crate::ai::agent::ChatGPTSubscriptionErrorActionKind;
-use crate::settings::UsageDisplayUnit;
 
 fn chatgpt_subscription_error(actions: Vec<ChatGPTSubscriptionErrorAction>) -> RenderableAIError {
     RenderableAIError::ChatGPTSubscriptionError {
@@ -103,122 +102,21 @@ fn chatgpt_subscription_error_suppresses_usage_notice() {
 }
 
 #[test]
+fn usage_label_uses_credits_wording() {
+    assert_eq!(usage_label(UsageLabelKind::Plain), "Credits spent");
+    assert_eq!(
+        usage_label(UsageLabelKind::LastResponse),
+        "Credits spent (last response)"
+    );
+    assert_eq!(usage_label(UsageLabelKind::Total), "Credits spent (total)");
+    assert_eq!(usage_label(UsageLabelKind::DetailsPanel), "Credits used");
+}
+
+#[test]
 fn format_credits_never_rounds_a_real_charge_to_zero() {
     assert_eq!(format_credits(0.0), "0 credits");
     assert_eq!(format_credits(0.03), "<0.1 credits");
     assert_eq!(format_credits(0.1), "0.1 credits");
     assert_eq!(format_credits(1.0), "1 credit");
     assert_eq!(format_credits(2.5), "2.5 credits");
-}
-
-#[test]
-fn format_dollars_formats_zero_exactly() {
-    assert_eq!(format_dollars(0.0), "$0.00");
-    assert_eq!(format_dollars(-0.0), "$0.00");
-}
-
-#[test]
-fn format_dollars_floors_positive_sub_cent_amounts() {
-    assert_eq!(format_dollars(0.3), "<$0.01");
-}
-
-#[test]
-fn format_dollars_formats_one_cent_exactly() {
-    assert_eq!(format_dollars(1.0), "$0.01");
-}
-
-#[test]
-fn format_usage_floors_positive_sub_cent_dollar_amounts() {
-    assert_eq!(
-        format_usage(20.0, Some(0.4), UsageDisplayUnit::Dollars),
-        "<$0.01"
-    );
-}
-
-#[test]
-fn format_usage_uses_credits_unit() {
-    assert_eq!(
-        format_usage(20.0, Some(36.0), UsageDisplayUnit::Credits),
-        "20 credits"
-    );
-}
-
-#[test]
-fn format_usage_uses_dollars_unit() {
-    assert_eq!(
-        format_usage(20.0, Some(36.0), UsageDisplayUnit::Dollars),
-        "$0.36"
-    );
-}
-
-#[test]
-fn format_usage_falls_back_to_credits_when_dollars_unavailable() {
-    assert_eq!(
-        format_usage(20.0, None, UsageDisplayUnit::Dollars),
-        format_credits(20.0)
-    );
-}
-
-#[test]
-fn usage_label_uses_dollars_wording_when_unit_is_dollars() {
-    assert_eq!(
-        usage_label(UsageLabelKind::Plain, Some(36.0), UsageDisplayUnit::Dollars),
-        "Usage charged"
-    );
-    assert_eq!(
-        usage_label(
-            UsageLabelKind::LastResponse,
-            Some(36.0),
-            UsageDisplayUnit::Dollars
-        ),
-        "Usage charged (last response)"
-    );
-    assert_eq!(
-        usage_label(UsageLabelKind::Total, Some(36.0), UsageDisplayUnit::Dollars),
-        "Usage charged (total)"
-    );
-    assert_eq!(
-        usage_label(
-            UsageLabelKind::DetailsPanel,
-            Some(36.0),
-            UsageDisplayUnit::Dollars
-        ),
-        "Usage"
-    );
-}
-
-#[test]
-fn usage_label_uses_credits_wording_when_unit_is_credits() {
-    assert_eq!(
-        usage_label(UsageLabelKind::Plain, None, UsageDisplayUnit::Credits),
-        "Credits spent"
-    );
-    assert_eq!(
-        usage_label(
-            UsageLabelKind::LastResponse,
-            None,
-            UsageDisplayUnit::Credits
-        ),
-        "Credits spent (last response)"
-    );
-    assert_eq!(
-        usage_label(UsageLabelKind::Total, None, UsageDisplayUnit::Credits),
-        "Credits spent (total)"
-    );
-    assert_eq!(
-        usage_label(
-            UsageLabelKind::DetailsPanel,
-            None,
-            UsageDisplayUnit::Credits
-        ),
-        "Credits used"
-    );
-}
-
-#[test]
-fn usage_label_uses_credits_wording_when_dollars_requested_but_cost_unavailable() {
-    assert_eq!(
-        usage_label(UsageLabelKind::Plain, None, UsageDisplayUnit::Dollars),
-        "Credits spent"
-    );
 }

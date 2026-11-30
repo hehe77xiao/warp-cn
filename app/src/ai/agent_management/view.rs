@@ -56,7 +56,7 @@ use crate::ai::agent_management::telemetry::{
 };
 use crate::ai::ambient_agents::{AgentSource, cancel_task_with_toast};
 use crate::ai::artifacts::{Artifact, ArtifactButtonsRow, ArtifactButtonsRowEvent};
-use crate::ai::blocklist::view_util::{effective_usage_unit, format_usage};
+use crate::ai::blocklist::view_util::format_credits;
 use crate::ai::conversation_details_panel::{
     ConversationDetailsData, ConversationDetailsPanel, ConversationDetailsPanelEvent,
 };
@@ -71,8 +71,7 @@ use crate::editor::{
 };
 use crate::menu::{MenuItem, MenuItemFields};
 use crate::server::team_scope::RequestTeamScope;
-use crate::settings::UsageDisplayUnit;
-use crate::settings::ai::{AISettings, AISettingsChangedEvent};
+use crate::settings::ai::AISettings;
 use crate::ui_components::agent_icon::agent_conversation_entry_icon_variant;
 use crate::ui_components::avatar::{Avatar, AvatarContent};
 use crate::ui_components::icon_with_status::render_icon_with_status;
@@ -97,19 +96,8 @@ lazy_static! {
     static ref HASHER: SipHasher = SipHasher::new_with_keys(0, 0);
 }
 
-fn format_request_usage(
-    credits: f32,
-    cost_in_cents: Option<f32>,
-    usage_display_unit: UsageDisplayUnit,
-) -> String {
-    let value = format_usage(credits, cost_in_cents, usage_display_unit);
-    let shows_dollars =
-        matches!(usage_display_unit, UsageDisplayUnit::Dollars) && cost_in_cents.is_some();
-    if shows_dollars {
-        t!("ai-ui-agent-metadata-usage", usage = value)
-    } else {
-        t!("ai-ui-agent-metadata-credits-used", usage = value)
-    }
+fn format_request_usage(credits: f32) -> String {
+    t!("ai-ui-agent-metadata-credits-used", usage = format_credits(credits))
 }
 
 #[cfg(test)]
@@ -249,12 +237,6 @@ impl AgentManagementView {
                 me.update_harness_dropdown(ctx);
             },
         );
-        ctx.subscribe_to_model(&AISettings::handle(ctx), |_, _, event, ctx| {
-            if matches!(event, AISettingsChangedEvent::UsageDisplayUnit { .. }) {
-                ctx.notify();
-            }
-        });
-
         let view_handle = ctx.handle();
         let list_state = Self::construct_fresh_list_state(view_handle.clone());
 
@@ -1898,11 +1880,7 @@ impl AgentManagementView {
         }
 
         if let Some(credits) = entry.display.request_usage {
-            metadata_parts.push(format_request_usage(
-                credits,
-                entry.display.cost_in_cents,
-                effective_usage_unit(),
-            ));
+            metadata_parts.push(format_request_usage(credits));
         }
 
         Text::new(metadata_parts.join(" • "), font_family, font_size)

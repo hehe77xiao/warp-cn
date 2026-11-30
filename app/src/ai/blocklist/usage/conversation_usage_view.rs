@@ -25,16 +25,13 @@ use crate::ai::blocklist::usage::render_context_window_usage_icon;
 use crate::ai::blocklist::usage::rollup::{
     AgentAvatar, OrchestrationCreditRollup, PerAgentCreditEntry, compute_orchestration_rollup,
 };
-use crate::ai::blocklist::view_util::{
-    UsageLabelKind, effective_usage_unit, format_credits, format_usage, usage_label,
-};
+use crate::ai::blocklist::view_util::{UsageLabelKind, format_credits, usage_label};
 use crate::ai::blocklist::{BlocklistAIHistoryEvent, BlocklistAIHistoryModel};
 use crate::appearance::Appearance;
 use crate::persistence::model::{
     ContextWindowSegment, ContextWindowSegmentType, FULL_TERMINAL_USE_CATEGORY, ModelTokenUsage,
     PRIMARY_AGENT_CATEGORY, token_usage_category_display_name,
 };
-use crate::settings::{AISettings, AISettingsChangedEvent, UsageDisplayUnit};
 use crate::ui_components::blended_colors;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,12 +56,6 @@ pub struct ConversationUsageInfo {
     pub lines_added: i32,
     pub lines_removed: i32,
     pub commands_executed: i32,
-    /// Total cost billed to the customer across the whole conversation so
-    /// far, in US cents. `None` when the server has not established one.
-    pub total_cost_in_cents: Option<f32>,
-    /// Total cost billed to the customer over the last block, in US cents.
-    /// `None` when the server streamed no charges for it.
-    pub cost_in_cents_for_last_block: Option<f32>,
 }
 
 /// Timing information for the last set of agent responses
@@ -169,12 +160,6 @@ impl ConversationUsageView {
         parent_conversation_id: AIConversationId,
         ctx: &mut ViewContext<Self>,
     ) -> Self {
-        ctx.subscribe_to_model(&AISettings::handle(ctx), |_, _, event, ctx| {
-            if matches!(event, AISettingsChangedEvent::UsageDisplayUnit { .. }) {
-                ctx.notify();
-            }
-        });
-
         let history_model = BlocklistAIHistoryModel::handle(ctx);
         ctx.subscribe_to_model(&history_model, move |_, history, event, ctx| {
             // Narrow to events that can actually change *this* orchestrator's
@@ -343,62 +328,29 @@ impl ConversationUsageView {
             .map(|r| r.total_credits)
             .unwrap_or(self.usage_info.credits_spent + self.usage_info.platform_credits_spent);
 
-        let total_cost_in_cents_value = rollup
-            .as_ref()
-            .map(|r| r.total_cost_in_cents)
-            .unwrap_or(self.usage_info.total_cost_in_cents);
-        let total_usage_display_unit = effective_usage_unit();
-
         if self.display_mode == DisplayMode::Footer
             && self.usage_info.credits_spent_for_last_block.is_some()
         {
             let last_block_credits = self.usage_info.credits_spent_for_last_block.unwrap();
-            let last_block_usage_display_unit = effective_usage_unit();
             labels.push(render_label_text(
-                &usage_label(
-                    UsageLabelKind::LastResponse,
-                    self.usage_info.cost_in_cents_for_last_block,
-                    last_block_usage_display_unit,
-                ),
+                &usage_label(UsageLabelKind::LastResponse),
                 appearance,
             ));
             values.push(render_value_text(
-                format_usage(
-                    last_block_credits,
-                    self.usage_info.cost_in_cents_for_last_block,
-                    last_block_usage_display_unit,
-                ),
+                format_credits(last_block_credits),
                 appearance,
             ));
 
-            labels.push(render_label_text(
-                &usage_label(
-                    UsageLabelKind::Total,
-                    total_cost_in_cents_value,
-                    total_usage_display_unit,
-                ),
-                appearance,
-            ));
+            labels.push(render_label_text(&usage_label(UsageLabelKind::Total), appearance));
             values.push(self.render_total_usage_value_row(
                 total_credits_value,
-                total_cost_in_cents_value,
-                total_usage_display_unit,
                 rollup.as_ref(),
                 appearance,
             ));
         } else {
-            labels.push(render_label_text(
-                &usage_label(
-                    UsageLabelKind::Plain,
-                    total_cost_in_cents_value,
-                    total_usage_display_unit,
-                ),
-                appearance,
-            ));
+            labels.push(render_label_text(&usage_label(UsageLabelKind::Plain), appearance));
             values.push(self.render_total_usage_value_row(
                 total_credits_value,
-                total_cost_in_cents_value,
-                total_usage_display_unit,
                 rollup.as_ref(),
                 appearance,
             ));
@@ -736,12 +688,10 @@ impl ConversationUsageView {
     fn render_total_usage_value_row(
         &self,
         total_credits: f32,
-        total_cost_in_cents: Option<f32>,
-        usage_display_unit: UsageDisplayUnit,
         rollup: Option<&OrchestrationCreditRollup>,
         appearance: &Appearance,
     ) -> Box<dyn Element> {
-        let usage_text = format_usage(total_credits, total_cost_in_cents, usage_display_unit);
+        let usage_text = format_credits(total_credits);
         let value_text = render_value_text(usage_text, appearance);
         if rollup.is_none() {
             return value_text;

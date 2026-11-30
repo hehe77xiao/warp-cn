@@ -17,13 +17,11 @@ use warpui::fonts::{Properties, Weight};
 use warpui::{AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle};
 
 use crate::ai::ambient_agents::github_auth_url::{AuthSource, GithubAuthRedirectTarget};
-use crate::ai::blocklist::view_util::{format_dollars, usage_display_unit};
 use crate::ai::request_usage_model::AMBIENT_AGENT_TRIAL_CREDIT_THRESHOLD;
 use crate::ai::{AIRequestUsageModel, cloud_environments};
 use crate::appearance::Appearance;
 use crate::server::cloud_objects::update_manager::UpdateManager;
 use crate::server::ids::ClientId;
-use crate::settings::{AISettings, AISettingsChangedEvent, UsageDisplayUnit};
 use crate::settings_view::update_environment_form::{
     EnvironmentFormInitArgs, UpdateEnvironmentForm, UpdateEnvironmentFormEvent,
 };
@@ -39,24 +37,14 @@ const HEADER_SPACING: f32 = 4.;
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct TrialCredits {
     credits: i32,
-    /// The dollar value of `credits`, in cents, when displaying in dollars and every trial grant
-    /// carries one.
-    usage_cents: Option<f64>,
 }
 
 impl TrialCredits {
     fn banner_text(self) -> String {
-        match self.usage_cents {
-            Some(cents) => format!(
-                "You have {} of free usage for Oz cloud agents.",
-                format_dollars(cents as f32)
-            ),
-            None if self.credits == 1 => {
-                "You have 1 free credit to use on Oz cloud agents.".to_string()
-            }
-            None => format!(
-                "You have {} free credits to use on Oz cloud agents.",
-                self.credits
+        match self.credits {
+            1 => "You have 1 free credit to use on Oz cloud agents.".to_string(),
+            credits => format!(
+                "You have {credits} free credits to use on Oz cloud agents.",
             ),
         }
     }
@@ -94,11 +82,6 @@ impl FirstTimeCloudAgentSetupView {
         // Subscribe to form events
         ctx.subscribe_to_view(&environment_form, |me, _, event, ctx| {
             me.handle_environment_form_event(event, ctx);
-        });
-        ctx.subscribe_to_model(&AISettings::handle(ctx), |_, _, event, ctx| {
-            if matches!(event, AISettingsChangedEvent::UsageDisplayUnit { .. }) {
-                ctx.notify();
-            }
         });
 
         Self {
@@ -240,11 +223,7 @@ impl FirstTimeCloudAgentSetupView {
     ) -> Box<dyn Element> {
         let theme = appearance.theme();
 
-        let badge_text = if credits.usage_cents.is_some() {
-            t!("ai-ui-ambient-free-usage")
-        } else {
-            t!("ai-ui-ambient-free-credits")
-        };
+        let badge_text = t!("ai-ui-ambient-free-credits");
         // Badge with blue border
         let badge = Container::new(
             Text::new(badge_text, appearance.ui_font_family(), 12.)
@@ -353,15 +332,7 @@ impl View for FirstTimeCloudAgentSetupView {
         let credits_to_display = request_usage_model
             .ambient_only_credits_remaining()
             .filter(|&credits| credits >= AMBIENT_AGENT_TRIAL_CREDIT_THRESHOLD)
-            .map(|credits| TrialCredits {
-                credits,
-                usage_cents: match usage_display_unit() {
-                    UsageDisplayUnit::Dollars => {
-                        request_usage_model.ambient_only_usage_cents_remaining()
-                    }
-                    UsageDisplayUnit::Credits => None,
-                },
-            });
+            .map(|credits| TrialCredits { credits });
 
         // Build main content column:
         // 1. Header (title + description) - OUTSIDE the card
