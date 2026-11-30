@@ -683,14 +683,6 @@ impl UserWorkspaces {
         }
     }
 
-    pub fn has_teams(&self) -> bool {
-        if let Some(workspace) = self.current_workspace() {
-            !workspace.teams.is_empty()
-        } else {
-            false
-        }
-    }
-
     pub fn has_workspaces(&self) -> bool {
         !self.workspaces.is_empty()
     }

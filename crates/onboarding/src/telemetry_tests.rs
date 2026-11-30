@@ -22,17 +22,13 @@ fn account_first_lifecycle_payloads_include_flow_and_classification() {
     assert_eq!(
         OnboardingEvent::OnboardingAuthCompleted {
             account_class: "free_icp".to_string(),
-            has_team: true,
             is_paid: false,
-            team_discovery_outcome: "unknown".to_string(),
         }
         .payload(),
         Some(json!({
             "flow_version": ACCOUNT_FIRST_FLOW_VERSION,
             "account_class": "free_icp",
-            "has_team": true,
             "is_paid": false,
-            "team_discovery_outcome": "unknown",
         }))
     );
     assert_eq!(

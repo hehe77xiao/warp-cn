@@ -2269,13 +2269,10 @@ impl RootView {
         };
         let account_class =
             Self::account_first_class(Self::account_first_is_paid(ctx), fresh_request_limit);
-        let has_team = UserWorkspaces::as_ref(ctx).has_teams();
         send_telemetry_from_ctx!(
             OnboardingEvent::OnboardingAuthCompleted {
                 account_class: account_class.as_str().to_string(),
-                has_team,
                 is_paid: account_class == FtueAccountClass::Paid,
-                team_discovery_outcome: "unknown".to_string(),
             },
             ctx
         );

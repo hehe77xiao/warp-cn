@@ -85,9 +85,7 @@ pub enum OnboardingEvent {
     },
     OnboardingAuthCompleted {
         account_class: String,
-        has_team: bool,
         is_paid: bool,
-        team_discovery_outcome: String,
     },
     OnboardingUpgradeStarted {
         source_slide: String,
@@ -194,15 +192,11 @@ impl TelemetryEvent for OnboardingEvent {
             }
             OnboardingEvent::OnboardingAuthCompleted {
                 account_class,
-                has_team,
                 is_paid,
-                team_discovery_outcome,
             } => Some(json!({
                 "flow_version": ACCOUNT_FIRST_FLOW_VERSION,
                 "account_class": account_class,
-                "has_team": has_team,
                 "is_paid": is_paid,
-                "team_discovery_outcome": team_discovery_outcome,
             })),
             OnboardingEvent::OnboardingUpgradeStarted {
                 source_slide,

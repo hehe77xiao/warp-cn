@@ -261,9 +261,9 @@ fn test_loading_all_spaces_after_switching_from_offline() {
             Arc::new(MockWorkspaceClient::new()),
         );
 
-        // We also ensure that UserWorkspaces stores no teams.
+        // We also ensure that UserWorkspaces starts with no workspaces.
         UserWorkspaces::handle(&app).read(&app, |teams, _| {
-            assert!(!teams.has_teams());
+            assert!(teams.workspaces().is_empty());
         });
 
         // Spend time waiting for the initial load to finish etc.
@@ -282,9 +282,9 @@ fn test_loading_all_spaces_after_switching_from_offline() {
         // Spend time waiting for the load to finish etc.
         warpui::r#async::Timer::after(Duration::from_secs(1)).await;
 
-        // We also ensure that UserWorkspaces stores a team
+        // We also ensure that going back online refetched the workspace
         UserWorkspaces::handle(&app).read(&app, |teams, _| {
-            assert!(teams.has_teams());
+            assert_eq!(teams.workspaces().len(), 1);
         });
     })
 }
@@ -985,8 +985,6 @@ fn test_joining_team_moves_objects() {
 
         // At first, the object is shared.
         app.read(|ctx| {
-            assert!(!UserWorkspaces::as_ref(ctx).has_teams());
-
             let space = CloudModel::as_ref(ctx)
                 .get_by_uid(&object_id.uid())
                 .unwrap()
@@ -1248,7 +1246,6 @@ fn test_team_billing_metadata_enables_teamless_premium_purchases() {
 
         app.read(|ctx| {
             let user_workspaces = UserWorkspaces::as_ref(ctx);
-            assert!(!user_workspaces.has_teams(), "user should be teamless");
             let billing = user_workspaces.team_billing_metadata(None);
             assert!(
                 billing.is_some_and(|billing| billing.is_purchase_add_on_credits_policy_enabled()),
@@ -1788,10 +1785,6 @@ fn test_teamless_user_falls_back_to_workspace_settings() {
 
         app.read(|ctx| {
             let user_workspaces = UserWorkspaces::as_ref(ctx);
-            assert!(
-                !user_workspaces.has_teams(),
-                "an admin with no membership should end up teamless"
-            );
             assert!(
                 user_workspaces.is_custom_llm_enabled_for_team(None),
                 "workspace settings should supply the teamless default"
