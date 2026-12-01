@@ -210,57 +210,11 @@ impl TemplatableMCPServerManager {
         log::warn!("Updating a templatable MCP server installation is not supported in WASM");
     }
 
-    pub fn is_authorized_editor(
-        &self,
-        _template_uuid: Uuid,
-        _team_uid: Option<ServerId>,
-        _ctx: &AppContext,
-    ) -> bool {
-        log::warn!(
-            "Checking if a user is authorized to edit a templatable MCP server is not supported in WASM"
-        );
-        false
-    }
-
     pub fn is_author(&self, _template_uuid: Uuid, _ctx: &AppContext) -> bool {
         log::warn!(
             "Checking if a user is the author of a templatable MCP server is not supported in WASM"
         );
         false
-    }
-
-    pub fn share_templatable_mcp_server(
-        &mut self,
-        _template_uuid: Uuid,
-        _team_uid: ServerId,
-        _ctx: &mut ModelContext<Self>,
-    ) {
-        log::warn!("Sharing a templatable MCP server is not supported in WASM");
-    }
-
-    pub fn share_templatable_mcp_server_installation(
-        &mut self,
-        _installation_uuid: Uuid,
-        _team_uid: ServerId,
-        _ctx: &mut ModelContext<Self>,
-    ) {
-        log::warn!("Sharing a templatable MCP server installation is not supported in WASM");
-    }
-
-    pub fn unshare_templatable_mcp_server(
-        &mut self,
-        _template_uuid: Uuid,
-        _ctx: &mut ModelContext<Self>,
-    ) {
-        log::warn!("Unsharing a templatable MCP server is not supported in WASM");
-    }
-
-    pub fn unshare_templatable_mcp_server_installation(
-        &mut self,
-        _installation_uuid: Uuid,
-        _ctx: &mut ModelContext<Self>,
-    ) {
-        log::warn!("Unsharing a templatable MCP server installation is not supported in WASM");
     }
 
     pub fn get_installation_by_template_uuid(

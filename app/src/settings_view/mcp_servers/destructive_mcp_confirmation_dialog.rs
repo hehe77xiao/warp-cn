@@ -48,7 +48,6 @@ impl DestructiveMCPConfirmationDialogDisplayOptions {
 pub enum DestructiveMCPConfirmationDialogVariant {
     DeleteLocal,
     DeleteShared,
-    Unshare,
 }
 
 impl From<&DestructiveMCPConfirmationDialogVariant>
@@ -69,14 +68,6 @@ impl From<&DestructiveMCPConfirmationDialogVariant>
                     warp_i18n::t!("settings-mcp-confirm-delete-shared-title").to_string(),
                     warp_i18n::t!("settings-mcp-confirm-delete-shared-desc").to_string(),
                     warp_i18n::t!("settings-mcp-confirm-delete-button").to_string(),
-                    warp_i18n::t!("settings-mcp-confirm-cancel-button").to_string(),
-                )
-            }
-            DestructiveMCPConfirmationDialogVariant::Unshare => {
-                DestructiveMCPConfirmationDialogDisplayOptions::new(
-                    warp_i18n::t!("settings-mcp-confirm-unshare-title").to_string(),
-                    warp_i18n::t!("settings-mcp-confirm-unshare-desc").to_string(),
-                    warp_i18n::t!("settings-mcp-confirm-remove-from-team-button").to_string(),
                     warp_i18n::t!("settings-mcp-confirm-cancel-button").to_string(),
                 )
             }

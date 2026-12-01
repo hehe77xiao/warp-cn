@@ -26,7 +26,6 @@ use warpui::platform::Cursor;
 use warpui::ui_components::components::UiComponent;
 use warpui::{
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
-    WeakViewHandle,
 };
 
 use crate::GlobalResourceHandlesProvider;
@@ -56,10 +55,9 @@ use crate::ui_components::buttons::icon_button;
 use crate::ui_components::icons::Icon;
 use crate::view_components::DismissibleToast;
 use crate::view_components::action_button::{
-    ActionButton, DangerNakedTheme, DangerSecondaryTheme, PrimaryTheme,
+    ActionButton, DangerSecondaryTheme, PrimaryTheme,
 };
 use crate::workspace::ToastStack;
-use crate::workspaces::user_workspaces::UserWorkspaces;
 
 const DEFAULT_JSON_TEXT: &str = r#"{
     "": {
@@ -82,7 +80,6 @@ pub enum MCPServersEditPageViewAction {
     Reinstall,
     Save,
     Delete,
-    Unshare,
     LogOut,
 }
 
@@ -113,13 +110,11 @@ impl ServerModel {
 }
 
 pub struct MCPServersEditPageView {
-    handle: WeakViewHandle<Self>,
     server_card_item_id: Option<ServerCardItemId>,
     server_model: ServerModel,
     save_button: ViewHandle<ActionButton>,
     reinstall_button: ViewHandle<ActionButton>,
     delete_button: ViewHandle<ActionButton>,
-    unshare_button: ViewHandle<ActionButton>,
     back_button: MouseStateHandle,
     json_editor: ViewHandle<CodeEditorView>,
     destructive_mcp_confirmation_dialog: ViewHandle<DestructiveMCPConfirmationDialog>,
@@ -159,17 +154,6 @@ impl MCPServersEditPageView {
             .with_icon(Icon::Trash)
             .on_click(|ctx| {
                 ctx.dispatch_typed_action(MCPServersEditPageViewAction::Delete);
-            })
-        });
-
-        let unshare_button = ctx.add_typed_action_view(|_| {
-            ActionButton::new(
-                warp_i18n::t!("settings-mcp-edit-remove-from-team"),
-                DangerNakedTheme,
-            )
-            .with_icon(Icon::MinusCircle)
-            .on_click(|ctx| {
-                ctx.dispatch_typed_action(MCPServersEditPageViewAction::Unshare);
             })
         });
 
@@ -215,13 +199,11 @@ impl MCPServersEditPageView {
                 });
 
         Self {
-            handle: ctx.handle(),
             server_card_item_id: None,
             server_model: ServerModel::None,
             save_button,
             reinstall_button,
             delete_button,
-            unshare_button,
             back_button: Default::default(),
             json_editor,
             destructive_mcp_confirmation_dialog,
@@ -421,9 +403,6 @@ impl MCPServersEditPageView {
     }
 
     fn is_editable(&self, item_id: Option<ServerCardItemId>, app: &AppContext) -> bool {
-        let team_uid = UserWorkspaces::as_ref(app)
-            .team_for_view_handle(&self.handle, app)
-            .map(|team| team.uid);
         match item_id {
             Some(ServerCardItemId::TemplatableMCPInstallation(installation_uuid)) => {
                 let template_uuid =
@@ -431,7 +410,7 @@ impl MCPServersEditPageView {
 
                 if let Some(template_uuid) = template_uuid {
                     let is_authorized_editor = TemplatableMCPServerManager::as_ref(app)
-                        .is_authorized_editor(template_uuid, team_uid, app);
+                        .is_author(template_uuid, app);
                     let is_shared = TemplatableMCPServerManager::as_ref(app)
                         .is_server_template_shared(template_uuid, app);
 
@@ -443,8 +422,8 @@ impl MCPServersEditPageView {
             Some(ServerCardItemId::TemplatableMCP(template_uuid)) => {
                 let is_shared = TemplatableMCPServerManager::as_ref(app)
                     .is_server_template_shared(template_uuid, app);
-                let is_authorized_editor = TemplatableMCPServerManager::as_ref(app)
-                    .is_authorized_editor(template_uuid, team_uid, app);
+                let is_authorized_editor =
+                    TemplatableMCPServerManager::as_ref(app).is_author(template_uuid, app);
 
                 is_authorized_editor || !is_shared
             }
@@ -473,24 +452,6 @@ impl MCPServersEditPageView {
 
     fn is_deletable(&self, item_id: ServerCardItemId, app: &AppContext) -> bool {
         self.is_editable(Some(item_id), app)
-    }
-
-    fn is_unshareable(item_id: ServerCardItemId, app: &AppContext) -> bool {
-        let is_shared = Self::is_shared(item_id, app);
-        let template_uuid = match item_id {
-            ServerCardItemId::TemplatableMCP(template_uuid) => Some(template_uuid),
-            ServerCardItemId::TemplatableMCPInstallation(installation_uuid) => {
-                TemplatableMCPServerManager::as_ref(app).get_template_uuid(installation_uuid)
-            }
-            _ => None,
-        };
-        let is_author = template_uuid
-            .map(|template_uuid| {
-                TemplatableMCPServerManager::as_ref(app).is_author(template_uuid, app)
-            })
-            .unwrap_or(false);
-
-        is_author && is_shared
     }
 
     fn render_editor(&self, app: &AppContext) -> Box<dyn Element> {
@@ -545,9 +506,6 @@ impl MCPServersEditPageView {
         if let Some(server_card_item_id) = self.server_card_item_id {
             if self.is_deletable(server_card_item_id, app) {
                 footer.add_child(ChildView::new(&self.delete_button).finish());
-            }
-            if Self::is_unshareable(server_card_item_id, app) {
-                footer.add_child(ChildView::new(&self.unshare_button).finish());
             }
         }
 
@@ -678,38 +636,6 @@ impl MCPServersEditPageView {
                         DestructiveMCPConfirmationDialogVariant::DeleteLocal
                         | DestructiveMCPConfirmationDialogVariant::DeleteShared => {
                             ctx.emit(MCPServersEditPageViewEvent::Delete(server_card_item_id));
-                        }
-                        DestructiveMCPConfirmationDialogVariant::Unshare => {
-                            match server_card_item_id {
-                                ServerCardItemId::TemplatableMCP(template_uuid) => {
-                                    TemplatableMCPServerManager::handle(ctx).update(
-                                        ctx,
-                                        |templatable_manager, ctx| {
-                                            templatable_manager
-                                                .unshare_templatable_mcp_server(template_uuid, ctx);
-                                        },
-                                    );
-                                    ctx.emit(MCPServersEditPageViewEvent::Back);
-                                }
-                                ServerCardItemId::TemplatableMCPInstallation(installation_uuid) => {
-                                    TemplatableMCPServerManager::handle(ctx).update(
-                                        ctx,
-                                        |templatable_manager, ctx| {
-                                            templatable_manager
-                                                .unshare_templatable_mcp_server_installation(
-                                                    installation_uuid,
-                                                    ctx,
-                                                );
-                                        },
-                                    );
-                                    ctx.emit(MCPServersEditPageViewEvent::Back);
-                                }
-                                _ => {
-                                    log::warn!(
-                                        "This server is not an installation and cannot be unshared"
-                                    );
-                                }
-                            }
                         }
                     }
                     self.destructive_mcp_confirmation_dialog
@@ -862,13 +788,6 @@ impl TypedActionView for MCPServersEditPageView {
                 self.destructive_mcp_confirmation_dialog
                     .update(ctx, |dialog, ctx| {
                         dialog.show(variant, ctx);
-                    });
-                ctx.notify();
-            }
-            MCPServersEditPageViewAction::Unshare => {
-                self.destructive_mcp_confirmation_dialog
-                    .update(ctx, |dialog, ctx| {
-                        dialog.show(DestructiveMCPConfirmationDialogVariant::Unshare, ctx);
                     });
                 ctx.notify();
             }

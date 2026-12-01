@@ -58,7 +58,6 @@ pub enum ServerCardAction {
     ToggleToolsExpanded,
     ToggleRunningSwitch,
     Edit(ServerCardItemId),
-    Share(ServerCardItemId),
     Install(ServerCardItemId),
     InstallServerUpdate(ServerCardItemId),
     ViewLogs(ServerCardItemId),
@@ -69,7 +68,6 @@ pub enum ServerCardAction {
 #[derive(Debug, Clone)]
 pub enum ServerCardEvent {
     Edit(ServerCardItemId),
-    Share(ServerCardItemId),
     ToggleRunningSwitch(ServerCardItemId, bool),
     Install(ServerCardItemId),
     InstallServerUpdate(ServerCardItemId),
@@ -81,7 +79,6 @@ pub enum ServerCardEvent {
 pub struct ServerCardMouseHandles {
     show_logs_icon_button: MouseStateHandle,
     logout_icon_button: MouseStateHandle,
-    share_icon_button: MouseStateHandle,
     edit_icon_button: MouseStateHandle,
     update_icon_button: MouseStateHandle,
 
@@ -129,7 +126,6 @@ pub enum Background {
 pub struct ServerCardOptions {
     pub show_view_logs_icon_button: bool,
     pub show_log_out_icon_button: bool,
-    pub show_share_icon_button: bool,
     pub show_edit_config_icon_button: bool,
     pub show_update_available_icon_button: bool,
     pub show_view_logs_text_button: bool,
@@ -176,7 +172,6 @@ impl From<ServerCardStatus> for ServerCardOptions {
             ServerCardStatus::AvailableToSave => ServerCardOptions {
                 show_view_logs_icon_button: false,
                 show_log_out_icon_button: false,
-                show_share_icon_button: false,
                 show_edit_config_icon_button: false,
                 show_update_available_icon_button: false,
                 show_view_logs_text_button: false,
@@ -193,7 +188,6 @@ impl From<ServerCardStatus> for ServerCardOptions {
             ServerCardStatus::SavedToDrive => ServerCardOptions {
                 show_view_logs_icon_button: false,
                 show_log_out_icon_button: false,
-                show_share_icon_button: false,
                 show_edit_config_icon_button: true,
                 show_update_available_icon_button: false,
                 show_view_logs_text_button: false,
@@ -210,7 +204,6 @@ impl From<ServerCardStatus> for ServerCardOptions {
             ServerCardStatus::Installed => ServerCardOptions {
                 show_view_logs_icon_button: true,
                 show_log_out_icon_button: false,
-                show_share_icon_button: false,
                 show_edit_config_icon_button: true,
                 show_update_available_icon_button: false,
                 show_view_logs_text_button: false,
@@ -230,7 +223,6 @@ impl From<ServerCardStatus> for ServerCardOptions {
             ServerCardStatus::StartingServer => ServerCardOptions {
                 show_view_logs_icon_button: true,
                 show_log_out_icon_button: false,
-                show_share_icon_button: false,
                 show_edit_config_icon_button: true,
                 show_update_available_icon_button: false,
                 show_view_logs_text_button: false,
@@ -250,7 +242,6 @@ impl From<ServerCardStatus> for ServerCardOptions {
             ServerCardStatus::Authenticating => ServerCardOptions {
                 show_view_logs_icon_button: true,
                 show_log_out_icon_button: false,
-                show_share_icon_button: false,
                 show_edit_config_icon_button: true,
                 show_update_available_icon_button: false,
                 show_view_logs_text_button: false,
@@ -272,7 +263,6 @@ impl From<ServerCardStatus> for ServerCardOptions {
             ServerCardStatus::Running => ServerCardOptions {
                 show_view_logs_icon_button: true,
                 show_log_out_icon_button: false,
-                show_share_icon_button: false,
                 show_edit_config_icon_button: true,
                 show_update_available_icon_button: false,
                 show_view_logs_text_button: false,
@@ -292,7 +282,6 @@ impl From<ServerCardStatus> for ServerCardOptions {
             ServerCardStatus::ShuttingDown => ServerCardOptions {
                 show_view_logs_icon_button: true,
                 show_log_out_icon_button: false,
-                show_share_icon_button: false,
                 show_edit_config_icon_button: true,
                 show_update_available_icon_button: false,
                 show_view_logs_text_button: false,
@@ -314,7 +303,6 @@ impl From<ServerCardStatus> for ServerCardOptions {
             ServerCardStatus::Error => ServerCardOptions {
                 show_view_logs_icon_button: false,
                 show_log_out_icon_button: false,
-                show_share_icon_button: false,
                 show_edit_config_icon_button: false,
                 show_update_available_icon_button: false,
                 show_view_logs_text_button: true,
@@ -774,21 +762,6 @@ impl ServerCardView {
                 );
             }
 
-            if self.render_options.show_share_icon_button {
-                actions_row = actions_row.with_child(
-                    self.build_icon_button(
-                        appearance,
-                        Icon::Share,
-                        warp_i18n::t!("settings-mcp-card-tooltip-share-server").to_string(),
-                        self.mouse_handles.share_icon_button.clone(),
-                    )
-                    .on_click(move |ctx, _, _| {
-                        ctx.dispatch_typed_action(ServerCardAction::Share(item_id));
-                    })
-                    .finish(),
-                );
-            }
-
             if self.render_options.show_edit_config_icon_button {
                 actions_row = actions_row.with_child(
                     self.build_icon_button(
@@ -971,10 +944,6 @@ impl TypedActionView for ServerCardView {
                 } else {
                     report_error!("Server card: Tried to toggle a switch that does not exist.")
                 }
-                ctx.notify();
-            }
-            ServerCardAction::Share(item_id) => {
-                ctx.emit(ServerCardEvent::Share(*item_id));
                 ctx.notify();
             }
             ServerCardAction::Edit(item_id) => {
