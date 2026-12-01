@@ -8,7 +8,7 @@ use warpui::{AppContext, SingletonEntity};
 
 use crate::auth::auth_manager::{AuthManager, AuthManagerEvent};
 use crate::auth::user::PrincipalType;
-use crate::auth::{AuthStateProvider, UserUid};
+use crate::auth::AuthStateProvider;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::workspaces::workspace::Workspace;
 
@@ -109,10 +109,6 @@ struct WhoamiOutput {
     display_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     email: Option<String>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    team_uids: Vec<String>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    team_names: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     workspace_uid: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -120,18 +116,10 @@ struct WhoamiOutput {
 }
 
 impl WhoamiOutput {
-    fn set_workspace(&mut self, workspace: Option<&Workspace>, user_uid: UserUid) {
+    fn set_workspace(&mut self, workspace: Option<&Workspace>) {
         let Some(workspace) = workspace else {
             return;
         };
-        let teams: Vec<_> = workspace
-            .teams
-            .iter()
-            .filter(|team| team.members.iter().any(|member| member.uid == user_uid))
-            .collect();
-
-        self.team_uids = teams.iter().map(|team| team.uid.to_string()).collect();
-        self.team_names = teams.iter().map(|team| team.name.clone()).collect();
         self.workspace_uid = Some(workspace.uid.into());
         self.workspace_name = (!workspace.name.is_empty()).then(|| workspace.name.clone());
     }
@@ -155,18 +143,6 @@ impl WhoamiOutput {
         if let Some(workspace_name) = &self.workspace_name {
             lines.push(format!("Workspace Name: {workspace_name}"));
         }
-        if self.team_uids.len() > 1 {
-            lines.push("Teams:".to_string());
-        }
-
-        for (team_uid, team_name) in self.team_uids.iter().zip(&self.team_names) {
-            let indent = if self.team_uids.len() > 1 { "  " } else { "" };
-            lines.push(format!("{indent}Team ID: {team_uid}"));
-            if !team_name.is_empty() {
-                lines.push(format!("{indent}Team Name: {team_name}"));
-            }
-        }
-
         lines.join("\n")
     }
 }
@@ -205,24 +181,22 @@ pub fn whoami(ctx: &mut AppContext, output_format: OutputFormat) -> Result<()> {
             PrincipalType::User => auth_state.user_email().filter(|e| !e.is_empty()),
             PrincipalType::ServiceAccount => None,
         },
-        team_uids: vec![],
-        team_names: vec![],
         workspace_uid: None,
         workspace_name: None,
     };
 
-    // Refresh workspace metadata before reading team info, so we don't print
-    // stale or missing team data if the metadata hasn't been fetched yet.
+    // Refresh workspace metadata before reading workspace info, so we don't print
+    // stale or missing data if the metadata hasn't been fetched yet.
     let runner = ctx.add_singleton_model(|_| WhoamiRunner);
     runner.update(ctx, move |_, ctx| {
         let refresh_future = super::common::refresh_workspace_metadata(ctx);
         ctx.spawn(refresh_future, move |_, result, ctx| {
             if let Err(err) = result {
-                // Do not prevent showing user info if fetching team metadata fails.
-                log::warn!("Failed to refresh team metadata for whoami: {err:#}");
+                // Do not prevent showing user info if fetching workspace metadata fails.
+                log::warn!("Failed to refresh workspace metadata for whoami: {err:#}");
             }
 
-            info.set_workspace(UserWorkspaces::as_ref(ctx).current_workspace(), user_uid);
+            info.set_workspace(UserWorkspaces::as_ref(ctx).current_workspace());
 
             match output_format {
                 OutputFormat::Json => {
