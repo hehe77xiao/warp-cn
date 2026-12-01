@@ -107,7 +107,6 @@ fn test_workspace_metadata_piggyback_feeds_ai_credit_availability() {
             manager.on_workspaces_updated(
                 Ok(WorkspacesMetadataResponse {
                     workspaces: vec![],
-                    joinable_teams: vec![],
                     experiments: None,
                     ai_credit_availability: Some(availability),
                     user_tier: Default::default(),
@@ -137,7 +136,6 @@ fn test_poll_path_apply_refreshes_user_tier() {
         // tier.
         let response_with_tier = WorkspacesMetadataResponse {
             workspaces: vec![],
-            joinable_teams: vec![],
             experiments: None,
             ai_credit_availability: None,
             user_tier: UserTier {
@@ -165,7 +163,6 @@ fn test_poll_path_apply_refreshes_user_tier() {
         // so it can't go stale.
         let response_without_tier = WorkspacesMetadataResponse {
             workspaces: vec![],
-            joinable_teams: vec![],
             experiments: None,
             ai_credit_availability: None,
             user_tier: Default::default(),

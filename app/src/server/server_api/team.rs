@@ -13,8 +13,7 @@ use crate::cloud_object::CloudObjectEventEntrypoint;
 use crate::server::graphql::{get_request_context, get_user_facing_error_message};
 use crate::server::ids::ServerId;
 use crate::workspaces::gql_convert::workspaces_metadata_response_from_gql;
-use crate::workspaces::team::{DiscoveryOptions, MembershipRole};
-use crate::workspaces::user_workspaces::{CreateTeamResponse, WorkspacesMetadataWithPricing};
+use crate::workspaces::user_workspaces::WorkspacesMetadataWithPricing;
 use crate::workspaces::workspace::{Workspace, WorkspaceUid};
 
 #[cfg_attr(test, automock)]

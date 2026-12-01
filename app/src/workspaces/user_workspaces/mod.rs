@@ -1,5 +1,7 @@
 use std::sync::Arc;
 
+#[cfg(test)]
+use super::team::MembershipRole;
 use anyhow::Result;
 use warp_core::features::FeatureFlag;
 use warp_core::settings::{ChangeEventReason, Setting};
@@ -8,7 +10,6 @@ use warpui::{
     AppContext, Entity, ModelContext, SingletonEntity, Tracked, WindowId,
 };
 
-use super::team::{DiscoverableTeam, DiscoveryOptions, MembershipRole, Team};
 #[cfg(test)]
 use super::workspace::WorkspaceMemberUsageInfo;
 use super::workspace::{
@@ -52,41 +53,10 @@ const STRIPE_SUBSCRIPTION_INTERVAL_PAGE_PREFIX: &str = "/upgrade";
 
 #[derive(Debug)]
 pub enum UserWorkspacesEvent {
-    AddDomainRestrictionsSuccess,
-    AddDomainRestrictionsRejected(anyhow::Error),
-    DeleteDomainRestrictionSuccess,
-    DeleteDomainRestrictionRejected(anyhow::Error),
-    EmailInviteSent,
-    EmailInviteRejected(anyhow::Error),
-    ToggleInviteLinksSuccess,
-    ToggleInviteLinksRejected(anyhow::Error),
-    ResetInviteLinks,
-    ResetInviteLinksRejected(anyhow::Error),
-    DeleteTeamInvite,
-    DeleteTeamInviteRejected(anyhow::Error),
     GenerateUpgradeLink(String),
     GenerateUpgradeLinkRejected(anyhow::Error),
     GenerateStripeBillingPortalLink(String),
     GenerateStripeBillingPortalLinkRejected(anyhow::Error),
-    ToggleTeamDiscoverabilitySuccess,
-    ToggleTeamDiscoverabilityRejected(anyhow::Error),
-    JoinTeamWithTeamDiscoverySuccess,
-    JoinTeamWithTeamDiscoveryRejected(anyhow::Error),
-    JoinTeamInWorkspaceSuccess {
-        team_uid: ServerId,
-    },
-    JoinTeamInWorkspaceRejected(anyhow::Error),
-    JoinWorkspaceFromDiscoverySuccess,
-    JoinWorkspaceFromDiscoveryRejected(anyhow::Error),
-    FetchDiscoverableTeamsSuccess(Vec<DiscoverableTeam>),
-    FetchDiscoveryOptionsSuccess(DiscoveryOptions),
-    FetchDiscoveryOptionsRejected(anyhow::Error),
-    TransferTeamOwnershipSuccess,
-    TransferTeamOwnershipRejected(anyhow::Error),
-    SetTeamMemberRoleSuccess,
-    SetTeamMemberRoleRejected(anyhow::Error),
-    RemoveUserFromTeamSuccess,
-    RemoveUserFromTeamRejected(anyhow::Error),
     RemoveUserFromWorkspaceSuccess,
     RemoveUserFromWorkspaceRejected(anyhow::Error),
     UpdateWorkspaceSettingsSuccess,
@@ -114,7 +84,6 @@ pub enum UserWorkspacesEvent {
 pub struct UserWorkspaces {
     current_workspace_uid: Tracked<Option<WorkspaceUid>>,
     workspaces: Tracked<Vec<Workspace>>,
-    joinable_teams: Vec<DiscoverableTeam>,
     /// The user-level plan terms from the latest workspaces-metadata response; the fallback for
     /// users whose only workspace is the server's placeholder filtered out of `workspaces`.
     user_tier: UserTier,
@@ -130,8 +99,6 @@ pub struct UserWorkspaces {
 pub struct WorkspacesMetadataResponse {
     /// The list of workspaces the user is currently on.
     pub workspaces: Vec<Workspace>,
-    /// The list of discoverable teams that the user can join.
-    pub joinable_teams: Vec<DiscoverableTeam>,
     /// The list of experiments applicable to the user.
     pub experiments: Option<Vec<ServerExperiment>>,
     /// The server-authoritative AI credit availability decision, piggybacked
@@ -150,11 +117,6 @@ pub struct WorkspacesMetadataWithPricing {
     pub pricing_info: Option<warp_graphql::billing::PricingInfo>,
 }
 
-pub struct CreateTeamResponse {
-    pub workspace: Workspace,
-    pub team: Team,
-}
-
 impl UserWorkspaces {
     #[cfg(any(test, all(feature = "tui", feature = "test-util")))]
     pub fn mock(
@@ -169,7 +131,6 @@ impl UserWorkspaces {
         Self {
             current_workspace_uid: cached_workspaces.first().map(|w| w.uid).into(),
             workspaces: cached_workspaces.into(),
-            joinable_teams: Default::default(),
             user_tier: Default::default(),
             team_client,
             workspace_client,
@@ -218,7 +179,6 @@ impl UserWorkspaces {
         let mut me = Self {
             current_workspace_uid: current_workspace_uid.into(),
             workspaces: cached_workspaces.into(),
-            joinable_teams: Default::default(),
             user_tier: Default::default(),
             team_client,
             workspace_client,
@@ -280,16 +240,6 @@ impl UserWorkspaces {
     /// Records that a window exists. The notify is what subscribers that cache
     /// per-window state wait on when a new window appears.
     pub fn register_window(&mut self, _window_id: WindowId, ctx: &mut ModelContext<Self>) {
-        ctx.notify();
-    }
-
-    fn update_discovery_options(
-        &mut self,
-        options: DiscoveryOptions,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        self.joinable_teams.clone_from(&options.legacy_teams);
-        ctx.emit(UserWorkspacesEvent::FetchDiscoveryOptionsSuccess(options));
         ctx.notify();
     }
 
@@ -470,7 +420,6 @@ impl UserWorkspaces {
                 }
 
                 let workspaces = response.metadata.workspaces;
-                let joinable_teams = response.metadata.joinable_teams;
 
                 self.set_user_tier(response.metadata.user_tier);
                 self.update_workspaces(workspaces.clone(), ctx);
@@ -839,7 +788,6 @@ impl UserWorkspaces {
             uid: workspace_uid,
             name: "Test Workspace".to_string(),
             stripe_customer_id: None,
-            open_teams: vec![],
             members: vec![WorkspaceMember {
                 uid: owner_uid,
                 email: "test@example.com".to_string(),
@@ -860,9 +808,6 @@ impl UserWorkspaces {
             has_billing_history: false,
             settings: workspace_settings,
             feature_model_choice: Default::default(),
-            invite_link_domain_restrictions: vec![],
-            pending_email_invites: vec![],
-            is_eligible_for_discovery: false,
             total_requests_used_since_last_refresh: 0,
         };
 

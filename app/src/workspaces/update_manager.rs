@@ -11,9 +11,7 @@ use warpui::{
 };
 
 use super::team_tester::{TeamTesterStatus, TeamTesterStatusEvent};
-use super::user_workspaces::{
-    CreateTeamResponse, UserWorkspaces, WorkspacesMetadataResponse, WorkspacesMetadataWithPricing,
-};
+use super::user_workspaces::{UserWorkspaces, WorkspacesMetadataResponse, WorkspacesMetadataWithPricing};
 use super::workspace::WorkspaceUid;
 use crate::ai::request_usage_model::AIRequestUsageModel;
 use crate::auth::AuthStateProvider;
@@ -122,7 +120,6 @@ impl TeamUpdateManager {
             Ok(WorkspacesMetadataWithPricing {
                 metadata: WorkspacesMetadataResponse {
                     workspaces: vec![],
-                    joinable_teams: vec![],
                     experiments: None,
                     ai_credit_availability: None,
                     user_tier: Default::default(),
@@ -311,7 +308,6 @@ impl TeamUpdateManager {
         match result {
             Ok(user_workspaces_access) => {
                 let workspaces = user_workspaces_access.workspaces;
-                let joinable_teams = user_workspaces_access.joinable_teams;
                 let experiments = user_workspaces_access.experiments;
                 let user_tier = user_workspaces_access.user_tier;
 

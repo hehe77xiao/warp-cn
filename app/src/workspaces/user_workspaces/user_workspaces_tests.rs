@@ -12,7 +12,6 @@ use warp_graphql::queries::get_workspaces_metadata_for_user::{
     User as GqlUser, UserProfile as GqlUserProfile, UserPurchasePolicyBillingMetadata,
     UserPurchasePolicyTier,
 };
-use warp_graphql::user::DiscoverableTeamData as GqlDiscoverableTeamData;
 use warp_graphql::workspace::{    AddonCreditsSettings as GqlAddonCreditsSettings,
     AdminEnablementSetting as GqlAdminEnablementSetting,
     AiAutonomySettings as GqlAiAutonomySettings,
@@ -161,16 +160,12 @@ fn test_loading_all_spaces_after_switching_from_offline() {
         uid: "workspace_uid123456789".to_string().into(),
         name: "test".to_string(),
         stripe_customer_id: None,
-        open_teams: vec![],
         billing_metadata: Default::default(),
         bonus_grants_purchased_this_month: Default::default(),
         billing_cycle_usage: None,
         has_billing_history: false,
         settings: Default::default(),
         feature_model_choice: Default::default(),
-        invite_link_domain_restrictions: vec![],
-        pending_email_invites: vec![],
-        is_eligible_for_discovery: false,
         members: vec![],
         total_requests_used_since_last_refresh: 0,
     };
@@ -192,7 +187,6 @@ fn test_loading_all_spaces_after_switching_from_offline() {
                 Ok(WorkspacesMetadataWithPricing {
                     metadata: WorkspacesMetadataResponse {
                         workspaces: vec![],
-                        joinable_teams: vec![],
                         experiments: None,
                         ai_credit_availability: None,
                         user_tier: Default::default(),
@@ -210,7 +204,6 @@ fn test_loading_all_spaces_after_switching_from_offline() {
                 Ok(WorkspacesMetadataWithPricing {
                     metadata: WorkspacesMetadataResponse {
                         workspaces: vec![workspace.clone()],
-                        joinable_teams: vec![],
                         experiments: None,
                         ai_credit_availability: None,
                         user_tier: Default::default(),
@@ -299,16 +292,12 @@ fn workspace_for_test(team: &Team) -> Workspace {
         uid: "workspace_uid123456789".to_string().into(),
         name: "test".to_string(),
         stripe_customer_id: None,
-        open_teams: vec![],
         billing_metadata: team.billing_metadata.clone(),
         bonus_grants_purchased_this_month: Default::default(),
         billing_cycle_usage: None,
         has_billing_history: false,
         settings: Default::default(),
         feature_model_choice: Default::default(),
-        invite_link_domain_restrictions: vec![],
-        pending_email_invites: vec![],
-        is_eligible_for_discovery: false,
         members: vec![],
         total_requests_used_since_last_refresh: 0,
     }
@@ -607,7 +596,6 @@ fn test_remove_user_from_workspace_refreshes_state_only_on_success() {
                         Ok(WorkspacesMetadataWithPricing {
                             metadata: WorkspacesMetadataResponse {
                                 workspaces: vec![updated_workspace.clone()],
-                                joinable_teams: vec![],
                                 experiments: None,
                                 ai_credit_availability: None,
                                 user_tier: Default::default(),
@@ -889,23 +877,6 @@ fn gql_user_with_tier(
         experiments: None,
         discoverable_teams: vec![],
     }
-}
-
-#[test]
-fn test_workspace_open_teams_survive_metadata_conversion() {
-    let mut workspace = gql_workspace("workspace_uid123456789", None);
-    workspace.open_teams = vec![GqlDiscoverableTeamData {
-        team_uid: "0000000000000000000002".into(),
-        num_members: 2,
-        name: "Second Team".to_string(),
-        team_accepting_invites: true,
-    }];
-
-    let response = workspaces_metadata_response_from_gql(gql_user(None, vec![workspace]));
-
-    let open_teams = &response.workspaces[0].open_teams;
-    assert_eq!(open_teams.len(), 1);
-    assert_eq!(open_teams[0].name, "Second Team");
 }
 
 #[test]
