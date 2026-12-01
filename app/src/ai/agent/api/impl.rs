@@ -10,7 +10,6 @@ use super::{ConvertToAPITypeError, RequestParams, ResponseStream};
 use crate::ai::agent::redaction;
 use crate::ai::blocklist::video_recording_enabled;
 use crate::server::server_api::{AIApiError, ServerApi};
-use crate::server::team_scope::RequestTeamScope;
 use crate::terminal::model::session::SessionType;
 
 #[cfg_attr(
@@ -20,7 +19,6 @@ use crate::terminal::model::session::SessionType;
 pub async fn generate_multi_agent_output(
     server_api: Arc<ServerApi>,
     mut params: RequestParams,
-    team_scope: RequestTeamScope,
     cancellation_rx: futures::channel::oneshot::Receiver<()>,
 ) -> Result<ResponseStream, ConvertToAPITypeError> {
     let supported_tools = params
@@ -165,7 +163,7 @@ pub async fn generate_multi_agent_output(
     let response_stream = warp_multi_agent_client::generate_multi_agent_output(
         server_api.as_ref(),
         &request,
-        team_scope.team_uid().map(|uid| uid.uid()),
+        None::<String>,
     )
     .await;
     match response_stream {

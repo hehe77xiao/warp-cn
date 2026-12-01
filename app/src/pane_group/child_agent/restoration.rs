@@ -194,7 +194,7 @@ impl PaneGroup {
         ctx.spawn(
             async move {
                 ai_client
-                    .list_ambient_agent_tasks(RESTORE_CHILD_SEED_FETCH_LIMIT, filter, None)
+                    .list_ambient_agent_tasks(RESTORE_CHILD_SEED_FETCH_LIMIT, filter)
                     .await
             },
             move |me, result, ctx| {

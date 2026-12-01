@@ -33,11 +33,9 @@ use warp::tui_export::{
     PreparedRemoteChildLaunch,
     RemoteChildLaunchConfig,
     RenderableAIError,
-    RequestTeamScope,
     ServerApiProvider,
     StartAgentExecutionMode,
     StartAgentRequest,
-    TEAM_CHANGED_DURING_CHILD_LAUNCH_ERROR,
     TeamContextForOperation,
     aggregated_orchestrator_status,
     apply_child_agent_model_override,
@@ -149,7 +147,6 @@ pub(crate) enum TuiOrchestrationEvent {
         parent_session_id: TuiSessionId,
         request: Box<StartAgentRequest>,
         prepared: Box<PreparedRemoteChildLaunch>,
-        team_scope: RequestTeamScope,
     },
     KillLocalChildSession {
         session_id: TuiSessionId,
@@ -522,15 +519,6 @@ impl TuiOrchestrationModel {
         working_directory: Option<PathBuf>,
         ctx: &mut ModelContext<Self>,
     ) {
-        let team_context = TeamContextForOperation::teamless();
-        if !request.request_team_scope.matches_scope(&team_context) {
-            self.fail_child_request(
-                &request,
-                TEAM_CHANGED_DURING_CHILD_LAUNCH_ERROR.to_string(),
-                ctx,
-            );
-            return;
-        }
         match request.execution_mode.clone() {
             StartAgentExecutionMode::Local {
                 harness_type: None,
@@ -569,7 +557,6 @@ impl TuiOrchestrationModel {
                 runner_id,
                 agent_identity_uid,
             } => {
-                let team_scope = request.request_team_scope;
                 self.register_event_consumer(
                     parent_session_id,
                     request.parent_conversation_id,
@@ -591,7 +578,6 @@ impl TuiOrchestrationModel {
                         runner_id,
                         agent_identity_uid,
                     },
-                    team_scope,
                     ctx,
                 );
             }
@@ -603,10 +589,9 @@ impl TuiOrchestrationModel {
         parent_session_id: TuiSessionId,
         request: StartAgentRequest,
         config: RemoteChildLaunchConfig,
-        team_scope: RequestTeamScope,
         ctx: &mut ModelContext<Self>,
     ) {
-        let prepared = match prepare_remote_child_launch(&request, config, team_scope, ctx) {
+        let prepared = match prepare_remote_child_launch(&request, config, ctx) {
             Ok(prepared) => prepared,
             Err(error) => {
                 self.fail_child_request(&request, error.user_message(), ctx);
@@ -617,7 +602,6 @@ impl TuiOrchestrationModel {
             parent_session_id,
             request: Box::new(request),
             prepared: Box::new(prepared),
-            team_scope,
         });
     }
 
@@ -627,7 +611,6 @@ impl TuiOrchestrationModel {
         child: RemoteChildSession,
         request: StartAgentRequest,
         prepared: PreparedRemoteChildLaunch,
-        team_scope: RequestTeamScope,
         ctx: &mut ModelContext<Self>,
     ) {
         let PreparedRemoteChildLaunch {
@@ -650,7 +633,7 @@ impl TuiOrchestrationModel {
         let ai_client = ServerApiProvider::as_ref(ctx).get_ai_client();
         let cloud_run_state_for_launch = cloud_run_state.clone();
         ctx.spawn(
-            async move { ai_client.spawn_agent(spawn_request, team_scope).await },
+            async move { ai_client.spawn_agent(spawn_request).await },
             move |me, result, ctx| {
                 let result = result.map_err(|error| classify_cloud_agent_startup_error(&error));
                 me.finish_remote_child_launch(
@@ -807,12 +790,10 @@ impl TuiOrchestrationModel {
         working_directory: Option<PathBuf>,
         ctx: &mut ModelContext<Self>,
     ) {
-        let request_team_scope = request.request_team_scope;
         let launch = prepare_local_oz_child_launch(
             &request.name,
             &request.prompt,
             request.parent_run_id.as_deref(),
-            request_team_scope,
             ctx,
         );
         ctx.spawn(launch, move |me, result, ctx| match result {

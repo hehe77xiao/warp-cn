@@ -479,7 +479,6 @@ impl AuthRefreshCoordinator {
             async move {
                 client
                     .issue_task_identity_token(
-                        None,
                         IdentityTokenOptions {
                             audience: COLLECTOR_AUDIENCE.to_owned(),
                             requested_duration: REFRESHED_TOKEN_DURATION,

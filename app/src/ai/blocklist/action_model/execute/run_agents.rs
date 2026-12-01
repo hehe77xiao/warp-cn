@@ -40,7 +40,6 @@ use crate::ai::orchestration::{
     populate_default_auth_secret_for_execution,
 };
 use crate::features::FeatureFlag;
-use crate::server::team_scope::RequestTeamScope;
 use crate::workspaces::user_workspaces::{
     TeamContextForOperation,
     TeamContextForOperationResolver,
@@ -179,7 +178,6 @@ impl RunAgentsExecutor {
         action_id: AIAgentActionId,
         request: RunAgentsRequest,
         parent_conversation_id: AIConversationId,
-        team_scope: RequestTeamScope,
         ctx: &mut ModelContext<Self>,
     ) -> async_channel::Receiver<RunAgentsResult> {
         let (sender, receiver) = async_channel::bounded(1);
@@ -224,7 +222,6 @@ impl RunAgentsExecutor {
                     action_id_for_wait.clone(),
                     request,
                     parent_conversation_id,
-                    team_scope,
                     sender,
                     ctx,
                 )
@@ -239,7 +236,6 @@ impl RunAgentsExecutor {
         action_id: AIAgentActionId,
         request: RunAgentsRequest,
         parent_conversation_id: AIConversationId,
-        team_scope: RequestTeamScope,
         sender: async_channel::Sender<RunAgentsResult>,
         ctx: &mut ModelContext<Self>,
     ) {
@@ -293,7 +289,6 @@ impl RunAgentsExecutor {
                     None, /* lifecycle_subscription */
                     parent_conversation_id,
                     parent_run_id.clone(),
-                    team_scope,
                     exec_ctx,
                 )
             });
@@ -426,12 +421,10 @@ impl RunAgentsExecutor {
         }
         let telemetry_request = request.clone();
 
-        let request_team_scope = RequestTeamScope::from_scope(&team_scope);
         let receiver = self.dispatch_prepared_run_agents(
             action_id,
             request,
             parent_conversation_id,
-            request_team_scope,
             ctx,
         );
 

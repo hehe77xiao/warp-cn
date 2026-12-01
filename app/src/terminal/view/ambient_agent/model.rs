@@ -51,7 +51,6 @@ use crate::server::server_api::ai::{
     AgentConfigSnapshot, AmbientAgentTaskState, AttachmentInput, RunFollowupRequest,
     SpawnAgentRequest,
 };
-use crate::server::team_scope::RequestTeamScope;
 use crate::terminal::view::ambient_agent::{SetupCommandGroupId, SetupCommandState};
 use crate::terminal::CLIAgent;
 use crate::workspaces::user_workspaces::TeamScope;
@@ -139,7 +138,6 @@ pub struct AmbientAgentViewModel {
 
     /// The request with which the cloud agent was spawned, if it was spawned.
     request: Option<SpawnAgentRequest>,
-    request_team_scope: Option<RequestTeamScope>,
 
     /// The terminal view this model is part of.
     terminal_view_id: EntityId,
@@ -252,7 +250,6 @@ impl AmbientAgentViewModel {
         Self {
             status: Status::Composing,
             request: None,
-            request_team_scope: None,
             terminal_view_id,
             environment_id: None,
             environment_id_from_viewed_task: false,
@@ -517,14 +514,12 @@ impl AmbientAgentViewModel {
     pub(crate) fn begin_local_to_cloud_handoff(
         &mut self,
         request: SpawnAgentRequest,
-        team_scope: RequestTeamScope,
         cancel: oneshot::Sender<()>,
         ctx: &mut ModelContext<Self>,
     ) {
         let previous_harness = self.selected_harness();
         self.local_to_cloud_handoff_state = Some(LocalToCloudHandoffState::Preparing { cancel });
         self.request = Some(request);
-        self.request_team_scope = Some(team_scope);
         self.source = None;
         self.status = Status::WaitingForSession {
             progress: AgentProgress::new(),
@@ -1054,7 +1049,6 @@ impl AmbientAgentViewModel {
         self.last_ended_execution_session_id = None;
         self.pending_followup_prompt = None;
         self.request = None;
-        self.request_team_scope = None;
         #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
         {
             self.local_to_cloud_handoff_state = None;
@@ -1159,14 +1153,13 @@ impl AmbientAgentViewModel {
             orchestration_handoff: None,
         };
 
-        self.spawn_internal(request, RequestTeamScope::from_scope(scope), ctx);
+        self.spawn_internal(request, ctx);
     }
 
     /// Spawn an ambient agent with a fully-constructed request.
     pub fn spawn_agent_with_request(
         &mut self,
         request: SpawnAgentRequest,
-        team_scope: RequestTeamScope,
         ctx: &mut ModelContext<Self>,
     ) {
         // Apply pane settings from the request.
@@ -1196,22 +1189,20 @@ impl AmbientAgentViewModel {
             }
         }
 
-        self.spawn_internal(request, team_scope, ctx);
+        self.spawn_internal(request, ctx);
     }
 
     /// Stores `request` and starts the combined spawn-and-monitor stream.
     fn start_spawn_stream(
         &mut self,
         mut request: SpawnAgentRequest,
-        team_scope: RequestTeamScope,
         ctx: &mut ModelContext<Self>,
     ) {
         request.interactive = Some(true);
         self.request = Some(request.clone());
-        self.request_team_scope = Some(team_scope);
         self.source = None;
         let ai_client = ServerApiProvider::as_ref(ctx).get_ai_client();
-        let stream = spawn_task(request, team_scope, ai_client, None);
+        let stream = spawn_task(request, ai_client, None);
         ctx.spawn_stream_local(
             stream,
             |me, event_result, ctx| me.handle_ambient_agent_event_result(event_result, ctx),
@@ -1223,10 +1214,9 @@ impl AmbientAgentViewModel {
     fn spawn_internal(
         &mut self,
         request: SpawnAgentRequest,
-        team_scope: RequestTeamScope,
         ctx: &mut ModelContext<Self>,
     ) {
-        self.start_spawn_stream(request, team_scope, ctx);
+        self.start_spawn_stream(request, ctx);
         self.status = Status::WaitingForSession {
             progress: AgentProgress::new(),
             kind: SessionStartupKind::InitialRun,
@@ -1514,7 +1504,6 @@ impl AmbientAgentViewModel {
 
         if !matches!(startup_kind, Some(SessionStartupKind::InitialRun)) {
             self.request = None;
-            self.request_team_scope = None;
         };
 
         self.status = Status::NeedsGithubAuth {
@@ -1531,11 +1520,10 @@ impl AmbientAgentViewModel {
         if !matches!(self.status, Status::NeedsGithubAuth { .. }) {
             return;
         }
-        let (Some(request), Some(team_scope)) = (self.request.clone(), self.request_team_scope)
-        else {
+        let Some(request) = self.request.clone() else {
             return;
         };
-        self.spawn_internal(request, team_scope, ctx);
+        self.spawn_internal(request, ctx);
     }
 
     /// Handles cancellation by transitioning to the Cancelled state.

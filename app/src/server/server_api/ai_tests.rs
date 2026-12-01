@@ -12,7 +12,7 @@ use super::super::ServerApi;
 use super::{
     AIClient, AgentMessageHeader, AgentRunEvent, AgentSource, AmbientAgentTaskState, Artifact,
     ArtifactDownloadResponse, ArtifactType, CONNECTED_SELF_HOSTED_WORKERS_PATH,
-    ConnectedSelfHostedWorker, CreateAgentRequest, ExecutionLocation, ForkConversationResponse,
+    ConnectedSelfHostedWorker, ExecutionLocation, ForkConversationResponse,
     ListConnectedSelfHostedWorkersResponse, ListRunsResponse, PrepareAttachmentUploadsResponse,
     ReadAgentMessageResponse, RunFollowupRequest, RunSortBy, RunSortOrder, SpawnAgentRequest,
     TaskGitCredentialsError, TaskListFilter, TaskStatusUpdate, UploadFieldValue, UserQueryMode,
@@ -20,14 +20,7 @@ use super::{
     build_run_followup_url, is_unknown_git_credential_schema_error,
 };
 use crate::notebooks::NotebookId;
-use crate::server::ids::ServerId;
 use crate::server::server_api::presigned_upload::upload_to_target;
-use crate::server::team_scope::RequestTeamScope;
-use crate::workspaces::user_workspaces::{TeamContextForOperation, TeamlessScopeForTest};
-
-fn request_scope_for_team(team_uid: ServerId) -> RequestTeamScope {
-    RequestTeamScope::from_scope(&TeamContextForOperation::new_for_test(team_uid))
-}
 
 fn execution_bootstrap_response() -> Value {
     json!({
@@ -404,94 +397,6 @@ fn task_status_message_input_preserves_full_platform_error() {
 }
 
 #[test]
-fn list_agents_sends_selected_team_header() {
-    let team_uid = ServerId::from(7);
-    let _request = {
-        let mut server = warp_core::channel::ChannelState::mock_server();
-        server
-            .mock("GET", "/api/v1/agent/identities")
-            .match_header(TEAM_UID_HEADER, team_uid.to_string().as_str())
-            .with_status(200)
-            .with_body(r#"{"agents":[]}"#)
-            .create()
-    };
-    let server_api = ServerApi::new_for_test();
-
-    let agents = block_on(server_api.list_agents(request_scope_for_team(team_uid))).unwrap();
-
-    assert!(agents.is_empty());
-}
-
-#[test]
-fn create_agent_sends_selected_team_header() {
-    let team_uid = ServerId::from(8);
-    let _request = {
-        let mut server = warp_core::channel::ChannelState::mock_server();
-        server
-            .mock("POST", "/api/v1/agent/identities")
-            .match_header(TEAM_UID_HEADER, team_uid.to_string().as_str())
-            .with_status(200)
-            .with_body(
-                r#"{"uid":"agent-1","name":"catalog-agent","description":null,"available":true,"created_at":"2026-09-04T00:00:00Z","secrets":[],"skills":[],"base_model":null,"environment_id":null}"#,
-            )
-            .create()
-    };
-    let server_api = ServerApi::new_for_test();
-    let request = CreateAgentRequest {
-        name: "catalog-agent".to_string(),
-        description: None,
-        prompt: None,
-        secrets: vec![],
-        skills: vec![],
-        base_model: None,
-        environment_id: None,
-    };
-
-    let agent =
-        block_on(server_api.create_agent(request, request_scope_for_team(team_uid))).unwrap();
-
-    assert_eq!(agent.uid, "agent-1");
-}
-
-#[test]
-fn list_skills_sends_selected_team_header() {
-    let team_uid = ServerId::from(9);
-    let _request = {
-        let mut server = warp_core::channel::ChannelState::mock_server();
-        server
-            .mock("GET", "/api/v1/agent")
-            .match_header(TEAM_UID_HEADER, team_uid.to_string().as_str())
-            .with_status(200)
-            .with_body(r#"{"agents":[]}"#)
-            .create()
-    };
-    let server_api = ServerApi::new_for_test();
-
-    let skills = block_on(server_api.list_skills(None, request_scope_for_team(team_uid))).unwrap();
-
-    assert!(skills.is_empty());
-}
-
-#[test]
-fn list_memory_stores_sends_selected_team_header() {
-    let team_uid = ServerId::from(10);
-    let _request = {
-        let mut server = warp_core::channel::ChannelState::mock_server();
-        server
-            .mock("GET", "/api/v1/memory_stores")
-            .match_header(TEAM_UID_HEADER, team_uid.to_string().as_str())
-            .with_status(200)
-            .with_body(r#"{"memory_stores":[]}"#)
-            .create()
-    };
-    let server_api = ServerApi::new_for_test();
-
-    let stores = block_on(server_api.list_memory_stores(request_scope_for_team(team_uid))).unwrap();
-
-    assert!(stores.is_empty());
-}
-
-#[test]
 fn list_agents_omits_team_header_for_personal_scope() {
     let _request = {
         let mut server = warp_core::channel::ChannelState::mock_server();
@@ -505,7 +410,7 @@ fn list_agents_omits_team_header_for_personal_scope() {
     let server_api = ServerApi::new_for_test();
 
     let agents =
-        block_on(server_api.list_agents(RequestTeamScope::from_scope(&TeamlessScopeForTest)))
+        block_on(server_api.list_agents())
             .unwrap();
 
     assert!(agents.is_empty());
@@ -533,47 +438,6 @@ fn ambient_agent_headers_for_task_overrides_existing_cloud_agent_header() {
             task_scoped_id.to_string()
         )]
     );
-}
-
-#[test]
-fn list_agent_runs_sends_selected_team_header() {
-    let team_uid = ServerId::from(123);
-    let scope = RequestTeamScope::from_scope(&TeamContextForOperation::new_for_test(team_uid));
-    let _request = {
-        let mut server = warp_core::channel::ChannelState::mock_server();
-        server
-            .mock("GET", "/api/v1/agent/runs")
-            .match_header(TEAM_UID_HEADER, team_uid.to_string().as_str())
-            .with_status(200)
-            .with_body(r#"{"runs":[]}"#)
-            .create()
-    };
-    let server_api = ServerApi::new_for_test();
-
-    block_on(
-        server_api.get_public_api_with_team_scope::<serde_json::Value>("agent/runs", Some(scope)),
-    )
-    .unwrap();
-}
-
-#[test]
-fn list_agent_runs_omits_team_header_for_teamless_scope() {
-    let scope = RequestTeamScope::from_scope(&TeamlessScopeForTest);
-    let _request = {
-        let mut server = warp_core::channel::ChannelState::mock_server();
-        server
-            .mock("GET", "/api/v1/agent/runs")
-            .match_header(TEAM_UID_HEADER, Matcher::Missing)
-            .with_status(200)
-            .with_body(r#"{"runs":[]}"#)
-            .create()
-    };
-    let server_api = ServerApi::new_for_test();
-
-    block_on(
-        server_api.get_public_api_with_team_scope::<serde_json::Value>("agent/runs", Some(scope)),
-    )
-    .unwrap();
 }
 
 #[test]
@@ -639,27 +503,6 @@ fn connected_self_hosted_workers_path_uses_public_api_route() {
         CONNECTED_SELF_HOSTED_WORKERS_PATH,
         "agent/connected-self-hosted-workers"
     );
-}
-
-#[test]
-fn list_connected_self_hosted_workers_sends_selected_team_header() {
-    let team_uid = ServerId::from(124);
-    let _request = {
-        let mut server = warp_core::channel::ChannelState::mock_server();
-        server
-            .mock("GET", "/api/v1/agent/connected-self-hosted-workers")
-            .match_header(TEAM_UID_HEADER, team_uid.to_string().as_str())
-            .with_status(200)
-            .with_body(r#"{"workers":[]}"#)
-            .create()
-    };
-    let server_api = ServerApi::new_for_test();
-
-    let response =
-        block_on(server_api.list_connected_self_hosted_workers(request_scope_for_team(team_uid)))
-            .unwrap();
-
-    assert!(response.workers.is_empty());
 }
 
 #[test]

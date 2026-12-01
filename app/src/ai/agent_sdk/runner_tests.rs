@@ -11,15 +11,9 @@ use warpui::App;
 
 use super::{
     RunnerArch, RunnerArchArg, RunnerOsArg, build_update_input, confirm_delete, execute_update,
-    merge_instance_shape, resolve_arch, resolve_create_request_scope, resolve_updated_name,
+    merge_instance_shape, resolve_arch, resolve_updated_name,
 };
-use crate::server::ids::ServerId;
 use crate::server::server_api::factory::{MockFactoryClient, UpsertedRunner};
-use crate::server::server_api::team::MockTeamClient;
-use crate::server::server_api::workspace::MockWorkspaceClient;
-use crate::server::team_scope::RequestTeamScope;
-use crate::workspaces::user_workspaces::{TeamContextForOperation, UserWorkspaces};
-use crate::workspaces::workspace::{Workspace, WorkspaceUid};
 
 fn runner(uid: &str, name: &str) -> Runner {
     Runner {
@@ -59,28 +53,19 @@ fn update_args(id: Option<&str>, name: Option<&str>) -> UpdateRunnerArgs {
     }
 }
 
-fn request_team_scope() -> RequestTeamScope {
-    RequestTeamScope::from_scope(&TeamContextForOperation::new_for_test(
-        ServerId::from_string_lossy("team_uid00000000000123"),
-    ))
-}
-
 #[tokio::test]
-async fn name_update_scopes_discovery_but_not_uid_mutation() {
-    let team_scope = request_team_scope();
+async fn name_update_falls_back_to_discovery_then_maintains_uid() {
     let mut factory = MockFactoryClient::new();
     factory
         .expect_get_runners()
-        .withf(move |sort_by, actual_scope| sort_by.is_none() && *actual_scope == Some(team_scope))
+        .withf(|sort_by| sort_by.is_none())
         .once()
-        .return_once(|_, _| Ok(vec![runner("runner-1", "runner-name")]));
+        .return_once(|_| Ok(vec![runner("runner-1", "runner-name")]));
     factory
         .expect_upsert_runner()
-        .withf(|input, team_scope| {
-            input.uid.as_ref().map(cynic::Id::inner) == Some("runner-1") && team_scope.is_none()
-        })
+        .withf(|input| input.uid.as_ref().map(cynic::Id::inner) == Some("runner-1"))
         .once()
-        .return_once(|_, _| {
+        .return_once(|_| {
             Ok(UpsertedRunner {
                 runner: runner("runner-1", "runner-name"),
                 is_update: true,
@@ -90,7 +75,6 @@ async fn name_update_scopes_discovery_but_not_uid_mutation() {
     execute_update(
         Arc::new(factory),
         update_args(None, Some("runner-name")),
-        Some(team_scope),
         OutputFormat::Text,
     )
     .await
@@ -98,20 +82,18 @@ async fn name_update_scopes_discovery_but_not_uid_mutation() {
 }
 
 #[tokio::test]
-async fn name_update_without_team_uses_unscoped_discovery() {
+async fn name_update_lists_runners_once() {
     let mut factory = MockFactoryClient::new();
     factory
         .expect_get_runners()
-        .withf(|sort_by, team_scope| sort_by.is_none() && team_scope.is_none())
+        .withf(|sort_by| sort_by.is_none())
         .once()
-        .return_once(|_, _| Ok(vec![runner("runner-1", "runner-name")]));
+        .return_once(|_| Ok(vec![runner("runner-1", "runner-name")]));
     factory
         .expect_upsert_runner()
-        .withf(|input, team_scope| {
-            input.uid.as_ref().map(cynic::Id::inner) == Some("runner-1") && team_scope.is_none()
-        })
+        .withf(|input| input.uid.as_ref().map(cynic::Id::inner) == Some("runner-1"))
         .once()
-        .return_once(|_, _| {
+        .return_once(|_| {
             Ok(UpsertedRunner {
                 runner: runner("runner-1", "runner-name"),
                 is_update: true,
@@ -121,7 +103,6 @@ async fn name_update_without_team_uses_unscoped_discovery() {
     execute_update(
         Arc::new(factory),
         update_args(None, Some("runner-name")),
-        None,
         OutputFormat::Text,
     )
     .await
@@ -129,20 +110,18 @@ async fn name_update_without_team_uses_unscoped_discovery() {
 }
 
 #[tokio::test]
-async fn uid_update_uses_resource_authoritative_lookup_and_mutation() {
+async fn uid_update_maintains_the_requested_uid() {
     let mut factory = MockFactoryClient::new();
     factory
         .expect_get_runners()
-        .withf(|sort_by, team_scope| sort_by.is_none() && team_scope.is_none())
+        .withf(|sort_by| sort_by.is_none())
         .once()
-        .return_once(|_, _| Ok(vec![runner("runner-1", "runner-name")]));
+        .return_once(|_| Ok(vec![runner("runner-1", "runner-name")]));
     factory
         .expect_upsert_runner()
-        .withf(|input, team_scope| {
-            input.uid.as_ref().map(cynic::Id::inner) == Some("runner-1") && team_scope.is_none()
-        })
+        .withf(|input| input.uid.as_ref().map(cynic::Id::inner) == Some("runner-1"))
         .once()
-        .return_once(|_, _| {
+        .return_once(|_| {
             Ok(UpsertedRunner {
                 runner: runner("runner-1", "runner-name"),
                 is_update: true,
@@ -152,7 +131,6 @@ async fn uid_update_uses_resource_authoritative_lookup_and_mutation() {
     execute_update(
         Arc::new(factory),
         update_args(Some("runner-1"), None),
-        None,
         OutputFormat::Text,
     )
     .await

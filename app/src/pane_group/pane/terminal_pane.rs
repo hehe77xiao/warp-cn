@@ -34,7 +34,7 @@ use crate::ai::blocklist::BlocklistAIHistoryEvent;
 use crate::ai::blocklist::agent_view::{AgentViewControllerEvent, AgentViewEntryOrigin};
 use crate::ai::blocklist::orchestration_event_streamer::OrchestrationEventStreamer;
 use crate::ai::blocklist::{
-    BlocklistAIHistoryModel, StartAgentRequest, TEAM_CHANGED_DURING_CHILD_LAUNCH_ERROR,
+    BlocklistAIHistoryModel, StartAgentRequest,
 };
 #[cfg(not(target_family = "wasm"))]
 use crate::ai::blocklist::{
@@ -56,7 +56,6 @@ use crate::pane_group::{self, Direction, PaneGroup};
 use crate::persistence::{BlockCompleted, ModelEvent};
 #[cfg(not(target_family = "wasm"))]
 use crate::server::server_api::ServerApiProvider;
-use crate::server::team_scope::RequestTeamScope;
 use crate::server::telemetry::CloudAgentShellRecoveryFailureClass;
 use crate::session_management::SessionNavigationData;
 use crate::terminal::cli_agent_sessions::CLIAgentSessionsModel;
@@ -1500,21 +1499,6 @@ fn dispatch_start_agent_conversation(
     ctx: &mut ViewContext<PaneGroup>,
 ) {
     let team_context = TeamContextForOperation::teamless();
-    if !request.request_team_scope.matches_scope(&team_context) {
-        let _ = create_error_child_agent_conversation(
-            group,
-            ErrorChildAgentConversationRequest {
-                parent_pane_id,
-                name: request.name,
-                parent_conversation_id: request.parent_conversation_id,
-                request_id: Some(request.id),
-                orchestration_harness: None,
-                error_message: TEAM_CHANGED_DURING_CHILD_LAUNCH_ERROR.to_string(),
-            },
-            ctx,
-        );
-        return;
-    }
     match request.execution_mode.clone() {
         #[cfg(not(target_family = "wasm"))]
         StartAgentExecutionMode::Local {
@@ -1574,7 +1558,6 @@ fn dispatch_start_agent_conversation(
             runner_id,
             agent_identity_uid,
         } => {
-            let request_team_scope = request.request_team_scope;
             let working_dir = group
                 .terminal_view_from_pane_id(parent_pane_id, ctx)
                 .and_then(|view| view.as_ref(ctx).pwd_if_local(ctx))
@@ -1597,7 +1580,6 @@ fn dispatch_start_agent_conversation(
                     runner_id,
                     agent_identity_uid,
                 },
-                request_team_scope,
                 ctx,
             );
         }
@@ -1637,13 +1619,10 @@ fn launch_local_no_harness_child(
     let host_source = group
         .terminal_view_from_pane_id(parent_pane_id, ctx)
         .and_then(|view| host_terminal_shared_session_source_type(&view, ctx));
-    let request_team_scope = request.request_team_scope;
-
     let launch = prepare_local_oz_child_launch(
         &request.name,
         &request.prompt,
         request.parent_run_id.as_deref(),
-        request_team_scope,
         ctx,
     );
     let _ = ctx.spawn(launch, move |group, result, ctx| match result {
@@ -1779,7 +1758,6 @@ fn launch_local_harness_child(
 
     let model_id_for_harness_env = model_id.clone();
     let agent_name_for_task = agent_name.clone();
-    let request_team_scope = request.request_team_scope;
     let _ = ctx.spawn(
         async move {
             prepare_local_harness_child_launch(
@@ -1791,7 +1769,6 @@ fn launch_local_harness_child(
                 shell_type,
                 startup_directory,
                 ai_client,
-                request_team_scope,
             )
             .await
         },
@@ -1915,7 +1892,6 @@ fn launch_remote_child(
     parent_pane_id: PaneId,
     request: StartAgentRequest,
     config: RemoteChildLaunchConfig,
-    team_scope: RequestTeamScope,
     ctx: &mut ViewContext<PaneGroup>,
 ) -> Option<AIConversationId> {
     let request_id = request.id;
@@ -1955,7 +1931,7 @@ fn launch_remote_child(
         model.record_new_conversation_request_complete(request_id, conversation_id, ctx);
     });
 
-    let prepared = match prepare_remote_child_launch(&request, config, team_scope, ctx) {
+    let prepared = match prepare_remote_child_launch(&request, config, ctx) {
         Ok(prepared) => prepared,
         Err(error) => {
             let error_message = error.user_message();
@@ -1986,7 +1962,7 @@ fn launch_remote_child(
         if let Some(ambient_agent_view_model) = terminal_view.ambient_agent_view_model() {
             ambient_agent_view_model.update(ctx, |model, ctx| {
                 model.set_conversation_id(Some(conversation_id));
-                model.spawn_agent_with_request(prepared.spawn_request, team_scope, ctx);
+                model.spawn_agent_with_request(prepared.spawn_request, ctx);
             });
         } else {
             report_error!("Remote StartAgent child pane missing ambient agent view model");

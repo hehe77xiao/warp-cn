@@ -15,7 +15,6 @@ use warp_graphql::queries::get_runners::{
 
 use super::ServerApi;
 use crate::server::graphql::{get_request_context, get_user_facing_error_message};
-use crate::server::team_scope::RequestTeamScope;
 
 /// The result of upserting a runner: the resulting [`Runner`] plus whether the
 /// operation updated an existing runner (vs. creating a new one).
@@ -36,7 +35,6 @@ pub trait FactoryClient: 'static + Send + Sync {
     async fn get_runners(
         &self,
         sort_by: Option<RunnerSortBy>,
-        team_scope: Option<RequestTeamScope>,
     ) -> Result<Vec<Runner>>;
 
     /// Create or update a runner. `input.uid` is `None` for a create and
@@ -45,7 +43,6 @@ pub trait FactoryClient: 'static + Send + Sync {
     async fn upsert_runner(
         &self,
         input: UpsertRunnerInput,
-        team_scope: Option<RequestTeamScope>,
     ) -> Result<UpsertedRunner>;
 
     /// Delete a runner by UID, returning the deleted UID on success.
@@ -59,19 +56,12 @@ impl FactoryClient for ServerApi {
     async fn get_runners(
         &self,
         sort_by: Option<RunnerSortBy>,
-        team_scope: Option<RequestTeamScope>,
     ) -> Result<Vec<Runner>> {
         let operation = GetRunners::build(GetRunnersVariables {
             request_context: get_request_context(),
             sort_by,
         });
-        let response = match team_scope {
-            Some(team_scope) => {
-                self.send_graphql_request_for_team(operation, team_scope)
-                    .await?
-            }
-            None => self.send_graphql_request(operation, None).await?,
-        };
+        let response = self.send_graphql_request(operation, None).await?;
         match response.get_runners {
             GetRunnersResult::GetRunnersOutput(output) => Ok(output.runners),
             GetRunnersResult::UserFacingError(e) => Err(anyhow!(get_user_facing_error_message(e))),
@@ -82,19 +72,12 @@ impl FactoryClient for ServerApi {
     async fn upsert_runner(
         &self,
         input: UpsertRunnerInput,
-        team_scope: Option<RequestTeamScope>,
     ) -> Result<UpsertedRunner> {
         let operation = UpsertRunner::build(UpsertRunnerVariables {
             input,
             request_context: get_request_context(),
         });
-        let response = match team_scope {
-            Some(team_scope) => {
-                self.send_graphql_request_for_team(operation, team_scope)
-                    .await?
-            }
-            None => self.send_graphql_request(operation, None).await?,
-        };
+        let response = self.send_graphql_request(operation, None).await?;
         match response.upsert_runner {
             UpsertRunnerResult::UpsertRunnerOutput(output) => Ok(UpsertedRunner {
                 runner: output.runner,

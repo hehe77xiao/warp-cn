@@ -70,7 +70,6 @@ use crate::editor::{
     PropagateHorizontalNavigationKeys, SingleLineEditorOptions, TextOptions,
 };
 use crate::menu::{MenuItem, MenuItemFields};
-use crate::server::team_scope::RequestTeamScope;
 use crate::settings::ai::AISettings;
 use crate::ui_components::agent_icon::agent_conversation_entry_icon_variant;
 use crate::ui_components::avatar::{Avatar, AvatarContent};
@@ -91,7 +90,6 @@ use crate::workspace::{
 };
 use crate::workspaces::user_workspaces::{
     TeamContext,
-    TeamContextForOperation,
 };
 use crate::{AgentModeEntrypoint, send_telemetry_from_ctx};
 
@@ -918,10 +916,8 @@ impl AgentManagementView {
             .map(|uid| uid.as_string());
         if let Some(uid) = current_user_uid {
             let filters = self.filters.clone();
-            let scope = TeamContextForOperation::teamless();
-            let request_team_scope = RequestTeamScope::from_scope(&scope);
             AgentConversationsModel::handle(ctx).update(ctx, |model, ctx| {
-                model.fetch_tasks_for_filters(&filters, &uid, request_team_scope, ctx);
+                model.fetch_tasks_for_filters(&filters, &uid, ctx);
             });
         }
     }

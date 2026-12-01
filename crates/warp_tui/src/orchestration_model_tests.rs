@@ -10,7 +10,6 @@ use warp::tui_export::{
     Harness,
     OrchestrationEventStreamerEvent,
     RenderableAIError,
-    RequestTeamScope,
     StartAgentExecutionMode,
     StartAgentExecutor,
     StartAgentExecutorEvent,
@@ -40,7 +39,6 @@ struct OrchestrationFixture {
 
 #[derive(Default)]
 struct CapturedRemoteDispatch {
-    team_scope: Option<RequestTeamScope>,
     auth_secret_name: Option<String>,
 }
 
@@ -67,9 +65,6 @@ fn remote_request(parent_conversation_id: AIConversationId) -> StartAgentRequest
         lifecycle_subscription: None,
         parent_conversation_id,
         parent_run_id: Some("parent-run-1".to_string()),
-        request_team_scope: RequestTeamScope::from_scope(
-            &TeamContextForOperation::teamless(),
-        ),
     }
 }
 
@@ -253,9 +248,6 @@ fn dispatch_and_recv(
             None,
             parent_conversation_id,
             Some("parent-run-1".to_string()),
-            RequestTeamScope::from_scope(
-                &TeamContextForOperation::teamless(),
-            ),
             ctx,
         )
     });
@@ -304,15 +296,12 @@ fn assert_failed_launch_cleaned_up(
 }
 
 #[test]
-fn remote_dispatch_uses_captured_scope_and_auth_secret() {
+fn remote_dispatch_captures_auth_secret_for_child_session() {
     App::test((), |mut app| async move {
         let fixture = orchestration_fixture(&mut app);
         let parent_session_id = add_dispatching_session(&mut app, &fixture, true);
         let parent_conversation_id = read_active_conversation_id(&app, parent_session_id);
         let mut request = remote_request(parent_conversation_id);
-        let captured_scope =
-            RequestTeamScope::from_scope(&TeamContextForOperation::teamless());
-        request.request_team_scope = captured_scope;
         let StartAgentExecutionMode::Remote {
             harness_type,
             auth_secret_name,
@@ -330,11 +319,9 @@ fn remote_dispatch_uses_captured_scope_and_auth_secret() {
             ctx.subscribe_to_model(&orchestration, |captured, _, event, _| {
                 if let super::TuiOrchestrationEvent::CreateRemoteChildSession {
                     request,
-                    team_scope,
                     ..
                 } = event
                 {
-                    captured.team_scope = Some(*team_scope);
                     let StartAgentExecutionMode::Remote {
                         auth_secret_name, ..
                     } = &request.execution_mode
@@ -353,7 +340,6 @@ fn remote_dispatch_uses_captured_scope_and_auth_secret() {
         });
 
         captured.read(&app, |captured, _| {
-            assert_eq!(captured.team_scope, Some(captured_scope));
             assert_eq!(captured.auth_secret_name.as_deref(), Some("team-a-key"));
         });
     });
@@ -396,9 +382,6 @@ fn local_oz_child_session_indexes_run_id_immediately() {
             lifecycle_subscription: None,
             parent_conversation_id,
             parent_run_id: Some("parent-run-1".to_string()),
-            request_team_scope: RequestTeamScope::from_scope(
-                &TeamContextForOperation::teamless(),
-            ),
         };
         app.update(|ctx| {
             let team_scope = TeamContextForOperation::teamless();

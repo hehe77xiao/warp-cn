@@ -21,7 +21,6 @@ use crate::server::retry_strategies::{
 };
 use crate::server::server_api::ServerApiProvider;
 use crate::server::server_api::managed_secrets::AppManagedSecretManager as ManagedSecretManager;
-use crate::server::team_scope::RequestTeamScope;
 use crate::workspaces::user_workspaces::{TeamScope, UserWorkspaces, UserWorkspacesEvent};
 
 const CACHE_KEY: &str = "AvailableHarnesses";
@@ -243,7 +242,6 @@ impl HarnessAvailabilityModel {
         }
 
         let cache_key = AuthSecretCacheKey::new(team_scope, harness);
-        let request_team_scope = RequestTeamScope::from_scope(team_scope);
         self.auth_secrets
             .insert(cache_key, AuthSecretFetchState::Loading);
         self.auth_secret_retry_after.remove(&cache_key);
@@ -254,7 +252,7 @@ impl HarnessAvailabilityModel {
                 let api = api.clone();
                 let agent_harness = agent_harness.clone();
                 async move {
-                    api.list_harness_auth_secrets(&request_team_scope, agent_harness)
+                    api.list_harness_auth_secrets(agent_harness)
                         .await
                 }
             },
@@ -322,12 +320,11 @@ impl HarnessAvailabilityModel {
         ctx: &mut ModelContext<Self>,
     ) {
         let cache_key = AuthSecretCacheKey::new(team_scope, harness);
-        let request_team_scope = RequestTeamScope::from_scope(team_scope);
         let manager = ManagedSecretManager::handle(ctx);
         let create_future =
             manager
                 .as_ref(ctx)
-                .create_secret(request_team_scope, owner, name, value, None);
+                .create_secret(owner, name, value, None);
         ctx.spawn(create_future, move |me, result, ctx| match result {
             Ok(secret) => {
                 let entry = AuthSecretEntry {
@@ -358,12 +355,11 @@ impl HarnessAvailabilityModel {
         ctx: &mut ModelContext<Self>,
     ) {
         let cache_key = AuthSecretCacheKey::new(team_scope, harness);
-        let request_team_scope = RequestTeamScope::from_scope(team_scope);
         let manager = ManagedSecretManager::handle(ctx);
         let delete_future =
             manager
                 .as_ref(ctx)
-                .delete_secret(request_team_scope, owner.clone(), name.clone());
+                .delete_secret(owner.clone(), name.clone());
         ctx.spawn(delete_future, move |me, result, ctx| match result {
             Ok(()) => {
                 me.remove_deleted_auth_secret_entries(cache_key, &name, &owner);

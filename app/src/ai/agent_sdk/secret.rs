@@ -25,9 +25,7 @@ use crate::auth::UserUid;
 use crate::cloud_object::Owner;
 use crate::server::ids::ServerId;
 use crate::server::server_api::managed_secrets::AppManagedSecretManager as ManagedSecretManager;
-use crate::server::team_scope::RequestTeamScope;
 use crate::util::time_format::format_approx_duration_from_now_utc;
-use crate::workspaces::user_workspaces::HeadlessTeamScope;
 
 #[derive(Serialize)]
 struct SecretInfo {
@@ -63,10 +61,8 @@ impl TableFormat for SecretInfo {
     }
 }
 
-fn resolve_secret_owner_and_request_scope(ctx: &AppContext) -> Result<(Owner, RequestTeamScope)> {
-    let team_scope = HeadlessTeamScope::Personal;
-    let owner = super::common::resolve_owner(ctx)?;
-    Ok((owner, RequestTeamScope::from_scope(&team_scope)))
+fn resolve_secret_owner(ctx: &AppContext) -> Result<Owner> {
+    super::common::resolve_owner(ctx)
 }
 
 /// Run secret-related commands.
@@ -255,7 +251,7 @@ fn create_secret_with_input(
                 return;
             }
 
-            let (owner, request_scope) = match resolve_secret_owner_and_request_scope(ctx) {
+            let owner = match resolve_secret_owner(ctx) {
                 Ok(resolved) => resolved,
                 Err(err) => {
                     super::report_fatal_error(err, ctx);
@@ -284,7 +280,6 @@ fn create_secret_with_input(
             };
 
             let create_future = manager.create_secret(
-                request_scope,
                 secret_owner,
                 name.clone(),
                 managed_value,
@@ -319,14 +314,13 @@ fn delete_secret(ctx: &mut AppContext, args: DeleteSecretArgs) -> Result<()> {
                 return;
             }
 
-            let (owner, request_scope) =
-                match resolve_secret_owner_and_request_scope(ctx) {
-                    Ok(resolved) => resolved,
-                    Err(err) => {
-                        super::report_fatal_error(err, ctx);
-                        return;
-                    }
-                };
+            let owner = match resolve_secret_owner(ctx) {
+                Ok(resolved) => resolved,
+                Err(err) => {
+                    super::report_fatal_error(err, ctx);
+                    return;
+                }
+            };
 
             let secret_owner = match owner {
                 Owner::User { .. } => SecretOwner::CurrentUser,
@@ -377,7 +371,7 @@ fn delete_secret(ctx: &mut AppContext, args: DeleteSecretArgs) -> Result<()> {
             }
 
             let delete_future =
-                manager.delete_secret(request_scope, secret_owner, name.clone());
+                manager.delete_secret(secret_owner, name.clone());
             ctx.spawn(delete_future, move |_, result, ctx| match result {
                 Ok(()) => {
                     println!("Secret '{name}' deleted");
@@ -405,7 +399,7 @@ fn update_secret(ctx: &mut AppContext, args: UpdateSecretArgs) -> Result<()> {
                 return;
             }
 
-            let (owner, request_scope) = match resolve_secret_owner_and_request_scope(ctx) {
+            let owner = match resolve_secret_owner(ctx) {
                 Ok(resolved) => resolved,
                 Err(err) => {
                     super::report_fatal_error(err, ctx);
@@ -441,7 +435,7 @@ fn update_secret(ctx: &mut AppContext, args: UpdateSecretArgs) -> Result<()> {
 
             if let Some(secret_value) = secret_value {
                 // Look up the existing secret's type so we use the correct ManagedSecretValue variant.
-                let list_future = manager.list_secrets(Some(request_scope));
+                let list_future = manager.list_secrets();
                 ctx.spawn(list_future, move |manager, list_result, ctx| {
                     let secrets = match list_result {
                         Ok(secrets) => secrets,
@@ -471,7 +465,6 @@ fn update_secret(ctx: &mut AppContext, args: UpdateSecretArgs) -> Result<()> {
                             }
                         };
                     let update_future = manager.update_secret(
-                        request_scope,
                         secret_owner,
                         args.name.clone(),
                         Some(managed_secret_value),
@@ -490,7 +483,6 @@ fn update_secret(ctx: &mut AppContext, args: UpdateSecretArgs) -> Result<()> {
             } else {
                 // Description-only update; no encryption needed.
                 let update_future = manager.update_secret(
-                    request_scope,
                     secret_owner,
                     args.name.clone(),
                     None,
@@ -527,9 +519,8 @@ fn list_secrets(
             }
             let include_user_secrets = true;
             let include_team_secrets = false;
-            let request_scope = None;
             ctx.spawn(
-                manager.list_secrets(request_scope),
+                manager.list_secrets(),
                 move |_, result, ctx| match result {
                     Ok(secrets) => {
                         let secret_infos = secrets

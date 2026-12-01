@@ -14,18 +14,16 @@ use warpui::App;
 use super::*;
 use crate::auth::AuthStateProvider;
 use crate::network::NetworkStatus;
-use crate::server::ids::ServerId;
 use crate::server::server_api::ai::{
     ArtifactType, ExecutionLocation, MockAIClient, RunSortBy, RunSortOrder,
 };
 use crate::server::server_api::team::{MockTeamClient, TeamClient};
 use crate::server::server_api::workspace::MockWorkspaceClient;
-use crate::server::team_scope::RequestTeamScope;
 use crate::settings::PrivacySettings;
 use crate::workspaces::team_tester::TeamTesterStatus;
 use crate::workspaces::update_manager::TeamUpdateManager;
 use crate::workspaces::user_workspaces::{
-    TeamContextForOperation, TeamlessScopeForTest, UserWorkspaces, WorkspacesMetadataResponse,
+    UserWorkspaces, WorkspacesMetadataResponse,
     WorkspacesMetadataWithPricing,
 };
 use crate::workspaces::workspace::{Workspace, WorkspaceUid};
@@ -57,14 +55,6 @@ fn empty_args() -> ListTasksArgs {
         cursor: None,
         json_output: JsonOutput::default(),
     }
-}
-
-fn request_team_scope() -> RequestTeamScope {
-    RequestTeamScope::from_scope(&TeamlessScopeForTest)
-}
-
-fn request_scope_for_team(team_uid: ServerId) -> RequestTeamScope {
-    RequestTeamScope::from_scope(&TeamContextForOperation::new_for_test(team_uid))
 }
 
 #[test]
@@ -198,24 +188,20 @@ fn every_field_maps_through() {
 }
 
 #[tokio::test]
-async fn table_run_listing_supplies_cli_scope() {
+async fn table_run_listing_uses_task_list_api() {
     let mut mock = MockAIClient::new();
     mock.expect_list_ambient_agent_tasks()
-        .withf(|limit, filter, request_team_scope| {
-            *limit == 10
-                && filter.creator_uid.is_none()
-                && filter.states.is_none()
-                && request_team_scope.is_some()
+        .withf(|limit, filter| {
+            *limit == 10 && filter.creator_uid.is_none() && filter.states.is_none()
         })
         .times(1)
-        .returning(|_, _, _| Ok(Vec::new()));
+        .returning(|_, _| Ok(Vec::new()));
     mock.expect_list_agent_runs_raw().times(0);
 
     load_tasks_for_output(
         &mock,
         10,
         TaskListFilter::default(),
-        request_team_scope(),
         OutputFormat::Text,
         &JsonOutput::default(),
     )
@@ -224,24 +210,20 @@ async fn table_run_listing_supplies_cli_scope() {
 }
 
 #[tokio::test]
-async fn ndjson_run_listing_supplies_cli_scope() {
+async fn ndjson_run_listing_uses_task_list_api() {
     let mut mock = MockAIClient::new();
     mock.expect_list_ambient_agent_tasks()
-        .withf(|limit, filter, request_team_scope| {
-            *limit == 10
-                && filter.creator_uid.is_none()
-                && filter.states.is_none()
-                && request_team_scope.is_some()
+        .withf(|limit, filter| {
+            *limit == 10 && filter.creator_uid.is_none() && filter.states.is_none()
         })
         .times(1)
-        .returning(|_, _, _| Ok(Vec::new()));
+        .returning(|_, _| Ok(Vec::new()));
     mock.expect_list_agent_runs_raw().times(0);
 
     load_tasks_for_output(
         &mock,
         10,
         TaskListFilter::default(),
-        request_team_scope(),
         OutputFormat::Ndjson,
         &JsonOutput::default(),
     )
@@ -250,24 +232,20 @@ async fn ndjson_run_listing_supplies_cli_scope() {
 }
 
 #[tokio::test]
-async fn raw_json_run_listing_supplies_cli_scope() {
+async fn raw_json_run_listing_uses_raw_api() {
     let mut mock = MockAIClient::new();
     mock.expect_list_agent_runs_raw()
-        .withf(|limit, filter, request_team_scope| {
-            *limit == 10
-                && filter.creator_uid.is_none()
-                && filter.states.is_none()
-                && request_team_scope.is_some()
+        .withf(|limit, filter| {
+            *limit == 10 && filter.creator_uid.is_none() && filter.states.is_none()
         })
         .times(1)
-        .returning(|_, _, _| Ok(serde_json::json!({ "runs": [] })));
+        .returning(|_, _| Ok(serde_json::json!({ "runs": [] })));
     mock.expect_list_ambient_agent_tasks().times(0);
 
     load_tasks_for_output(
         &mock,
         10,
         TaskListFilter::default(),
-        request_team_scope(),
         OutputFormat::Json,
         &JsonOutput::default(),
     )
@@ -276,18 +254,14 @@ async fn raw_json_run_listing_supplies_cli_scope() {
 }
 
 #[tokio::test]
-async fn jq_run_listing_supplies_selected_cli_scope_to_raw_request() {
-    let team_uid = ServerId::from(123);
+async fn jq_run_listing_uses_raw_api_with_filter() {
     let mut mock = MockAIClient::new();
     mock.expect_list_agent_runs_raw()
-        .withf(move |limit, filter, request_team_scope| {
-            *limit == 10
-                && filter.creator_uid.is_none()
-                && filter.states.is_none()
-                && request_team_scope.and_then(RequestTeamScope::team_uid) == Some(team_uid)
+        .withf(|limit, filter| {
+            *limit == 10 && filter.creator_uid.is_none() && filter.states.is_none()
         })
         .times(1)
-        .returning(|_, _, _| Ok(serde_json::json!({ "runs": [] })));
+        .returning(|_, _| Ok(serde_json::json!({ "runs": [] })));
     mock.expect_list_ambient_agent_tasks().times(0);
     let json_output = JsonOutput {
         filter: Some(parse_jq_filter(".runs").expect("jq filter compiles")),
@@ -297,7 +271,6 @@ async fn jq_run_listing_supplies_selected_cli_scope_to_raw_request() {
         &mock,
         10,
         TaskListFilter::default(),
-        request_scope_for_team(team_uid),
         OutputFormat::Text,
         &json_output,
     )

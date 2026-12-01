@@ -57,7 +57,6 @@ use crate::server::retry_strategies::{
 use crate::server::server_api::ServerApiProvider;
 use crate::server::server_api::ai::TaskListFilter;
 use crate::server::server_api::presigned_upload::HttpStatusError;
-use crate::server::team_scope::RequestTeamScope;
 use crate::settings::AISettings;
 use crate::ui_components::icons::Icon;
 use crate::workspace::{RestoreConversationLayout, WorkspaceAction};
@@ -923,9 +922,6 @@ impl AgentConversationsModel {
                                 updated_after: Some(updated_after),
                                 ..Default::default()
                             },
-                            // TODO: Scope RTC refreshes per open window if cross-team updates can
-                            // exceed this page limit during one throttle window.
-                            None,
                         )
                         .await
                 }
@@ -1004,7 +1000,6 @@ impl AgentConversationsModel {
                                     creator_uid: Some(creator_uid),
                                     ..Default::default()
                                 },
-                                None,
                             )
                             .await
                     };
@@ -1236,8 +1231,7 @@ impl AgentConversationsModel {
         }
 
         let ai_client = ServerApiProvider::as_ref(ctx).get_ai_client();
-        let scope = team_context_resolver(ctx);
-        let request_team_scope = RequestTeamScope::from_scope(&scope);
+        let _scope = team_context_resolver(ctx);
 
         let future = ctx.spawn_with_retry_on_error(
             move || {
@@ -1247,7 +1241,6 @@ impl AgentConversationsModel {
                         .list_ambient_agent_tasks(
                             100,
                             TaskListFilter::default(),
-                            Some(request_team_scope),
                         )
                         .await
                 }
@@ -2046,7 +2039,6 @@ impl AgentConversationsModel {
         &mut self,
         filters: &AgentManagementFilters,
         current_user_uid: &str,
-        request_team_scope: RequestTeamScope,
         ctx: &mut ModelContext<Self>,
     ) {
         let ai_client = ServerApiProvider::handle(ctx).as_ref(ctx).get_ai_client();
@@ -2062,7 +2054,6 @@ impl AgentConversationsModel {
                         .list_ambient_agent_tasks(
                             INITIAL_TASK_AMOUNT,
                             task_filter,
-                            Some(request_team_scope),
                         )
                         .await
                 }

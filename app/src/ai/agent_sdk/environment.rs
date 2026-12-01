@@ -1213,7 +1213,7 @@ async fn validate_default_runner(
     uid: &str,
     owner: Owner,
 ) -> anyhow::Result<()> {
-    let runners = factory.get_runners(None, None).await?;
+    let runners = factory.get_runners(None).await?;
     let runner = super::runner::resolve_runner(&runners, Some(uid), None)?;
     let same_owner = match (owner, runner.scope.type_) {
         (Owner::Team { team_uid }, SpaceType::Team) => {

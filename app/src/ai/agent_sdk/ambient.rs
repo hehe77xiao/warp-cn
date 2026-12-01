@@ -46,7 +46,6 @@ use crate::server::server_api::ai::{
     ListAgentMessagesRequest, ReadAgentMessageResponse, RunSortBy, RunSortOrder,
     SendAgentMessageRequest, SendAgentMessageResponse, SpawnAgentRequest, TaskListFilter,
 };
-use crate::server::team_scope::RequestTeamScope;
 use crate::terminal::shared_session;
 use crate::util::time_format::format_approx_duration_from_now_utc;
 use crate::workspaces::user_workspaces::{HeadlessTeamScope, UserWorkspaces};
@@ -205,18 +204,17 @@ async fn load_tasks_for_output(
     ai_client: &dyn AIClient,
     limit: i32,
     filter: TaskListFilter,
-    request_team_scope: RequestTeamScope,
     output_format: OutputFormat,
     json_output: &JsonOutput,
 ) -> anyhow::Result<ListTasksOutput> {
     if matches!(output_format, OutputFormat::Json) || json_output.force_json_output() {
         let response = ai_client
-            .list_agent_runs_raw(limit, filter, Some(request_team_scope))
+            .list_agent_runs_raw(limit, filter)
             .await?;
         Ok(ListTasksOutput::Raw(response))
     } else {
         let tasks = ai_client
-            .list_ambient_agent_tasks(limit, filter, Some(request_team_scope))
+            .list_ambient_agent_tasks(limit, filter)
             .await?;
         Ok(ListTasksOutput::Tasks(tasks))
     }
@@ -575,11 +573,9 @@ impl AmbientAgentRunner {
             let should_open = args.open;
             let oz_root_url = ChannelState::oz_root_url();
             let ai_client_clone = ai_client.clone();
-            let request_team_scope = RequestTeamScope::from_scope(&team_scope);
             let spawn_future = async move {
                 let mut stream = Box::pin(spawn_task(
                     request,
-                    request_team_scope,
                     ai_client_clone,
                     Some(TASK_STATUS_POLLING_DURATION),
                 ));
@@ -699,14 +695,12 @@ impl AmbientAgentRunner {
         json_output: JsonOutput,
         ctx: &mut ModelContext<Self>,
     ) {
-        let request_team_scope = RequestTeamScope::from_scope(&HeadlessTeamScope::Personal);
         let ai_client = ServerApiProvider::as_ref(ctx).get_ai_client();
         let list_future = async move {
             match load_tasks_for_output(
                 ai_client.as_ref(),
                 limit,
                 filter,
-                request_team_scope,
                 output_format,
                 &json_output,
             )

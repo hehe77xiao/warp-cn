@@ -9,7 +9,6 @@ use crate::network::{NetworkStatus, NetworkStatusEvent, NetworkStatusKind};
 use crate::server::ids::ServerId;
 use crate::server::server_api::ServerApiProvider;
 use crate::server::server_api::ai::ConnectedSelfHostedWorker;
-use crate::server::team_scope::RequestTeamScope;
 use crate::workspaces::user_workspaces::{TeamScope, UserWorkspaces, UserWorkspacesEvent};
 pub const WARP_WORKER_HOST: &str = "warp";
 
@@ -88,12 +87,11 @@ impl ConnectedSelfHostedWorkersModel {
         let Some(team_uid) = scope.team_uid() else {
             return;
         };
-        let request_scope = RequestTeamScope::from_scope(scope);
         let ai_client = ServerApiProvider::as_ref(ctx).get_ai_client();
         ctx.spawn(
             async move {
                 ai_client
-                    .list_connected_self_hosted_workers(request_scope)
+                    .list_connected_self_hosted_workers()
                     .await
             },
             move |me, result, ctx| match result {

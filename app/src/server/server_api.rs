@@ -47,7 +47,7 @@ use warp_server_client::HttpStatusError;
 use warp_server_client::auth::{AuthClientImpl, AuthEvent, EXPERIMENT_ID_HEADER};
 use warp_server_client::base_client::{
     AmbientHeaderPolicy, AuthenticatedGraphqlConfig, BaseClient, GraphqlRoutingConfig,
-    HeaderOverride, TEAM_UID_HEADER,
+    HeaderOverride,
 };
 use warp_server_client::iap::{IapManager, IapState};
 use warp_server_client::network_logging::NetworkLogModel;
@@ -66,7 +66,6 @@ use crate::ai::predict::{generate_ai_input_suggestions, generate_am_query_sugges
 use crate::ai::voice::transcribe::{TranscribeRequest, TranscribeResponse};
 use crate::auth::auth_manager::AuthManager;
 use crate::auth::auth_state::AuthState;
-use crate::server::team_scope::RequestTeamScope;
 use crate::server::telemetry::TelemetryApi;
 use crate::settings::PrivacySettingsSnapshot;
 
@@ -596,37 +595,6 @@ impl ServerApi {
         )
     }
 
-    fn send_graphql_request_for_team<'a, QF, O: warp_graphql::client::Operation<QF> + Send + 'a>(
-        &'a self,
-        operation: O,
-        team_scope: RequestTeamScope,
-    ) -> BoxFuture<'a, Result<QF>>
-    where
-        QF: 'a,
-    {
-        match Self::team_uid_header_value(team_scope) {
-            Some(team_uid) => {
-                warp_server_client::graphql_helpers::send_team_scoped_graphql_request(
-                    &self.base_client,
-                    operation,
-                    None,
-                    team_uid,
-                )
-            }
-            None => warp_server_client::graphql_helpers::send_graphql_request(
-                &self.base_client,
-                operation,
-                None,
-            ),
-        }
-    }
-
-    fn team_uid_header_value(team_scope: RequestTeamScope) -> Option<String> {
-        team_scope
-            .team_uid()
-            .map(|team_uid| team_uid.uid().to_string())
-    }
-
     /// Opens an SSE stream to the agent event-push endpoint.
     ///
     /// The returned `EventSourceStream` yields `reqwest_eventsource::Event`
@@ -742,24 +710,10 @@ impl ServerApi {
         Ok(self.wrap_eventsource_with_iap_detection(request.eventsource()))
     }
 
-    /// Sends a POST request to a public API endpoint and returns the raw response on success.
     async fn post_public_api_response<B>(
         &self,
         path: &str,
         body: &B,
-    ) -> Result<http_client::Response>
-    where
-        B: Serialize,
-    {
-        self.post_public_api_response_for_team(path, body, None)
-            .await
-    }
-
-    async fn post_public_api_response_for_team<B>(
-        &self,
-        path: &str,
-        body: &B,
-        team_scope: Option<RequestTeamScope>,
     ) -> Result<http_client::Response>
     where
         B: Serialize,
@@ -779,9 +733,6 @@ impl ServerApi {
         for (name, value) in self.ambient_agent_headers().await? {
             request = request.header(name, value);
         }
-        if let Some(team_uid) = team_scope.and_then(Self::team_uid_header_value) {
-            request = request.header(TEAM_UID_HEADER, team_uid);
-        }
 
         let response = request
             .send()
@@ -796,10 +747,9 @@ impl ServerApi {
         }
     }
 
-    async fn get_public_api_for_team<R>(
+    async fn get_public_api<R>(
         &self,
         path: &str,
-        team_scope: RequestTeamScope,
     ) -> Result<R>
     where
         R: serde::de::DeserializeOwned,
@@ -812,9 +762,6 @@ impl ServerApi {
         let mut request = self.base_client.http_client().get(&url);
         if let Some(token) = auth_token.as_bearer_token() {
             request = request.bearer_auth(token);
-        }
-        if let Some(team_uid) = Self::team_uid_header_value(team_scope) {
-            request = request.header(TEAM_UID_HEADER, team_uid);
         }
         for (name, value) in self.ambient_agent_headers().await? {
             request = request.header(name, value);
@@ -892,26 +839,6 @@ impl ServerApi {
         R: serde::de::DeserializeOwned,
     {
         let response = self.post_public_api_response(path, body).await?;
-        let url = response.url().clone();
-        response
-            .json::<R>()
-            .await
-            .with_context(|| format!("Failed to deserialize response from {url}"))
-    }
-
-    async fn post_public_api_for_team<B, R>(
-        &self,
-        path: &str,
-        body: &B,
-        team_scope: RequestTeamScope,
-    ) -> Result<R>
-    where
-        B: Serialize,
-        R: serde::de::DeserializeOwned,
-    {
-        let response = self
-            .post_public_api_response_for_team(path, body, Some(team_scope))
-            .await?;
         let url = response.url().clone();
         response
             .json::<R>()
@@ -1168,7 +1095,6 @@ impl ServerApi {
     pub async fn generate_ai_input_suggestions(
         &self,
         request: &GenerateAIInputSuggestionsRequest,
-        team_scope: RequestTeamScope,
     ) -> Result<generate_ai_input_suggestions::GenerateAIInputSuggestionsResponseV2, AIApiError>
     {
         // warp-cn fork: in Direct LLM mode all Warp-cloud AI auxiliaries are
@@ -1180,13 +1106,10 @@ impl ServerApi {
         }
         let auth_token = self.get_or_refresh_access_token().await?;
 
-        let mut request_builder = self.base_client.http_client().post(format!(
+        let request_builder = self.base_client.http_client().post(format!(
             "{}/ai/generate_input_suggestions",
             ChannelState::server_root_url()
         ));
-        if let Some(team_uid) = team_scope.team_uid() {
-            request_builder = request_builder.header(TEAM_UID_HEADER, team_uid.uid());
-        }
         let response = if let Some(token) = auth_token.as_bearer_token() {
             request_builder.bearer_auth(token)
         } else {
@@ -1205,7 +1128,6 @@ impl ServerApi {
     pub async fn get_relevant_files(
         &self,
         request: &GetRelevantFiles,
-        team_scope: RequestTeamScope,
     ) -> Result<GetRelevantFilesResponse, AIApiError> {
         // warp-cn fork: see `generate_ai_input_suggestions` above.
         #[cfg(feature = "direct_llm_backend")]
@@ -1220,9 +1142,6 @@ impl ServerApi {
         ));
         if let Some(token) = auth_token.as_bearer_token() {
             request_builder = request_builder.bearer_auth(token);
-        }
-        if let Some(team_uid) = team_scope.team_uid() {
-            request_builder = request_builder.header(TEAM_UID_HEADER, team_uid.uid());
         }
         let response = request_builder
             .json(request)
@@ -1240,7 +1159,6 @@ impl ServerApi {
     pub async fn generate_am_query_suggestions(
         &self,
         request: &GenerateAMQuerySuggestionsRequest,
-        team_scope: RequestTeamScope,
     ) -> Result<generate_am_query_suggestions::GenerateAMQuerySuggestionsResponse, AIApiError> {
         // warp-cn fork: see `generate_ai_input_suggestions` above.
         #[cfg(feature = "direct_llm_backend")]
@@ -1267,9 +1185,6 @@ impl ServerApi {
         if let Some(token) = auth_token.as_bearer_token() {
             request_builder = request_builder.bearer_auth(token);
         }
-        if let Some(team_uid) = team_scope.team_uid() {
-            request_builder = request_builder.header(TEAM_UID_HEADER, team_uid.uid());
-        }
         let response = request_builder
             .json(request)
             .send()
@@ -1284,7 +1199,6 @@ impl ServerApi {
     pub async fn predict_am_queries(
         &self,
         request: &PredictAMQueriesRequest,
-        team_scope: RequestTeamScope,
     ) -> Result<PredictAMQueriesResponse, AIApiError> {
         // warp-cn fork: see `generate_ai_input_suggestions` above.
         #[cfg(feature = "direct_llm_backend")]
@@ -1294,13 +1208,10 @@ impl ServerApi {
             });
         }
         let auth_token = self.get_or_refresh_access_token().await?;
-        let mut request_builder = self.base_client.http_client().post(format!(
+        let request_builder = self.base_client.http_client().post(format!(
             "{}/ai/predict_am_queries",
             ChannelState::server_root_url()
         ));
-        if let Some(team_uid) = team_scope.team_uid() {
-            request_builder = request_builder.header(TEAM_UID_HEADER, team_uid.uid());
-        }
         let response = if let Some(token) = auth_token.as_bearer_token() {
             request_builder.bearer_auth(token)
         } else {
@@ -1320,17 +1231,13 @@ impl ServerApi {
     pub async fn transcribe(
         &self,
         request: &TranscribeRequest,
-        team_scope: RequestTeamScope,
     ) -> Result<TranscribeResponse, TranscribeError> {
         let auth_token = self.get_or_refresh_access_token().await?;
 
-        let mut request_builder = self
+        let request_builder = self
             .base_client
             .http_client()
             .post(format!("{}/ai/transcribe", ChannelState::server_root_url()));
-        if let Some(team_uid) = team_scope.team_uid() {
-            request_builder = request_builder.header(TEAM_UID_HEADER, team_uid.uid());
-        }
         let response = if let Some(token) = auth_token.as_bearer_token() {
             request_builder.bearer_auth(token)
         } else {

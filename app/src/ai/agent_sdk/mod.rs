@@ -78,7 +78,6 @@ use crate::server::server_api::ai::{
 };
 use crate::server::server_api::managed_secrets::AppManagedSecretManager as ManagedSecretManager;
 use crate::server::server_api::{ServerApi, ServerApiProvider};
-use crate::server::team_scope::RequestTeamScope;
 use crate::terminal::view::ConversationRestorationInNewPaneType;
 use crate::workspaces::user_workspaces::HeadlessTeamScope;
 
@@ -1535,7 +1534,6 @@ impl AgentDriverRunner {
         team_scope: HeadlessTeamScope,
         driver_options: &mut AgentDriverOptions,
     ) -> Result<(), AgentDriverError> {
-        let request_team_scope = RequestTeamScope::from_scope(&team_scope);
         driver_options.team_scope = Some(team_scope);
         let environment = merged_config.environment_id.clone();
         let task_config = if merged_config.is_empty() {
@@ -1548,7 +1546,7 @@ impl AgentDriverRunner {
         };
 
         let task_id = match server_api
-            .create_agent_task(prompt, environment, None, task_config, request_team_scope)
+            .create_agent_task(prompt, environment, None, task_config)
             .await
             .context("Failed to create task")
         {

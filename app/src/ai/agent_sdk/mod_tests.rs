@@ -562,7 +562,7 @@ fn factory_experiment_bootstrap_subprocess() {
             ai_client
                 .expect_create_agent_task()
                 .times(1)
-                .returning(|_, _, _, _, _| Ok(TASK_ID.parse().unwrap()));
+                .returning(|_, _, _, _| Ok(TASK_ID.parse().unwrap()));
             let ai_client: Arc<dyn AIClient> = Arc::new(ai_client);
             AgentDriverRunner::initialize_new_task(
                 &foreground,

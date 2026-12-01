@@ -24,9 +24,7 @@ use crate::server::cloud_objects::update_manager::UpdateManager;
 use crate::server::ids::{ServerId, SyncId};
 use crate::server::server_api::ServerApiProvider;
 use crate::server::server_api::ai::AIClient;
-use crate::server::team_scope::RequestTeamScope;
 use crate::workspaces::update_manager::TeamUpdateManager;
-use crate::workspaces::user_workspaces::team_workspace_settings::HeadlessTeamScope;
 use crate::workspaces::user_workspaces::TeamScope;
 
 /// How long to wait for workspace metadata to refresh.
@@ -96,13 +94,6 @@ pub(super) fn set_ambient_task_context_from_run_id(
         .get()
         .set_ambient_agent_task_id(Some(task_id));
     Ok(task_id)
-}
-
-/// Teams are removed in this fork, so every headless CLI request is personal-scoped: the
-/// request carries no `X-Warp-Team-Uid`.
-pub(super) fn request_team_scope_for_cli(ctx: &AppContext) -> anyhow::Result<RequestTeamScope> {
-    let _ = ctx;
-    Ok(RequestTeamScope::from_scope(&HeadlessTeamScope::Personal))
 }
 
 pub fn resolve_owner(ctx: &AppContext) -> anyhow::Result<Owner> {

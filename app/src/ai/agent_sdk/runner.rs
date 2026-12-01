@@ -25,9 +25,7 @@ use super::output::{self, TableFormat};
 use crate::ai::runner_display::{arch_display, macos_version_display, os_display};
 use crate::server::server_api::ServerApiProvider;
 use crate::server::server_api::factory::FactoryClient;
-use crate::server::team_scope::RequestTeamScope;
 use crate::util::time_format::format_approx_duration_from_now_utc;
-use crate::workspaces::user_workspaces::HeadlessTeamScope;
 
 /// Handle runner-related CLI commands.
 pub fn run(
@@ -74,19 +72,18 @@ impl RunnerCommandRunner {
     ) {
         let factory = ServerApiProvider::as_ref(ctx).get_factory_client();
         ctx.spawn(
-            execute_list(factory, args, None, output_format),
+            execute_list(factory, args, output_format),
             |_, result, ctx| finish_command(result, ctx),
         );
         return;
         let refresh = super::common::refresh_workspace_metadata(ctx);
         ctx.spawn(refresh, move |_, result, ctx| {
             if result.is_err() {
-                super::report_fatal_error(anyhow!("Timed out refreshing team metadata"), ctx);
+                super::report_fatal_error(anyhow!("Timed out refreshing workspace metadata"), ctx);
                 return;
             }
-            let team_scope = Some(RequestTeamScope::from_scope(&HeadlessTeamScope::Personal));
             ctx.spawn(
-                execute_list(factory, args, team_scope, output_format),
+                execute_list(factory, args, output_format),
                 |_, result: Result<()>, ctx| finish_command(result, ctx),
             );
         });
@@ -106,11 +103,11 @@ impl RunnerCommandRunner {
             return;
         }
 
-        // Refresh team metadata so owner resolution can default to the team.
+        // Refresh workspace metadata so owner resolution sees the current workspace.
         let refresh = super::common::refresh_workspace_metadata(ctx);
         ctx.spawn(refresh, move |_, result, ctx| {
             if result.is_err() {
-                super::report_fatal_error(anyhow!("Timed out refreshing team metadata"), ctx);
+                super::report_fatal_error(anyhow!("Timed out refreshing workspace metadata"), ctx);
                 return;
             }
 
@@ -121,20 +118,12 @@ impl RunnerCommandRunner {
                     return;
                 }
             };
-            let team_scope = match resolve_create_request_scope() {
-                Ok(team_scope) => team_scope,
-                Err(error) => {
-                    super::report_fatal_error(error, ctx);
-                    return;
-                }
-            };
-
             let factory = ServerApiProvider::as_ref(ctx).get_factory_client();
             let input = build_create_input(args, owner.into());
 
             ctx.spawn(
                 async move {
-                    let upserted = factory.upsert_runner(input, team_scope).await?;
+                    let upserted = factory.upsert_runner(input).await?;
                     print_upsert_result(&upserted.runner, upserted.is_update, output_format)?;
                     Ok(())
                 },
@@ -152,13 +141,13 @@ impl RunnerCommandRunner {
         let factory = ServerApiProvider::as_ref(ctx).get_factory_client();
         if args.id.is_some() {
             ctx.spawn(
-                execute_update(factory, args, None, output_format),
+                execute_update(factory, args, output_format),
                 |_, result, ctx| finish_command(result, ctx),
             );
             return;
         }
         ctx.spawn(
-            execute_update(factory, args, None, output_format),
+            execute_update(factory, args, output_format),
             |_, result, ctx| finish_command(result, ctx),
         );
         return;
@@ -166,12 +155,11 @@ impl RunnerCommandRunner {
         let refresh = super::common::refresh_workspace_metadata(ctx);
         ctx.spawn(refresh, move |_, result, ctx| {
             if result.is_err() {
-                super::report_fatal_error(anyhow!("Timed out refreshing team metadata"), ctx);
+                super::report_fatal_error(anyhow!("Timed out refreshing workspace metadata"), ctx);
                 return;
             }
-            let team_scope = Some(RequestTeamScope::from_scope(&HeadlessTeamScope::Personal));
             ctx.spawn(
-                execute_update(factory, args, team_scope, output_format),
+                execute_update(factory, args, output_format),
                 |_, result, ctx| finish_command(result, ctx),
             );
         });
@@ -216,18 +204,13 @@ impl warpui::Entity for RunnerCommandRunner {
 }
 impl SingletonEntity for RunnerCommandRunner {}
 
-fn resolve_create_request_scope() -> Result<Option<RequestTeamScope>> {
-    Ok(None)
-}
-
 async fn execute_list(
     factory: Arc<dyn FactoryClient>,
     args: ListRunnersArgs,
-    team_scope: Option<RequestTeamScope>,
     output_format: OutputFormat,
 ) -> Result<()> {
     let runners = factory
-        .get_runners(args.sort_by.map(sort_by_to_gql), team_scope)
+        .get_runners(args.sort_by.map(sort_by_to_gql))
         .await?;
     let infos: Vec<RunnerInfo> = runners.into_iter().map(RunnerInfo::from).collect();
     if args.json_output.force_json_output() {
@@ -241,11 +224,9 @@ async fn execute_list(
 async fn execute_update(
     factory: Arc<dyn FactoryClient>,
     args: UpdateRunnerArgs,
-    team_scope: Option<RequestTeamScope>,
     output_format: OutputFormat,
 ) -> Result<()> {
-    let discovery_scope = if args.id.is_some() { None } else { team_scope };
-    let runners = factory.get_runners(None, discovery_scope).await?;
+    let runners = factory.get_runners(None).await?;
     let existing = resolve_runner(&runners, args.id.as_deref(), args.name.as_deref())?;
     let runner = build_update_input(&args, &existing.config)?;
     let input = UpsertRunnerInput {
@@ -253,7 +234,7 @@ async fn execute_update(
         owner: None,
         runner,
     };
-    let upserted = factory.upsert_runner(input, None).await?;
+    let upserted = factory.upsert_runner(input).await?;
     print_upsert_result(&upserted.runner, upserted.is_update, output_format)?;
     Ok(())
 }

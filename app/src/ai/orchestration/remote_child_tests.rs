@@ -14,12 +14,6 @@ use crate::ai::agent::{StartAgentExecutionMode, UserQueryMode};
 use crate::ai::blocklist::StartAgentRequest;
 use crate::ai::skills::{BundledSkillActivation, SkillManager, SkillReference};
 use crate::server::server_api::{AIApiError, ClientError, CloudAgentCapacityError};
-use crate::server::team_scope::RequestTeamScope;
-use crate::workspaces::user_workspaces::TeamContextForOperation;
-
-fn request_team_scope() -> RequestTeamScope {
-    RequestTeamScope::from_scope(&TeamContextForOperation::new_for_test(7.into()))
-}
 
 fn config(harness_type: &str) -> RemoteChildLaunchConfig {
     RemoteChildLaunchConfig {
@@ -72,7 +66,6 @@ fn prepared_remote_request_matches_gui_wire_semantics() {
             lifecycle_subscription: None,
             parent_conversation_id: crate::ai::agent::conversation::AIConversationId::new(),
             parent_run_id: Some("parent-run".to_string()),
-            request_team_scope: request_team_scope(),
         };
         app.read(|ctx| {
             let prepared = prepare_remote_child_launch(
@@ -90,7 +83,6 @@ fn prepared_remote_request_matches_gui_wire_semantics() {
                     runner_id: "runner-1".to_string(),
                     agent_identity_uid: Some("researcher-agent".to_string()),
                 },
-                request_team_scope(),
                 ctx,
             )
             .unwrap();
@@ -108,7 +100,7 @@ fn prepared_remote_request_matches_gui_wire_semantics() {
                 prepared.spawn_request.agent_identity_uid.as_deref(),
                 Some("researcher-agent")
             );
-            assert_eq!(prepared.spawn_request.team, Some(true));
+            assert_eq!(prepared.spawn_request.team, Some(false));
             let config = prepared.spawn_request.config.unwrap();
             assert_eq!(config.environment_id.as_deref(), Some("env-1"));
             assert_eq!(config.runner_id.as_deref(), Some("runner-1"));
@@ -177,7 +169,6 @@ fn repo_qualified_skill_spec_resolves_into_runtime_skills() {
             lifecycle_subscription: None,
             parent_conversation_id: crate::ai::agent::conversation::AIConversationId::new(),
             parent_run_id: Some("parent-run".to_string()),
-            request_team_scope: request_team_scope(),
         };
         app.read(|ctx| {
             let prepared = prepare_remote_child_launch(
@@ -195,7 +186,6 @@ fn repo_qualified_skill_spec_resolves_into_runtime_skills() {
                     runner_id: String::new(),
                     agent_identity_uid: None,
                 },
-                request_team_scope(),
                 ctx,
             )
             .unwrap();
@@ -229,7 +219,6 @@ fn missing_repo_qualified_skill_reports_repository_and_reason() {
             lifecycle_subscription: None,
             parent_conversation_id: crate::ai::agent::conversation::AIConversationId::new(),
             parent_run_id: Some("parent-run".to_string()),
-            request_team_scope: request_team_scope(),
         };
         let error = app.read(|ctx| {
             prepare_remote_child_launch(
@@ -243,7 +232,6 @@ fn missing_repo_qualified_skill_reports_repository_and_reason() {
                     working_dir: temp.path().to_path_buf(),
                     ..config("")
                 },
-                request_team_scope(),
                 ctx,
             )
             .unwrap_err()

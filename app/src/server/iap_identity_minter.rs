@@ -33,7 +33,6 @@ impl IapIdentityTokenMinter for ManagedSecretsIapMinter {
         async move {
             let token = client
                 .issue_task_identity_token(
-                    None,
                     IdentityTokenOptions {
                         audience,
                         requested_duration,

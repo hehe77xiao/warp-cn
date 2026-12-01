@@ -79,9 +79,9 @@ async fn default_runner_preflight_checks_environment_owner() {
         let mut factory = MockFactoryClient::new();
         factory
             .expect_get_runners()
-            .withf(|sort_by, scope| sort_by.is_none() && scope.is_none())
+            .withf(|sort_by| sort_by.is_none())
             .once()
-            .return_once(move |_, _| Ok(vec![runner("runner-uid", runner_owner)]));
+            .return_once(move |_| Ok(vec![runner("runner-uid", runner_owner)]));
 
         let result = validate_default_runner(&factory, "runner-uid", environment_owner).await;
         if accepted {
@@ -98,7 +98,7 @@ async fn default_runner_preflight_does_not_resolve_names() {
     factory
         .expect_get_runners()
         .once()
-        .return_once(|_, _| Ok(vec![runner("runner-uid", Owner::mock_current_user())]));
+        .return_once(|_| Ok(vec![runner("runner-uid", Owner::mock_current_user())]));
 
     let error = validate_default_runner(&factory, "runner-name", Owner::mock_current_user())
         .await
@@ -112,7 +112,7 @@ async fn default_runner_preflight_propagates_lookup_errors() {
     factory
         .expect_get_runners()
         .once()
-        .return_once(|_, _| Err(anyhow::anyhow!("Runner lookup unavailable")));
+        .return_once(|_| Err(anyhow::anyhow!("Runner lookup unavailable")));
 
     let error = validate_default_runner(&factory, "runner-uid", Owner::mock_current_user())
         .await

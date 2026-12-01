@@ -180,7 +180,6 @@ use crate::server::graphql::{get_request_context, get_user_facing_error_message}
 use crate::server::server_api::generated_command_metadata::{
     GeneratedCommandMetadata, GeneratedCommandMetadataError,
 };
-use crate::server::team_scope::RequestTeamScope;
 use crate::terminal::model::block::SerializedBlock;
 #[cfg(not(feature = "agent_mode_evals"))]
 use crate::{
@@ -1315,7 +1314,6 @@ pub trait AIClient: 'static + Send + Sync {
     async fn get_available_harnesses(&self) -> Result<Vec<HarnessAvailability>, anyhow::Error>;
     async fn list_connected_self_hosted_workers(
         &self,
-        team_scope: RequestTeamScope,
     ) -> Result<ListConnectedSelfHostedWorkersResponse, anyhow::Error>;
 
     /// Fetches the free-tier available models without requiring authentication.
@@ -1352,7 +1350,6 @@ pub trait AIClient: 'static + Send + Sync {
         environment_uid: Option<String>,
         parent_run_id: Option<String>,
         config: Option<AgentConfigSnapshot>,
-        team_scope: RequestTeamScope,
     ) -> anyhow::Result<AmbientAgentTaskId, anyhow::Error>;
 
     /// Updates a run's server-side record. Every argument is independently optional; omitted
@@ -1375,7 +1372,6 @@ pub trait AIClient: 'static + Send + Sync {
     async fn spawn_agent(
         &self,
         request: SpawnAgentRequest,
-        team_scope: RequestTeamScope,
     ) -> anyhow::Result<SpawnAgentResponse, anyhow::Error>;
 
     /// Allocate an initial snapshot token and presigned upload URLs for staging local-to-cloud
@@ -1403,7 +1399,6 @@ pub trait AIClient: 'static + Send + Sync {
         &self,
         limit: i32,
         filter: TaskListFilter,
-        request_team_scope: Option<RequestTeamScope>,
     ) -> anyhow::Result<Vec<AmbientAgentTask>, anyhow::Error>;
 
     /// List agent runs and return the raw server JSON response.
@@ -1411,7 +1406,6 @@ pub trait AIClient: 'static + Send + Sync {
         &self,
         limit: i32,
         filter: TaskListFilter,
-        request_team_scope: Option<RequestTeamScope>,
     ) -> anyhow::Result<serde_json::Value, anyhow::Error>;
 
     async fn get_ambient_agent_task(
@@ -1490,17 +1484,14 @@ pub trait AIClient: 'static + Send + Sync {
     async fn list_skills(
         &self,
         repo: Option<String>,
-        team_scope: RequestTeamScope,
     ) -> anyhow::Result<Vec<AgentSkillItem>, anyhow::Error>;
 
     async fn list_agents(
         &self,
-        team_scope: RequestTeamScope,
     ) -> anyhow::Result<Vec<AgentResponse>, anyhow::Error>;
 
     async fn list_agents_raw(
         &self,
-        team_scope: RequestTeamScope,
     ) -> anyhow::Result<serde_json::Value, anyhow::Error>;
 
     async fn get_agent(&self, uid: &str) -> anyhow::Result<AgentResponse, anyhow::Error>;
@@ -1510,13 +1501,11 @@ pub trait AIClient: 'static + Send + Sync {
     async fn create_agent(
         &self,
         request: CreateAgentRequest,
-        team_scope: RequestTeamScope,
     ) -> anyhow::Result<AgentResponse, anyhow::Error>;
 
     async fn create_agent_raw(
         &self,
         request: CreateAgentRequest,
-        team_scope: RequestTeamScope,
     ) -> anyhow::Result<serde_json::Value, anyhow::Error>;
 
     async fn update_agent(
@@ -1535,7 +1524,6 @@ pub trait AIClient: 'static + Send + Sync {
 
     async fn list_memory_stores(
         &self,
-        team_scope: RequestTeamScope,
     ) -> anyhow::Result<Vec<MemoryStoreItem>, anyhow::Error>;
 
     async fn list_memory_store_memories(
@@ -1793,21 +1781,6 @@ impl ServerApi {
             secrets: super::managed_secrets::task_secrets_from_result(response.task_secrets),
             attachments,
         })
-    }
-    async fn get_public_api_with_team_scope<R>(
-        &self,
-        path: &str,
-        request_team_scope: Option<RequestTeamScope>,
-    ) -> anyhow::Result<R>
-    where
-        R: serde::de::DeserializeOwned,
-    {
-        self.base_client
-            .get_public_api_for_team(
-                path,
-                request_team_scope.and_then(RequestTeamScope::team_uid),
-            )
-            .await
     }
 
     pub(crate) async fn send_agent_message_for_task(
@@ -2514,7 +2487,6 @@ impl AIClient for ServerApi {
         environment_uid: Option<String>,
         parent_run_id: Option<String>,
         config: Option<AgentConfigSnapshot>,
-        team_scope: RequestTeamScope,
     ) -> anyhow::Result<AmbientAgentTaskId, anyhow::Error> {
         if let Some(config) = &config {
             if let Some(worker_host) = &config.worker_host {
@@ -2547,7 +2519,7 @@ impl AIClient for ServerApi {
 
         let operation = CreateAgentTask::build(variables);
         let response = self
-            .send_graphql_request_for_team(operation, team_scope)
+            .send_graphql_request(operation, None)
             .await?;
 
         match response.create_agent_task {
@@ -2609,20 +2581,17 @@ impl AIClient for ServerApi {
     async fn spawn_agent(
         &self,
         request: SpawnAgentRequest,
-        team_scope: RequestTeamScope,
     ) -> anyhow::Result<SpawnAgentResponse, anyhow::Error> {
-        debug_assert_eq!(request.team, Some(team_scope.team_uid().is_some()));
         let response: SpawnAgentResponse = self
-            .post_public_api_for_team("agent/run", &request, team_scope)
+            .post_public_api("agent/run", &request)
             .await?;
         Ok(response)
     }
 
     async fn list_connected_self_hosted_workers(
         &self,
-        team_scope: RequestTeamScope,
     ) -> anyhow::Result<ListConnectedSelfHostedWorkersResponse, anyhow::Error> {
-        self.get_public_api_for_team(CONNECTED_SELF_HOSTED_WORKERS_PATH, team_scope)
+        self.get_public_api(CONNECTED_SELF_HOSTED_WORKERS_PATH)
             .await
     }
 
@@ -2664,11 +2633,10 @@ impl AIClient for ServerApi {
         &self,
         limit: i32,
         filter: TaskListFilter,
-        request_team_scope: Option<RequestTeamScope>,
     ) -> anyhow::Result<Vec<AmbientAgentTask>, anyhow::Error> {
         let url = build_list_agent_runs_url(limit, &filter);
         let response: ListRunsResponse = self
-            .get_public_api_with_team_scope(&url, request_team_scope)
+            .base_client.get_public_api(&url)
             .await?;
         Ok(response.runs)
     }
@@ -2677,11 +2645,10 @@ impl AIClient for ServerApi {
         &self,
         limit: i32,
         filter: TaskListFilter,
-        request_team_scope: Option<RequestTeamScope>,
     ) -> anyhow::Result<serde_json::Value, anyhow::Error> {
         let url = build_list_agent_runs_url(limit, &filter);
         let response: serde_json::Value = self
-            .get_public_api_with_team_scope(&url, request_team_scope)
+            .base_client.get_public_api(&url)
             .await?;
         Ok(response)
     }
@@ -2912,21 +2879,19 @@ impl AIClient for ServerApi {
     async fn list_skills(
         &self,
         repo: Option<String>,
-        team_scope: RequestTeamScope,
     ) -> anyhow::Result<Vec<AgentSkillItem>, anyhow::Error> {
         let path = match repo {
             Some(repo) => format!("agent?repo={}", urlencoding::encode(&repo)),
             None => "agent".to_string(),
         };
-        let response: ListSkillsResponse = self.get_public_api_for_team(&path, team_scope).await?;
+        let response: ListSkillsResponse = self.get_public_api(&path).await?;
         Ok(response.agents)
     }
     async fn list_memory_stores(
         &self,
-        team_scope: RequestTeamScope,
     ) -> anyhow::Result<Vec<MemoryStoreItem>, anyhow::Error> {
         let response: ListMemoryStoresResponse = self
-            .get_public_api_for_team("memory_stores", team_scope)
+            .get_public_api("memory_stores")
             .await?;
         Ok(response.memory_stores)
     }
@@ -3030,18 +2995,16 @@ impl AIClient for ServerApi {
 
     async fn list_agents(
         &self,
-        team_scope: RequestTeamScope,
     ) -> anyhow::Result<Vec<AgentResponse>, anyhow::Error> {
         let response: ListAgentsResponse = self
-            .get_public_api_for_team("agent/identities", team_scope)
+            .get_public_api("agent/identities")
             .await?;
         Ok(response.agents)
     }
     async fn list_agents_raw(
         &self,
-        team_scope: RequestTeamScope,
     ) -> anyhow::Result<serde_json::Value, anyhow::Error> {
-        self.get_public_api_for_team("agent/identities", team_scope)
+        self.get_public_api("agent/identities")
             .await
     }
 
@@ -3056,18 +3019,16 @@ impl AIClient for ServerApi {
     async fn create_agent(
         &self,
         request: CreateAgentRequest,
-        team_scope: RequestTeamScope,
     ) -> anyhow::Result<AgentResponse, anyhow::Error> {
-        self.post_public_api_for_team("agent/identities", &request, team_scope)
+        self.post_public_api("agent/identities", &request)
             .await
     }
 
     async fn create_agent_raw(
         &self,
         request: CreateAgentRequest,
-        team_scope: RequestTeamScope,
     ) -> anyhow::Result<serde_json::Value, anyhow::Error> {
-        self.post_public_api_for_team("agent/identities", &request, team_scope)
+        self.post_public_api("agent/identities", &request)
             .await
     }
 

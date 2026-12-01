@@ -21,7 +21,6 @@ use warp::tui_export::{
     LocalTtyTerminalManager,
     PersistenceWriter,
     ServerConversationToken,
-    TEAM_CHANGED_DURING_CHILD_LAUNCH_ERROR,
     TerminalManagerTrait,
     TerminalSurfaceResult,
     oz_run_url,
@@ -451,16 +450,6 @@ impl TuiSessions {
                     .view()
                     .window_id(ctx);
                 let team_context = TeamContextForOperation::teamless();
-                if !request.request_team_scope.matches_scope(&team_context) {
-                    orchestration_for_events.update(ctx, |orchestration, ctx| {
-                        orchestration.fail_child_request(
-                            request,
-                            TEAM_CHANGED_DURING_CHILD_LAUNCH_ERROR.to_string(),
-                            ctx,
-                        );
-                    });
-                    return;
-                }
                 let (session_id, session_view) = Self::create_local_terminal_session(
                     &sessions,
                     window_id,
@@ -489,7 +478,6 @@ impl TuiSessions {
                 parent_session_id,
                 request,
                 prepared,
-                team_scope,
             } => {
                 // Asserts the parent session is still registered before dispatching.
                 let _ = sessions
@@ -498,24 +486,12 @@ impl TuiSessions {
                     .expect("the dispatching parent session must remain registered")
                     .view()
                     .window_id(ctx);
-                let team_context = TeamContextForOperation::teamless();
-                if !request.request_team_scope.matches_scope(&team_context) {
-                    orchestration_for_events.update(ctx, |orchestration, ctx| {
-                        orchestration.fail_child_request(
-                            request,
-                            TEAM_CHANGED_DURING_CHILD_LAUNCH_ERROR.to_string(),
-                            ctx,
-                        );
-                    });
-                    return;
-                }
                 let child = Self::create_remote_child_session(&sessions, *parent_session_id, ctx);
                 orchestration_for_events.update(ctx, |orchestration, ctx| {
                     orchestration.register_remote_child_session(
                         child,
                         (**request).clone(),
                         (**prepared).clone(),
-                        *team_scope,
                         ctx,
                     );
                 });
