@@ -902,7 +902,7 @@ impl TerminalManager<TerminalView> {
         let (events_tx, events_rx) = async_channel::unbounded();
 
         let scrollback_first_block_index = scrollback_type.first_block_index(&model.lock());
-        let max_session_size = max_session_size(window_id, ctx);
+        let max_session_size = max_session_size();
 
         // TODO: rather than picking which constructor we use here,
         // we might want to use a dedicated terminal manager for tests.

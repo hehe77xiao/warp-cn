@@ -48,7 +48,6 @@ pub enum FilterType {
     Source,
     CreatedOn,
     Creator,
-    Owner,
     Harness,
 }
 

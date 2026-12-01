@@ -57,8 +57,7 @@ use warpui_extras::user_preferences;
 use super::*;
 use crate::auth::AuthManager;
 use crate::cloud_object::model::persistence::CloudModel;
-use crate::cloud_object::sharing::{SharingAccessLevel, Subject, UserKind};
-use crate::cloud_object::{CloudObject, CloudObjectGuest, CloudWorkflow, CloudWorkflowModel};
+use crate::cloud_object::{CloudWorkflow, CloudWorkflowModel};
 use crate::features::FeatureFlag;
 use crate::network::NetworkStatus;
 use crate::server::cloud_objects::update_manager::UpdateManager;
@@ -798,69 +797,6 @@ fn test_team_contexts_represent_a_registered_teamless_window() {
         app.read(|ctx| {
             let context = UserWorkspaces::as_ref(ctx).team_context(&weak_view, ctx);
             assert_eq!(context.team_uid(), None);
-        });
-    })
-}
-
-#[test]
-fn test_spaces_for_window_orders_selected_team_shared_and_personal() {
-    let _flag = FeatureFlag::SharedWithMe.override_enabled(true);
-    let first_team = team_for_test();
-    let mut selected_team = team_for_test();
-    selected_team.uid = 456.into();
-    selected_team.name = "selected".to_string();
-    let mut workspace = workspace_for_test(&first_team);
-    workspace.teams.push(selected_team.clone());
-
-    App::test((), |mut app| async move {
-        initialize_window_team_test_app(&mut app, vec![workspace]);
-        app.add_singleton_model(CloudModel::mock);
-        app.add_singleton_model(|_| AuthStateProvider::new_for_test());
-
-        let window_id = WindowId::new();
-        UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
-            user_workspaces.set_team_for_window(window_id, selected_team.uid, ctx);
-        });
-
-        let current_user_uid = app.read(|ctx| {
-            AuthStateProvider::as_ref(ctx)
-                .get()
-                .user_id()
-                .expect("test user should be authenticated")
-        });
-        let mut shared_object = CloudWorkflow::new_local(
-            CloudWorkflowModel {
-                data: Workflow::new("shared workflow", "echo shared"),
-            },
-            Owner::User {
-                user_uid: UserUid::new("other-user"),
-            },
-            None,
-            ClientId::default(),
-        );
-        shared_object
-            .permissions_mut()
-            .guests
-            .push(CloudObjectGuest {
-                subject: Subject::User(UserKind::Account(current_user_uid)),
-                access_level: SharingAccessLevel::View,
-                source: None,
-            });
-        CloudModel::handle(&app).update(&mut app, |cloud_model, _| {
-            cloud_model.add_object(shared_object.id, shared_object);
-        });
-
-        app.read(|ctx| {
-            assert_eq!(
-                UserWorkspaces::as_ref(ctx).spaces_for_window(window_id, ctx),
-                vec![
-                    Space::Team {
-                        team_uid: selected_team.uid
-                    },
-                    Space::Shared,
-                    Space::Personal,
-                ]
-            );
         });
     })
 }

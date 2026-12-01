@@ -129,15 +129,11 @@ impl FreeAiRemovalModal {
     }
 
     fn upgrade_url(ctx: &ViewContext<Self>) -> String {
-        if let Some(team) = UserWorkspaces::as_ref(ctx).team_for_view(ctx) {
-            UserWorkspaces::upgrade_link_for_team(team.uid)
-        } else {
-            let user_id = AuthStateProvider::as_ref(ctx)
-                .get()
-                .user_id()
-                .unwrap_or_default();
-            UserWorkspaces::upgrade_link(user_id)
-        }
+        let user_id = AuthStateProvider::as_ref(ctx)
+            .get()
+            .user_id()
+            .unwrap_or_default();
+        UserWorkspaces::upgrade_link(user_id)
     }
 
     fn render_buttons(&self, appearance: &Appearance) -> Box<dyn Element> {

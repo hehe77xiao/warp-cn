@@ -609,11 +609,8 @@ impl AIAssistantPanelView {
     }
 
     fn issue_request(&mut self, request: String, ctx: &mut ViewContext<Self>) {
-        let team_uid = UserWorkspaces::as_ref(ctx)
-            .team_for_view(ctx)
-            .map(|team| team.uid);
         self.requests_model.update(ctx, |requests_model, ctx| {
-            requests_model.issue_request(request, team_uid, ctx);
+            requests_model.issue_request(request, None, ctx);
         });
         self.transcript_view.update(ctx, |transcript_view, ctx| {
             transcript_view.clear_selected_block(ctx);
@@ -982,9 +979,7 @@ impl AIAssistantPanelView {
             .finish(),
         );
 
-        let is_custom_llm_enabled = user_workspaces.is_custom_llm_enabled_for_team(
-            user_workspaces.team_for_view_handle(&self.view_handle, app),
-        );
+        let is_custom_llm_enabled = user_workspaces.is_custom_llm_enabled_for_team(None);
 
         if !is_custom_llm_enabled {
             column.add_child(

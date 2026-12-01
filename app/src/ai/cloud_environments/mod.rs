@@ -19,7 +19,7 @@ use crate::cloud_object::{
     CloudObject, GenericStringObjectFormat, GenericStringObjectUniqueKey, JsonObjectType, Revision,
 };
 use crate::server::sync_queue::QueueItem;
-use crate::workspaces::user_workspaces::{TeamScope, UserWorkspaces};
+use crate::workspaces::user_workspaces::TeamScope;
 
 /// Oz web app page for viewing and creating cloud environments.
 #[cfg(feature = "tui")]
@@ -76,15 +76,8 @@ impl JsonModel for AmbientAgentEnvironment {
 }
 
 pub fn owner_for_new_environment<T: Entity>(ctx: &ViewContext<T>) -> Option<Owner> {
-    if let Some(team_uid) = UserWorkspaces::as_ref(ctx)
-        .team_for_view(ctx)
-        .map(|team| team.uid)
-    {
-        Some(Owner::Team { team_uid })
-    } else {
-        let user_id = AuthStateProvider::as_ref(ctx).get().user_id()?;
-        Some(Owner::User { user_uid: user_id })
-    }
+    let user_id = AuthStateProvider::as_ref(ctx).get().user_id()?;
+    Some(Owner::User { user_uid: user_id })
 }
 
 /// Resolves the current owner for creating new personal environments.

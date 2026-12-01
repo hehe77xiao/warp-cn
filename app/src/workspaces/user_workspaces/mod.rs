@@ -608,10 +608,9 @@ impl UserWorkspaces {
         }
     }
 
-    // Returns a Vec of the user's active spaces, based on their
-    // team membership.
-
-    pub fn spaces_for_window(&self, window_id: WindowId, ctx: &AppContext) -> Vec<Space> {
+    /// The Drive spaces this user can hold objects in. A team space needs a team,
+    /// which this fork never has, so only shared/personal remain.
+    pub fn spaces(&self, ctx: &AppContext) -> Vec<Space> {
         if AuthStateProvider::as_ref(ctx)
             .get()
             .is_user_web_anonymous_user()
@@ -620,9 +619,6 @@ impl UserWorkspaces {
             return vec![Space::Shared];
         }
         let mut spaces = vec![];
-        if let Some(team) = self.team_for_window(window_id) {
-            spaces.push(Space::Team { team_uid: team.uid });
-        }
 
         if FeatureFlag::SharedWithMe.is_enabled()
             && CloudModel::as_ref(ctx).has_directly_shared_objects(self, ctx)

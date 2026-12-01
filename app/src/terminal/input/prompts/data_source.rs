@@ -4,7 +4,7 @@ use warp_core::ui::icons::Icon;
 use warpui::elements::{ConstrainedBox, Container, Highlight, Text};
 use warpui::fonts::{Properties, Weight};
 use warpui::text_layout::ClipConfig;
-use warpui::{AppContext, Element, Entity, SingletonEntity as _, WindowId};
+use warpui::{AppContext, Element, Entity, SingletonEntity as _};
 
 use crate::appearance::Appearance;
 use crate::cloud_object::model::persistence::CloudModel;
@@ -34,22 +34,20 @@ impl InlineMenuAction for AcceptPrompt {
     }
 }
 
-pub struct PromptsMenuDataSource {
-    window_id: WindowId,
-}
+pub struct PromptsMenuDataSource;
 
 impl PromptsMenuDataSource {
-    pub fn new(window_id: WindowId) -> Self {
-        Self { window_id }
+    pub fn new() -> Self {
+        Self
     }
 
     /// The short-query paths read the cloud model directly instead of going through
-    /// `warp_drive_data_source`, so they restrict it to the window's spaces themselves.
-    fn prompts_in_window<'a>(
+    /// `warp_drive_data_source`, so they restrict it to the user's spaces themselves.
+    fn visible_prompts<'a>(
         &self,
         app: &'a AppContext,
     ) -> impl Iterator<Item = &'a CloudWorkflow> {
-        let spaces = UserWorkspaces::as_ref(app).spaces_for_window(self.window_id, app);
+        let spaces = UserWorkspaces::as_ref(app).spaces(app);
         CloudModel::as_ref(app)
             .get_all_active_workflows()
             .filter(move |workflow| {
@@ -71,7 +69,7 @@ impl SyncDataSource for PromptsMenuDataSource {
 
         if query_text.is_empty() {
             return Ok(self
-                .prompts_in_window(app)
+                .visible_prompts(app)
                 .map(|workflow| QueryResult::from(PromptSearchItem::from_workflow(workflow)))
                 .collect());
         }
@@ -82,7 +80,7 @@ impl SyncDataSource for PromptsMenuDataSource {
             let query_char = query_text.chars().next().unwrap();
 
             return Ok(self
-                .prompts_in_window(app)
+                .visible_prompts(app)
                 .filter(|workflow| {
                     workflow
                         .model()
@@ -94,7 +92,7 @@ impl SyncDataSource for PromptsMenuDataSource {
         }
 
         Ok(self
-            .prompts_in_window(app)
+            .visible_prompts(app)
             .filter_map(|workflow| {
                 let match_result = FuzzyMatchWorkflowResult::try_match(
                     query_text,

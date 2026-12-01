@@ -29,7 +29,7 @@ use crate::workspaces::team_tester::TeamTesterStatus;
 use crate::workspaces::user_profiles::UserProfiles;
 use crate::workspaces::workspace::Workspace;
 
-const IN_WINDOW_TEAM_PROMPT_ID: i64 = 1;
+const TEAM_PROMPT_ID: i64 = 1;
 const OTHER_TEAM_PROMPT_ID: i64 = 2;
 const PERSONAL_PROMPT_ID: i64 = 3;
 
@@ -81,27 +81,6 @@ fn team_for_test(uid: i64, name: &str) -> Team {
     }
 }
 
-fn workspace_for_test(teams: Vec<Team>) -> Workspace {
-    Workspace {
-        uid: "workspace_uid123456789".to_string().into(),
-        name: "test".to_string(),
-        stripe_customer_id: None,
-        teams,
-        open_teams: vec![],
-        billing_metadata: Default::default(),
-        bonus_grants_purchased_this_month: Default::default(),
-        billing_cycle_usage: None,
-        has_billing_history: false,
-        settings: Default::default(),
-        feature_model_choice: Default::default(),
-        invite_link_domain_restrictions: vec![],
-        pending_email_invites: vec![],
-        is_eligible_for_discovery: false,
-        members: vec![],
-        total_requests_used_since_last_refresh: 0,
-    }
-}
-
 fn initialize_app(app: &mut App, workspaces: Vec<Workspace>) {
     app.add_singleton_model(|_| NetworkStatus::new());
     app.add_singleton_model(|_| SystemStats::new());
@@ -128,15 +107,15 @@ fn initialize_app(app: &mut App, workspaces: Vec<Workspace>) {
     app.update(AISettings::register_and_subscribe_to_events);
 }
 
-/// Seeds one prompt in the window's team space, one in another team's space and one personal
-/// prompt. Every name starts with "a" so only the window scoping can narrow a prefix search.
-fn seed_prompts(app: &mut App, in_window_team: &Team, other_team: &Team) {
+/// Seeds one prompt in each of two team spaces and one personal prompt. Every name starts
+/// with "a", so only the space filter can narrow a prefix search.
+fn seed_prompts(app: &mut App, some_team: &Team, other_team: &Team) {
     CloudModel::handle(app).update(app, |model, ctx| {
         model.upsert_from_server_workflow(
             mock_server_prompt(
-                IN_WINDOW_TEAM_PROMPT_ID.into(),
+                TEAM_PROMPT_ID.into(),
                 Owner::Team {
-                    team_uid: in_window_team.uid,
+                    team_uid: some_team.uid,
                 },
                 "align the release notes",
             ),
@@ -185,83 +164,58 @@ fn prompt_ids_for_query(
 }
 
 /// The `#` menu's empty-query path reads the cloud model directly rather than going through the
-/// Warp Drive data source, so it needs its own window scoping.
+/// Warp Drive data source, so it applies its own space filter.
 #[test]
-fn test_prompts_menu_empty_query_only_returns_prompts_in_the_window() {
-    let in_window_team = team_for_test(123, "selected");
+fn test_prompts_menu_empty_query_only_returns_personal_prompts() {
+    let some_team = team_for_test(123, "selected");
     let other_team = team_for_test(456, "other");
-    let workspace = workspace_for_test(vec![in_window_team.clone(), other_team.clone()]);
 
     App::test((), |mut app| async move {
-        initialize_app(&mut app, vec![workspace]);
-        seed_prompts(&mut app, &in_window_team, &other_team);
+        initialize_app(&mut app, vec![]);
+        seed_prompts(&mut app, &some_team, &other_team);
 
-        let window_id = WindowId::new();
-        UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
-            user_workspaces.set_team_for_window(window_id, in_window_team.uid, ctx);
-        });
-
-        let data_source = app.add_model(|_| PromptsMenuDataSource::new(window_id));
+        let data_source = app.add_model(|_| PromptsMenuDataSource::new());
 
         assert_eq!(
             prompt_ids_for_query(&data_source, "", &app),
-            vec![
-                prompt_uid(IN_WINDOW_TEAM_PROMPT_ID),
-                prompt_uid(PERSONAL_PROMPT_ID)
-            ]
-            .into_iter()
-            .sorted()
-            .collect::<Vec<_>>()
+            vec![prompt_uid(PERSONAL_PROMPT_ID)]
         );
     })
 }
 
 /// The single-character path takes a separate prefix match that also reads the cloud model.
+/// Every seeded name starts with "a", so only the space filter can narrow the result.
 #[test]
-fn test_prompts_menu_single_character_query_only_returns_prompts_in_the_window() {
-    let in_window_team = team_for_test(123, "selected");
+fn test_prompts_menu_single_character_query_only_returns_personal_prompts() {
+    let some_team = team_for_test(123, "selected");
     let other_team = team_for_test(456, "other");
-    let workspace = workspace_for_test(vec![in_window_team.clone(), other_team.clone()]);
 
     App::test((), |mut app| async move {
-        initialize_app(&mut app, vec![workspace]);
-        seed_prompts(&mut app, &in_window_team, &other_team);
+        initialize_app(&mut app, vec![]);
+        seed_prompts(&mut app, &some_team, &other_team);
 
-        let window_id = WindowId::new();
-        UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
-            user_workspaces.set_team_for_window(window_id, in_window_team.uid, ctx);
-        });
-
-        let data_source = app.add_model(|_| PromptsMenuDataSource::new(window_id));
+        let data_source = app.add_model(|_| PromptsMenuDataSource::new());
 
         assert_eq!(
             prompt_ids_for_query(&data_source, "a", &app),
-            vec![
-                prompt_uid(IN_WINDOW_TEAM_PROMPT_ID),
-                prompt_uid(PERSONAL_PROMPT_ID)
-            ]
-            .into_iter()
-            .sorted()
-            .collect::<Vec<_>>()
+            vec![prompt_uid(PERSONAL_PROMPT_ID)]
         );
     })
 }
 
-/// The normal search path delegates to the window-scoped Warp Drive data source.
+/// The normal search path delegates to the space-filtered Warp Drive data source.
 #[test]
-fn test_prompts_menu_search_query_only_returns_prompts_in_the_window() {
-    let in_window_team = team_for_test(123, "selected");
-    let other_team = team_for_test(456, "other");
-    let workspace = workspace_for_test(vec![in_window_team.clone(), other_team.clone()]);
+fn test_prompts_menu_search_query_only_returns_personal_prompts() {
+    let some_team = team_for_test(123, "selected");
 
     App::test((), |mut app| async move {
-        initialize_app(&mut app, vec![workspace]);
+        initialize_app(&mut app, vec![]);
         CloudModel::handle(&app).update(&mut app, |model, ctx| {
             model.upsert_from_server_workflow(
                 mock_server_prompt(
-                    IN_WINDOW_TEAM_PROMPT_ID.into(),
+                    TEAM_PROMPT_ID.into(),
                     Owner::Team {
-                        team_uid: in_window_team.uid,
+                        team_uid: some_team.uid,
                     },
                     "deployment runbook",
                 ),
@@ -269,33 +223,26 @@ fn test_prompts_menu_search_query_only_returns_prompts_in_the_window() {
             );
             model.upsert_from_server_workflow(
                 mock_server_prompt(
-                    OTHER_TEAM_PROMPT_ID.into(),
-                    Owner::Team {
-                        team_uid: other_team.uid,
-                    },
-                    "deployment checklist",
+                    PERSONAL_PROMPT_ID.into(),
+                    Owner::mock_current_user(),
+                    "deployment scratchpad",
                 ),
                 ctx,
             );
         });
 
-        let window_id = WindowId::new();
-        UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
-            user_workspaces.set_team_for_window(window_id, in_window_team.uid, ctx);
-        });
-
-        let data_source = app.add_model(|_| PromptsMenuDataSource::new(window_id));
+        let data_source = app.add_model(|_| PromptsMenuDataSource::new());
 
         assert_eq!(
             prompt_ids_for_query(&data_source, "deployment", &app),
-            vec![prompt_uid(IN_WINDOW_TEAM_PROMPT_ID)]
+            vec![prompt_uid(PERSONAL_PROMPT_ID)]
         );
     })
 }
 
-/// A window with no team still sees the user's personal prompts.
+/// A teamless user still sees their personal prompts.
 #[test]
-fn test_prompts_menu_teamless_window_returns_personal_prompts() {
+fn test_prompts_menu_teamless_user_returns_personal_prompts() {
     let in_window_team = team_for_test(123, "selected");
     let other_team = team_for_test(456, "other");
 
@@ -303,12 +250,11 @@ fn test_prompts_menu_teamless_window_returns_personal_prompts() {
         initialize_app(&mut app, vec![]);
         seed_prompts(&mut app, &in_window_team, &other_team);
 
-        let window_id = WindowId::new();
-        let data_source = app.add_model(|_| PromptsMenuDataSource::new(window_id));
+        let data_source = app.add_model(|_| PromptsMenuDataSource::new());
 
         app.read(|app| {
             assert_eq!(
-                UserWorkspaces::as_ref(app).spaces_for_window(window_id, app),
+                UserWorkspaces::as_ref(app).spaces(app),
                 vec![Space::Personal]
             );
         });
