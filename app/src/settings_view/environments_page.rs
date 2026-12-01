@@ -20,7 +20,7 @@ use warpui::windowing::state::ApplicationStage;
 use warpui::windowing::{self, WindowManager};
 use warpui::{
     AppContext, Entity, FocusContext, ModelHandle, SingletonEntity, TypedActionView, View,
-    ViewContext, ViewHandle, WeakViewHandle,
+    ViewContext, ViewHandle,
 };
 
 use super::agent_assisted_environment_modal::{
@@ -43,8 +43,8 @@ use crate::ai::cloud_environments::{self, CloudAmbientAgentEnvironment};
 use crate::appearance::Appearance;
 use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
 use crate::cloud_object::{
-    CloudObjectLocation, CloudObjectLookup as _, CloudObjectTypeAndId, GenericStringObjectFormat,
-    JsonObjectType, Owner, Space,
+    CloudObjectLookup as _, CloudObjectTypeAndId, GenericStringObjectFormat, JsonObjectType,
+    Owner,
 };
 use crate::editor::{
     EditorView, PropagateAndNoOpNavigationKeys, SingleLineEditorOptions, TextOptions,
@@ -53,7 +53,7 @@ use crate::root_view::CreateEnvironmentArg;
 use crate::server::cloud_objects::update_manager::{
     ObjectOperation, OperationSuccessType, UpdateManager, UpdateManagerEvent,
 };
-use crate::server::ids::{ClientId, ServerId, SyncId};
+use crate::server::ids::{ClientId, SyncId};
 use crate::terminal::view::init_environment::mode_selector::{
     EnvironmentSetupMode, EnvironmentSetupModeSelector, EnvironmentSetupModeSelectorEvent,
 };
@@ -67,7 +67,6 @@ use crate::view_components::{
     render_copyable_text_field,
 };
 use crate::workspace::{ToastStack, WorkspaceAction};
-use crate::workspaces::user_workspaces::UserWorkspaces;
 
 mod new_environment_button;
 use new_environment_button::NewEnvironmentButtonView;
@@ -201,12 +200,10 @@ impl EnvironmentDisplayData {
 }
 
 pub struct EnvironmentsPageView {
-    self_handle: WeakViewHandle<Self>,
     page: PageType<Self>,
     current_page: EnvironmentsPage,
     copy_button_mouse_states: HashMap<SyncId, MouseStateHandle>,
     edit_button_mouse_states: HashMap<SyncId, MouseStateHandle>,
-    share_button_mouse_states: HashMap<SyncId, MouseStateHandle>,
     card_hover_mouse_states: HashMap<SyncId, MouseStateHandle>,
     view_runs_link_mouse_states: HashMap<SyncId, MouseStateHandle>,
     /// Tracks when each env ID was last copied, for showing checkmark feedback
@@ -223,7 +220,6 @@ pub struct EnvironmentsPageView {
     // Track pending delete to show success toast when complete
     pending_delete_env_id: Option<SyncId>,
     // Track pending share (personal -> team) to show error toast on failure
-    pending_share_server_id: Option<ServerId>,
     // Delete confirmation dialog
     delete_confirmation_dialog: ViewHandle<DeleteEnvironmentConfirmationDialog>,
     // Agent-assisted environment creation modal
@@ -247,7 +243,6 @@ impl EnvironmentsPageView {
         for env in &environments {
             self.copy_button_mouse_states.entry(env.id).or_default();
             self.edit_button_mouse_states.entry(env.id).or_default();
-            self.share_button_mouse_states.entry(env.id).or_default();
             self.card_hover_mouse_states.entry(env.id).or_default();
             self.view_runs_link_mouse_states.entry(env.id).or_default();
         }
@@ -483,7 +478,6 @@ impl EnvironmentsPageView {
         // Initialize mouse states for existing environments
         let mut copy_button_mouse_states = HashMap::new();
         let mut edit_button_mouse_states = HashMap::new();
-        let mut share_button_mouse_states = HashMap::new();
         let mut card_hover_mouse_states = HashMap::new();
         let mut view_runs_link_mouse_states = HashMap::new();
         for env in CloudAmbientAgentEnvironment::get_all(ctx) {
@@ -491,9 +485,6 @@ impl EnvironmentsPageView {
                 .entry(env.id)
                 .or_insert_with(MouseStateHandle::default);
             edit_button_mouse_states
-                .entry(env.id)
-                .or_insert_with(MouseStateHandle::default);
-            share_button_mouse_states
                 .entry(env.id)
                 .or_insert_with(MouseStateHandle::default);
             card_hover_mouse_states
@@ -512,7 +503,6 @@ impl EnvironmentsPageView {
         });
 
         let mut view = Self {
-            self_handle: ctx.handle(),
             page: PageType::new_monolith(
                 EnvironmentsPageWidget,
                 None, // Title rendered conditionally in widget
@@ -521,7 +511,6 @@ impl EnvironmentsPageView {
             current_page: EnvironmentsPage::default(),
             copy_button_mouse_states,
             edit_button_mouse_states,
-            share_button_mouse_states,
             card_hover_mouse_states,
             view_runs_link_mouse_states,
             copy_feedback_times: HashMap::new(),
@@ -532,7 +521,6 @@ impl EnvironmentsPageView {
             pending_save_env_id: None,
             pending_create_client_id: None,
             pending_delete_env_id: None,
-            pending_share_server_id: None,
             delete_confirmation_dialog,
             agent_assisted_environment_modal,
             new_env_button,
@@ -671,31 +659,6 @@ impl EnvironmentsPageView {
             }
         }
 
-        // Check if this is a completion event for our pending share (personal -> team)
-        if matches!(&result.operation, ObjectOperation::MoveToDrive) {
-            let (Some(pending_server_id), Some(result_server_id)) =
-                (self.pending_share_server_id, result.server_id)
-            else {
-                return;
-            };
-
-            if pending_server_id != result_server_id {
-                return;
-            }
-
-            self.pending_share_server_id = None;
-
-            if matches!(result.success_type, OperationSuccessType::Success) {
-                self.show_success_toast(warp_i18n::t!("settings-environments-toast-shared"), ctx);
-            } else {
-                self.show_error_toast(
-                    warp_i18n::t!("settings-environments-toast-share-failed"),
-                    ctx,
-                );
-            }
-
-            ctx.notify();
-        }
     }
 
     fn delete_environment(&mut self, env_id: SyncId, ctx: &mut ViewContext<Self>) {
@@ -745,19 +708,12 @@ impl EnvironmentsPageView {
         ctx: &mut ViewContext<Self>,
     ) {
         match event {
-            UpdateEnvironmentFormEvent::Created {
-                environment,
-                share_with_team,
-            } => {
+            UpdateEnvironmentFormEvent::Created { environment } => {
                 // Generate a client ID for tracking the create operation
                 let client_id = ClientId::default();
                 self.pending_create_client_id = Some(client_id);
 
-                let owner = if *share_with_team {
-                    cloud_environments::owner_for_new_environment(ctx)
-                } else {
-                    cloud_environments::owner_for_new_personal_environment(ctx)
-                };
+                let owner = cloud_environments::owner_for_new_environment(ctx);
 
                 let Some(owner) = owner else {
                     self.show_error_toast(
@@ -896,7 +852,6 @@ pub enum EnvironmentsPageAction {
     OpenCreatePage,
     OpenAgentAssistedCreateModal,
     OpenEnvironmentSetupModeSelector,
-    ShareToTeam(SyncId),
 }
 impl Entity for EnvironmentsPageView {
     type Event = SettingsPageEvent;
@@ -954,43 +909,6 @@ impl TypedActionView for EnvironmentsPageView {
             EnvironmentsPageAction::OpenEnvironmentSetupModeSelector => {
                 self.open_environment_setup_mode_selector(ctx);
             }
-            EnvironmentsPageAction::ShareToTeam(env_id) => {
-                let Some(team_uid) = UserWorkspaces::as_ref(ctx)
-                    .team_for_view(ctx)
-                    .map(|team| team.uid)
-                else {
-                    self.show_error_toast(
-                        warp_i18n::t!("settings-environments-toast-share-not-on-team"),
-                        ctx,
-                    );
-                    return;
-                };
-
-                let SyncId::ServerId(server_id) = *env_id else {
-                    self.show_error_toast(
-                        warp_i18n::t!("settings-environments-toast-share-not-synced"),
-                        ctx,
-                    );
-                    return;
-                };
-
-                self.pending_share_server_id = Some(server_id);
-
-                UpdateManager::handle(ctx).update(ctx, |update_manager, ctx| {
-                    update_manager.move_object_to_location(
-                        CloudObjectTypeAndId::GenericStringObject {
-                            object_type: GenericStringObjectFormat::Json(
-                                JsonObjectType::CloudEnvironment,
-                            ),
-                            id: *env_id,
-                        },
-                        CloudObjectLocation::Space(Space::Team { team_uid }),
-                        ctx,
-                    );
-                });
-
-                ctx.notify();
-            }
         }
     }
 
@@ -1024,7 +942,6 @@ struct EnvironmentsPageWidget;
 struct EnvironmentCardRenderState<'a> {
     copy_button_mouse_states: &'a HashMap<SyncId, MouseStateHandle>,
     edit_button_mouse_states: &'a HashMap<SyncId, MouseStateHandle>,
-    share_button_mouse_states: &'a HashMap<SyncId, MouseStateHandle>,
     card_hover_mouse_states: &'a HashMap<SyncId, MouseStateHandle>,
     view_runs_link_mouse_states: &'a HashMap<SyncId, MouseStateHandle>,
     copy_feedback_times: &'a HashMap<SyncId, Instant>,
@@ -1152,15 +1069,9 @@ impl EnvironmentsPageWidget {
                 sort_by_last_edited_desc(&mut personal_environments);
                 sort_by_last_edited_desc(&mut team_environments);
 
-                let window_team =
-                    UserWorkspaces::as_ref(app).team_for_view_handle(&view.self_handle, app);
-                let is_user_on_team = window_team.is_some();
-                let team_name = window_team.map(|team| team.name.as_str());
-
                 let card_render_state = EnvironmentCardRenderState {
                     copy_button_mouse_states: &view.copy_button_mouse_states,
                     edit_button_mouse_states: &view.edit_button_mouse_states,
-                    share_button_mouse_states: &view.share_button_mouse_states,
                     card_hover_mouse_states: &view.card_hover_mouse_states,
                     view_runs_link_mouse_states: &view.view_runs_link_mouse_states,
                     copy_feedback_times: &view.copy_feedback_times,
@@ -1176,8 +1087,6 @@ impl EnvironmentsPageWidget {
                             appearance,
                             app,
                             EnvironmentListScope::Personal,
-                            is_user_on_team,
-                            team_name,
                         ))
                         .with_child(Self::render_section_divider(appearance))
                         .with_child(Self::render_scoped_section(
@@ -1186,8 +1095,6 @@ impl EnvironmentsPageWidget {
                             appearance,
                             app,
                             EnvironmentListScope::Team,
-                            is_user_on_team,
-                            team_name,
                         ))
                         .finish();
                     page.add_child(sections);
@@ -1198,8 +1105,6 @@ impl EnvironmentsPageWidget {
                         appearance,
                         app,
                         EnvironmentListScope::Personal,
-                        is_user_on_team,
-                        team_name,
                     ));
                 } else {
                     page.add_child(Self::render_scoped_section(
@@ -1208,8 +1113,6 @@ impl EnvironmentsPageWidget {
                         appearance,
                         app,
                         EnvironmentListScope::Team,
-                        is_user_on_team,
-                        team_name,
                     ));
                 }
             }
@@ -1312,8 +1215,6 @@ impl EnvironmentsPageWidget {
         appearance: &Appearance,
         app: &AppContext,
         list_scope: EnvironmentListScope,
-        is_user_on_team: bool,
-        team_name: Option<&str>,
     ) -> Box<dyn Element> {
         // Keep header-to-card spacing smaller than the overall page/section spacing.
         const HEADER_TO_LIST_SPACING: f32 = 8.;
@@ -1323,19 +1224,10 @@ impl EnvironmentsPageWidget {
                 &warp_i18n::t!("settings-environments-section-personal"),
                 appearance,
             ),
-            EnvironmentListScope::Team => {
-                let shared_by_text = team_name
-                    .map(|team_name| {
-                        warp_i18n::t!(
-                            "settings-environments-section-shared-by-team",
-                            team = team_name
-                        )
-                    })
-                    .unwrap_or_else(|| {
-                        warp_i18n::t!("settings-environments-section-shared-by-team-default")
-                    });
-                Self::render_overline_header(&shared_by_text, appearance)
-            }
+            EnvironmentListScope::Team => Self::render_overline_header(
+                &warp_i18n::t!("settings-environments-section-shared-by-team-default"),
+                appearance,
+            ),
         };
 
         Flex::column()
@@ -1347,8 +1239,6 @@ impl EnvironmentsPageWidget {
                 card_render_state,
                 appearance,
                 app,
-                list_scope,
-                is_user_on_team,
             ))
             .finish()
     }
@@ -1710,8 +1600,6 @@ impl EnvironmentsPageWidget {
         card_render_state: &EnvironmentCardRenderState<'_>,
         appearance: &Appearance,
         app: &AppContext,
-        list_scope: EnvironmentListScope,
-        is_user_on_team: bool,
     ) -> Box<dyn Element> {
         let mut list = Flex::column()
             .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
@@ -1723,8 +1611,6 @@ impl EnvironmentsPageWidget {
                 card_render_state,
                 appearance,
                 app,
-                list_scope,
-                is_user_on_team,
             ));
         }
 
@@ -1736,8 +1622,6 @@ impl EnvironmentsPageWidget {
         card_render_state: &EnvironmentCardRenderState<'_>,
         appearance: &Appearance,
         app: &AppContext,
-        list_scope: EnvironmentListScope,
-        is_user_on_team: bool,
     ) -> Box<dyn Element> {
         let theme = appearance.theme();
         let env_id = environment.id;
@@ -1764,12 +1648,6 @@ impl EnvironmentsPageWidget {
             .unwrap_or_else(MouseStateHandle::default);
         let edit_button_mouse_state = card_render_state
             .edit_button_mouse_states
-            .get(&env_id)
-            .cloned()
-            .unwrap_or_else(MouseStateHandle::default);
-
-        let share_button_mouse_state = card_render_state
-            .share_button_mouse_states
             .get(&env_id)
             .cloned()
             .unwrap_or_else(MouseStateHandle::default);
@@ -1966,46 +1844,6 @@ impl EnvironmentsPageWidget {
             } else {
                 ThemeFill::Solid(warpui::color::ColorU::transparent_black())
             };
-
-            let should_render_share_button = list_scope == EnvironmentListScope::Personal
-                && is_user_on_team
-                && matches!(env_id, SyncId::ServerId(_));
-
-            if should_render_share_button {
-                let share_ui_builder = appearance.ui_builder().clone();
-                let share_button_element = if is_card_hovered {
-                    icon_button_with_color(
-                        appearance,
-                        Icon::Share,
-                        false,
-                        share_button_mouse_state.clone(),
-                        icon_color,
-                    )
-                    .with_tooltip(move || {
-                        share_ui_builder
-                            .tool_tip(warp_i18n::t!("settings-environments-card-tooltip-share"))
-                            .build()
-                            .finish()
-                    })
-                    .build()
-                    .on_click(move |ctx, _, _| {
-                        ctx.dispatch_typed_action(EnvironmentsPageAction::ShareToTeam(env_id));
-                    })
-                    .finish()
-                } else {
-                    icon_button_with_color(
-                        appearance,
-                        Icon::Share,
-                        false,
-                        share_button_mouse_state.clone(),
-                        icon_color,
-                    )
-                    .build()
-                    .finish()
-                };
-
-                card_row.add_child(share_button_element);
-            }
 
             let edit_ui_builder = appearance.ui_builder().clone();
             let mut edit_button = icon_button_with_color(

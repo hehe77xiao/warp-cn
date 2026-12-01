@@ -24,7 +24,7 @@ use warpui::prelude::Coords;
 use warpui::ui_components::components::{UiComponent, UiComponentStyles};
 use warpui::{
     AppContext, Entity, FocusContext, SingletonEntity, TypedActionView, View, ViewContext,
-    ViewHandle, WeakViewHandle,
+    ViewHandle,
 };
 
 use super::editor_text_colors;
@@ -50,7 +50,6 @@ use crate::view_components::{
     SubmittableTextInput, SubmittableTextInputEvent, WarningBoxButtonConfig, WarningBoxConfig,
     render_warning_box,
 };
-use crate::workspaces::user_workspaces::UserWorkspaces;
 
 const SUBMIT_BUTTON_FOCUSED: &str = "SubmitButtonFocused";
 
@@ -161,7 +160,6 @@ pub enum EnvironmentFormMode {
 pub enum UpdateEnvironmentFormEvent {
     Created {
         environment: AmbientAgentEnvironment,
-        share_with_team: bool,
     },
     Updated {
         env_id: SyncId,
@@ -182,7 +180,6 @@ pub enum UpdateEnvironmentFormAction {
     Escape,
     FocusSetupCommandsInput,
 
-    ToggleShareWithTeam,
 
     AddRepo,
     RemoveRepo(usize),
@@ -304,7 +301,6 @@ impl Default for EnvironmentFormCopy {
     }
 }
 pub struct UpdateEnvironmentForm {
-    self_handle: WeakViewHandle<Self>,
     mode: EnvironmentFormMode,
     form_state: EnvironmentFormValues,
     repos_input: String,
@@ -332,9 +328,6 @@ pub struct UpdateEnvironmentForm {
     back_button_mouse_state: MouseStateHandle,
 
     // Share-with-team checkbox (Create mode only, when user is on a team)
-    share_with_team: bool,
-    share_with_team_checkbox_mouse_state: MouseStateHandle,
-    share_with_team_label_mouse_state: MouseStateHandle,
 
     // GitHub repos dropdown
     github_dropdown_state: GithubReposDropdownState,
@@ -369,7 +362,6 @@ pub struct UpdateEnvironmentForm {
     /// When false, skips the header and renders the submit button at the bottom-right of the form.
     show_header: bool,
     show_footer_cancel_button: bool,
-    show_share_with_team_controls: bool,
 
     /// When true, pressing Escape in any editor will emit a Cancelled event.
     /// This should only be enabled for contexts where the form is used as a modal (e.g., first-time setup).
@@ -644,7 +636,6 @@ impl UpdateEnvironmentForm {
         });
 
         let mut form = Self {
-            self_handle: ctx.handle(),
             mode,
             form_state: EnvironmentFormValues::default(),
             repos_input: String::new(),
@@ -664,9 +655,6 @@ impl UpdateEnvironmentForm {
             delete_button,
             cancel_button,
             back_button_mouse_state: MouseStateHandle::default(),
-            share_with_team: false,
-            share_with_team_checkbox_mouse_state: MouseStateHandle::default(),
-            share_with_team_label_mouse_state: MouseStateHandle::default(),
             github_dropdown_state: GithubReposDropdownState::default(),
             dropdown_input_mouse_state: MouseStateHandle::default(),
             remove_repo_mouse_states: Vec::new(),
@@ -688,7 +676,6 @@ impl UpdateEnvironmentForm {
             edit_repos_modified: false,
             show_header: true,
             show_footer_cancel_button: false,
-            show_share_with_team_controls: true,
             should_handle_escape_from_editor: false,
             auth_source: AuthSource::default(),
         };
@@ -759,14 +746,9 @@ impl UpdateEnvironmentForm {
         ctx.notify();
     }
 
-    pub fn set_show_share_with_team_controls(&mut self, show: bool, ctx: &mut ViewContext<Self>) {
-        self.show_share_with_team_controls = show;
-        ctx.notify();
-    }
     pub fn configure_for_orchestration_modal(&mut self, ctx: &mut ViewContext<Self>) {
         self.set_copy(EnvironmentFormCopy::orchestration_modal(), ctx);
         self.show_footer_cancel_button = true;
-        self.show_share_with_team_controls = false;
         self.field_spacing = 10.;
         self.description_height = 52.;
         self.show_repo_helper_text = false;
@@ -778,7 +760,6 @@ impl UpdateEnvironmentForm {
         self.copy == EnvironmentFormCopy::orchestration_modal()
             && !self.show_header
             && self.show_footer_cancel_button
-            && !self.show_share_with_team_controls
             && (self.field_spacing - 10.).abs() < f32::EPSILON
             && (self.description_height - 52.).abs() < f32::EPSILON
             && !self.show_repo_helper_text
@@ -889,7 +870,6 @@ impl UpdateEnvironmentForm {
             EnvironmentFormInitArgs::Create => {
                 // Clear form
                 self.form_state = EnvironmentFormValues::default();
-                self.share_with_team = UserWorkspaces::as_ref(ctx).team_for_view(ctx).is_some();
                 self.name_editor.update(ctx, |editor, ctx| {
                     editor.clear_buffer_and_reset_undo_stack(ctx);
                 });
@@ -921,8 +901,6 @@ impl UpdateEnvironmentForm {
                 env_id: _,
                 initial_values,
             } => {
-                self.share_with_team = false;
-
                 // Populate form with initial values
                 self.form_state = initial_values.as_ref().clone();
                 self.name_editor.update(ctx, |editor, ctx| {
@@ -1669,18 +1647,8 @@ impl UpdateEnvironmentForm {
         // Not supported on WASM
     }
 
-    fn should_show_share_with_team_checkbox(&self, app: &AppContext) -> bool {
-        self.show_share_with_team_controls
-            && matches!(self.mode, EnvironmentFormMode::Create)
-            && UserWorkspaces::as_ref(app)
-                .team_for_view_handle(&self.self_handle, app)
-                .is_some()
-    }
-
     fn render_submit_actions(
         &self,
-        appearance: &Appearance,
-        app: &AppContext,
         button_handle: &ViewHandle<ActionButton>,
     ) -> Box<dyn Element> {
         let mut row = Flex::row()
@@ -1688,80 +1656,9 @@ impl UpdateEnvironmentForm {
             .with_cross_axis_alignment(CrossAxisAlignment::Center)
             .with_spacing(12.);
 
-        if self.should_show_share_with_team_checkbox(app) {
-            let theme = appearance.theme();
-            let font_family = appearance.ui_font_family();
-            let font_size = appearance.ui_font_size();
-
-            let checkbox = appearance
-                .ui_builder()
-                .checkbox(self.share_with_team_checkbox_mouse_state.clone(), None)
-                .check(self.share_with_team)
-                .with_style(UiComponentStyles {
-                    margin: Some(Coords::uniform(0.)),
-                    ..Default::default()
-                })
-                .build()
-                .on_click(|ctx, _, _| {
-                    ctx.dispatch_typed_action(UpdateEnvironmentFormAction::ToggleShareWithTeam);
-                })
-                .finish();
-
-            let label = Hoverable::new(
-                self.share_with_team_label_mouse_state.clone(),
-                move |state| {
-                    let color = if state.is_mouse_over_element() {
-                        theme.active_ui_text_color().with_opacity(200)
-                    } else {
-                        theme.active_ui_text_color()
-                    };
-
-                    Text::new_inline(
-                        warp_i18n::t!("settings-environments-update-form-share-with-team"),
-                        font_family,
-                        font_size,
-                    )
-                    .with_color(color.into())
-                    .finish()
-                },
-            )
-            .with_cursor(Cursor::PointingHand)
-            .on_click(|ctx, _, _| {
-                ctx.dispatch_typed_action(UpdateEnvironmentFormAction::ToggleShareWithTeam);
-            })
-            .finish();
-
-            row.add_child(
-                Flex::row()
-                    .with_cross_axis_alignment(CrossAxisAlignment::Center)
-                    .with_spacing(4.)
-                    .with_child(checkbox)
-                    .with_child(label)
-                    .finish(),
-            );
-        }
-
         row.add_child(ChildView::new(button_handle).finish());
 
         row.finish()
-    }
-
-    fn render_share_with_team_warning(
-        &self,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Option<Box<dyn Element>> {
-        if !self.should_show_share_with_team_checkbox(app) || self.share_with_team {
-            return None;
-        }
-
-        Some(render_warning_box(
-            WarningBoxConfig::new(warp_i18n::t!(
-                "settings-environments-update-form-personal-warning"
-            ))
-            .with_width(self.field_max_width),
-            appearance,
-        ))
     }
 
     fn render_back_button_and_title(
@@ -1800,7 +1697,7 @@ impl UpdateEnvironmentForm {
             .finish()
     }
 
-    fn render_header(&self, appearance: &Appearance, app: &AppContext) -> Box<dyn Element> {
+    fn render_header(&self, appearance: &Appearance) -> Box<dyn Element> {
         let (title, button_handle): (String, _) = match &self.mode {
             EnvironmentFormMode::Create => (
                 warp_i18n::t!("settings-environments-update-form-button-create-environment")
@@ -1814,7 +1711,7 @@ impl UpdateEnvironmentForm {
             ),
         };
 
-        let submit_actions = || self.render_submit_actions(appearance, app, button_handle);
+        let submit_actions = || self.render_submit_actions(button_handle);
 
         let horizontal_header = Flex::row()
             .with_main_axis_size(MainAxisSize::Max)
@@ -3371,10 +3268,7 @@ impl TypedActionView for UpdateEnvironmentForm {
                 match &self.mode {
                     EnvironmentFormMode::Create => {
                         send_telemetry_from_ctx!(CloudAgentTelemetryEvent::EnvironmentCreated, ctx);
-                        ctx.emit(UpdateEnvironmentFormEvent::Created {
-                            environment,
-                            share_with_team: self.share_with_team,
-                        });
+                        ctx.emit(UpdateEnvironmentFormEvent::Created { environment });
                     }
                     EnvironmentFormMode::Edit { env_id } => {
                         send_telemetry_from_ctx!(
@@ -3403,14 +3297,6 @@ impl TypedActionView for UpdateEnvironmentForm {
             }
             UpdateEnvironmentFormAction::Cancel => {
                 ctx.emit(UpdateEnvironmentFormEvent::Cancelled);
-            }
-            UpdateEnvironmentFormAction::ToggleShareWithTeam => {
-                if matches!(self.mode, EnvironmentFormMode::Create)
-                    && UserWorkspaces::as_ref(ctx).team_for_view(ctx).is_some()
-                {
-                    self.share_with_team = !self.share_with_team;
-                    ctx.notify();
-                }
             }
             UpdateEnvironmentFormAction::Escape => {
                 if !self.try_close_repos_dropdown(ctx) {
@@ -3598,10 +3484,7 @@ impl View for UpdateEnvironmentForm {
 
         // Header row with back button, title, and action button (only when show_header is true)
         if self.show_header {
-            page.add_child(self.render_header(appearance, app));
-        }
-        if let Some(warning) = self.render_share_with_team_warning(appearance, app) {
-            page.add_child(warning);
+            page.add_child(self.render_header(appearance));
         }
 
         // Form fields
@@ -3639,10 +3522,7 @@ impl View for UpdateEnvironmentForm {
             if self.show_footer_cancel_button {
                 footer_actions.add_child(ChildView::new(&self.cancel_button).finish());
             }
-            footer_actions.add_child(self.render_submit_actions(
-                appearance,
-                app,
-                &self.submit_button,
+            footer_actions.add_child(self.render_submit_actions(&self.submit_button,
             ));
             footer_row.add_child(footer_actions.finish());
 

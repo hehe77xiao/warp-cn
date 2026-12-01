@@ -123,13 +123,11 @@ type EmptyMouseStates = (
     HashMap<SyncId, MouseStateHandle>,
     HashMap<SyncId, MouseStateHandle>,
     HashMap<SyncId, MouseStateHandle>,
-    HashMap<SyncId, MouseStateHandle>,
     HashMap<SyncId, Instant>,
 );
 
 fn empty_card_mouse_states() -> EmptyMouseStates {
     (
-        HashMap::new(),
         HashMap::new(),
         HashMap::new(),
         HashMap::new(),
@@ -157,7 +155,6 @@ fn test_render_environments_list_with_single_environment() {
             let (
                 copy_mouse_states,
                 edit_mouse_states,
-                share_mouse_states,
                 card_hover_states,
                 view_runs_link_mouse_states,
                 copy_feedback_times,
@@ -165,7 +162,6 @@ fn test_render_environments_list_with_single_environment() {
             let card_render_state = EnvironmentCardRenderState {
                 copy_button_mouse_states: &copy_mouse_states,
                 edit_button_mouse_states: &edit_mouse_states,
-                share_button_mouse_states: &share_mouse_states,
                 card_hover_mouse_states: &card_hover_states,
                 view_runs_link_mouse_states: &view_runs_link_mouse_states,
                 copy_feedback_times: &copy_feedback_times,
@@ -176,8 +172,6 @@ fn test_render_environments_list_with_single_environment() {
                 &card_render_state,
                 appearance,
                 ctx,
-                EnvironmentListScope::Personal,
-                false,
             );
 
             let text_content = element.debug_text_content().unwrap_or_default();
@@ -216,7 +210,6 @@ fn test_render_environments_list_with_multiple_environments() {
             let (
                 copy_mouse_states,
                 edit_mouse_states,
-                share_mouse_states,
                 card_hover_states,
                 view_runs_link_mouse_states,
                 copy_feedback_times,
@@ -224,7 +217,6 @@ fn test_render_environments_list_with_multiple_environments() {
             let card_render_state = EnvironmentCardRenderState {
                 copy_button_mouse_states: &copy_mouse_states,
                 edit_button_mouse_states: &edit_mouse_states,
-                share_button_mouse_states: &share_mouse_states,
                 card_hover_mouse_states: &card_hover_states,
                 view_runs_link_mouse_states: &view_runs_link_mouse_states,
                 copy_feedback_times: &copy_feedback_times,
@@ -235,8 +227,6 @@ fn test_render_environments_list_with_multiple_environments() {
                 &card_render_state,
                 appearance,
                 ctx,
-                EnvironmentListScope::Personal,
-                false,
             );
 
             let text_content = element.debug_text_content().unwrap_or_default();
@@ -283,7 +273,6 @@ fn test_render_environment_card_with_minimal_config() {
             let (
                 copy_mouse_states,
                 edit_mouse_states,
-                share_mouse_states,
                 card_hover_states,
                 view_runs_link_mouse_states,
                 copy_feedback_times,
@@ -291,7 +280,6 @@ fn test_render_environment_card_with_minimal_config() {
             let card_render_state = EnvironmentCardRenderState {
                 copy_button_mouse_states: &copy_mouse_states,
                 edit_button_mouse_states: &edit_mouse_states,
-                share_button_mouse_states: &share_mouse_states,
                 card_hover_mouse_states: &card_hover_states,
                 view_runs_link_mouse_states: &view_runs_link_mouse_states,
                 copy_feedback_times: &copy_feedback_times,
@@ -302,8 +290,6 @@ fn test_render_environment_card_with_minimal_config() {
                 &card_render_state,
                 appearance,
                 ctx,
-                EnvironmentListScope::Personal,
-                false,
             );
 
             let text_content = element.debug_text_content().unwrap_or_default();
@@ -347,7 +333,6 @@ fn test_render_environment_card_with_github_repos() {
             let (
                 copy_mouse_states,
                 edit_mouse_states,
-                share_mouse_states,
                 card_hover_states,
                 view_runs_link_mouse_states,
                 copy_feedback_times,
@@ -355,7 +340,6 @@ fn test_render_environment_card_with_github_repos() {
             let card_render_state = EnvironmentCardRenderState {
                 copy_button_mouse_states: &copy_mouse_states,
                 edit_button_mouse_states: &edit_mouse_states,
-                share_button_mouse_states: &share_mouse_states,
                 card_hover_mouse_states: &card_hover_states,
                 view_runs_link_mouse_states: &view_runs_link_mouse_states,
                 copy_feedback_times: &copy_feedback_times,
@@ -366,8 +350,6 @@ fn test_render_environment_card_with_github_repos() {
                 &card_render_state,
                 appearance,
                 ctx,
-                EnvironmentListScope::Personal,
-                false,
             );
 
             let text_content = element.debug_text_content().unwrap_or_default();
@@ -413,7 +395,6 @@ fn test_render_environment_card_with_setup_commands() {
             let (
                 copy_mouse_states,
                 edit_mouse_states,
-                share_mouse_states,
                 card_hover_states,
                 view_runs_link_mouse_states,
                 copy_feedback_times,
@@ -421,7 +402,6 @@ fn test_render_environment_card_with_setup_commands() {
             let card_render_state = EnvironmentCardRenderState {
                 copy_button_mouse_states: &copy_mouse_states,
                 edit_button_mouse_states: &edit_mouse_states,
-                share_button_mouse_states: &share_mouse_states,
                 card_hover_mouse_states: &card_hover_states,
                 view_runs_link_mouse_states: &view_runs_link_mouse_states,
                 copy_feedback_times: &copy_feedback_times,
@@ -432,8 +412,6 @@ fn test_render_environment_card_with_setup_commands() {
                 &card_render_state,
                 appearance,
                 ctx,
-                EnvironmentListScope::Personal,
-                false,
             );
 
             let text_content = element.debug_text_content().unwrap_or_default();
@@ -490,7 +468,6 @@ fn test_render_environment_card_with_all_features() {
             let (
                 copy_mouse_states,
                 edit_mouse_states,
-                share_mouse_states,
                 card_hover_states,
                 view_runs_link_mouse_states,
                 copy_feedback_times,
@@ -498,7 +475,6 @@ fn test_render_environment_card_with_all_features() {
             let card_render_state = EnvironmentCardRenderState {
                 copy_button_mouse_states: &copy_mouse_states,
                 edit_button_mouse_states: &edit_mouse_states,
-                share_button_mouse_states: &share_mouse_states,
                 card_hover_mouse_states: &card_hover_states,
                 view_runs_link_mouse_states: &view_runs_link_mouse_states,
                 copy_feedback_times: &copy_feedback_times,
@@ -509,8 +485,6 @@ fn test_render_environment_card_with_all_features() {
                 &card_render_state,
                 appearance,
                 ctx,
-                EnvironmentListScope::Personal,
-                false,
             );
 
             let text_content = element.debug_text_content().unwrap_or_default();
@@ -571,7 +545,6 @@ fn test_render_environment_card_with_empty_setup_commands() {
             let (
                 copy_mouse_states,
                 edit_mouse_states,
-                share_mouse_states,
                 card_hover_states,
                 view_runs_link_mouse_states,
                 copy_feedback_times,
@@ -579,7 +552,6 @@ fn test_render_environment_card_with_empty_setup_commands() {
             let card_render_state = EnvironmentCardRenderState {
                 copy_button_mouse_states: &copy_mouse_states,
                 edit_button_mouse_states: &edit_mouse_states,
-                share_button_mouse_states: &share_mouse_states,
                 card_hover_mouse_states: &card_hover_states,
                 view_runs_link_mouse_states: &view_runs_link_mouse_states,
                 copy_feedback_times: &copy_feedback_times,
@@ -590,8 +562,6 @@ fn test_render_environment_card_with_empty_setup_commands() {
                 &card_render_state,
                 appearance,
                 ctx,
-                EnvironmentListScope::Personal,
-                false,
             );
 
             let text_content = element.debug_text_content().unwrap_or_default();
@@ -718,22 +688,6 @@ fn test_render_list_page_with_personal_and_team_environments_shows_section_heade
         let window_id = create_test_window(&mut app);
 
         app.update(|ctx| {
-            // Ensure UserWorkspaces has a current team name so the "Team" section renders with the
-            // shared header copy ("Shared by Warp and <team>").
-            UserWorkspaces::handle(ctx).update(ctx, |user_workspaces, ctx| {
-                user_workspaces.setup_test_workspace(ctx);
-                user_workspaces.update_current_workspace(
-                    |workspace| {
-                        if let Some(team) = workspace.teams.first_mut() {
-                            team.name = "Katarina's team".to_string();
-                        }
-                    },
-                    ctx,
-                );
-                let team_uid = user_workspaces.inherited_or_default_team_uid(None);
-                user_workspaces.register_window(window_id, team_uid, ctx);
-            });
-
             let personal_env = AmbientAgentEnvironment::new(
                 "Personal Env".to_string(),
                 None,
@@ -787,7 +741,7 @@ fn test_render_list_page_with_personal_and_team_environments_shows_section_heade
                 "Expected 'Personal' section header in rendered content: {text_content}"
             );
             assert!(
-                text_content.contains("SHARED BY WARP AND KATARINA'S TEAM"),
+                text_content.contains("SHARED BY WARP AND YOUR TEAM"),
                 "Expected shared section header in rendered content: {text_content}"
             );
         });
@@ -1424,7 +1378,6 @@ fn test_render_environment_card_with_last_used_never() {
             let (
                 copy_mouse_states,
                 edit_mouse_states,
-                share_mouse_states,
                 card_hover_states,
                 view_runs_link_mouse_states,
                 copy_feedback_times,
@@ -1434,7 +1387,6 @@ fn test_render_environment_card_with_last_used_never() {
             let card_render_state = EnvironmentCardRenderState {
                 copy_button_mouse_states: &copy_mouse_states,
                 edit_button_mouse_states: &edit_mouse_states,
-                share_button_mouse_states: &share_mouse_states,
                 card_hover_mouse_states: &card_hover_states,
                 view_runs_link_mouse_states: &view_runs_link_mouse_states,
                 copy_feedback_times: &copy_feedback_times,
@@ -1445,8 +1397,6 @@ fn test_render_environment_card_with_last_used_never() {
                 &card_render_state,
                 appearance,
                 ctx,
-                EnvironmentListScope::Personal,
-                false,
             );
 
             // Use debug_text_content to verify the rendered text
@@ -1498,7 +1448,6 @@ fn test_render_environment_card_with_last_used_timestamp() {
             let (
                 copy_mouse_states,
                 edit_mouse_states,
-                share_mouse_states,
                 card_hover_states,
                 view_runs_link_mouse_states,
                 copy_feedback_times,
@@ -1508,7 +1457,6 @@ fn test_render_environment_card_with_last_used_timestamp() {
             let card_render_state = EnvironmentCardRenderState {
                 copy_button_mouse_states: &copy_mouse_states,
                 edit_button_mouse_states: &edit_mouse_states,
-                share_button_mouse_states: &share_mouse_states,
                 card_hover_mouse_states: &card_hover_states,
                 view_runs_link_mouse_states: &view_runs_link_mouse_states,
                 copy_feedback_times: &copy_feedback_times,
@@ -1519,8 +1467,6 @@ fn test_render_environment_card_with_last_used_timestamp() {
                 &card_render_state,
                 appearance,
                 ctx,
-                EnvironmentListScope::Personal,
-                false,
             );
 
             // Use debug_text_content to verify the rendered text

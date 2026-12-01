@@ -104,15 +104,8 @@ impl FirstTimeCloudAgentSetupView {
         ctx: &mut ViewContext<Self>,
     ) {
         match event {
-            UpdateEnvironmentFormEvent::Created {
-                environment,
-                share_with_team,
-            } => {
-                let owner = if *share_with_team {
-                    cloud_environments::owner_for_new_environment(ctx)
-                } else {
-                    cloud_environments::owner_for_new_personal_environment(ctx)
-                };
+            UpdateEnvironmentFormEvent::Created { environment } => {
+                let owner = cloud_environments::owner_for_new_environment(ctx);
 
                 let Some(owner) = owner else {
                     report_error!("Unable to create environment: not logged in");
