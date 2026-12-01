@@ -10,33 +10,14 @@ use crate::server::server_api::ServerApiProvider;
 use crate::server::server_api::team::MockTeamClient;
 use crate::server::server_api::workspace::MockWorkspaceClient;
 use crate::server::telemetry::context_provider::AppTelemetryContextProvider;
-use crate::workspaces::team::{MembershipRole, Team, TeamMember};
+use crate::workspaces::workspace::MembershipRole;
 use crate::workspaces::user_workspaces::TeamlessScopeForTest;
 use crate::workspaces::workspace::{
-    ByoApiKeyPolicy, MultiAdminPolicy, NativeWorkspacesPolicy, Workspace, WorkspaceMember,
+    ByoApiKeyPolicy, NativeWorkspacesPolicy, Workspace, WorkspaceMember,
     WorkspaceMemberUsageInfo, WorkspaceUid,
 };
 
 const TEST_EMAIL: &str = "member@example.com";
-const TEST_TEAM_UID: i64 = 42;
-
-fn team_with_role(role: MembershipRole) -> Team {
-    let mut team = Team::from_local_cache(
-        ServerId::from(TEST_TEAM_UID),
-        "Test Team".to_string(),
-        None,
-        None,
-        Some(vec![TeamMember {
-            uid: UserUid::new("team-member"),
-            email: TEST_EMAIL.to_string(),
-            role,
-            is_disabled: false,
-        }]),
-        None,
-    );
-    team.billing_metadata.tier.multi_admin_policy = Some(MultiAdminPolicy { enabled: true });
-    team
-}
 
 fn workspace_with_role(role: MembershipRole) -> Workspace {
     let mut workspace = Workspace::from_local_cache(
@@ -224,114 +205,12 @@ fn test_spend_limit_tooltips_identify_scope() {
 }
 
 #[test]
-fn test_team_spend_limit_cta_uses_selected_team_authority() {
-    let workspace_member = workspace_with_role(MembershipRole::User);
-    let workspace_admin = workspace_with_role(MembershipRole::Admin);
-    let team_member = team_with_role(MembershipRole::User);
-    let team_admin = team_with_role(MembershipRole::Admin);
-
-    assert_eq!(
-        enterprise_limit_cta(
-            &PromptAlertState::EnterpriseTeamSpendLimitReached,
-            Some(&workspace_member),
-            Some(&team_member),
-            Some(TEST_EMAIL),
-        ),
-        Some(vec![FormattedTextFragment::plain_text(
-            ", contact a team admin"
-        )])
-    );
-    assert_eq!(
-        enterprise_limit_cta(
-            &PromptAlertState::EnterpriseTeamSpendLimitReached,
-            Some(&workspace_admin),
-            Some(&team_member),
-            Some(TEST_EMAIL),
-        ),
-        Some(vec![
-            FormattedTextFragment::plain_text("  "),
-            FormattedTextFragment::hyperlink(
-                "Manage limit",
-                AdminActions::admin_panel_link_for_team(ServerId::from(TEST_TEAM_UID)),
-            ),
-        ])
-    );
-    assert_eq!(
-        enterprise_limit_cta(
-            &PromptAlertState::EnterpriseTeamSpendLimitReached,
-            Some(&workspace_member),
-            Some(&team_admin),
-            Some(TEST_EMAIL),
-        ),
-        Some(vec![
-            FormattedTextFragment::plain_text("  "),
-            FormattedTextFragment::hyperlink(
-                "Manage limit",
-                AdminActions::admin_panel_link_for_team(ServerId::from(TEST_TEAM_UID)),
-            ),
-        ])
-    );
-}
-
-#[test]
-fn test_individual_spend_limit_cta_uses_selected_team_authority() {
-    let workspace_member = workspace_with_role(MembershipRole::User);
-    let workspace_admin = workspace_with_role(MembershipRole::Admin);
-    let team_member = team_with_role(MembershipRole::User);
-    let team_admin = team_with_role(MembershipRole::Admin);
-
-    assert_eq!(
-        enterprise_limit_cta(
-            &PromptAlertState::EnterpriseIndividualSpendLimitReached,
-            Some(&workspace_member),
-            Some(&team_member),
-            Some(TEST_EMAIL),
-        ),
-        Some(vec![FormattedTextFragment::plain_text(
-            ", contact a team admin"
-        )])
-    );
-    assert_eq!(
-        enterprise_limit_cta(
-            &PromptAlertState::EnterpriseIndividualSpendLimitReached,
-            Some(&workspace_admin),
-            Some(&team_member),
-            Some(TEST_EMAIL),
-        ),
-        Some(vec![
-            FormattedTextFragment::plain_text("  "),
-            FormattedTextFragment::hyperlink(
-                "Manage limit",
-                AdminActions::admin_panel_link_for_team(ServerId::from(TEST_TEAM_UID)),
-            ),
-        ])
-    );
-    assert_eq!(
-        enterprise_limit_cta(
-            &PromptAlertState::EnterpriseIndividualSpendLimitReached,
-            Some(&workspace_member),
-            Some(&team_admin),
-            Some(TEST_EMAIL),
-        ),
-        Some(vec![
-            FormattedTextFragment::plain_text("  "),
-            FormattedTextFragment::hyperlink(
-                "Manage limit",
-                AdminActions::admin_panel_link_for_team(ServerId::from(TEST_TEAM_UID)),
-            ),
-        ])
-    );
-}
-
-#[test]
 fn test_workspace_spend_limit_cta_uses_workspace_authority() {
     let workspace_member = workspace_with_role(MembershipRole::User);
-    let team_admin = team_with_role(MembershipRole::Admin);
     assert_eq!(
         enterprise_limit_cta(
             &PromptAlertState::EnterpriseWorkspaceSpendLimitReached,
             Some(&workspace_member),
-            Some(&team_admin),
             Some(TEST_EMAIL),
         ),
         Some(vec![FormattedTextFragment::plain_text(
@@ -344,7 +223,6 @@ fn test_workspace_spend_limit_cta_uses_workspace_authority() {
         enterprise_limit_cta(
             &PromptAlertState::EnterpriseWorkspaceSpendLimitReached,
             Some(&workspace_admin),
-            Some(&team_admin),
             Some(TEST_EMAIL),
         ),
         Some(vec![
@@ -364,7 +242,6 @@ fn test_unassigned_user_spend_limit_cta_uses_workspace_authority() {
         enterprise_limit_cta(
             &PromptAlertState::EnterpriseUnassignedUserSpendLimitReached,
             Some(&workspace_admin),
-            None,
             Some(TEST_EMAIL),
         ),
         Some(vec![
@@ -384,7 +261,6 @@ fn test_unassigned_user_spend_limit_cta_offers_admin_the_manage_limit_action() {
     let cta = enterprise_limit_cta(
         &PromptAlertState::EnterpriseUnassignedUserSpendLimitReached,
         Some(&workspace_admin),
-        None,
         Some(TEST_EMAIL),
     )
     .expect("workspace admin should receive CTAs");
@@ -400,13 +276,12 @@ fn test_unassigned_user_spend_limit_cta_offers_admin_the_manage_limit_action() {
 }
 
 #[test]
-fn test_unassigned_user_spend_limit_cta_asks_workspace_admin_without_open_teams() {
+fn test_unassigned_user_spend_limit_cta_asks_non_admin_to_increase_limit() {
     let workspace_member = workspace_with_role(MembershipRole::User);
     assert_eq!(
         enterprise_limit_cta(
             &PromptAlertState::EnterpriseUnassignedUserSpendLimitReached,
             Some(&workspace_member),
-            None,
             Some(TEST_EMAIL),
         ),
         Some(vec![FormattedTextFragment::plain_text(

@@ -9,7 +9,6 @@ use crate::server::cloud_objects::listener::Listener;
 use crate::server::cloud_objects::update_manager::UpdateManager;
 use crate::server::ids::ClientId;
 use crate::util::bindings::keybinding_name_to_display_string;
-use crate::workspaces::team::{Team, TeamVisibility};
 use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::workspaces::workspace::Workspace;
 
@@ -47,24 +46,10 @@ pub fn join_a_workspace() -> TestStep {
         .with_action(move |app, _, _| {
             UserWorkspaces::handle(app).update(app, |user_workspaces, ctx| {
                 let workspace_uid = "workspace_uid123456789".to_string().into();
-                let teams: Vec<Team> = vec![Team {
-                    uid: "team_uid12345678912345".try_into().expect("ID is valid"),
-                    name: "My Team".to_string(),
-                    color: None,
-                    invite_link: Default::default(),
-                    members: Default::default(),
-                    billing_metadata: Default::default(),
-                    stripe_customer_id: None,
-                    settings: Default::default(),
-                    feature_model_choice: Default::default(),
-                    has_billing_history: false,
-                    visibility: TeamVisibility::Open,
-                }];
                 let workspaces: Vec<Workspace> = vec![Workspace {
                     uid: workspace_uid,
                     name: "My Workspace".to_string(),
                     stripe_customer_id: None,
-                    teams: teams.clone(),
                     billing_metadata: Default::default(),
                     bonus_grants_purchased_this_month: Default::default(),
                     billing_cycle_usage: None,

@@ -797,7 +797,7 @@ impl View for Transcript {
                 );
             }
 
-            let is_custom_llm_enabled = user_workspaces.is_custom_llm_enabled_for_team(None);
+            let is_custom_llm_enabled = user_workspaces.is_custom_llm_enabled();
 
             if !is_custom_llm_enabled {
                 blocks.add_child(

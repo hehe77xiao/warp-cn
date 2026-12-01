@@ -25,7 +25,6 @@ use crate::server::ids::ServerId;
 use crate::settings_view::{AdminActions, SettingsSection};
 use crate::ui_components::icons::Icon;
 use crate::workspace::WorkspaceAction;
-use crate::workspaces::team::Team;
 use crate::workspaces::user_workspaces::{TeamContext, TeamScope, UserWorkspaces};
 use crate::workspaces::workspace::Workspace;
 
@@ -57,35 +56,26 @@ const NON_ADMIN_ASK_ADMIN_TO_INCREASE_OVERAGES_TEXT: &str =
 fn enterprise_limit_cta(
     state: &PromptAlertState,
     workspace: Option<&Workspace>,
-    team: Option<&Team>,
     user_email: Option<&str>,
 ) -> Option<Vec<FormattedTextFragment>> {
     let user_email = user_email.unwrap_or_default();
-    let (admin_panel_link, non_admin_text, _) = match state {
+    let (admin_panel_link, non_admin_text) = match state {
         PromptAlertState::EnterpriseTeamSpendLimitReached
         | PromptAlertState::EnterpriseIndividualSpendLimitReached => (
-            team.filter(|team| {
-                team.has_admin_permissions(user_email)
-                    || workspace
-                        .is_some_and(|workspace| workspace.is_native_workspaces_admin(user_email))
-            })
-            .map(|team| AdminActions::admin_panel_link_for_team(team.uid)),
+            None,
             NON_ADMIN_CONTACT_ADMIN_TEXT,
-            false,
         ),
         PromptAlertState::EnterpriseUnassignedUserSpendLimitReached => (
             workspace
                 .filter(|workspace| workspace.is_native_workspaces_admin(user_email))
                 .map(|_| AdminActions::admin_panel_link_for_workspace()),
             NON_ADMIN_ASK_WORKSPACE_ADMIN_TO_INCREASE_LIMIT_TEXT,
-            true,
         ),
         PromptAlertState::EnterpriseWorkspaceSpendLimitReached => (
             workspace
                 .filter(|workspace| workspace.is_native_workspaces_admin(user_email))
                 .map(|_| AdminActions::admin_panel_link_for_workspace()),
             NON_ADMIN_CONTACT_WORKSPACE_ADMIN_TEXT,
-            false,
         ),
         PromptAlertState::NoConnection
         | PromptAlertState::AnonymousUserRequestLimitSoftGate
@@ -414,7 +404,7 @@ impl PromptAlertView {
             | PromptAlertState::EnterpriseUnassignedUserSpendLimitReached
             | PromptAlertState::EnterpriseWorkspaceSpendLimitReached => {
                 if let Some(cta) =
-                    enterprise_limit_cta(state, current_workspace, None, user_email.as_deref())
+                    enterprise_limit_cta(state, current_workspace, user_email.as_deref())
                 {
                     text_fragments.extend(cta);
                 }

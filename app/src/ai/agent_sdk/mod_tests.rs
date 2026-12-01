@@ -36,17 +36,13 @@ use crate::auth::AuthStateProvider;
 use crate::auth::user::{PrincipalType, User};
 use crate::network::NetworkStatus;
 use crate::root_view::NewWorkspaceSource;
-use crate::server::ids::ServerId;
 use crate::server::server_api::ServerApiProvider;
 use crate::server::server_api::ai::{AIClient, AgentConfigSnapshot, MockAIClient};
 use crate::server::server_api::managed_secrets::AppManagedSecretManager;
 use crate::server::server_api::team::MockTeamClient;
-use crate::server::server_api::workspace::MockWorkspaceClient;
-use crate::workspaces::team::{Team, TeamVisibility};
 use crate::workspaces::team_tester::TeamTesterStatus;
 use crate::workspaces::update_manager::TeamUpdateManager;
-use crate::workspaces::user_workspaces::{HeadlessTeamScope, TeamScope, UserWorkspaces};
-use crate::workspaces::workspace::{Workspace, WorkspaceUid};
+use crate::workspaces::user_workspaces::HeadlessTeamScope;
 
 const TASK_ID: &str = "00000000-0000-0000-0000-000000000001";
 
@@ -455,41 +451,6 @@ fn driver_validation_uses_live_repository_membership() {
             ),
         ]
     );
-}
-
-fn team(uid: i64, name: &str) -> Team {
-    Team {
-        uid: ServerId::from(uid),
-        name: name.to_string(),
-        color: None,
-        invite_link: None,
-        members: vec![],
-        pending_email_invites: vec![],
-        invite_link_domain_restrictions: vec![],
-        billing_metadata: Default::default(),
-        stripe_customer_id: None,
-        settings: Default::default(),
-        feature_model_choice: Default::default(),
-        is_eligible_for_discovery: false,
-        has_billing_history: false,
-        visibility: TeamVisibility::Open,
-    }
-}
-
-fn initialize_team_scope_test_app(app: &mut App) {
-    let workspace = Workspace::from_local_cache(
-        WorkspaceUid::from(ServerId::from(1)),
-        "Workspace".to_string(),
-        None,
-    );
-    app.add_singleton_model(|ctx| {
-        UserWorkspaces::mock(
-            Arc::new(MockTeamClient::new()),
-            Arc::new(MockWorkspaceClient::new()),
-            vec![workspace],
-            ctx,
-        )
-    });
 }
 
 pub(crate) fn agent_driver_options() -> AgentDriverOptions {

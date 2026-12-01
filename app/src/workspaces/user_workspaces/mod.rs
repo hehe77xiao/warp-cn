@@ -1,7 +1,5 @@
 use std::sync::Arc;
 
-#[cfg(test)]
-use super::team::MembershipRole;
 use anyhow::Result;
 use warp_core::features::FeatureFlag;
 use warp_core::settings::{ChangeEventReason, Setting};
@@ -11,7 +9,7 @@ use warpui::{
 };
 
 #[cfg(test)]
-use super::workspace::WorkspaceMemberUsageInfo;
+use super::workspace::{MembershipRole, WorkspaceMemberUsageInfo};
 use super::workspace::{
     AdminEnablementSetting, EnterpriseSecretRegex, UgcCollectionEnablementSetting, Workspace,
     WorkspaceUid,

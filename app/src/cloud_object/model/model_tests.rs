@@ -37,7 +37,6 @@ use crate::server::server_api::workspace::MockWorkspaceClient;
 use crate::server::sync_queue::SyncQueue;
 use crate::server::telemetry::context_provider::AppTelemetryContextProvider;
 use crate::system::SystemStats;
-use crate::workspaces::team::Team;
 use crate::workspaces::team_tester::TeamTesterStatus;
 use crate::workspaces::user_profiles::UserProfiles;
 use crate::workspaces::user_workspaces::UserWorkspaces;
@@ -54,17 +53,6 @@ fn create_cloud_model(
 }
 
 lazy_static! {
-    /// Mock the user being on _a_ team in tests, so that the team drive is available.
-    /// Otherwise, any team objects will appear shared.
-    static ref TEST_TEAM: Team = Team::from_local_cache(
-        ServerId::from(1),
-        "Test Team".to_string(),
-        None,
-        None,
-        None,
-        None,
-    );
-
     static ref TEST_WORKSPACE: Workspace = {
         Workspace::from_local_cache(
             WorkspaceUid::from(ServerId::from(1)),

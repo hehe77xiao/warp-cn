@@ -24,7 +24,6 @@ use crate::server::server_api::workspace::MockWorkspaceClient;
 use crate::server::sync_queue::SyncQueue;
 use crate::settings::AISettings;
 use crate::system::SystemStats;
-use crate::workspaces::team::{Team, TeamVisibility};
 use crate::workspaces::team_tester::TeamTesterStatus;
 use crate::workspaces::user_profiles::UserProfiles;
 use crate::workspaces::workspace::Workspace;
@@ -62,23 +61,8 @@ fn mock_server_prompt(id: WorkflowId, owner: Owner, name: &str) -> ServerWorkflo
     )
 }
 
-fn team_for_test(uid: i64, name: &str) -> Team {
-    Team {
-        uid: uid.into(),
-        name: name.to_owned(),
-        color: None,
-        invite_link: None,
-        members: vec![],
-        pending_email_invites: vec![],
-        invite_link_domain_restrictions: vec![],
-        billing_metadata: Default::default(),
-        stripe_customer_id: None,
-        settings: Default::default(),
-        feature_model_choice: Default::default(),
-        is_eligible_for_discovery: false,
-        has_billing_history: false,
-        visibility: TeamVisibility::Open,
-    }
+fn team_uid_for_test(uid: i64) -> ServerId {
+    ServerId::from(uid)
 }
 
 fn initialize_app(app: &mut App, workspaces: Vec<Workspace>) {
@@ -109,14 +93,12 @@ fn initialize_app(app: &mut App, workspaces: Vec<Workspace>) {
 
 /// Seeds one prompt in each of two team spaces and one personal prompt. Every name starts
 /// with "a", so only the space filter can narrow a prefix search.
-fn seed_prompts(app: &mut App, some_team: &Team, other_team: &Team) {
+fn seed_prompts(app: &mut App, some_team: ServerId, other_team: ServerId) {
     CloudModel::handle(app).update(app, |model, ctx| {
         model.upsert_from_server_workflow(
             mock_server_prompt(
                 TEAM_PROMPT_ID.into(),
-                Owner::Team {
-                    team_uid: some_team.uid,
-                },
+                Owner::Team { team_uid: some_team },
                 "align the release notes",
             ),
             ctx,
@@ -124,9 +106,7 @@ fn seed_prompts(app: &mut App, some_team: &Team, other_team: &Team) {
         model.upsert_from_server_workflow(
             mock_server_prompt(
                 OTHER_TEAM_PROMPT_ID.into(),
-                Owner::Team {
-                    team_uid: other_team.uid,
-                },
+                Owner::Team { team_uid: other_team },
                 "audit the other team's billing",
             ),
             ctx,
@@ -167,12 +147,13 @@ fn prompt_ids_for_query(
 /// Warp Drive data source, so it applies its own space filter.
 #[test]
 fn test_prompts_menu_empty_query_only_returns_personal_prompts() {
-    let some_team = team_for_test(123, "selected");
-    let other_team = team_for_test(456, "other");
-
     App::test((), |mut app| async move {
         initialize_app(&mut app, vec![]);
-        seed_prompts(&mut app, &some_team, &other_team);
+        seed_prompts(
+            &mut app,
+            team_uid_for_test(123),
+            team_uid_for_test(456),
+        );
 
         let data_source = app.add_model(|_| PromptsMenuDataSource::new());
 
@@ -187,12 +168,13 @@ fn test_prompts_menu_empty_query_only_returns_personal_prompts() {
 /// Every seeded name starts with "a", so only the space filter can narrow the result.
 #[test]
 fn test_prompts_menu_single_character_query_only_returns_personal_prompts() {
-    let some_team = team_for_test(123, "selected");
-    let other_team = team_for_test(456, "other");
-
     App::test((), |mut app| async move {
         initialize_app(&mut app, vec![]);
-        seed_prompts(&mut app, &some_team, &other_team);
+        seed_prompts(
+            &mut app,
+            team_uid_for_test(123),
+            team_uid_for_test(456),
+        );
 
         let data_source = app.add_model(|_| PromptsMenuDataSource::new());
 
@@ -206,17 +188,13 @@ fn test_prompts_menu_single_character_query_only_returns_personal_prompts() {
 /// The normal search path delegates to the space-filtered Warp Drive data source.
 #[test]
 fn test_prompts_menu_search_query_only_returns_personal_prompts() {
-    let some_team = team_for_test(123, "selected");
-
     App::test((), |mut app| async move {
         initialize_app(&mut app, vec![]);
         CloudModel::handle(&app).update(&mut app, |model, ctx| {
             model.upsert_from_server_workflow(
                 mock_server_prompt(
                     TEAM_PROMPT_ID.into(),
-                    Owner::Team {
-                        team_uid: some_team.uid,
-                    },
+                    Owner::Team { team_uid: ServerId::from(123) },
                     "deployment runbook",
                 ),
                 ctx,
@@ -243,12 +221,13 @@ fn test_prompts_menu_search_query_only_returns_personal_prompts() {
 /// A teamless user still sees their personal prompts.
 #[test]
 fn test_prompts_menu_teamless_user_returns_personal_prompts() {
-    let in_window_team = team_for_test(123, "selected");
-    let other_team = team_for_test(456, "other");
-
     App::test((), |mut app| async move {
         initialize_app(&mut app, vec![]);
-        seed_prompts(&mut app, &in_window_team, &other_team);
+        seed_prompts(
+            &mut app,
+            team_uid_for_test(123),
+            team_uid_for_test(456),
+        );
 
         let data_source = app.add_model(|_| PromptsMenuDataSource::new());
 

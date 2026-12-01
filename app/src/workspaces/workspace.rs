@@ -12,11 +12,6 @@ pub use warp_graphql::billing::{
     AiCreditsUsageSource,
 };
 
-use super::gql_convert::{ToAgentModeCommandExecutionPredicates, ToPathBufs};
-use super::team::MembershipRole;
-use crate::ai::execution_profiles::{
-    ActionPermission, ComputerUsePermission, WriteToPtyPermission,
-};
 use crate::ai::llms::{LLMModelHost, LLMProvider, ModelsByFeature};
 use crate::auth::UserUid;
 use crate::server::ids::ServerId;
@@ -191,6 +186,19 @@ impl Workspace {
     }
 }
 
+#[derive(Clone, Copy, Eq, PartialEq, Debug, Serialize, Deserialize)]
+pub enum MembershipRole {
+    Owner,
+    Admin,
+    User,
+}
+
+impl MembershipRole {
+    pub fn is_admin_or_owner(&self) -> bool {
+        matches!(self, MembershipRole::Admin | MembershipRole::Owner)
+    }
+}
+
 #[derive(Clone, Eq, PartialEq, Debug)]
 pub struct WorkspaceMember {
     pub uid: UserUid,
@@ -223,43 +231,6 @@ impl PartialOrd for WorkspaceMember {
 impl Ord for WorkspaceMember {
     fn cmp(&self, other: &Self) -> Ordering {
         self.email.cmp(&other.email)
-    }
-}
-
-#[derive(Clone, Eq, PartialEq, Debug)]
-pub struct EmailInvite {
-    pub invitee_email: String,
-    pub expired: bool,
-    pub team_uid: Option<ServerId>,
-}
-
-impl PartialOrd for EmailInvite {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-impl Ord for EmailInvite {
-    fn cmp(&self, other: &Self) -> Ordering {
-        self.invitee_email.cmp(&other.invitee_email)
-    }
-}
-
-#[derive(Clone, Eq, PartialEq, Debug)]
-pub struct InviteLinkDomainRestriction {
-    pub uid: ServerId,
-    pub domain: String,
-}
-
-impl PartialOrd for InviteLinkDomainRestriction {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-impl Ord for InviteLinkDomainRestriction {
-    fn cmp(&self, other: &Self) -> Ordering {
-        self.domain.cmp(&other.domain)
     }
 }
 
@@ -972,166 +943,6 @@ pub struct WorkspaceSettings {
     pub enable_warp_attribution: AdminEnablementSetting,
     #[serde(default)]
     pub default_host_slug: Option<String>,
-}
-
-/// A workspace-governable setting carried on [`TeamSettings`]: the effective
-/// `value` plus whether the workspace layer enforces it (mirrors the server's
-/// `*SettingInfo` wrappers). The enforcement bit is preserved so future admin UI
-/// can distinguish workspace-enforced values from team-owned ones.
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct EnforceableSetting<T> {
-    pub value: T,
-    #[serde(default)]
-    pub is_enforced_by_workspace: bool,
-}
-
-/// A list setting split by the layer that contributed each entry (mirrors the
-/// server's `StringListSettingInfo` / `SecretRedactionRegexListInfo`). `values`
-/// is the authoritative merged result; `workspace_entries` / `team_entries` are
-/// preserved so future admin UI can present the layers separately.
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct SplitListSetting<T> {
-    pub values: Vec<T>,
-    #[serde(default)]
-    pub workspace_entries: Vec<T>,
-    #[serde(default)]
-    pub team_entries: Vec<T>,
-}
-
-impl<T> SplitListSetting<T> {
-    /// Whether an admin layer configured this list.
-    ///
-    /// Empty `values` does not answer that: the two allowlists merge by intersection
-    /// server-side, so layers configuring `["ls"]` and `["git status"]` yield empty `values`
-    /// with both entry lists populated. Reading `values` alone would call that unconfigured
-    /// and fall back to the user's own profile allowlist, granting exemptions neither admin
-    /// granted. The denylists and regex lists merge by union, where empty `values` already
-    /// implies empty entries, so the entry checks are inert for them.
-    ///
-    /// Clearing a list stores it as unset rather than empty -- that is how an admin reverts
-    /// to no constraint -- so "configured but empty" does not arise. If that changes,
-    /// `StringListSettingInfo.isConfigured` answers this directly, once the vendored schema
-    /// copy is re-pulled to include it.
-    pub fn is_configured(&self) -> bool {
-        !(self.values.is_empty()
-            && self.workspace_entries.is_empty()
-            && self.team_entries.is_empty())
-    }
-}
-
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct TeamAiPermissionsSettings {
-    pub allow_ai_in_remote_sessions: EnforceableSetting<bool>,
-    #[serde(with = "serde_regex")]
-    pub remote_session_regex_list: Vec<Regex>,
-}
-
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct TeamSecretRedactionSettings {
-    pub enabled: EnforceableSetting<bool>,
-    pub regexes: SplitListSetting<EnterpriseSecretRegex>,
-}
-
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct TeamAiAutonomySettings {
-    pub apply_code_diffs: EnforceableSetting<Option<ActionPermission>>,
-    pub read_files: EnforceableSetting<Option<ActionPermission>>,
-    pub create_plans: EnforceableSetting<Option<ActionPermission>>,
-    pub execute_commands: EnforceableSetting<Option<ActionPermission>>,
-    pub write_to_pty: EnforceableSetting<Option<WriteToPtyPermission>>,
-    pub computer_use: EnforceableSetting<Option<ComputerUsePermission>>,
-    pub read_files_allowlist: SplitListSetting<String>,
-    pub execute_commands_allowlist: SplitListSetting<String>,
-    pub execute_commands_denylist: SplitListSetting<String>,
-}
-
-impl From<&TeamAiAutonomySettings> for AiAutonomySettings {
-    /// Lowers a team's effective autonomy policy into the shape enforcement reads.
-    ///
-    /// A list counts as an override when any admin layer configured it, which is not the
-    /// same question as whether the merged result is empty — see
-    /// [`SplitListSetting::is_configured`].
-    ///
-    /// `create_plans` is dropped. It exists only on the team side; `AIExecutionProfile`
-    /// carries no create-plans permission for it to override, so there is nothing to
-    /// lower it into.
-    fn from(team: &TeamAiAutonomySettings) -> Self {
-        fn override_list<T>(
-            list: &SplitListSetting<String>,
-            convert: impl FnOnce(Vec<String>) -> Vec<T>,
-        ) -> Option<Vec<T>> {
-            if list.is_configured() {
-                Some(convert(list.values.clone()))
-            } else {
-                None
-            }
-        }
-
-        Self {
-            apply_code_diffs_setting: team.apply_code_diffs.value,
-            read_files_setting: team.read_files.value,
-            read_files_allowlist: override_list(
-                &team.read_files_allowlist,
-                ToPathBufs::to_path_bufs,
-            ),
-            execute_commands_setting: team.execute_commands.value,
-            execute_commands_allowlist: override_list(
-                &team.execute_commands_allowlist,
-                ToAgentModeCommandExecutionPredicates::to_predicates,
-            ),
-            execute_commands_denylist: override_list(
-                &team.execute_commands_denylist,
-                ToAgentModeCommandExecutionPredicates::to_predicates,
-            ),
-            write_to_pty_setting: team.write_to_pty.value,
-            computer_use_setting: team.computer_use.value,
-        }
-    }
-}
-
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct TeamLinkSharingSettings {
-    pub anyone_with_link_sharing_enabled: EnforceableSetting<bool>,
-    pub direct_link_sharing_enabled: EnforceableSetting<bool>,
-}
-
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct TeamSandboxedAgentSettings {
-    pub execute_commands_denylist: SplitListSetting<String>,
-}
-
-/// The effective settings that apply to a team, combining the workspace layer
-/// with the team's own configuration.
-///
-/// This is intentionally a distinct type from [`WorkspaceSettings`] rather than
-/// an alias: it is sourced from the server's effective `Team.settings`. Each
-/// workspace-governable group keeps both its effective value **and** the
-/// `is_enforced_by_workspace` / workspace-vs-team split metadata (via
-/// [`EnforceableSetting`] / [`SplitListSetting`]) so future admin UI can recover
-/// those details. Unlike `WorkspaceSettings`, it does not carry the
-/// workspace-scoped `is_invite_link_enabled` / `is_discoverable` flags (those
-/// remain on [`WorkspaceSettings`] and are read from the current workspace).
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct TeamSettings {
-    pub ugc_collection: EnforceableSetting<UgcCollectionEnablementSetting>,
-    pub cloud_conversation_storage: EnforceableSetting<AdminEnablementSetting>,
-    pub codebase_context: EnforceableSetting<AdminEnablementSetting>,
-    pub ai_permissions: TeamAiPermissionsSettings,
-    pub secret_redaction: TeamSecretRedactionSettings,
-    pub ai_autonomy: TeamAiAutonomySettings,
-    pub link_sharing: TeamLinkSharingSettings,
-    pub sandboxed_agent: TeamSandboxedAgentSettings,
-    pub llm_settings: LlmSettings,
-    pub telemetry_settings: TelemetrySettings,
-    pub usage_based_pricing_settings: UsageBasedPricingSettings,
-    pub addon_credits_settings: AddonCreditsSettings,
-    /// The team-level agent attribution setting. When `Enable` or `Disable`, the
-    /// user toggle is locked. When `RespectUserSetting` (or absent), the user can choose.
-    #[serde(default)]
-    pub enable_warp_attribution: AdminEnablementSetting,
-    #[serde(default)]
-    pub default_host_slug: Option<String>,
-    pub team_byo: Option<TeamByoSettings>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

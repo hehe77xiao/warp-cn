@@ -8,11 +8,7 @@ use warpui::{AppContext, SingletonEntity};
 
 use super::UserWorkspaces;
 use crate::auth::AuthStateProvider;
-use crate::channel::ChannelState;
-use crate::workspaces::team::Team;
-use crate::workspaces::workspace::{
-    BillingMetadata, CustomerType, PurchaseAddOnCreditsPolicy, Workspace,
-};
+use crate::workspaces::workspace::{BillingMetadata, PurchaseAddOnCreditsPolicy, Workspace};
 
 impl UserWorkspaces {
     pub fn current_workspace_billing_metadata(&self) -> Option<&BillingMetadata> {
@@ -20,24 +16,9 @@ impl UserWorkspaces {
             .map(|workspace| &workspace.billing_metadata)
     }
 
-    /// The given team's billing metadata when the team is known, otherwise
-    /// the current workspace's. For purchase surfaces that need
-    /// team/workspace-scoped state (e.g. delinquency); for the purchase
-    /// policy itself use [`Self::purchase_policy`].
-    pub fn team_billing_metadata<'a>(
-        &'a self,
-        team: Option<&'a Team>,
-    ) -> Option<&'a BillingMetadata> {
-        team.map(|team| &team.billing_metadata)
-            .or_else(|| self.current_workspace_billing_metadata())
-    }
-
-    pub fn is_custom_llm_enabled_for_team(&self, team: Option<&Team>) -> bool {
-        team.map(Team::is_custom_llm_enabled)
-            .or_else(|| {
-                self.current_workspace()
-                    .map(Workspace::is_custom_llm_enabled)
-            })
+    pub fn is_custom_llm_enabled(&self) -> bool {
+        self.current_workspace()
+            .map(Workspace::is_custom_llm_enabled)
             .unwrap_or(false)
     }
 
@@ -70,12 +51,6 @@ impl UserWorkspaces {
                         || policy.is_git_operations_ai_enabled
                 })
         })
-    }
-
-    pub fn ai_allowed_for_team(team: Option<&Team>) -> bool {
-        !team.is_some_and(|team| team.billing_metadata.customer_type == CustomerType::Enterprise)
-            || team.is_some_and(|team| team.billing_metadata.is_warp_plan())
-            || ChannelState::channel().is_dogfood()
     }
 
     /// Whether Prompt Suggestions should be toggleable for the current user, based on the active policies.

@@ -17,7 +17,6 @@ use crate::server::server_api::ServerApiProvider;
 use crate::server::server_api::ai::MockAIClient;
 use crate::server::server_api::team::MockTeamClient;
 use crate::server::server_api::workspace::MockWorkspaceClient;
-use crate::workspaces::team::{Team, TeamVisibility};
 use crate::workspaces::user_workspaces::{
     TeamContextForOperation, TeamlessScopeForTest, UserWorkspaces,
 };
@@ -32,25 +31,6 @@ fn create_test_workspace() -> (WorkspaceUid, Workspace) {
     let uid = WorkspaceUid::from(server_id);
     let workspace = Workspace::from_local_cache(uid, "Test Workspace".to_string(), None);
     (uid, workspace)
-}
-
-fn create_test_team(uid: i64) -> Team {
-    Team {
-        uid: uid.into(),
-        name: format!("Team {uid}"),
-        color: None,
-        invite_link: None,
-        members: vec![],
-        pending_email_invites: vec![],
-        invite_link_domain_restrictions: vec![],
-        billing_metadata: Default::default(),
-        stripe_customer_id: None,
-        settings: Default::default(),
-        feature_model_choice: Default::default(),
-        is_eligible_for_discovery: false,
-        has_billing_history: false,
-        visibility: TeamVisibility::Open,
-    }
 }
 
 fn add_user_workspaces_with_workspace(app: &mut App, workspace: Workspace) {

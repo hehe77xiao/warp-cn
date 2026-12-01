@@ -18,7 +18,6 @@ use crate::server::server_api::factory::{MockFactoryClient, UpsertedRunner};
 use crate::server::server_api::team::MockTeamClient;
 use crate::server::server_api::workspace::MockWorkspaceClient;
 use crate::server::team_scope::RequestTeamScope;
-use crate::workspaces::team::{Team, TeamVisibility};
 use crate::workspaces::user_workspaces::{TeamContextForOperation, UserWorkspaces};
 use crate::workspaces::workspace::{Workspace, WorkspaceUid};
 
