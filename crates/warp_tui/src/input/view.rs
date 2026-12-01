@@ -343,7 +343,7 @@ impl TuiInputView {
     ) -> Self {
         #[cfg(feature = "voice_input")]
         let voice_input = {
-            let team_context_resolver = UserWorkspaces::team_context_resolver(ctx.handle());
+            let team_context_resolver = UserWorkspaces::teamless_context_resolver();
             ctx.add_model(|ctx| {
                 TuiVoiceInputModel::new(input_mode.clone(), team_context_resolver, ctx)
             })

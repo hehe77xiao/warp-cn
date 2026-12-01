@@ -101,7 +101,7 @@ use crate::workspace::{
     OneTimeModalModel, PaneViewLocator, Workspace, WorkspaceAction, WorkspaceRegistry,
 };
 use crate::workspaces::update_manager::TeamUpdateManager;
-use crate::workspaces::user_workspaces::{ResolvedTeamScope, UserWorkspaces, UserWorkspacesEvent};
+use crate::workspaces::user_workspaces::{ResolvedTeamScope, TeamContext, TeamContextForOperation, UserWorkspaces, UserWorkspacesEvent};
 use crate::workspaces::workspace::FtueAccountClass;
 use crate::{
     ChannelState, GlobalResourceHandles, GlobalResourceHandlesProvider, UpdateQuakeModeEventArg,
@@ -160,7 +160,7 @@ fn notify_workspace_shown(ctx: &mut ViewContext<RootView>) {
 /// rather than refreshing its own subset.
 fn refresh_onboarding_account_state(ctx: &mut ViewContext<RootView>) {
     let scope = ResolvedTeamScope::from_scope(
-        &UserWorkspaces::as_ref(ctx).team_context(&ctx.handle(), ctx),
+        &TeamContext::teamless(),
     );
     AIRequestUsageModel::handle(ctx).update(ctx, |usage, ctx| {
         usage.request_availability_refresh(ctx);
@@ -2010,7 +2010,7 @@ impl RootView {
         ctx: &mut ViewContext<Self>,
     ) -> ViewHandle<AgentOnboardingView> {
         let scope = ResolvedTeamScope::from_scope(
-            &UserWorkspaces::as_ref(ctx).team_context(&ctx.handle(), ctx),
+            &TeamContext::teamless(),
         );
         LLMPreferences::handle(ctx).update(ctx, |prefs, ctx| {
             prefs.refresh_available_models(&scope, ctx);
@@ -2098,8 +2098,7 @@ impl RootView {
                     return;
                 }
                 let available = {
-                    let user_workspaces = UserWorkspaces::as_ref(ctx);
-                    let scope = user_workspaces.team_context_for_view(ctx);
+                    let scope = TeamContext::teamless();
                     AIRequestUsageModel::as_ref(ctx).has_any_ai_remaining(&scope, ctx)
                 };
                 onboarding_view_for_usage.update(ctx, |onboarding_view, ctx| {
@@ -2338,7 +2337,7 @@ impl RootView {
         let account_class = completion.account_class();
         self.pending_account_first_sso_login = None;
         if let Some(selected_settings) = self.pending_post_auth_onboarding_settings.take() {
-            let team_context = UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx);
+            let team_context = TeamContextForOperation::teamless();
             apply_account_first_onboarding_settings(
                 &selected_settings,
                 account_class,
@@ -2405,7 +2404,7 @@ impl RootView {
                 // User opted out of login: apply locally (no cloud race).
                 // Skipping leaves the user without an account, so AI is disabled.
                 if let Some(selected_settings) = self.pending_post_auth_onboarding_settings.take() {
-                    let team_context = UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx);
+                    let team_context = TeamContextForOperation::teamless();
                     apply_onboarding_settings(&selected_settings, false, team_context, ctx);
                 }
                 self.auth_onboarding_state = AuthOnboardingState::Terminal(workspace);
@@ -2556,7 +2555,7 @@ impl RootView {
                     return;
                 }
 
-                let team_context = UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx);
+                let team_context = TeamContextForOperation::teamless();
                 apply_onboarding_settings(selected_settings, is_logged_in, team_context, ctx);
 
                 if is_logged_in {
@@ -3338,7 +3337,7 @@ impl RootView {
                     {
                         // Skipped login → no account → AI disabled.
                         let team_context =
-                            UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx);
+                            TeamContextForOperation::teamless();
                         apply_onboarding_settings(&selected_settings, false, team_context, ctx);
                     }
                     self.auth_onboarding_state = AuthOnboardingState::Terminal(workspace);

@@ -59,7 +59,10 @@ use crate::view_components::FilterableDropdown;
 use crate::view_components::dropdown::{
     Dropdown, DropdownAction, DropdownItemAction, DropdownStyle,
 };
-use crate::workspaces::user_workspaces::UserWorkspaces;
+use crate::workspaces::user_workspaces::{
+    TeamContext,
+    TeamContextForOperation,
+};
 
 // ── Shared constants ────────────────────────────────────────────────
 
@@ -89,7 +92,7 @@ pub fn runner_controls_enabled(ctx: &AppContext) -> bool {
 
 /// Resolves the default environment visible to the current window.
 pub fn resolve_default_environment_id<V: View>(ctx: &ViewContext<V>) -> Option<String> {
-    let scope = UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx);
+    let scope = TeamContextForOperation::teamless();
     CloudEnvironmentCatalog::as_ref(ctx)
         .orchestration_default_environment_id_matching(ctx, |environment| {
             environment_matches_scope(environment, &scope, true)
@@ -287,7 +290,7 @@ fn oz_model_menu_items<A: OrchestrationControlAction, V: View>(
     ctx: &mut ViewContext<V>,
 ) -> Vec<MenuItem<DropdownAction>> {
     let llm_prefs = LLMPreferences::as_ref(ctx);
-    let scope = UserWorkspaces::as_ref(ctx).team_context_for_view(ctx);
+    let scope = TeamContext::teamless();
     let all_choices: Vec<_> = llm_prefs
         .get_base_llm_choices_for_agent_mode(&scope, ctx)
         .collect();
@@ -300,7 +303,7 @@ fn oz_model_menu_items<A: OrchestrationControlAction, V: View>(
                 .find(|llm| llm.id.to_string() == row.id)
         })
         .collect();
-    let scope = UserWorkspaces::as_ref(ctx).team_context_for_view(ctx);
+    let scope = TeamContext::teamless();
     available_model_menu_items(
         ordered_choices,
         move |llm| DropdownAction::select_action_and_close(A::model_changed(llm.id.to_string())),
@@ -451,7 +454,7 @@ pub fn populate_environment_picker<A: OrchestrationControlAction, V: View>(
         },
     );
     dropdown_handle.update(ctx, |dropdown, ctx_dropdown| {
-        let scope = UserWorkspaces::as_ref(ctx_dropdown).team_context_for_view(ctx_dropdown);
+        let scope = TeamContext::teamless();
         let snapshot = environment_snapshot(&state, &scope, ctx_dropdown);
         let selected_label = selected_row_label(&snapshot);
         let items = snapshot
@@ -593,7 +596,7 @@ pub fn populate_host_picker<V: View>(
             runner_id: String::new(),
         },
     );
-    let scope = UserWorkspaces::as_ref(ctx).team_context_for_view(ctx);
+    let scope = TeamContext::teamless();
     let snapshot = host_snapshot(&state, &scope, ctx);
     let selected = snapshot
         .selected_id
@@ -649,7 +652,7 @@ pub fn populate_auth_secret_picker_for_harness<A: OrchestrationControlAction, V:
     if harness == Harness::Oz {
         return;
     }
-    let team_scope = UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx);
+    let team_scope = TeamContextForOperation::teamless();
     // Trigger lazy fetch so the next paint shows real entries.
     HarnessAvailabilityModel::handle(ctx).update(ctx, |model, ctx| {
         model.ensure_auth_secrets_fetched(&team_scope, harness, ctx);
@@ -728,7 +731,7 @@ pub fn apply_created_auth_secret_if_matches<V: View>(
         return false;
     }
     state.auth_secret_selection = AuthSecretSelection::Named(created_name.to_string());
-    let team_scope = UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx);
+    let team_scope = TeamContextForOperation::teamless();
     persist_auth_secret_selection(
         &team_scope,
         &state.harness_type,
@@ -762,7 +765,7 @@ pub fn apply_harness_change<A: OrchestrationControlAction, V: View>(
     fallback_base_model_id: Option<String>,
     ctx: &mut ViewContext<V>,
 ) {
-    let team_scope = UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx);
+    let team_scope = TeamContextForOperation::teamless();
     orchestration_edit_state.apply_harness_change(
         &team_scope,
         new_harness_type,
@@ -846,7 +849,7 @@ pub fn repopulate_all_pickers<A: OrchestrationControlAction, V: View>(
     handles: &OrchestrationPickerHandles<A>,
     ctx: &mut ViewContext<V>,
 ) {
-    let team_scope = UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx);
+    let team_scope = TeamContextForOperation::teamless();
     state.revalidate_after_catalog_change(&team_scope, ctx);
     let is_local = !state.execution_mode.is_remote();
     if let Some(handle) = &handles.harness_picker {
@@ -901,7 +904,7 @@ pub fn sync_picker_selections<A: OrchestrationControlAction, V: View>(
         });
     }
     if let Some(environment_picker) = handles.environment_picker.clone() {
-        let scope = UserWorkspaces::as_ref(ctx).team_context_for_view(ctx);
+        let scope = TeamContext::teamless();
         let snapshot = environment_snapshot(state, &scope, ctx);
         if let Some(label) = selected_row_label(&snapshot) {
             environment_picker.update(ctx, |dropdown, ctx_dropdown| {
@@ -916,7 +919,7 @@ pub fn sync_picker_selections<A: OrchestrationControlAction, V: View>(
         });
     }
     if let Some(auth_secret_picker) = handles.auth_secret_picker.clone() {
-        let team_scope = UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx);
+        let team_scope = TeamContextForOperation::teamless();
         let supports_create_new = matches!(
             api_key_snapshot(state, &team_scope, ctx).footer,
             Some(OptionFooter::CreateNewAuthSecret)

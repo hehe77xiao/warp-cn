@@ -532,7 +532,7 @@ use crate::workspace::{
     ForkedConversationDestination, OneTimeModalModel, ToastStack, WorkspaceAction,
     WorkspaceRegistry,
 };
-use crate::workspaces::user_workspaces::{UserWorkspaces, UserWorkspacesEvent};
+use crate::workspaces::user_workspaces::{TeamContext, UserWorkspaces, UserWorkspacesEvent};
 use crate::workspaces::workspace::CustomerType;
 use crate::{
     AIAgentActionResultType, AIRequestUsageModel, ActiveSession as WindowActiveSession, safe_error,
@@ -3155,14 +3155,12 @@ impl TerminalView {
         ctx: &mut ViewContext<Self>,
     ) -> Self {
         let terminal_view_id = ctx.view_id();
-        let terminal_view = ctx.handle();
         let active_session = ctx.add_model(|ctx| {
             ActiveSession::new(sessions.clone(), model_events_handle.clone(), ctx)
         });
         let ambient_agent_view_model = is_ambient_agent.then(|| {
-            let terminal_view = terminal_view.clone();
             ctx.add_model(|ctx| {
-                ambient_agent::AmbientAgentViewModel::new(terminal_view_id, terminal_view, ctx)
+                ambient_agent::AmbientAgentViewModel::new(terminal_view_id, ctx)
             })
         });
 
@@ -3497,7 +3495,7 @@ impl TerminalView {
                 &model_events_handle,
                 model.clone(),
                 terminal_view_id,
-                UserWorkspaces::team_context_resolver(terminal_view.clone()),
+                UserWorkspaces::teamless_context_resolver(),
                 conversation_selection.clone(),
                 ctx,
             )
@@ -3529,7 +3527,7 @@ impl TerminalView {
 
         let get_relevant_files_controller = ctx.add_model(GetRelevantFilesController::new);
         let ai_action_team_context_resolver =
-            UserWorkspaces::team_context_resolver(terminal_view.clone());
+            UserWorkspaces::teamless_context_resolver();
         let ai_action_model = ctx.add_model(|ctx| {
             BlocklistAIActionModel::new(
                 model.clone(),
@@ -3550,7 +3548,6 @@ impl TerminalView {
                 active_session.clone(),
                 model.clone(),
                 terminal_view_id,
-                terminal_view,
                 ctx,
             )
         });
@@ -8259,9 +8256,8 @@ impl TerminalView {
             return existing;
         }
         let terminal_view_id = self.view_id;
-        let terminal_view = ctx.handle();
         let model = ctx.add_model(|ctx| {
-            ambient_agent::AmbientAgentViewModel::new(terminal_view_id, terminal_view, ctx)
+            ambient_agent::AmbientAgentViewModel::new(terminal_view_id, ctx)
         });
         self.wire_ambient_agent_view_model(model.clone(), ctx);
         // Notify observers (e.g. `PaneGroup::create_shared_session_viewer`) that the model
@@ -10563,8 +10559,7 @@ impl TerminalView {
 
         // Return early if we've run out of AI usage.
         let has_any_ai = {
-            let user_workspaces = UserWorkspaces::as_ref(ctx);
-            let scope = user_workspaces.team_context_for_view(ctx);
+            let scope = TeamContext::teamless();
             AIRequestUsageModel::as_ref(ctx).has_any_ai_remaining(&scope, ctx)
         };
         if !has_any_ai {

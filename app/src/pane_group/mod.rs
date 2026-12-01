@@ -159,7 +159,10 @@ use crate::workspace::tab_group::TabGroupId;
 use crate::workspace::{
     self, CommandSearchOptions, PaneViewLocator, TabBarLocation, WorkspaceAction,
 };
-use crate::workspaces::user_workspaces::{ResolvedTeamScope, UserWorkspaces};
+use crate::workspaces::user_workspaces::{
+    ResolvedTeamScope,
+    TeamContext,
+};
 use crate::{cmd_or_ctrl_shift, send_telemetry_from_ctx};
 
 mod ambient_pane_restoration;
@@ -1668,7 +1671,7 @@ impl PaneGroup {
                 {
                     log::info!("Selecting base agent model {llm_id} (from terminal snapshot)");
                     let scope = ResolvedTeamScope::from_scope(
-                        &UserWorkspaces::as_ref(ctx).team_context_for_view(ctx),
+                        &TeamContext::teamless(),
                     );
                     LLMPreferences::handle(ctx).update(ctx, |llm_prefs, ctx| {
                         llm_prefs.update_preferred_agent_mode_llm(

@@ -68,7 +68,7 @@ impl InlineConversationMenuView {
         active_session: ModelHandle<ActiveSession>,
         ctx: &mut ViewContext<Self>,
     ) -> Self {
-        let team_context_resolver = UserWorkspaces::team_context_resolver(ctx.handle());
+        let team_context_resolver = UserWorkspaces::teamless_context_resolver();
         let data_source = ctx.add_model(move |_| {
             ConversationMenuDataSource::new(
                 conversation_selection,

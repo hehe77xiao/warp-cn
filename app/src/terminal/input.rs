@@ -338,9 +338,7 @@ use crate::workspace::{
     CommandSearchOptions, ForkFromExchange, ForkedConversationDestination, InitContent,
     RestoreConversationLayout, ToastStack, WorkspaceAction,
 };
-use crate::workspaces::user_workspaces::{
-    ResolvedTeamScope, TeamContext, UserWorkspaces, UserWorkspacesEvent,
-};
+use crate::workspaces::user_workspaces::{ResolvedTeamScope, TeamContext, TeamContextForOperation, UserWorkspaces, UserWorkspacesEvent};
 #[allow(unused_imports)]
 use crate::{AgentModeEntrypoint, ServerApiProvider, cmd_or_ctrl_shift, send_telemetry_from_ctx};
 
@@ -396,13 +394,7 @@ pub fn get_input_box_top_border_width() -> f32 {
 /// The host the cloud-mode selector defaults to: the `WARP_CLOUD_MODE_DEFAULT_HOST` override when
 /// set, otherwise the window's team default.
 ///
-/// Takes the selector's handle, not `Input`'s: this runs inside `Input::new` before `Input` is in
-/// `view_to_window`, so an `Input` handle would resolve no window here while the already-built
-/// selector's does.
-fn effective_default_host(
-    host_selector: &WeakViewHandle<HostSelector>,
-    app: &AppContext,
-) -> Option<String> {
+fn effective_default_host(app: &AppContext) -> Option<String> {
     if let Some(slug) = std::env::var("WARP_CLOUD_MODE_DEFAULT_HOST")
         .ok()
         .filter(|slug| !slug.is_empty())
@@ -411,7 +403,7 @@ fn effective_default_host(
     }
     let workspaces = UserWorkspaces::as_ref(app);
     workspaces
-        .default_host_slug(&workspaces.team_context(host_selector, app))
+        .default_host_slug(&TeamContext::teamless())
         .map(String::from)
 }
 
@@ -2374,8 +2366,7 @@ impl Input {
     ) -> ViewHandle<HostSelector> {
         let view = ctx
             .add_typed_action_view(|ctx| HostSelector::new(menu_positioning_provider.clone(), ctx));
-        let weak_view = view.downgrade();
-        let effective_host = effective_default_host(&weak_view, ctx);
+        let effective_host = effective_default_host(ctx);
         if let Some(slug) = &effective_host {
             view.update(ctx, |selector, ctx| {
                 selector.set_default_host(slug.clone(), ctx);
@@ -2420,14 +2411,14 @@ impl Input {
             if !affects_this_window {
                 return;
             }
-            let scope = UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx);
+            let scope = TeamContextForOperation::teamless();
             ConnectedSelfHostedWorkersModel::handle(ctx).update(ctx, |model, ctx| {
                 model.refresh(&scope, ctx);
             });
             // `None` has to be applied, not skipped: it means the window's team configures no
             // self-hosted default, and leaving the previous value in place would keep the
             // selector and the run config pointed at another team's worker.
-            let effective_host = effective_default_host(&weak_view, ctx);
+            let effective_host = effective_default_host(ctx);
             match effective_host.clone() {
                 Some(slug) => view_for_ws.update(ctx, |selector, ctx| {
                     selector.set_default_host(slug, ctx);
@@ -2503,7 +2494,7 @@ impl Input {
                 vm_for_events.update(ctx, |model, ctx| {
                     model.set_harness_auth_secret_name(Some(name.clone()), ctx);
                 });
-                let team_scope = UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx);
+                let team_scope = TeamContextForOperation::teamless();
                 CloudAgentSettings::handle(ctx).update(ctx, |settings, ctx| {
                     settings.mark_harness_auth_ftux_completed(harness, ctx);
                     settings.persist_auth_secret_preference(
@@ -2521,7 +2512,7 @@ impl Input {
             }
             AuthSecretFtuxViewEvent::Skipped { harness } => {
                 let harness = *harness;
-                let team_scope = UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx);
+                let team_scope = TeamContextForOperation::teamless();
                 CloudAgentSettings::handle(ctx).update(ctx, |settings, ctx| {
                     settings.mark_harness_auth_ftux_completed(harness, ctx);
                     settings.persist_auth_secret_preference(
@@ -3569,7 +3560,7 @@ impl Input {
                     .iter()
                     .any(|c| matches!(c.attachment_type, AttachmentType::Image));
                 let scope = ResolvedTeamScope::from_scope(
-                    &UserWorkspaces::as_ref(ctx).team_context_for_view(ctx),
+                    &TeamContext::teamless(),
                 );
                 let vision_supported = LLMPreferences::as_ref(ctx)
                     .vision_supported(&scope, ctx, Some(me.terminal_view_id));
@@ -3608,7 +3599,7 @@ impl Input {
         });
 
         let slash_command_team_context_resolver =
-            UserWorkspaces::team_context_resolver(ctx.handle());
+            UserWorkspaces::teamless_context_resolver();
         let slash_command_data_source = ctx.add_model(|ctx| {
             let args = slash_commands::GuiDataSourceArgs {
                 active_session: active_session.clone(),
@@ -4744,7 +4735,7 @@ impl Input {
     #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
     fn block_cloud_handoff_if_model_unsupported(&self, ctx: &mut ViewContext<Self>) -> bool {
         let scope =
-            ResolvedTeamScope::from_scope(&UserWorkspaces::as_ref(ctx).team_context_for_view(ctx));
+            ResolvedTeamScope::from_scope(&TeamContext::teamless());
         if LLMPreferences::as_ref(ctx).is_active_base_model_cloud_runnable(
             &scope,
             self.terminal_view_id,
@@ -5229,7 +5220,7 @@ impl Input {
                     .clone();
 
                 let scope = ResolvedTeamScope::from_scope(
-                    &UserWorkspaces::as_ref(ctx).team_context_for_view(ctx),
+                    &TeamContext::teamless(),
                 );
                 match selected_tab {
                     InlineModelSelectorTab::BaseAgent => {
@@ -6216,7 +6207,7 @@ impl Input {
         let llm_prefs = LLMPreferences::as_ref(ctx);
 
         let scope =
-            ResolvedTeamScope::from_scope(&UserWorkspaces::as_ref(ctx).team_context_for_view(ctx));
+            ResolvedTeamScope::from_scope(&TeamContext::teamless());
         let vision_supported = llm_prefs.vision_supported(&scope, ctx, Some(self.terminal_view_id));
 
         let num_images_attached = self.ai_context_model.as_ref(ctx).pending_images().len();
@@ -6321,8 +6312,7 @@ impl Input {
         ctx: &mut ViewContext<Self>,
     ) {
         let has_any_ai = {
-            let user_workspaces = UserWorkspaces::as_ref(ctx);
-            let scope = user_workspaces.team_context_for_view(ctx);
+            let scope = TeamContext::teamless();
             AIRequestUsageModel::as_ref(ctx).has_any_ai_remaining(&scope, ctx)
         };
         if !has_any_ai {
@@ -6552,9 +6542,6 @@ impl Input {
         self.focus_handle.as_ref().is_none_or(|h| h.is_focused(app))
     }
 
-    pub(super) fn team_scope<'a>(&self, app: &'a AppContext) -> TeamContext<'a> {
-        UserWorkspaces::as_ref(app).team_context(&self.weak_view_handle, app)
-    }
 
     fn is_active_session(&self, app: &AppContext) -> bool {
         self.focus_handle
@@ -13057,7 +13044,7 @@ impl Input {
                 });
 
                 if let Some(ambient_agent_view_model) = self.ambient_agent_view_model() {
-                    let scope = UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx);
+                    let scope = TeamContextForOperation::teamless();
                     ambient_agent_view_model.update(ctx, |state, ctx| {
                         state.spawn_agent(prompt, attachments, &scope, ctx);
                     });
@@ -13301,7 +13288,7 @@ impl Input {
 
         let server_api = self.server_api.clone();
         let team_scope = RequestTeamScope::from_scope(
-            &UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx),
+            &TeamContextForOperation::teamless(),
         );
 
         self.predict_am_queries_future_handle = Some(ctx.spawn(
@@ -13812,8 +13799,7 @@ impl Input {
         }
 
         let alert_blocks_ai = {
-            let user_workspaces = UserWorkspaces::as_ref(ctx);
-            let scope = user_workspaces.team_context_for_view(ctx);
+            let scope = TeamContext::teamless();
             PromptAlertView::does_alert_block_ai_requests(&scope, ctx)
         };
         if alert_blocks_ai {

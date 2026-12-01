@@ -42,7 +42,9 @@ use crate::ai::orchestration::{
 use crate::features::FeatureFlag;
 use crate::server::team_scope::RequestTeamScope;
 use crate::workspaces::user_workspaces::{
-    TeamContextForOperation, TeamContextForOperationResolver, TeamContextResolver, TeamScope,
+    TeamContextForOperation,
+    TeamContextForOperationResolver,
+    TeamScope,
     UserWorkspaces,
 };
 
@@ -97,16 +99,13 @@ impl RunAgentsExecutor {
     pub fn new(
         start_agent_executor: ModelHandle<StartAgentExecutor>,
         terminal_view_id: EntityId,
-        team_context_resolver: TeamContextResolver,
     ) -> Self {
         Self {
             pending: HashMap::new(),
             launched_agents: HashMap::new(),
             start_agent_executor,
             terminal_view_id,
-            team_context_resolver: UserWorkspaces::team_context_for_operation_resolver(
-                team_context_resolver,
-            ),
+            team_context_resolver: UserWorkspaces::teamless_context_for_operation_resolver(),
         }
     }
 

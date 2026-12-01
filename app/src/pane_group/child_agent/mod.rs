@@ -21,7 +21,10 @@ use crate::ai::blocklist::{
 use crate::pane_group::{PaneGroup, PaneId};
 use crate::terminal::TerminalView;
 use crate::terminal::shared_session::IsSharedSessionCreator;
-use crate::workspaces::user_workspaces::{TeamScope, UserWorkspaces};
+use crate::workspaces::user_workspaces::{
+    TeamContextForOperation,
+    TeamScope,
+};
 
 pub(crate) struct HiddenChildAgentConversation {
     pub terminal_view: ViewHandle<TerminalView>,
@@ -170,7 +173,7 @@ fn create_error_child_agent_conversation_context(
     orchestration_harness: Option<Harness>,
     ctx: &mut ViewContext<PaneGroup>,
 ) -> Option<(Option<ViewHandle<TerminalView>>, EntityId, AIConversationId)> {
-    let settings_inheritance_scope = UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx);
+    let settings_inheritance_scope = TeamContextForOperation::teamless();
     if let Some(HiddenChildAgentConversation {
         terminal_view,
         terminal_view_id,

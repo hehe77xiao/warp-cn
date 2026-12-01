@@ -595,7 +595,7 @@ fn with_model_picker_query_test_context(
     App::test((), |mut app| async move {
         app.add_singleton_model(|_| AuthStateProvider::new_for_test());
         app.add_singleton_model(UserWorkspaces::default_mock);
-        let scope = UserWorkspaces::teamless_context_resolver_for_test();
+        let scope = UserWorkspaces::teamless_context_resolver();
 
         let agent_mode = AvailableLLMs::new(
             "auto".into(),

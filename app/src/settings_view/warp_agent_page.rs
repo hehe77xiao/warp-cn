@@ -43,8 +43,16 @@ use warpui::ui_components::button::ButtonVariant;
 use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::ui_components::switch::{SwitchStateHandle, TooltipConfig};
 use warpui::{
-    Action, AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext,
-    ViewHandle, WeakViewHandle, id,
+    Action,
+    AppContext,
+    Element,
+    Entity,
+    SingletonEntity,
+    TypedActionView,
+    View,
+    ViewContext,
+    ViewHandle,
+    id,
 };
 
 use super::ai_shared::{
@@ -568,14 +576,8 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
     );
 }
 
-/// Whether `ctx`'s window's team allows its members to use their own provider API keys.
-///
-/// Exchanges the [`ViewContext`] for a scope rather than a view handle so it is usable both
-/// while the page is being constructed -- when the page is not yet in `view_to_window` and a
-/// handle resolves to nothing -- and from its event subscriptions.
-fn member_byo_keys_allowed_for_view(ctx: &ViewContext<WarpAgentPageView>) -> bool {
-    let workspaces = UserWorkspaces::as_ref(ctx);
-    let team_scope = workspaces.team_context_for_view(ctx);
+/// Whether this build lets members use their own provider API keys.
+fn member_byo_keys_allowed_for_view() -> bool {
     policy::are_member_byo_keys_allowed()
 }
 
@@ -622,7 +624,6 @@ struct GrokOauthAttempt {
 
 pub struct WarpAgentPageView {
     page: PageType<Self>,
-    self_handle: WeakViewHandle<Self>,
     voice_input_toggle_key_dropdown: ViewHandle<Dropdown<WarpAgentPageAction>>,
     voice_input_language_dropdown: ViewHandle<FilterableDropdown<WarpAgentPageAction>>,
     autodetection_denylist_editor: ViewHandle<EditorView>,
@@ -666,7 +667,6 @@ pub struct WarpAgentPageView {
 
 impl WarpAgentPageView {
     pub fn new(ctx: &mut ViewContext<Self>) -> Self {
-        let self_handle = ctx.handle();
         let is_any_ai_enabled = AISettings::as_ref(ctx).is_any_ai_enabled(ctx);
 
         let workspace = UserWorkspaces::handle(ctx);
@@ -1184,7 +1184,6 @@ impl WarpAgentPageView {
 
         Self {
             page: Self::build_page(ctx),
-            self_handle,
             voice_input_toggle_key_dropdown,
             voice_input_language_dropdown,
             autodetection_denylist_editor,
@@ -1313,7 +1312,7 @@ impl WarpAgentPageView {
     /// they always consume Warp credits.
     fn active_base_model_is_byo_covered(ctx: &ViewContext<Self>) -> bool {
         let scope =
-            ResolvedTeamScope::from_scope(&UserWorkspaces::as_ref(ctx).team_context_for_view(ctx));
+            ResolvedTeamScope::from_scope(&TeamContext::teamless());
         let (active_id, active_provider) = {
             let prefs = LLMPreferences::as_ref(ctx);
             let active = prefs.get_active_base_model(&scope, ctx, None);
@@ -1332,7 +1331,7 @@ impl WarpAgentPageView {
     /// the prompt copy (e.g. "auto (cost-efficient)").
     fn active_base_model_display_name(ctx: &ViewContext<Self>) -> String {
         let scope =
-            ResolvedTeamScope::from_scope(&UserWorkspaces::as_ref(ctx).team_context_for_view(ctx));
+            ResolvedTeamScope::from_scope(&TeamContext::teamless());
         LLMPreferences::as_ref(ctx)
             .get_active_base_model(&scope, ctx, None)
             .display_name
@@ -1394,7 +1393,7 @@ impl WarpAgentPageView {
             return;
         }
         let scope =
-            ResolvedTeamScope::from_scope(&UserWorkspaces::as_ref(ctx).team_context_for_view(ctx));
+            ResolvedTeamScope::from_scope(&TeamContext::teamless());
         let choices: Vec<(LLMId, String)> = LLMPreferences::as_ref(ctx)
             .get_base_llm_choices_for_agent_mode(&scope, ctx)
             .filter(|llm| llm.provider == provider)
@@ -1512,8 +1511,7 @@ impl WarpAgentPageView {
         if !AISettings::as_ref(ctx).is_any_ai_enabled(ctx) {
             return false;
         }
-        let workspaces = UserWorkspaces::as_ref(ctx);
-        let team_scope = workspaces.team_context_for_view(ctx);
+        let team_scope = TeamContext::teamless();
         policy::is_byo_endpoint_enabled(ctx) && policy::are_member_byo_endpoints_allowed()
     }
 
@@ -2328,12 +2326,10 @@ impl WarpAgentPageView {
             ],
         ));
 
-        let page_view_handle = ctx.handle();
         categories.push(Category::with_header(
             CategoryHeader::new("Custom Inference").with_trailing_element(
                 move |view: &Self, _appearance, app| {
-                    let workspaces = UserWorkspaces::as_ref(app);
-                    let team_scope = workspaces.team_context(&page_view_handle, app);
+                    let team_scope = TeamContext::teamless();
                     let shows_custom_inference =
                         CustomInferenceVisibility::compute(&team_scope, app).show_custom_inference;
                     if shows_custom_inference {
@@ -3333,7 +3329,7 @@ impl SettingsWidget for NextCommandWidget {
 
     fn render(
         &self,
-        view: &Self::View,
+        _view: &Self::View,
         _appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
@@ -3426,7 +3422,7 @@ fn refresh_command_prediction_model_menu(
     }
 
     let scope =
-        ResolvedTeamScope::from_scope(&UserWorkspaces::as_ref(ctx).team_context_for_view(ctx));
+        ResolvedTeamScope::from_scope(&TeamContext::teamless());
     for llm in LLMPreferences::as_ref(ctx).get_base_llm_choices_for_agent_mode(&scope, ctx) {
         if !ids.insert(llm.id.as_str().to_owned()) {
             continue;
@@ -3548,7 +3544,7 @@ impl SettingsWidget for PromptSuggestionsWidget {
 
     fn render(
         &self,
-        view: &Self::View,
+        _view: &Self::View,
         _appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
@@ -3592,7 +3588,7 @@ impl SettingsWidget for SuggestedCodeBannersWidget {
 
     fn render(
         &self,
-        view: &Self::View,
+        _view: &Self::View,
         _appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
@@ -3636,7 +3632,7 @@ impl SettingsWidget for NaturalLanguageAutosuggestionsWidget {
 
     fn render(
         &self,
-        view: &Self::View,
+        _view: &Self::View,
         _appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
@@ -3680,7 +3676,7 @@ impl SettingsWidget for GitOperationsAutogenWidget {
 
     fn render(
         &self,
-        view: &Self::View,
+        _view: &Self::View,
         _appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
@@ -3751,7 +3747,7 @@ impl SettingsWidget for ShowInputHintTextWidget {
 
     fn render(
         &self,
-        view: &Self::View,
+        _view: &Self::View,
         _appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
@@ -3781,7 +3777,7 @@ impl SettingsWidget for AiCommandSearchHashTriggerWidget {
 
     fn render(
         &self,
-        view: &Self::View,
+        _view: &Self::View,
         _appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
@@ -3815,7 +3811,7 @@ impl SettingsWidget for ShowAgentTipsWidget {
 
     fn render(
         &self,
-        view: &Self::View,
+        _view: &Self::View,
         _appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
@@ -3845,7 +3841,7 @@ impl SettingsWidget for IncludeAgentCommandsInHistoryWidget {
 
     fn render(
         &self,
-        view: &Self::View,
+        _view: &Self::View,
         _appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
@@ -3876,7 +3872,7 @@ impl SettingsWidget for AutoApproveBypassesCommandDenylistWidget {
 
     fn render(
         &self,
-        view: &Self::View,
+        _view: &Self::View,
         _appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
@@ -4361,7 +4357,7 @@ impl SettingsWidget for UseAgentFooterWidget {
 
     fn render(
         &self,
-        view: &Self::View,
+        _view: &Self::View,
         _appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
@@ -4428,7 +4424,7 @@ impl SettingsWidget for ShowConversationHistoryWidget {
 
     fn render(
         &self,
-        view: &Self::View,
+        _view: &Self::View,
         _appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
@@ -4589,7 +4585,7 @@ impl SettingsWidget for AgentAttributionWidget {
 
     fn render(
         &self,
-        view: &Self::View,
+        _view: &Self::View,
         appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
@@ -4676,7 +4672,7 @@ impl SettingsWidget for CloudAgentComputerUseWidget {
 
     fn render(
         &self,
-        view: &Self::View,
+        _view: &Self::View,
         appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
@@ -4691,7 +4687,7 @@ impl SettingsWidget for CloudAgentComputerUseWidget {
             enabled: is_checked,
             is_forced_by_org,
         } = {
-            let scope = UserWorkspaces::as_ref(app).team_context(&view.self_handle, app);
+            let scope = TeamContext::teamless();
             resolve_cloud_agent_computer_use_state(&scope, app)
         };
 
@@ -5001,7 +4997,6 @@ struct ProviderApiKeyEditor {
 }
 
 struct ApiKeysWidget {
-    view_handle: WeakViewHandle<WarpAgentPageView>,
     provider_api_key_editors: Vec<ProviderApiKeyEditor>,
 
     // warp-cn fork: per-provider Base URL override editors. Only present when
@@ -5037,7 +5032,7 @@ impl ApiKeysWidget {
         let workspace_handle = UserWorkspaces::handle(ctx);
         let is_any_ai_enabled = ai_settings.is_any_ai_enabled(ctx);
         let is_byo_enabled = policy::is_byo_api_key_enabled(ctx);
-        let member_byo_keys_allowed = member_byo_keys_allowed_for_view(ctx);
+        let member_byo_keys_allowed = member_byo_keys_allowed_for_view();
 
         let provider_api_key_editors = LLMProvider::API_KEY_PROVIDERS
             .into_iter()
@@ -5098,10 +5093,7 @@ impl ApiKeysWidget {
                                 },
                             );
                             // Pull a fresh model catalog from the new provider.
-                            let scope = ResolvedTeamScope::from_scope(
-                                &UserWorkspaces::as_ref(ctx)
-                                    .team_context_for_window(ctx.window_id()),
-                            );
+                            let scope = ResolvedTeamScope::from_uid(None);
                             LLMPreferences::handle(ctx).update(ctx, |p, inner| {
                                 p.refresh_available_models(&scope, inner);
                             });
@@ -5114,7 +5106,7 @@ impl ApiKeysWidget {
                         let is_any_ai_enabled =
                             AISettings::handle(ctx).as_ref(ctx).is_any_ai_enabled(ctx);
                         let is_byo_enabled = policy::is_byo_api_key_enabled(ctx);
-                        let member_byo_keys_allowed = member_byo_keys_allowed_for_view(ctx);
+                        let member_byo_keys_allowed = member_byo_keys_allowed_for_view();
                         let is_enabled = is_any_ai_enabled && is_byo_enabled;
                         let has_key = !editor_clone.as_ref(ctx).is_empty(ctx);
                         if !is_byo_enabled && has_key {
@@ -5306,7 +5298,7 @@ impl ApiKeysWidget {
             if matches!(event, UserWorkspacesEvent::TeamsChanged) {
                 let is_any_ai_enabled = AISettings::handle(ctx).as_ref(ctx).is_any_ai_enabled(ctx);
                 let is_byo_enabled = policy::is_byo_api_key_enabled(ctx);
-                let member_byo_keys_allowed = member_byo_keys_allowed_for_view(ctx);
+                let member_byo_keys_allowed = member_byo_keys_allowed_for_view();
                 for button in &grok_buttons {
                     button.update(ctx, |button, ctx| {
                         button.set_disabled(
@@ -5325,7 +5317,7 @@ impl ApiKeysWidget {
         #[cfg(not(target_family = "wasm"))]
         ctx.subscribe_to_model(&workspace_handle, |me, _workspace, event, ctx| {
             if matches!(event, UserWorkspacesEvent::TeamsChanged)
-                && !member_byo_keys_allowed_for_view(ctx)
+                && !member_byo_keys_allowed_for_view()
             {
                 me.cancel_grok_oauth(ctx);
             }
@@ -5344,7 +5336,6 @@ impl ApiKeysWidget {
         });
 
         Self {
-            view_handle: ctx.handle(),
             provider_api_key_editors,
 
             #[cfg(feature = "direct_llm_backend")]
@@ -5374,8 +5365,7 @@ impl ApiKeysWidget {
 
     /// The section's visibility for the team this page's window is on.
     fn visibility(&self, app: &AppContext) -> CustomInferenceVisibility {
-        let workspaces = UserWorkspaces::as_ref(app);
-        let team_scope = workspaces.team_context(&self.view_handle, app);
+        let team_scope = TeamContext::teamless();
         CustomInferenceVisibility::compute(&team_scope, app)
     }
 
@@ -5939,7 +5929,7 @@ impl ApiKeysWidget {
 
     fn render_warp_credit_fallback_toggle(
         &self,
-        view: &WarpAgentPageView,
+        _view: &WarpAgentPageView,
         app: &AppContext,
     ) -> Box<dyn Element> {
         let ai_settings = AISettings::as_ref(app);
@@ -6382,7 +6372,7 @@ fn make_base_url_editor(
             // Endpoint changed → re-fetch the catalog from the new host so
             // the model picker reflects what's actually available there.
             let scope = ResolvedTeamScope::from_scope(
-                &UserWorkspaces::as_ref(ctx).team_context_for_window(ctx.window_id()),
+                &TeamContext::teamless(),
             );
             LLMPreferences::handle(ctx).update(ctx, |p, inner| {
                 p.refresh_available_models(&scope, inner);

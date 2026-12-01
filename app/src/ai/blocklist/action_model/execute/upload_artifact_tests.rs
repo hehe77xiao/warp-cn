@@ -169,7 +169,7 @@ fn should_autoexecute_honors_file_read_permissions_for_resolved_path() {
         });
         let action = build_upload_artifact_action("reports/report.txt");
 
-        let team_context_resolver = UserWorkspaces::teamless_context_resolver_for_test();
+        let team_context_resolver = UserWorkspaces::teamless_context_resolver();
         let should_autoexecute_before = executor.update(&mut app, |executor, ctx| {
             executor.should_autoexecute(
                 ExecuteActionInput {

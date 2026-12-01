@@ -18,7 +18,7 @@ use warp::settings::{
 };
 #[cfg(feature = "voice_input")]
 use warp::tui_export::slash_commands;
-use warp::tui_export::{
+use warp::tui_export::{TeamContext, 
     AIAgentActionId, AIAgentContext, AIAgentExchangeId, AIAgentPtyWriteMode, AIConversation,
     AIConversationAutoexecuteMode, AIConversationId, AcceptSlashCommandOrSavedPrompt,
     ActiveSession, ActiveSessionEvent, AfterBlockCompletedEvent, AgentConversationEntryId,
@@ -1501,7 +1501,6 @@ impl TuiTerminalSessionView {
         });
 
         let terminal_surface_id: EntityId = ctx.view_id();
-        let terminal_surface = ctx.handle();
         let active_session =
             ctx.add_model(|ctx| ActiveSession::new(sessions.clone(), model_events.clone(), ctx));
         let zero_state_animation_config = ZeroStateAnimationConfig::handle(ctx);
@@ -1531,7 +1530,7 @@ impl TuiTerminalSessionView {
                 &model_events,
                 model.clone(),
                 terminal_surface_id,
-                UserWorkspaces::team_context_resolver(terminal_surface.clone()),
+                UserWorkspaces::teamless_context_resolver(),
                 conversation_selection.clone(),
                 ctx,
             )
@@ -1548,7 +1547,7 @@ impl TuiTerminalSessionView {
             )
         });
         let get_relevant_files_controller = ctx.add_model(GetRelevantFilesController::new);
-        let team_context_resolver = UserWorkspaces::team_context_resolver(ctx.handle());
+        let team_context_resolver = UserWorkspaces::teamless_context_resolver();
         let action_model = ctx.add_model(|ctx| {
             BlocklistAIActionModel::new(
                 model.clone(),
@@ -1584,7 +1583,6 @@ impl TuiTerminalSessionView {
                 active_session.clone(),
                 model.clone(),
                 terminal_surface_id,
-                terminal_surface.clone(),
                 ctx,
             )
         });
@@ -1637,7 +1635,7 @@ impl TuiTerminalSessionView {
         let read_only_menu_selection = TuiSelectionHandle::default();
         let read_only_menu_viewport = TuiViewportedListState::new_at_end();
         read_only_menu_viewport.scroll_to_rows_from_top(0);
-        let slash_commands_team_context = UserWorkspaces::team_context_resolver(ctx.handle());
+        let slash_commands_team_context = UserWorkspaces::teamless_context_resolver();
         let slash_commands_source = ctx.add_model(|ctx| {
             TuiSlashCommandDataSource::new(
                 TuiSlashCommandDataSourceArgs {
@@ -1666,7 +1664,7 @@ impl TuiTerminalSessionView {
         });
         ctx.subscribe_to_model(&slash_commands, |_, _, _, ctx| ctx.notify());
         let window_id = ctx.window_id();
-        let api_keys_team_context = UserWorkspaces::team_context_resolver(ctx.handle());
+        let api_keys_team_context = UserWorkspaces::teamless_context_resolver();
         let api_keys_menu = ctx.add_model(|ctx| {
             TuiApiKeysMenuModel::new(
                 input_editor_model.clone(),
@@ -1678,7 +1676,7 @@ impl TuiTerminalSessionView {
         ctx.subscribe_to_model(&api_keys_menu, |_, _, _: &TuiApiKeysMenuEvent, ctx| {
             ctx.notify();
         });
-        let conversation_menu_team_context = UserWorkspaces::team_context_resolver(ctx.handle());
+        let conversation_menu_team_context = UserWorkspaces::teamless_context_resolver();
         let conversation_menu = ctx.add_model(|ctx| {
             TuiConversationMenuModel::new(
                 input_editor_model.clone(),
@@ -1699,7 +1697,7 @@ impl TuiTerminalSessionView {
                 );
             }
         });
-        let model_menu_team_context = UserWorkspaces::team_context_resolver(ctx.handle());
+        let model_menu_team_context = UserWorkspaces::teamless_context_resolver();
         let model_menu = ctx.add_model(|ctx| {
             TuiModelMenuModel::new(
                 input_editor_model.clone(),
@@ -1899,7 +1897,7 @@ impl TuiTerminalSessionView {
                 input_editor_model,
                 active_session.clone(),
                 terminal_surface_id,
-                UserWorkspaces::team_context_resolver(terminal_surface),
+                UserWorkspaces::teamless_context_resolver(),
                 ctx,
             )
         });
@@ -4292,7 +4290,7 @@ impl TuiTerminalSessionView {
 
     fn handle_accepted_model(&mut self, id: &LLMId, ctx: &mut ViewContext<Self>) {
         let scope = ResolvedTeamScope::from_scope(
-            &UserWorkspaces::as_ref(ctx).team_context_for_window(ctx.window_id()),
+            &TeamContext::teamless(),
         );
         LLMPreferences::handle(ctx).update(ctx, |preferences, ctx| {
             preferences.update_preferred_agent_mode_llm(&scope, id, self.terminal_surface_id, ctx);

@@ -117,7 +117,7 @@ impl TuiModelMenuModel {
             input_editor,
             suggestions_mode,
             terminal_view_id: EntityId::new(),
-            team_context: UserWorkspaces::teamless_context_resolver_for_test(),
+            team_context: UserWorkspaces::teamless_context_resolver(),
             state: TuiModelMenuState::Open { list },
         }
     }

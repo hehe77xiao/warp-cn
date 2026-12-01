@@ -54,7 +54,10 @@ use crate::workspaces::gql_convert::{
 use crate::workspaces::team::{Team, TeamMember, TeamVisibility};
 use crate::workspaces::team_tester::TeamTesterStatus;
 use crate::workspaces::update_manager::TeamUpdateManager;
-use crate::workspaces::user_workspaces::UserWorkspaces;
+use crate::workspaces::user_workspaces::{
+    TeamContext,
+    UserWorkspaces,
+};
 use crate::workspaces::workspace::{
     AdminEnablementSetting, HostEnablementSetting, LlmHostSettings,
     ManagedByokByoePolicy, MultiAdminPolicy, PurchaseAddOnCreditsPolicy, SplitListSetting,
@@ -388,29 +391,6 @@ fn create_test_window(app: &mut App) -> (WindowId, ViewHandle<TeamContextTestVie
 }
 
 #[test]
-fn test_team_contexts_represent_a_registered_teamless_window() {
-    App::test((), |mut app| async move {
-        initialize_window_team_test_app(&mut app, vec![]);
-
-        let (window_id, view) = create_test_window(&mut app);
-        UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
-            user_workspaces.register_window(window_id, ctx);
-        });
-
-        let context = view.update(&mut app, |_, ctx| {
-            UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx)
-        });
-        assert_eq!(context.team_uid(), None);
-
-        let weak_view = view.downgrade();
-        app.read(|ctx| {
-            let context = UserWorkspaces::as_ref(ctx).team_context(&weak_view, ctx);
-            assert_eq!(context.team_uid(), None);
-        });
-    })
-}
-
-#[test]
 fn test_codebase_context_uses_workspace_setting_without_teams() {
     let team = team_for_test();
     let mut workspace = workspace_for_test(&team);
@@ -448,7 +428,7 @@ fn test_default_host_slug_reads_workspace_settings_for_a_teamless_user() {
 
         app.read(|ctx| {
             let user_workspaces = UserWorkspaces::as_ref(ctx);
-            let scope = user_workspaces.team_context_for_window_for_test(window_id);
+            let scope = TeamContext::teamless();
             assert_eq!(
                 user_workspaces.default_host_slug(&scope),
                 Some("workspace-host"),

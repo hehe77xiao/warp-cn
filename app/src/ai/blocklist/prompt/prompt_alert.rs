@@ -6,8 +6,13 @@ use warpui::elements::{
     HighlightedHyperlink, HyperlinkLens, MainAxisAlignment, MainAxisSize, ParentElement,
 };
 use warpui::{
-    AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext,
-    WeakViewHandle,
+    AppContext,
+    Element,
+    Entity,
+    SingletonEntity,
+    TypedActionView,
+    View,
+    ViewContext,
 };
 
 use crate::ai::AIRequestUsageModel;
@@ -21,7 +26,7 @@ use crate::settings_view::{AdminActions, SettingsSection};
 use crate::ui_components::icons::Icon;
 use crate::workspace::WorkspaceAction;
 use crate::workspaces::team::Team;
-use crate::workspaces::user_workspaces::{TeamScope, UserWorkspaces};
+use crate::workspaces::user_workspaces::{TeamContext, TeamScope, UserWorkspaces};
 use crate::workspaces::workspace::Workspace;
 
 const ANONYMOUS_USER_REQUEST_LIMIT_SOFT_GATE_PERCENTAGE: f32 = 0.5;
@@ -180,7 +185,6 @@ impl PromptAlertState {
 }
 
 pub struct PromptAlertView {
-    view_handle: WeakViewHandle<Self>,
     state: PromptAlertState,
     action_hyperlink: HighlightedHyperlink,
 }
@@ -194,36 +198,34 @@ impl PromptAlertView {
 
         ctx.subscribe_to_model(&request_usage_model, |me, _, _, ctx| {
             me.state =
-                Self::determine_state(&UserWorkspaces::as_ref(ctx).team_context_for_view(ctx), ctx);
+                Self::determine_state(&TeamContext::teamless(), ctx);
             ctx.notify();
         });
 
         ctx.subscribe_to_model(&user_workspaces, |me, _, _, ctx| {
             me.state =
-                Self::determine_state(&UserWorkspaces::as_ref(ctx).team_context_for_view(ctx), ctx);
+                Self::determine_state(&TeamContext::teamless(), ctx);
             ctx.notify();
         });
 
         ctx.subscribe_to_model(&network_status, |me, _, _, ctx| {
             me.state =
-                Self::determine_state(&UserWorkspaces::as_ref(ctx).team_context_for_view(ctx), ctx);
+                Self::determine_state(&TeamContext::teamless(), ctx);
             ctx.notify();
         });
 
         ctx.subscribe_to_model(&api_key_manager, |me, _, _, ctx| {
             me.state =
-                Self::determine_state(&UserWorkspaces::as_ref(ctx).team_context_for_view(ctx), ctx);
+                Self::determine_state(&TeamContext::teamless(), ctx);
             ctx.notify();
         });
 
         let state = {
-            let user_workspaces = UserWorkspaces::as_ref(ctx);
-            let scope = user_workspaces.team_context_for_view(ctx);
+            let scope = TeamContext::teamless();
             Self::determine_state(&scope, ctx)
         };
 
         Self {
-            view_handle: ctx.handle(),
             state,
             action_hyperlink: Default::default(),
         }
@@ -477,8 +479,7 @@ impl View for PromptAlertView {
 
     fn render(&self, app: &AppContext) -> Box<dyn Element> {
         let appearance = Appearance::as_ref(app);
-        let workspaces = UserWorkspaces::as_ref(app);
-        let scope = workspaces.team_context(&self.view_handle, app);
+        let scope = TeamContext::teamless();
         let state = Self::determine_state(&scope, app);
         let mut text_fragments = vec![];
 

@@ -18,7 +18,7 @@ use crate::ai::agent::{
 };
 use crate::ai::llms::{LLMId, LLMPreferences};
 use crate::integration_testing::view_getters::terminal_view;
-use crate::workspaces::user_workspaces::{ResolvedTeamScope, UserWorkspaces};
+use crate::workspaces::user_workspaces::{TeamContext, ResolvedTeamScope, UserWorkspaces};
 
 type TextAssertion = Box<dyn Fn(&str) -> bool + 'static>;
 type ActionAssertion = Box<dyn Fn(&AIAgentActionType) -> bool + 'static>;
@@ -814,7 +814,7 @@ pub fn validate_agent_mode_llm_step(model: &'static str) -> TestStep {
             let (is_available, list_unavailable) =
                 LLMPreferences::handle(app).read(app, |llm_preferences, ctx| {
                     let scope = ResolvedTeamScope::from_scope(
-                        &UserWorkspaces::as_ref(ctx).team_context_for_window(window_id),
+                        &TeamContext::teamless(),
                     );
                     (
                         llm_preferences.is_available_agent_mode_llm(&scope, &llm_id, ctx),

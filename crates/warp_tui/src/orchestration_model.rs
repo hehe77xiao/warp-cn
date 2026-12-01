@@ -17,19 +17,43 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use warp::tui_export::{
-    AIConversation, AIConversationId, AgentRunDisplayStatus, AmbientAgentTaskId,
-    BlocklistAIHistoryEvent, BlocklistAIHistoryModel, CloudAgentStartupIssue,
-    CloudConversationData, ConversationStatus, Harness, LoadedSubtreeRollup,
-    OrchestrationEventStreamer, OrchestrationEventStreamerEvent, PreparedRemoteChildLaunch,
-    RemoteChildLaunchConfig, RenderableAIError, RequestTeamScope, ServerApiProvider,
-    StartAgentExecutionMode, StartAgentRequest, TEAM_CHANGED_DURING_CHILD_LAUNCH_ERROR,
-    TeamContextForOperation, UserWorkspaces, aggregated_orchestrator_status,
-    apply_child_agent_model_override, child_conversations_in_pill_order,
-    classify_cloud_agent_startup_error, descendant_conversation_ids_in_spawn_order,
-    descendant_conversations_in_pill_order, finish_local_oz_child_conversation,
-    inherit_child_agent_settings, loaded_subtree_rollup, orchestration_root_conversation_id,
-    oz_run_url, prepare_local_oz_child_launch, prepare_remote_child_launch,
-    register_agent_event_consumer, unregister_agent_event_consumer,
+    AIConversation,
+    AIConversationId,
+    AgentRunDisplayStatus,
+    AmbientAgentTaskId,
+    BlocklistAIHistoryEvent,
+    BlocklistAIHistoryModel,
+    CloudAgentStartupIssue,
+    CloudConversationData,
+    ConversationStatus,
+    Harness,
+    LoadedSubtreeRollup,
+    OrchestrationEventStreamer,
+    OrchestrationEventStreamerEvent,
+    PreparedRemoteChildLaunch,
+    RemoteChildLaunchConfig,
+    RenderableAIError,
+    RequestTeamScope,
+    ServerApiProvider,
+    StartAgentExecutionMode,
+    StartAgentRequest,
+    TEAM_CHANGED_DURING_CHILD_LAUNCH_ERROR,
+    TeamContextForOperation,
+    aggregated_orchestrator_status,
+    apply_child_agent_model_override,
+    child_conversations_in_pill_order,
+    classify_cloud_agent_startup_error,
+    descendant_conversation_ids_in_spawn_order,
+    descendant_conversations_in_pill_order,
+    finish_local_oz_child_conversation,
+    inherit_child_agent_settings,
+    loaded_subtree_rollup,
+    orchestration_root_conversation_id,
+    oz_run_url,
+    prepare_local_oz_child_launch,
+    prepare_remote_child_launch,
+    register_agent_event_consumer,
+    unregister_agent_event_consumer,
 };
 use warp_core::features::FeatureFlag;
 use warpui::SingletonEntity;
@@ -498,7 +522,7 @@ impl TuiOrchestrationModel {
         working_directory: Option<PathBuf>,
         ctx: &mut ModelContext<Self>,
     ) {
-        let team_context = self.team_context_for_session(parent_session_id, ctx);
+        let team_context = TeamContextForOperation::teamless();
         if !request.request_team_scope.matches_scope(&team_context) {
             self.fail_child_request(
                 &request,
@@ -864,19 +888,6 @@ impl TuiOrchestrationModel {
         self.child_session_by_conversation
             .insert(conversation_id, session_id);
         ctx.notify();
-    }
-
-    fn team_context_for_session(
-        &self,
-        session_id: TuiSessionId,
-        ctx: &AppContext,
-    ) -> TeamContextForOperation {
-        let window_id = TuiSessions::as_ref(ctx)
-            .session(session_id)
-            .expect("the dispatching parent session must remain registered")
-            .view()
-            .window_id(ctx);
-        UserWorkspaces::as_ref(ctx).team_context_for_window_operation(window_id)
     }
 
     /// Restores retained TUI sessions for every supported, locally-known

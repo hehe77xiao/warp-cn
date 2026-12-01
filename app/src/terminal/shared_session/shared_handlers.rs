@@ -17,7 +17,7 @@ use crate::terminal::cli_agent_sessions::{
     CLIAgentSessionContext, CLIAgentSessionStatus, CLIAgentSessionsModel,
 };
 use crate::terminal::{CLIAgent, TerminalView};
-use crate::workspaces::user_workspaces::{ResolvedTeamScope, UserWorkspaces};
+use crate::workspaces::user_workspaces::ResolvedTeamScope;
 
 /// Handles updating the local LLM preferences when a selected agent model update is received.
 /// This function is shared between the viewer and sharer to ensure consistent behavior.
@@ -30,12 +30,10 @@ pub(crate) fn apply_selected_agent_model_update(
 ) {
     let model_id = LLMId::from(selected_model.model_id().to_owned());
 
-    let Some(view) = weak_view_handle.upgrade(ctx) else {
+    if weak_view_handle.upgrade(ctx).is_none() {
         return;
-    };
-    let scope = ResolvedTeamScope::from_scope(
-        &UserWorkspaces::as_ref(ctx).team_context_for_window(view.window_id(ctx)),
-    );
+    }
+    let scope = ResolvedTeamScope::from_uid(None);
 
     // Check if this is already our current model - if so, skip the update to avoid loops
     let llm_prefs = LLMPreferences::as_ref(ctx);

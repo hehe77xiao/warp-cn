@@ -10,7 +10,13 @@ use warp_core::send_telemetry_from_ctx;
 use warp_errors::report_error;
 use warp_terminal::model::BlockId;
 use warpui::r#async::{SpawnedFutureHandle, Timer};
-use warpui::{AppContext, Entity, EntityId, ModelContext, SingletonEntity, WeakViewHandle};
+use warpui::{
+    AppContext,
+    Entity,
+    EntityId,
+    ModelContext,
+    SingletonEntity,
+};
 
 use super::AmbientAgentProgressUIState;
 use crate::ai::active_agent_views_model::ActiveAgentViewsModel;
@@ -47,8 +53,8 @@ use crate::server::server_api::ai::{
 };
 use crate::server::team_scope::RequestTeamScope;
 use crate::terminal::view::ambient_agent::{SetupCommandGroupId, SetupCommandState};
-use crate::terminal::{CLIAgent, TerminalView};
-use crate::workspaces::user_workspaces::{TeamScope, UserWorkspaces};
+use crate::terminal::CLIAgent;
+use crate::workspaces::user_workspaces::TeamScope;
 
 /// Tracks progress timestamps for each step during ambient agent spawning.
 #[derive(Debug, Clone)]
@@ -138,7 +144,6 @@ pub struct AmbientAgentViewModel {
     /// The terminal view this model is part of.
     terminal_view_id: EntityId,
 
-    terminal_view: WeakViewHandle<TerminalView>,
 
     /// Selected cloud environment to launch the ambient agent with.
     environment_id: Option<SyncId>,
@@ -201,7 +206,6 @@ pub struct AmbientAgentViewModel {
 impl AmbientAgentViewModel {
     pub fn new(
         terminal_view_id: EntityId,
-        terminal_view: WeakViewHandle<TerminalView>,
         ctx: &mut ModelContext<Self>,
     ) -> Self {
         ctx.subscribe_to_model(&CloudModel::handle(ctx), |me, _, event, ctx| {
@@ -250,7 +254,6 @@ impl AmbientAgentViewModel {
             request: None,
             request_team_scope: None,
             terminal_view_id,
-            terminal_view,
             environment_id: None,
             environment_id_from_viewed_task: false,
             progress_timer_handle: None,
@@ -277,13 +280,6 @@ impl AmbientAgentViewModel {
         self.request.as_ref()
     }
 
-    fn team_uid(&self, app: &AppContext) -> Option<ServerId> {
-        self.terminal_view.window_id(app).and_then(|window_id| {
-            UserWorkspaces::as_ref(app)
-                .team_context_for_window(window_id)
-                .team_uid()
-        })
-    }
 
     /// The terminal view this model belongs to. Used by the handoff open path
     /// to seed the source conversation's selected model onto this pane.
@@ -871,7 +867,7 @@ impl AmbientAgentViewModel {
         self.set_environment_id_from_viewed_task(environment_id, ctx);
 
         if let Some(model_id) = snapshot.and_then(|s| s.model_id.as_deref()) {
-            let team_uid = self.team_uid(ctx);
+            let team_uid = None;
             LLMPreferences::handle(ctx).update(ctx, |prefs, ctx| {
                 prefs.update_preferred_agent_mode_llm_for_team_uid(
                     team_uid,
@@ -1183,7 +1179,7 @@ impl AmbientAgentViewModel {
             self.environment_id_from_viewed_task = false;
 
             if let Some(model_id) = config.model_id.as_deref() {
-                let team_uid = self.team_uid(ctx);
+                let team_uid = None;
                 LLMPreferences::handle(ctx).update(ctx, |prefs, ctx| {
                     prefs.update_preferred_agent_mode_llm_for_team_uid(
                         team_uid,

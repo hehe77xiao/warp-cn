@@ -57,7 +57,7 @@ use crate::view_components::action_button::{
     SecondaryTheme,
 };
 use crate::workspace::view::right_panel::ReviewDestination;
-use crate::workspaces::user_workspaces::UserWorkspaces;
+use crate::workspaces::user_workspaces::TeamContext;
 
 /// Header text for the outdated section when there is exactly one outdated comment.
 const OUTDATED_SECTION_HEADER_SINGULAR: &str = "1 comment will be omitted because it is outdated.";
@@ -173,7 +173,6 @@ impl CommentDisplayState {
 }
 
 pub struct CommentListView {
-    view_handle: WeakViewHandle<Self>,
     parent: WeakViewHandle<CodeReviewView>,
 
     comment_model: Option<ModelHandle<ReviewCommentBatch>>,
@@ -250,7 +249,6 @@ impl CommentListView {
         });
 
         Self {
-            view_handle: ctx.handle(),
             parent,
             comment_model: None,
             comments_by_id: IndexMap::new(),
@@ -311,8 +309,7 @@ impl CommentListView {
     }
 
     pub fn debug_state(&self, ctx: &AppContext) -> CommentListDebugState {
-        let user_workspaces = UserWorkspaces::as_ref(ctx);
-        let scope = user_workspaces.team_context(&self.view_handle, ctx);
+        let scope = TeamContext::teamless();
         let ai_available = AIRequestUsageModel::as_ref(ctx).has_any_ai_remaining(&scope, ctx);
         let ai_enabled = AISettings::as_ref(ctx).is_any_ai_enabled(ctx);
         let sendable_comments = self
@@ -929,8 +926,7 @@ impl CommentListView {
             // CLI agents don't consume AI credits, so bypass the ai check.
             ReviewDestination::Cli(_) => has_sendable_comments,
             ReviewDestination::Warp => {
-                let user_workspaces = UserWorkspaces::as_ref(ctx);
-                let scope = user_workspaces.team_context(&self.view_handle, ctx);
+                let scope = TeamContext::teamless();
                 AIRequestUsageModel::as_ref(ctx).has_any_ai_remaining(&scope, ctx)
                     && has_sendable_comments
             }
@@ -941,8 +937,7 @@ impl CommentListView {
     /// destination / comment / AI-availability state.
     fn sync_send_button(&mut self, ctx: &mut ViewContext<Self>) {
         let ai_available = {
-            let user_workspaces = UserWorkspaces::as_ref(ctx);
-            let scope = user_workspaces.team_context_for_view(ctx);
+            let scope = TeamContext::teamless();
             AIRequestUsageModel::as_ref(ctx).has_any_ai_remaining(&scope, ctx)
         };
         let ai_enabled = AISettings::as_ref(ctx).is_any_ai_enabled(ctx);

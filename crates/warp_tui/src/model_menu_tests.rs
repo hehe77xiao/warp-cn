@@ -83,7 +83,7 @@ fn provider_key_controls_key_connected_callout() {
     App::test((), |mut app| async move {
         let _byok = FeatureFlag::SoloUserByok.override_enabled(true);
         register_tui_session_view_test_singletons(&mut app);
-        let scope = UserWorkspaces::teamless_context_resolver_for_test();
+        let scope = UserWorkspaces::teamless_context_resolver();
         let mut llm = app.read(|ctx| {
             LLMPreferences::as_ref(ctx)
                 .get_active_base_model_for_team_uid(None, ctx, None)

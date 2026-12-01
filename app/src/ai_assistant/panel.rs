@@ -21,8 +21,15 @@ use warpui::presenter::ChildView;
 use warpui::ui_components::button::ButtonVariant;
 use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::{
-    AppContext, Entity, FocusContext, ModelHandle, SingletonEntity, TypedActionView, View,
-    ViewContext, ViewHandle, WeakViewHandle,
+    AppContext,
+    Entity,
+    FocusContext,
+    ModelHandle,
+    SingletonEntity,
+    TypedActionView,
+    View,
+    ViewContext,
+    ViewHandle,
 };
 
 use super::execution_context::execution_context_for_session;
@@ -48,7 +55,7 @@ use crate::ui_components::blended_colors;
 use crate::ui_components::buttons::icon_button;
 use crate::util::bindings::{BindingDescriptionFluentExt, CustomAction, cmd_or_ctrl_shift};
 use crate::workspace::{ActiveSession, TAB_BAR_HEIGHT};
-use crate::workspaces::user_workspaces::UserWorkspaces;
+use crate::workspaces::user_workspaces::{TeamContext, UserWorkspaces};
 
 const INFO_ICON_SVG_PATH: &str = "bundled/svg/info.svg";
 pub const HEXAGON_ALERT_SVG_PATH: &str = "bundled/svg/alert-hexagon.svg";
@@ -116,7 +123,6 @@ enum InputSuggestionsMode {
 /// TODO: we should eventually refactor this and other panels into a more
 /// general Panel view.
 pub struct AIAssistantPanelView {
-    view_handle: WeakViewHandle<Self>,
     editor: ViewHandle<EditorView>,
     transcript_view: ViewHandle<Transcript>,
     input_suggestions_view: ViewHandle<InputSuggestions>,
@@ -238,7 +244,6 @@ impl AIAssistantPanelView {
         };
 
         let mut panel = Self {
-            view_handle: ctx.handle(),
             editor,
             transcript_view,
             input_suggestions_view,
@@ -905,7 +910,7 @@ impl AIAssistantPanelView {
             );
 
         let user_workspaces = UserWorkspaces::as_ref(app);
-        let scope = user_workspaces.team_context(&self.view_handle, app);
+        let scope = TeamContext::teamless();
         if AIRequestUsageModel::as_ref(app).has_any_ai_remaining(&scope, app) {
             column.add_children([
                 Container::new(render_prepared_response_button(

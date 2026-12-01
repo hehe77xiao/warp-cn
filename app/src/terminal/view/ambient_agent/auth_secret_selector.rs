@@ -34,7 +34,12 @@ use crate::ui_components::icons::Icon;
 use crate::view_components::DismissibleToast;
 use crate::view_components::action_button::{ActionButton, ButtonSize};
 use crate::workspace::ToastStack;
-use crate::workspaces::user_workspaces::{TeamScope, UserWorkspaces, UserWorkspacesEvent};
+use crate::workspaces::user_workspaces::{
+    TeamContext,
+    TeamContextForOperation,
+    UserWorkspaces,
+    UserWorkspacesEvent,
+};
 
 const HEADER_FONT_SIZE: f32 = 12.;
 
@@ -229,13 +234,11 @@ impl AuthSecretSelector {
         me
     }
 
-    fn secret_owner_is_visible(&self, owner: &SecretOwner, ctx: &ViewContext<Self>) -> bool {
+    fn secret_owner_is_visible(&self, owner: &SecretOwner, _ctx: &ViewContext<Self>) -> bool {
         match owner {
+            // A team-scoped secret belongs to a team this client knows no member of.
             SecretOwner::CurrentUser => true,
-            SecretOwner::Team { team_uid } => UserWorkspaces::as_ref(ctx)
-                .team_context_for_view(ctx)
-                .team_uid()
-                .is_some_and(|current_team_uid| current_team_uid.uid() == *team_uid),
+            SecretOwner::Team { .. } => false,
         }
     }
 
@@ -249,7 +252,7 @@ impl AuthSecretSelector {
         self.refresh_menu(ctx);
         if self.is_menu_open {
             let harness = self.ambient_agent_model.as_ref(ctx).selected_harness();
-            let team_scope = UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx);
+            let team_scope = TeamContextForOperation::teamless();
             HarnessAvailabilityModel::handle(ctx).update(ctx, |model, ctx| {
                 model.ensure_auth_secrets_fetched(&team_scope, harness, ctx);
             });
@@ -267,7 +270,7 @@ impl AuthSecretSelector {
             return;
         }
         let harness = self.ambient_agent_model.as_ref(ctx).selected_harness();
-        let team_scope = UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx);
+        let team_scope = TeamContextForOperation::teamless();
         let saved_name =
             match CloudAgentSettings::as_ref(ctx).auth_secret_preference(&team_scope, harness) {
                 Some(AuthSecretPreference::Named(name)) => Some(name),
@@ -301,7 +304,7 @@ impl AuthSecretSelector {
         self.is_menu_open = is_open;
         if is_open {
             let harness = self.ambient_agent_model.as_ref(ctx).selected_harness();
-            let team_scope = UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx);
+            let team_scope = TeamContextForOperation::teamless();
             HarnessAvailabilityModel::handle(ctx).update(ctx, |model, ctx| {
                 model.ensure_auth_secrets_fetched(&team_scope, harness, ctx);
             });
@@ -385,7 +388,7 @@ impl AuthSecretSelector {
         let border = Border::all(1.).with_border_fill(theme.outline());
 
         let harness = self.ambient_agent_model.as_ref(ctx).selected_harness();
-        let team_scope = UserWorkspaces::as_ref(ctx).team_context_for_view(ctx);
+        let team_scope = TeamContext::teamless();
         let availability = HarnessAvailabilityModel::as_ref(ctx);
         let items = build_main_menu_items(
             harness,
@@ -409,7 +412,7 @@ impl AuthSecretSelector {
         ctx: &mut ViewContext<Self>,
     ) {
         let removed_pending = self.pending_deletes.remove(&(harness, name.clone(), owner));
-        let preference_scope = UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx);
+        let preference_scope = TeamContextForOperation::teamless();
 
         CloudAgentSettings::handle(ctx).update(ctx, |settings, ctx| {
             if matches!(
@@ -732,7 +735,7 @@ impl TypedActionView for AuthSecretSelector {
                 self.ambient_agent_model.update(ctx, |model, ctx| {
                     model.set_harness_auth_secret_name(Some(name.clone()), ctx);
                 });
-                let preference_scope = UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx);
+                let preference_scope = TeamContextForOperation::teamless();
                 CloudAgentSettings::handle(ctx).update(ctx, |settings, ctx| {
                     settings.mark_harness_auth_ftux_completed(harness, ctx);
                     settings.persist_auth_secret_preference(
@@ -749,7 +752,7 @@ impl TypedActionView for AuthSecretSelector {
                 self.ambient_agent_model.update(ctx, |model, ctx| {
                     model.set_harness_auth_secret_name(None, ctx);
                 });
-                let preference_scope = UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx);
+                let preference_scope = TeamContextForOperation::teamless();
                 CloudAgentSettings::handle(ctx).update(ctx, |settings, ctx| {
                     settings.persist_auth_secret_preference(
                         &preference_scope,
@@ -776,7 +779,7 @@ impl TypedActionView for AuthSecretSelector {
             AuthSecretSelectorAction::DeleteSecret { name, owner } => {
                 let pending_deletion = PendingAuthSecretDeletion {
                     team_scope: Rc::new(
-                        UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx),
+                        TeamContextForOperation::teamless(),
                     ),
                     harness: self.ambient_agent_model.as_ref(ctx).selected_harness(),
                     name: name.clone(),

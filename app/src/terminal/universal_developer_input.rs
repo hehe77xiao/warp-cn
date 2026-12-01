@@ -26,8 +26,17 @@ use warpui::ui_components::segmented_control::{
     RenderableOptionConfig, SegmentedControl, SegmentedControlEvent, TooltipConfig,
 };
 use warpui::{
-    AppContext, Element, Entity, EntityId, ModelHandle, SingletonEntity as _, TypedActionView,
-    View, ViewAsRef, ViewContext, ViewHandle, WeakViewHandle,
+    AppContext,
+    Element,
+    Entity,
+    EntityId,
+    ModelHandle,
+    SingletonEntity as _,
+    TypedActionView,
+    View,
+    ViewAsRef,
+    ViewContext,
+    ViewHandle,
 };
 
 use crate::BlocklistAIHistoryModel;
@@ -66,7 +75,7 @@ use crate::ui_components::icons::Icon;
 use crate::view_components::action_button::{
     ActionButton, ActionButtonTheme, ButtonSize, NakedTheme, TooltipAlignment,
 };
-use crate::workspaces::user_workspaces::{TeamScope, UserWorkspaces};
+use crate::workspaces::user_workspaces::UserWorkspaces;
 
 pub enum AtContextMenuDisabledReason {
     #[cfg(target_family = "wasm")]
@@ -290,7 +299,6 @@ impl CachedUIState {
 
 pub struct UniversalDeveloperInputButtonBar {
     terminal_view_id: EntityId,
-    view_handle: WeakViewHandle<Self>,
     mic_button: ViewHandle<ActionButton>,
     at_button: ViewHandle<ActionButton>,
     file_button: ViewHandle<ActionButton>,
@@ -597,7 +605,6 @@ impl UniversalDeveloperInputButtonBar {
 
         let mut me = Self {
             terminal_view_id,
-            view_handle: ctx.handle(),
             mic_button: mic_button_view,
             at_button: at_button_view,
             file_button: file_button_view,
@@ -780,13 +787,6 @@ impl UniversalDeveloperInputButtonBar {
             || self.profile_model_selector_compact.as_ref(ctx).is_open()
     }
 
-    fn team_uid(&self, app: &AppContext) -> Option<ServerId> {
-        self.view_handle.window_id(app).and_then(|window_id| {
-            UserWorkspaces::as_ref(app)
-                .team_context_for_window(window_id)
-                .team_uid()
-        })
-    }
 }
 
 // Implement Entity trait for UniversalDeveloperInputButtonBar
@@ -876,7 +876,7 @@ impl View for UniversalDeveloperInputButtonBar {
 
         let compact_threshold = calculate_profile_model_selector_threshold(
             self.terminal_view_id,
-            self.team_uid(app),
+            None,
             appearance,
             app,
         );

@@ -82,7 +82,7 @@ use crate::terminal::{TerminalManager as TerminalManagerTrait, TerminalModel, Te
 use crate::view_components::ToastFlavor;
 #[cfg(not(any(test, feature = "integration_tests")))]
 use crate::workspaces::user_workspaces::TeamScope;
-use crate::workspaces::user_workspaces::{ResolvedTeamScope, UserWorkspaces};
+use crate::workspaces::user_workspaces::ResolvedTeamScope;
 
 const ACL_UPDATE_FAILURE_RESPONSE: &str = "Something went wrong. Please try again.";
 
@@ -456,12 +456,10 @@ fn wire_up_terminal_view_session_sharing(
         }
 
         if let Some(network) = session_sharer_for_models.borrow().as_ref() {
-            let Some(window_id) = weak_view_for_models.window_id(ctx) else {
+            if weak_view_for_models.window_id(ctx).is_none() {
                 return;
-            };
-            let scope = ResolvedTeamScope::from_scope(
-                &UserWorkspaces::as_ref(ctx).team_context_for_window(window_id),
-            );
+            }
+            let scope = ResolvedTeamScope::from_uid(None);
             let llm_prefs = LLMPreferences::as_ref(ctx);
             let selected_model_id: String = llm_prefs
                 .get_active_base_model(&scope, ctx, Some(terminal_view_id))
@@ -996,10 +994,7 @@ impl TerminalManager<TerminalView> {
                     cli_agent_session,
                 };
 
-                let team_uid = ResolvedTeamScope::from_scope(
-                    &UserWorkspaces::as_ref(ctx).team_context_for_window(window_id),
-                )
-                .team_uid();
+                let team_uid = ResolvedTeamScope::from_uid(None).team_uid();
                 let network = ctx.add_model(|ctx| {
                     Network::new(
                         model.clone(),

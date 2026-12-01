@@ -18,8 +18,16 @@ use warpui::platform::Cursor;
 use warpui::text_layout::ClipConfig;
 use warpui::ui_components::components::UiComponent;
 use warpui::{
-    AppContext, Element, Entity, EntityId, ModelHandle, SingletonEntity as _, TypedActionView,
-    View, ViewContext, ViewHandle, WeakViewHandle,
+    AppContext,
+    Element,
+    Entity,
+    EntityId,
+    ModelHandle,
+    SingletonEntity as _,
+    TypedActionView,
+    View,
+    ViewContext,
+    ViewHandle,
 };
 
 const SIDECAR_HORIZONTAL_GAP: f32 = 8.;
@@ -68,7 +76,10 @@ use crate::view_components::action_button::{
 };
 use crate::view_components::{FeaturePopup, NewFeaturePopupEvent, NewFeaturePopupLabel};
 use crate::workspace::WorkspaceAction;
-use crate::workspaces::user_workspaces::{ResolvedTeamScope, TeamContext, UserWorkspaces};
+use crate::workspaces::user_workspaces::{
+    ResolvedTeamScope,
+    TeamContext,
+};
 
 const MENU_WIDTH: f32 = 280.;
 const NEW_MODEL_CHOICES_POPUP_DELAY: Duration = Duration::from_millis(500);
@@ -172,7 +183,6 @@ impl ActionButtonTheme for SelectorChipTheme {
 /// A unified profile and model selector component that combines both selectors
 /// into a single component.
 pub struct ProfileModelSelector {
-    self_handle: WeakViewHandle<Self>,
     profile_button: ViewHandle<ActionButton>,
     model_button: ViewHandle<ActionButton>,
     profile_compact_button: ViewHandle<ActionButton>,
@@ -583,7 +593,6 @@ impl ProfileModelSelector {
         });
 
         let mut me = Self {
-            self_handle: ctx.handle(),
             profile_button,
             model_button,
             profile_compact_button,
@@ -652,9 +661,6 @@ impl ProfileModelSelector {
         ctx.notify();
     }
 
-    fn team_scope<'a>(&self, app: &'a AppContext) -> TeamContext<'a> {
-        UserWorkspaces::as_ref(app).team_context(&self.self_handle, app)
-    }
 
     pub fn set_profile_menu_visibility(&mut self, is_open: bool, ctx: &mut ViewContext<Self>) {
         if self.is_profile_menu_open == is_open {
@@ -757,7 +763,7 @@ impl ProfileModelSelector {
             self.harness_model_display_name(ctx)
         } else {
             let scope = ResolvedTeamScope::from_scope(
-                &UserWorkspaces::as_ref(ctx).team_context_for_view(ctx),
+                &TeamContext::teamless(),
             );
             let llm_preferences = LLMPreferences::as_ref(ctx);
             let active_llm = if FeatureFlag::InlineMenuHeaders.is_enabled()
@@ -1037,7 +1043,7 @@ impl ProfileModelSelector {
         }
 
         let scope =
-            ResolvedTeamScope::from_scope(&UserWorkspaces::as_ref(ctx).team_context_for_view(ctx));
+            ResolvedTeamScope::from_scope(&TeamContext::teamless());
         let llm_preferences = LLMPreferences::as_ref(ctx);
 
         let active_llm =
@@ -1116,7 +1122,7 @@ impl ProfileModelSelector {
             }
         }
 
-        let scope = self.team_scope(ctx);
+        let scope = TeamContext::teamless();
         let conversation =
             BlocklistAIHistoryModel::as_ref(ctx).active_conversation(self.terminal_view_id);
         let mut items = available_model_menu_items(
@@ -1215,7 +1221,7 @@ impl ProfileModelSelector {
         ctx: &mut ViewContext<Self>,
     ) {
         let scope =
-            ResolvedTeamScope::from_scope(&UserWorkspaces::as_ref(ctx).team_context_for_view(ctx));
+            ResolvedTeamScope::from_scope(&TeamContext::teamless());
         let llm_preferences = LLMPreferences::as_ref(ctx);
         let active_llm =
             llm_preferences.get_active_base_model(&scope, ctx, Some(self.terminal_view_id));
@@ -1271,7 +1277,7 @@ impl ProfileModelSelector {
         ctx: &mut ViewContext<Self>,
     ) {
         let scope =
-            ResolvedTeamScope::from_scope(&UserWorkspaces::as_ref(ctx).team_context_for_view(ctx));
+            ResolvedTeamScope::from_scope(&TeamContext::teamless());
         let llm_preferences = LLMPreferences::as_ref(ctx);
         let active_llm =
             llm_preferences.get_active_base_model(&scope, ctx, Some(self.terminal_view_id));
@@ -1349,7 +1355,7 @@ impl ProfileModelSelector {
                 &llm.id
             );
             let scope = ResolvedTeamScope::from_scope(
-                &UserWorkspaces::as_ref(ctx).team_context_for_view(ctx),
+                &TeamContext::teamless(),
             );
             LLMPreferences::handle(ctx).update(ctx, |preferences, ctx| {
                 preferences.update_preferred_agent_mode_llm(
@@ -1419,7 +1425,7 @@ impl ProfileModelSelector {
             MenuType::Sidecar => &self.model_spec_sidecar.dropdown,
         };
         let scope =
-            ResolvedTeamScope::from_scope(&UserWorkspaces::as_ref(ctx).team_context_for_view(ctx));
+            ResolvedTeamScope::from_scope(&TeamContext::teamless());
         model_dropdown.read(ctx, |menu, _| {
             menu.items()
                 .get(index)
@@ -1775,7 +1781,7 @@ impl ProfileModelSelector {
         {
             (self.harness_model_display_name(app), false)
         } else {
-            let scope = UserWorkspaces::as_ref(app).team_context(&self.self_handle, app);
+            let scope = TeamContext::teamless();
             let active_llm = if is_lrc {
                 llm_preferences.get_active_cli_agent_model(&scope, app, Some(self.terminal_view_id))
             } else {
@@ -2263,7 +2269,7 @@ impl TypedActionView for ProfileModelSelector {
             }
             ProfileModelSelectorAction::SelectModel(llm_id) => {
                 let scope = ResolvedTeamScope::from_scope(
-                    &UserWorkspaces::as_ref(ctx).team_context_for_view(ctx),
+                    &TeamContext::teamless(),
                 );
                 LLMPreferences::handle(ctx).update(ctx, |preferences, ctx| {
                     log::info!("Selecting base agent model {llm_id} (from model selector)");
@@ -2446,7 +2452,7 @@ impl View for ProfileModelSelector {
                     let conversation = BlocklistAIHistoryModel::as_ref(app)
                         .active_conversation(self.terminal_view_id);
                     let byo_key_source =
-                        byo_key_source_for_model(info, conversation, &self.team_scope(app), app);
+                        byo_key_source_for_model(info, conversation, &TeamContext::teamless(), app);
                     Some(self.render_model_spec(spec, byo_key_source, app))
                 } else {
                     None

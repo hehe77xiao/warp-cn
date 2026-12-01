@@ -1,12 +1,13 @@
 //! Team-scoped reads of workspace settings, plus the [`TeamScope`] types that name which team a
 //! read is for.
 //!
-//! [`TeamScope`] names the team a read is for. No window in this fork selects a team, so every
-//! scope resolves teamless and settings are read from `current_workspace()`.
+//! [`TeamScope`] names the team a read is for. Nothing derives one from a window or view any
+//! more -- [`TeamContext::teamless`] is the only shape production mints -- so settings are read
+//! from `current_workspace()`.
 
 use std::rc::Rc;
 
-use warpui::{AppContext, Entity, SingletonEntity, ViewContext, WeakViewHandle, WindowId};
+use warpui::AppContext;
 
 use super::UserWorkspaces;
 use crate::server::ids::ServerId;
@@ -63,6 +64,21 @@ impl sealed::Sealed for TeamContext<'_> {}
 impl TeamScope for TeamContext<'_> {
     fn team_uid(&self) -> Option<ServerId> {
         self.team_uid.copied()
+    }
+}
+
+impl TeamContext<'_> {
+    /// The scope every read resolves to: no window in this fork selects a team.
+    pub fn teamless() -> Self {
+        Self { team_uid: None }
+    }
+}
+
+impl TeamContextForOperation {
+    /// See [`TeamContext::teamless`]. Owned so one operation can carry it across an
+    /// asynchronous boundary.
+    pub fn teamless() -> Self {
+        Self { team_uid: None }
     }
 }
 
@@ -123,80 +139,21 @@ impl TeamScope for TeamlessScopeForTest {
     }
 }
 
-/// Resolves a [`TeamContext`] on demand from a view captured up front. See
-/// [`UserWorkspaces::team_context_resolver`].
+/// Supplies a [`TeamContext`] at the points of use, for models that cannot name a view
+/// there. See [`UserWorkspaces::teamless_context_resolver`].
 pub type TeamContextResolver = Rc<dyn for<'a> Fn(&'a AppContext) -> TeamContext<'a>>;
 pub(crate) type TeamContextForOperationResolver =
     Rc<dyn Fn(&AppContext) -> TeamContextForOperation>;
 
 impl UserWorkspaces {
-    /// Captures the team selected in `ctx`'s window as an operation's
-    /// [`TeamContextForOperation`]. Always succeeds -- a window with no team selected still yields
-    /// a scope whose `team_uid()` is `None`.
-    pub fn team_context_for_operation<T: Entity>(
-        &self,
-        ctx: &ViewContext<T>,
-    ) -> TeamContextForOperation {
-        self.team_context_for_window_operation(ctx.window_id())
-    }
-    /// Captures the team selected in a headless frontend's window.
-    pub fn team_context_for_window_operation(
-        &self,
-        _window_id: WindowId,
-    ) -> TeamContextForOperation {
-        TeamContextForOperation { team_uid: None }
+    /// A [`TeamContextResolver`] for models that cannot name a view at the boundary where
+    /// they need a scope. Always teamless.
+    pub fn teamless_context_resolver() -> TeamContextResolver {
+        Rc::new(|_| TeamContext::teamless())
     }
 
-    pub(crate) fn team_context<'a, T: Entity>(
-        &'a self,
-        _view: &WeakViewHandle<T>,
-        _app: &AppContext,
-    ) -> TeamContext<'a> {
-        TeamContext { team_uid: None }
-    }
-
-    pub(crate) fn team_context_for_view<T: Entity>(&self, ctx: &ViewContext<T>) -> TeamContext<'_> {
-        self.team_context_for_window_id(ctx.window_id())
-    }
-
-    /// Captures `view` as a reusable source of [`TeamContext`], for consumers that cannot name
-    /// a view at the boundaries where they need one.
-    pub fn team_context_resolver<T: Entity>(view: WeakViewHandle<T>) -> TeamContextResolver {
-        Rc::new(move |app| Self::as_ref(app).team_context(&view, app))
-    }
-
-    pub(crate) fn team_context_for_operation_resolver(
-        resolver: TeamContextResolver,
-    ) -> TeamContextForOperationResolver {
-        Rc::new(move |app| TeamContextForOperation {
-            team_uid: resolver(app).team_uid(),
-        })
-    }
-
-    /// A resolver for tests that build a model without a window to resolve against.
-    #[cfg(any(test, feature = "test-util"))]
-    pub fn teamless_context_resolver_for_test() -> TeamContextResolver {
-        Rc::new(|_| TeamContext { team_uid: None })
-    }
-    #[cfg(any(test, feature = "test-util"))]
-    pub fn teamless_context_for_operation_for_test() -> TeamContextForOperation {
-        TeamContextForOperation { team_uid: None }
-    }
-
-    fn team_context_for_window_id(&self, _window_id: WindowId) -> TeamContext<'_> {
-        TeamContext { team_uid: None }
-    }
-
-    pub fn team_context_for_window(&self, window_id: WindowId) -> TeamContext<'_> {
-        self.team_context_for_window_id(window_id)
-    }
-
-    /// [`Self::team_context_for_view`] for tests, which build scopes for bare windows rather
-    /// than standing up a view for each one. Production exchanges a view or a [`ViewContext`]
-    /// for a scope; this is `#[cfg(test)]` precisely so that contract holds.
-    #[cfg(test)]
-    pub(crate) fn team_context_for_window_for_test(&self, window_id: WindowId) -> TeamContext<'_> {
-        self.team_context_for_window_id(window_id)
+    pub(crate) fn teamless_context_for_operation_resolver() -> TeamContextForOperationResolver {
+        Rc::new(|_| TeamContextForOperation::teamless())
     }
 
     /// The self-hosted worker host slug configured for the current workspace. The scope is

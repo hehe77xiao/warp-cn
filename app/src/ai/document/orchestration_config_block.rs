@@ -51,9 +51,7 @@ use crate::server::server_api::ServerApiProvider;
 use crate::server::team_scope::RequestTeamScope;
 use crate::ui_components::blended_colors;
 use crate::workspace::WorkspaceAction;
-use crate::workspaces::user_workspaces::{
-    TeamContextResolver, UserWorkspaces, UserWorkspacesEvent,
-};
+use crate::workspaces::user_workspaces::{TeamContext, TeamContextForOperation, TeamContextResolver, UserWorkspaces, UserWorkspacesEvent};
 
 /// True when the mode is remote and `environment_id` is non-empty.
 fn env_presence(execution_mode: &RunAgentsExecutionMode) -> bool {
@@ -325,7 +323,7 @@ impl OrchestrationConfigBlockView {
             me.orchestration_edit_state
                 .orchestration_config_state
                 .auth_secret_selection = AuthSecretSelection::Unset;
-            let scope = UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx);
+            let scope = TeamContextForOperation::teamless();
             ConnectedSelfHostedWorkersModel::handle(ctx).update(ctx, |model, ctx| {
                 model.refresh(&scope, ctx);
             });
@@ -354,7 +352,7 @@ impl OrchestrationConfigBlockView {
             user_has_interacted: false,
             runners: Vec::new(),
             runners_loading: false,
-            team_context_resolver: UserWorkspaces::team_context_resolver(ctx.handle()),
+            team_context_resolver: UserWorkspaces::teamless_context_resolver(),
         };
         if view.is_approved {
             view.ensure_pickers(ctx);
@@ -417,7 +415,7 @@ impl OrchestrationConfigBlockView {
         };
         // Only auto-open on `Loaded([])`. Other fetch states are
         // ambiguous; the `AuthSecretsChanged` subscription will retry.
-        let team_scope = UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx);
+        let team_scope = TeamContextForOperation::teamless();
         let has_zero_loaded = matches!(
             HarnessAvailabilityModel::as_ref(ctx).auth_secrets_for(&team_scope, harness),
             AuthSecretFetchState::Loaded(secrets) if secrets.is_empty()
@@ -543,7 +541,7 @@ impl OrchestrationConfigBlockView {
             // over the bare "warp" fallback so self-hosted teams see
             // their default pre-selected. Mirrors the Oz webapp's
             // `HostSelector` initial-selection behavior.
-            let scope = UserWorkspaces::as_ref(ctx).team_context_for_view(ctx);
+            let scope = TeamContext::teamless();
             let default_host = oc::resolve_default_host_slug(&scope, ctx)
                 .unwrap_or_else(|| oc::ORCHESTRATION_WARP_WORKER_HOST.to_string());
             self.orchestration_edit_state
@@ -582,7 +580,7 @@ impl OrchestrationConfigBlockView {
             RunAgentsExecutionMode::Remote { worker_host, .. } => worker_host.as_str(),
             RunAgentsExecutionMode::Local => oc::ORCHESTRATION_WARP_WORKER_HOST,
         };
-        let scope = UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx);
+        let scope = TeamContextForOperation::teamless();
         ConnectedSelfHostedWorkersModel::handle(ctx).update(ctx, |model, ctx| {
             model.refresh(&scope, ctx);
         });
@@ -595,7 +593,7 @@ impl OrchestrationConfigBlockView {
         oc::populate_host_picker(&host_handle, initial_host, ctx);
         ctx.subscribe_to_view(&host_handle, |_me, _, event, ctx| match event {
             HostPickerEvent::Opened => {
-                let scope = UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx);
+                let scope = TeamContextForOperation::teamless();
                 ConnectedSelfHostedWorkersModel::handle(ctx).update(ctx, |model, ctx| {
                     model.refresh(&scope, ctx);
                 });
@@ -745,7 +743,7 @@ impl OrchestrationConfigBlockView {
         self.runners_loading = true;
         let client = ServerApiProvider::as_ref(ctx).get_factory_client();
         let team_scope = RequestTeamScope::from_scope(
-            &UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx),
+            &TeamContextForOperation::teamless(),
         );
         ctx.spawn(
             async move {
@@ -1121,7 +1119,7 @@ impl TypedActionView for OrchestrationConfigBlockView {
             OrchestrationConfigBlockAction::AuthSecretChanged { auth_secret_name } => {
                 // No `apply_field_change`: secrets are user-scoped and
                 // persisted side-channel, not baked into `OrchestrationConfig`.
-                let team_scope = UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx);
+                let team_scope = TeamContextForOperation::teamless();
                 self.orchestration_edit_state
                     .orchestration_config_state
                     .apply_auth_secret_change(&team_scope, auth_secret_name.clone(), ctx);

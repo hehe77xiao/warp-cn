@@ -1,9 +1,22 @@
 use warp::tui_export::{
-    AIConversationId, AmbientAgentTaskId, BlocklistAIHistoryModel, CloudAgentStartupBlocker,
-    CloudAgentStartupFailure, CloudAgentStartupIssue, ConversationStatus, Harness,
-    OrchestrationEventStreamerEvent, RenderableAIError, RequestTeamScope,
-    StartAgentExecutionMode, StartAgentExecutor, StartAgentExecutorEvent, StartAgentOutcome,
-    StartAgentRequest, UserWorkspaces, register_tui_session_view_test_singletons,
+    TeamContextForOperation,
+    AIConversationId,
+    AmbientAgentTaskId,
+    BlocklistAIHistoryModel,
+    CloudAgentStartupBlocker,
+    CloudAgentStartupFailure,
+    CloudAgentStartupIssue,
+    ConversationStatus,
+    Harness,
+    OrchestrationEventStreamerEvent,
+    RenderableAIError,
+    RequestTeamScope,
+    StartAgentExecutionMode,
+    StartAgentExecutor,
+    StartAgentExecutorEvent,
+    StartAgentOutcome,
+    StartAgentRequest,
+    register_tui_session_view_test_singletons,
 };
 use warp_core::features::FeatureFlag;
 use warpui::platform::WindowStyle;
@@ -55,7 +68,7 @@ fn remote_request(parent_conversation_id: AIConversationId) -> StartAgentRequest
         parent_conversation_id,
         parent_run_id: Some("parent-run-1".to_string()),
         request_team_scope: RequestTeamScope::from_scope(
-            &UserWorkspaces::teamless_context_for_operation_for_test(),
+            &TeamContextForOperation::teamless(),
         ),
     }
 }
@@ -241,7 +254,7 @@ fn dispatch_and_recv(
             parent_conversation_id,
             Some("parent-run-1".to_string()),
             RequestTeamScope::from_scope(
-                &UserWorkspaces::teamless_context_for_operation_for_test(),
+                &TeamContextForOperation::teamless(),
             ),
             ctx,
         )
@@ -298,7 +311,7 @@ fn remote_dispatch_uses_captured_scope_and_auth_secret() {
         let parent_conversation_id = read_active_conversation_id(&app, parent_session_id);
         let mut request = remote_request(parent_conversation_id);
         let captured_scope =
-            RequestTeamScope::from_scope(&UserWorkspaces::teamless_context_for_operation_for_test());
+            RequestTeamScope::from_scope(&TeamContextForOperation::teamless());
         request.request_team_scope = captured_scope;
         let StartAgentExecutionMode::Remote {
             harness_type,
@@ -384,11 +397,11 @@ fn local_oz_child_session_indexes_run_id_immediately() {
             parent_conversation_id,
             parent_run_id: Some("parent-run-1".to_string()),
             request_team_scope: RequestTeamScope::from_scope(
-                &UserWorkspaces::teamless_context_for_operation_for_test(),
+                &TeamContextForOperation::teamless(),
             ),
         };
         app.update(|ctx| {
-            let team_scope = UserWorkspaces::teamless_context_for_operation_for_test();
+            let team_scope = TeamContextForOperation::teamless();
             TuiOrchestrationModel::handle(ctx).update(ctx, |orchestration, ctx| {
                 orchestration.register_local_oz_child_session(
                     MaterializedLocalOzChildSession {

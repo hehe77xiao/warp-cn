@@ -89,7 +89,10 @@ use crate::view_components::{DismissibleToast, FilterableDropdown};
 use crate::workspace::{
     ForkedConversationDestination, RestoreConversationLayout, ToastStack, WorkspaceAction,
 };
-use crate::workspaces::user_workspaces::UserWorkspaces;
+use crate::workspaces::user_workspaces::{
+    TeamContext,
+    TeamContextForOperation,
+};
 use crate::{AgentModeEntrypoint, send_telemetry_from_ctx};
 
 lazy_static! {
@@ -150,7 +153,6 @@ struct CardState {
 }
 
 pub struct AgentManagementView {
-    view_handle: WeakViewHandle<Self>,
     list_state: ListState<()>,
     loading_icon_mouse_state: MouseStateHandle,
     scroll_state: ScrollStateHandle,
@@ -325,7 +327,6 @@ impl AgentManagementView {
         ctx.subscribe_to_view(&details_panel, Self::handle_details_panel_event);
 
         let mut view = Self {
-            view_handle,
             list_state,
             scroll_state: ScrollStateHandle::default(),
             items: Vec::new(),
@@ -367,7 +368,7 @@ impl AgentManagementView {
 
     fn get_view_state(&self, app: &AppContext) -> ViewState {
         let model = AgentConversationsModel::as_ref(app);
-        let scope = UserWorkspaces::as_ref(app).team_context(&self.view_handle, app);
+        let scope = TeamContext::teamless();
         let has_items = model.has_items(&scope, app);
 
         // If loading with zero items, show skeleton cards
@@ -809,7 +810,7 @@ impl AgentManagementView {
     /// set of tasks.
     fn update_environment_dropdown(&mut self, ctx: &mut ViewContext<Self>) {
         let model = AgentConversationsModel::as_ref(ctx);
-        let scope = UserWorkspaces::as_ref(ctx).team_context(&self.view_handle, ctx);
+        let scope = TeamContext::teamless();
         let envs = model.get_all_environment_ids_and_names(&scope, ctx);
 
         let selected_name = match &self.filters.environment {
@@ -860,7 +861,7 @@ impl AgentManagementView {
     }
 
     fn update_creator_dropdown(&mut self, ctx: &mut ViewContext<Self>) {
-        let scope = UserWorkspaces::as_ref(ctx).team_context(&self.view_handle, ctx);
+        let scope = TeamContext::teamless();
         let creators = AgentConversationsModel::as_ref(ctx).get_all_creators(&scope, ctx);
         let creator_filter_name = match &self.filters.creator {
             CreatorFilter::All => t!("ai-ui-agent-filter-all"),
@@ -917,7 +918,7 @@ impl AgentManagementView {
             .map(|uid| uid.as_string());
         if let Some(uid) = current_user_uid {
             let filters = self.filters.clone();
-            let scope = UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx);
+            let scope = TeamContextForOperation::teamless();
             let request_team_scope = RequestTeamScope::from_scope(&scope);
             AgentConversationsModel::handle(ctx).update(ctx, |model, ctx| {
                 model.fetch_tasks_for_filters(&filters, &uid, request_team_scope, ctx);
@@ -988,7 +989,7 @@ impl AgentManagementView {
 
         // Get sorted tasks and conversations from model
         let model = AgentConversationsModel::as_ref(ctx);
-        let scope = UserWorkspaces::as_ref(ctx).team_context(&self.view_handle, ctx);
+        let scope = TeamContext::teamless();
         let search_query = self.search_query.trim().to_lowercase();
         let cards: Vec<CardData> = model
             .get_entries(&self.filters, &scope, ctx)

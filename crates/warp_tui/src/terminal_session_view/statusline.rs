@@ -6,8 +6,12 @@ use chrono::{Local, NaiveDateTime};
 use vim::vim::{MotionType, VimMode};
 use warp::settings::{AISettings, TuiStatuslineConfig, TuiStatuslineItem};
 use warp::tui_export::{
-    ConversationUsageTotals, GitRepoModels, GitStatusMetadata, LLMPreferences, ResolvedTeamScope,
-    UserWorkspaces, format_credits,
+    ConversationUsageTotals,
+    GitRepoModels,
+    GitStatusMetadata,
+    LLMPreferences,
+    ResolvedTeamScope,
+    format_credits,
 };
 use warp_util::local_or_remote_path::LocalOrRemotePath;
 use warpui::SingletonEntity;
@@ -451,10 +455,7 @@ impl TuiTerminalSessionView {
                     .vim_mode_indicator(ctx)
                     .map(FooterSegment::VimIndicator),
                 TuiStatuslineItem::Model => (!shell_mode).then(|| {
-                    let scope = ResolvedTeamScope::from_scope(
-                        &UserWorkspaces::as_ref(ctx)
-                            .team_context_for_window(self.input_view.window_id(ctx)),
-                    );
+                    let scope = ResolvedTeamScope::from_uid(None);
                     let model_name = LLMPreferences::as_ref(ctx)
                         .get_active_base_model(&scope, ctx, Some(self.terminal_surface_id))
                         .display_name

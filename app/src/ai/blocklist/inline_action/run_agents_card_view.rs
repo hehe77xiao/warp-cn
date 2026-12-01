@@ -72,9 +72,7 @@ use crate::view_components::compactible_action_button::{
 use crate::view_components::compactible_split_action_button::CompactibleSplitActionButton;
 use crate::view_components::dropdown::DropdownEvent;
 use crate::view_components::{FilterableDropdownEvent, FilterableDropdownOrientation};
-use crate::workspaces::user_workspaces::{
-    TeamContextResolver, TeamScope, UserWorkspaces, UserWorkspacesEvent,
-};
+use crate::workspaces::user_workspaces::{TeamContext, TeamContextForOperation, TeamContextResolver, TeamScope, UserWorkspaces, UserWorkspacesEvent};
 
 const RUN_AGENTS_CARD_TITLE: &str = "Can I start additional agents for this task?";
 const SPAWN_AGENTS_CANCELLED_LABEL: &str = "Spawn agents cancelled";
@@ -313,7 +311,7 @@ fn resolve_interactive_defaults(
             // over the bare "warp" fallback so self-hosted teams see
             // their default pre-selected. Mirrors the Oz webapp's
             // `HostSelector` initial-selection behavior.
-            let scope = UserWorkspaces::as_ref(ctx).team_context_for_view(ctx);
+            let scope = TeamContext::teamless();
             let default_host = oc::resolve_default_host_slug(&scope, ctx)
                 .unwrap_or_else(|| oc::ORCHESTRATION_WARP_WORKER_HOST.to_string());
             orchestration_config_state.set_worker_host(default_host);
@@ -554,7 +552,7 @@ impl RunAgentsCardView {
             me.orchestration_edit_state
                 .orchestration_config_state
                 .auth_secret_selection = AuthSecretSelection::Unset;
-            let scope = UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx);
+            let scope = TeamContextForOperation::teamless();
             ConnectedSelfHostedWorkersModel::handle(ctx).update(ctx, |model, ctx| {
                 model.refresh(&scope, ctx);
             });
@@ -592,7 +590,7 @@ impl RunAgentsCardView {
             has_auto_opened_create_modal: false,
             runners: Vec::new(),
             runners_loading: false,
-            team_context_resolver: UserWorkspaces::team_context_resolver(ctx.handle()),
+            team_context_resolver: UserWorkspaces::teamless_context_resolver(),
         };
 
         view.ensure_pickers(ctx);
@@ -649,7 +647,7 @@ impl RunAgentsCardView {
             new_state.orchestration_config_state.auth_secret_selection,
             AuthSecretSelection::Unset
         ) {
-            let team_scope = UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx);
+            let team_scope = TeamContextForOperation::teamless();
             new_state.orchestration_config_state.auth_secret_selection =
                 oc::resolve_auth_secret_selection_for_harness(
                     &team_scope,
@@ -844,7 +842,7 @@ impl RunAgentsCardView {
         };
         // Only auto-open on `Loaded([])`. Other fetch states are
         // ambiguous; the `AuthSecretsChanged` subscription will retry.
-        let team_scope = UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx);
+        let team_scope = TeamContextForOperation::teamless();
         let has_zero_loaded = matches!(
             HarnessAvailabilityModel::as_ref(ctx).auth_secrets_for(&team_scope, harness),
             AuthSecretFetchState::Loaded(secrets) if secrets.is_empty()
@@ -942,7 +940,7 @@ impl RunAgentsCardView {
 
         let state = &self.orchestration_edit_state.orchestration_config_state;
         if self.handles.pickers.host_picker.is_none() {
-            let scope = UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx);
+            let scope = TeamContextForOperation::teamless();
             ConnectedSelfHostedWorkersModel::handle(ctx).update(ctx, |model, ctx| {
                 model.refresh(&scope, ctx);
             });
@@ -963,7 +961,7 @@ impl RunAgentsCardView {
             oc::populate_host_picker(&handle, initial_host, ctx);
             ctx.subscribe_to_view(&handle, |me, _, event, ctx| match event {
                 HostPickerEvent::Opened => {
-                    let scope = UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx);
+                    let scope = TeamContextForOperation::teamless();
                     ConnectedSelfHostedWorkersModel::handle(ctx).update(ctx, |model, ctx| {
                         model.refresh(&scope, ctx);
                     });
@@ -991,7 +989,7 @@ impl RunAgentsCardView {
                     .auth_secret_selection,
                 AuthSecretSelection::Unset
             ) {
-                let team_scope = UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx);
+                let team_scope = TeamContextForOperation::teamless();
                 self.orchestration_edit_state
                     .orchestration_config_state
                     .auth_secret_selection = oc::resolve_auth_secret_selection_for_harness(
@@ -1085,7 +1083,7 @@ impl RunAgentsCardView {
         self.runners_loading = true;
         let client = ServerApiProvider::as_ref(ctx).get_factory_client();
         let team_scope = RequestTeamScope::from_scope(
-            &UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx),
+            &TeamContextForOperation::teamless(),
         );
         ctx.spawn(
             async move {
@@ -1455,7 +1453,7 @@ impl TypedActionView for RunAgentsCardView {
                 ctx.notify();
             }
             RunAgentsCardViewAction::AuthSecretChanged { auth_secret_name } => {
-                let team_scope = UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx);
+                let team_scope = TeamContextForOperation::teamless();
                 self.orchestration_edit_state
                     .orchestration_config_state
                     .apply_auth_secret_change(&team_scope, auth_secret_name.clone(), ctx);

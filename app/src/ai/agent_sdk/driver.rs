@@ -104,7 +104,7 @@ use crate::terminal::cli_agent_sessions::{
 use crate::terminal::model::BlockId;
 use crate::terminal::shell::ShellType;
 use crate::terminal::view::ConversationRestorationInNewPaneType;
-use crate::workspaces::user_workspaces::{HeadlessTeamScope, ResolvedTeamScope, UserWorkspaces};
+use crate::workspaces::user_workspaces::{HeadlessTeamScope, ResolvedTeamScope, TeamContext, UserWorkspaces};
 use crate::workspaces::workspace::BillingMetadata;
 
 pub(crate) mod attachments;
@@ -3740,7 +3740,7 @@ impl AgentDriver {
         let terminal_view = self.terminal_driver.as_ref(ctx).terminal_view();
         let terminal_view_id = terminal_view.id();
         let scope = ResolvedTeamScope::from_scope(
-            &UserWorkspaces::as_ref(ctx).team_context_for_window(terminal_view.window_id(ctx)),
+            &TeamContext::teamless(),
         );
         log::info!("Selecting base agent model {model_id} (from agent driver)");
 

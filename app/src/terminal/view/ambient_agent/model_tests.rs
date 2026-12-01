@@ -23,7 +23,7 @@ fn add_model(app: &mut App) -> warpui::ModelHandle<AmbientAgentViewModel> {
     let terminal_view = add_window_with_terminal(app, None);
     let terminal_view_id = terminal_view.id();
     app.add_model(|ctx| {
-        AmbientAgentViewModel::new(terminal_view_id, terminal_view.downgrade(), ctx)
+        AmbientAgentViewModel::new(terminal_view_id, ctx)
     })
 }
 

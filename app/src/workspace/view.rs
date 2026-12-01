@@ -506,7 +506,7 @@ use crate::workspace::view::orchestration_launch_modal::{
 };
 use crate::workspace::view::right_panel::{RightPanelEvent, RightPanelView};
 use crate::workspace::{ForkFromExchange, ForkedConversationDestination};
-use crate::workspaces::user_workspaces::{ResolvedTeamScope, UserWorkspaces};
+use crate::workspaces::user_workspaces::{ResolvedTeamScope, TeamContext, TeamContextForOperation, UserWorkspaces};
 use crate::workspaces::workspace::AdminEnablementSetting;
 use crate::{
     AgentNotificationsModel, BlocklistAIHistoryModel, GlobalResourceHandles, TelemetryEvent,
@@ -8598,7 +8598,7 @@ impl Workspace {
         let window_id = self.window_id;
         let view_id = self.agent_management_view.id();
         let team_context_resolver =
-            UserWorkspaces::team_context_resolver(self.agent_management_view.downgrade());
+            UserWorkspaces::teamless_context_resolver();
         AgentConversationsModel::handle(ctx).update(ctx, move |model, ctx| {
             if is_open {
                 model.register_view_open(window_id, view_id, team_context_resolver, ctx);
@@ -14382,7 +14382,7 @@ impl Workspace {
             | AuthSecretFtuxViewEvent::Created { harness, name } => {
                 let harness = *harness;
                 let name = name.clone();
-                let team_scope = UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx);
+                let team_scope = TeamContextForOperation::teamless();
                 CloudAgentSettings::handle(ctx).update(ctx, |settings, ctx| {
                     settings.mark_harness_auth_ftux_completed(harness, ctx);
                     settings.persist_auth_secret_preference(
@@ -14470,7 +14470,7 @@ impl Workspace {
                         Some((prompt, attachments))
                     })
                 });
-                let scope = UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx);
+                let scope = TeamContextForOperation::teamless();
                 model_handle.update(ctx, |model, ctx| {
                     model.set_environment_id(Some(env_id), ctx);
                     if let Some((prompt, attachments)) = pending {
@@ -14849,7 +14849,7 @@ impl Workspace {
         );
         let handoff_terminal_view_id = model_handle.as_ref(ctx).terminal_view_id();
         let scope = ResolvedTeamScope::from_scope(
-            &UserWorkspaces::as_ref(ctx).team_context_for_window(source_view.window_id(ctx)),
+            &TeamContext::teamless(),
         );
         LLMPreferences::handle(ctx).update(ctx, |preferences, ctx| {
             preferences.update_preferred_agent_mode_llm(
@@ -17598,10 +17598,7 @@ impl Workspace {
                     return;
                 };
 
-                let scope = ResolvedTeamScope::from_scope(
-                    &UserWorkspaces::as_ref(ctx)
-                        .team_context_for_window(terminal_view.window_id(ctx)),
-                );
+                let scope = ResolvedTeamScope::from_uid(None);
                 let Some(codex_model_id) = LLMPreferences::as_ref(ctx)
                     .get_preferred_codex_model(&scope, ctx)
                     .map(|info| info.id.clone())

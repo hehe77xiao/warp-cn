@@ -32,7 +32,7 @@ use crate::terminal::input::{
 use crate::terminal::view::ambient_agent::AmbientAgentViewModelEvent;
 use crate::ui_components::icons::Icon;
 use crate::view_components::action_button::{ActionButton, ActionButtonTheme, ButtonSize};
-use crate::workspaces::user_workspaces::{UserWorkspaces, UserWorkspacesEvent};
+use crate::workspaces::user_workspaces::{TeamContextForOperation, UserWorkspaces, UserWorkspacesEvent};
 
 /// Normalizes ambient-agent and handoff environment selection state behind one API.
 #[derive(Clone)]
@@ -409,13 +409,13 @@ impl EnvironmentSelector {
     }
 
     fn is_environment_visible(&self, environment_id: SyncId, ctx: &ViewContext<Self>) -> bool {
-        let scope = UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx);
+        let scope = TeamContextForOperation::teamless();
         CloudAmbientAgentEnvironment::get_by_id(&environment_id, ctx)
             .is_some_and(|environment| environment_matches_scope(environment, &scope, true))
     }
 
     fn visible_environment_ids(&self, ctx: &ViewContext<Self>) -> Vec<SyncId> {
-        let scope = UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx);
+        let scope = TeamContextForOperation::teamless();
         self.environments
             .as_ref(ctx)
             .environments()

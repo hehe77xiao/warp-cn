@@ -13,7 +13,7 @@
 
 use std::rc::Rc;
 
-use warp::tui_export::{
+use warp::tui_export::{TeamContextForOperation, 
     AIActionStatus, AIAgentAction, AIAgentActionId, AIAgentActionType, AIConversationId,
     AuthSecretSelection, BlocklistAIActionEvent, BlocklistAIActionModel,
     BlocklistOrchestrationTelemetryEvent, Harness, HarnessAvailabilityEvent,
@@ -329,7 +329,7 @@ impl TuiOrchestrationBlock {
         let orchestration_edit_state = OrchestrationEditState::new(
             Self::config_state_from_request(request, active_config.as_ref()),
         );
-        let team_context_resolver = UserWorkspaces::team_context_resolver(ctx.handle());
+        let team_context_resolver = UserWorkspaces::teamless_context_resolver();
         Self {
             conversation_id,
             action_id: action.id.clone(),
@@ -420,7 +420,7 @@ impl TuiOrchestrationBlock {
     }
 
     fn handle_team_scope_change(&mut self, ctx: &mut ViewContext<Self>) {
-        let team_scope = UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx);
+        let team_scope = TeamContextForOperation::teamless();
         let state = &mut self.orchestration_edit_state.orchestration_config_state;
         state.auth_secret_selection = AuthSecretSelection::Unset;
         state.revalidate_after_catalog_change(&team_scope, ctx);

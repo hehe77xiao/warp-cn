@@ -23,7 +23,7 @@ use crate::integration_testing::step::{
 };
 use crate::integration_testing::terminal::assert_input_is_focused;
 use crate::integration_testing::view_getters::terminal_view;
-use crate::workspaces::user_workspaces::{ResolvedTeamScope, UserWorkspaces};
+use crate::workspaces::user_workspaces::{TeamContext, ResolvedTeamScope, UserWorkspaces};
 
 pub const AGENT_MODE_RUNNING_STEP_GROUP_NAME: &str = "Agent mode running";
 
@@ -332,7 +332,7 @@ pub fn set_preferred_agent_mode_llm(llm_id: &str) -> TestStep {
             let terminal_view_id = terminal_view(app, window_id, 0, 0).id();
             LLMPreferences::handle(app).update(app, |llm_preferences, ctx| {
                 let scope = ResolvedTeamScope::from_scope(
-                    &UserWorkspaces::as_ref(ctx).team_context_for_window(window_id),
+                    &TeamContext::teamless(),
                 );
                 // Validate that the LLM ID is actually available. We only do this
                 // for the base model, since the coding and planning models are
@@ -377,7 +377,7 @@ pub fn set_preferred_coding_llm(llm_id: &str) -> TestStep {
             let terminal_view_id = terminal_view(app, window_id, 0, 0).id();
             LLMPreferences::handle(app).update(app, |llm_preferences, ctx| {
                 let scope = ResolvedTeamScope::from_scope(
-                    &UserWorkspaces::as_ref(ctx).team_context_for_window(window_id),
+                    &TeamContext::teamless(),
                 );
                 llm_preferences.update_preferred_coding_llm(
                     &scope,

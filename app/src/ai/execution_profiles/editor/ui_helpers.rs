@@ -1,3 +1,4 @@
+use crate::workspaces::user_workspaces::TeamContext;
 use pathfinder_geometry::vector::vec2f;
 use thousands::Separable;
 use uuid::Uuid;
@@ -427,7 +428,7 @@ fn render_context_window_row(
     let mut column = Flex::column()
         .with_child(Container::new(label_desc).with_margin_bottom(4.).finish())
         .with_child(slider_row);
-    let scope = view.team_context(app);
+    let scope = TeamContext::teamless();
     if BlocklistAIPermissions::as_ref(app)
         .permissions_profile_for_id(view.profile_id(), &scope, app)
         .should_show_long_context_pricing_warning(view.dragged_context_window_value, app)
@@ -449,7 +450,7 @@ pub fn render_permissions_section(
     app: &warpui::AppContext,
 ) -> Box<dyn Element> {
     let ai_settings = AISettings::as_ref(app);
-    let scope = view.team_context(app);
+    let scope = TeamContext::teamless();
     let mut column = Flex::column().with_children([
         render_separator(appearance),
         render_section_label("PERMISSIONS", appearance),
@@ -721,7 +722,7 @@ fn render_directory_allowlist_section(
     app: &warpui::AppContext,
 ) -> Box<dyn Element> {
     let ai_settings = AISettings::as_ref(app);
-    let scope = view.team_context(app);
+    let scope = TeamContext::teamless();
     let is_editable = ai_settings.is_directory_allowlist_editable(&scope, app);
 
     render_list_section(
@@ -747,7 +748,7 @@ fn render_command_allowlist_section(
     app: &warpui::AppContext,
 ) -> Box<dyn Element> {
     let ai_settings = AISettings::as_ref(app);
-    let scope = view.team_context(app);
+    let scope = TeamContext::teamless();
     let is_editable = ai_settings.is_command_allowlist_editable(&scope, app);
 
     render_list_section(
@@ -776,7 +777,7 @@ fn render_command_denylist_section(
     use crate::ai::blocklist::BlocklistAIPermissions;
 
     let ai_disabled = !AISettings::as_ref(app).is_any_ai_enabled(app);
-    let scope = view.team_context(app);
+    let scope = TeamContext::teamless();
     let org_denylist = BlocklistAIPermissions::get_org_execute_commands_denylist(&scope, app);
     let mut tooltip_idx = 0usize;
 

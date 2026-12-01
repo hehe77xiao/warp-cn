@@ -73,7 +73,6 @@ use crate::workspace::sync_inputs::SyncedInputState;
 use crate::workspace::{PaneViewLocator, WorkspaceRegistry};
 #[cfg(not(target_family = "wasm"))]
 use crate::workspaces::user_workspaces::TeamContextForOperation;
-use crate::workspaces::user_workspaces::UserWorkspaces;
 #[cfg(not(target_family = "wasm"))]
 use crate::{
     pane_group::child_agent::{
@@ -1500,7 +1499,7 @@ fn dispatch_start_agent_conversation(
     request: StartAgentRequest,
     ctx: &mut ViewContext<PaneGroup>,
 ) {
-    let team_context = UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx);
+    let team_context = TeamContextForOperation::teamless();
     if !request.request_team_scope.matches_scope(&team_context) {
         let _ = create_error_child_agent_conversation(
             group,

@@ -15,8 +15,15 @@ use warpui::platform::Cursor;
 use warpui::ui_components::slider::SliderStateHandle;
 use warpui::ui_components::switch::SwitchStateHandle;
 use warpui::{
-    AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
-    ViewHandle, WeakViewHandle,
+    AppContext,
+    Element,
+    Entity,
+    ModelHandle,
+    SingletonEntity,
+    TypedActionView,
+    View,
+    ViewContext,
+    ViewHandle,
 };
 
 use crate::ai::blocklist::BlocklistAIPermissions;
@@ -242,7 +249,6 @@ pub enum ExecutionProfileEditorViewAction {
 
 pub struct ExecutionProfileEditorView {
     profile_id: ExecutionProfileId,
-    self_handle: WeakViewHandle<Self>,
     pane_configuration: ModelHandle<PaneConfiguration>,
     focus_handle: Option<PaneFocusHandle>,
     clipped_scroll_state: ClippedScrollStateHandle,
@@ -284,7 +290,6 @@ pub struct ExecutionProfileEditorView {
 
 impl ExecutionProfileEditorView {
     pub fn new(profile_id: ExecutionProfileId, ctx: &mut ViewContext<Self>) -> Self {
-        let self_handle = ctx.handle();
         let pane_configuration = ctx.add_model(|_ctx| PaneConfiguration::new(HEADER_TEXT));
 
         let apply_code_diffs_dropdown = ctx.add_typed_action_view(|ctx| {
@@ -524,7 +529,7 @@ impl ExecutionProfileEditorView {
         });
 
         let permissions = BlocklistAIPermissions::as_ref(ctx);
-        let team_context = UserWorkspaces::as_ref(ctx).team_context(&self_handle, ctx);
+        let team_context = TeamContext::teamless();
         let profile_data = permissions.permissions_profile_for_id(&profile_id, &team_context, ctx);
 
         let mcp_allowlist_mouse_state_handles = profile_data
@@ -652,7 +657,6 @@ impl ExecutionProfileEditorView {
 
         let mut view = Self {
             profile_id,
-            self_handle,
             pane_configuration,
             focus_handle: None,
             clipped_scroll_state: Default::default(),
@@ -757,7 +761,7 @@ impl ExecutionProfileEditorView {
 
         ctx.subscribe_to_model(&LLMPreferences::handle(ctx), |me, _, event, ctx| {
             let permissions = BlocklistAIPermissions::as_ref(ctx);
-            let scope = me.team_context(ctx);
+            let scope = TeamContext::teamless();
             let current_permissions =
                 permissions.permissions_profile_for_id(&me.profile_id, &scope, ctx);
 
@@ -840,7 +844,7 @@ impl ExecutionProfileEditorView {
             &ApiKeyManager::handle(ctx),
             |me, _model, _event: &ApiKeyManagerEvent, ctx| {
                 let permissions = BlocklistAIPermissions::as_ref(ctx);
-                let scope = me.team_context(ctx);
+                let scope = TeamContext::teamless();
                 let current_permissions =
                     permissions.permissions_profile_for_id(&me.profile_id, &scope, ctx);
                 Self::refresh_filterable_model_dropdown(
@@ -905,13 +909,10 @@ impl ExecutionProfileEditorView {
         &self.profile_id
     }
 
-    pub(super) fn team_context<'a>(&self, app: &'a AppContext) -> TeamContext<'a> {
-        UserWorkspaces::as_ref(app).team_context(&self.self_handle, app)
-    }
 
     fn update_mouse_state_handles(&mut self, ctx: &mut ViewContext<Self>) {
         let permissions = BlocklistAIPermissions::as_ref(ctx);
-        let scope = self.team_context(ctx);
+        let scope = TeamContext::teamless();
         let current_permissions =
             permissions.permissions_profile_for_id(&self.profile_id, &scope, ctx);
 
@@ -954,7 +955,7 @@ impl ExecutionProfileEditorView {
 
     fn refresh_profile_state(&mut self, ctx: &mut ViewContext<Self>) {
         let permissions = BlocklistAIPermissions::as_ref(ctx);
-        let scope = self.team_context(ctx);
+        let scope = TeamContext::teamless();
         let current_permissions =
             permissions.permissions_profile_for_id(&self.profile_id, &scope, ctx);
         let ai_settings = AISettings::as_ref(ctx);
@@ -1224,7 +1225,7 @@ impl ExecutionProfileEditorView {
             }
 
             let scope = ResolvedTeamScope::from_scope(
-                &UserWorkspaces::as_ref(ctx).team_context_for_view(ctx),
+                &TeamContext::teamless(),
             );
             let llm_prefs = LLMPreferences::handle(ctx);
             let llm_prefs = llm_prefs.as_ref(ctx);
@@ -1281,7 +1282,7 @@ impl ExecutionProfileEditorView {
             }
 
             let scope = ResolvedTeamScope::from_scope(
-                &UserWorkspaces::as_ref(ctx).team_context_for_view(ctx),
+                &TeamContext::teamless(),
             );
             let choices = LLMPreferences::as_ref(ctx)
                 .get_coding_llm_choices(&scope, ctx)
@@ -1369,7 +1370,7 @@ impl ExecutionProfileEditorView {
             return;
         }
 
-        let scope = self.team_context(ctx);
+        let scope = TeamContext::teamless();
         let current_name = BlocklistAIPermissions::as_ref(ctx)
             .permissions_profile_for_id(&self.profile_id, &scope, ctx)
             .name;
@@ -1445,7 +1446,7 @@ impl ExecutionProfileEditorView {
     }
 
     fn configurable_context_window(&self, app: &AppContext) -> Option<LLMContextWindow> {
-        let scope = self.team_context(app);
+        let scope = TeamContext::teamless();
         let profile = BlocklistAIPermissions::as_ref(app).permissions_profile_for_id(
             &self.profile_id,
             &scope,
@@ -1455,7 +1456,7 @@ impl ExecutionProfileEditorView {
     }
 
     fn current_context_window_display_value(&self, app: &AppContext) -> Option<u32> {
-        let scope = self.team_context(app);
+        let scope = TeamContext::teamless();
         let profile = BlocklistAIPermissions::as_ref(app).permissions_profile_for_id(
             &self.profile_id,
             &scope,
@@ -1567,7 +1568,7 @@ impl View for ExecutionProfileEditorView {
         use ui_helpers::*;
 
         let permissions = BlocklistAIPermissions::as_ref(app);
-        let scope = self.team_context(app);
+        let scope = TeamContext::teamless();
         let profile_data = permissions.permissions_profile_for_id(&self.profile_id, &scope, app);
 
         let mut column = Flex::column()

@@ -1,3 +1,4 @@
+use crate::workspaces::user_workspaces::TeamContext;
 use warp_cli::agent::Harness;
 use warp_core::settings::Setting;
 use warp_core::ui::theme::color::internal_colors;
@@ -511,7 +512,7 @@ impl Input {
         app: &AppContext,
     ) -> Option<&ViewHandle<HostSelector>> {
         let host_selector = self.host_selector()?;
-        let scope = self.team_scope(app);
+        let scope = TeamContext::teamless();
         let should_show = host_selector.as_ref(app).has_default_host()
             || !ConnectedSelfHostedWorkersModel::as_ref(app)
                 .worker_hosts_excluding(&scope, None)

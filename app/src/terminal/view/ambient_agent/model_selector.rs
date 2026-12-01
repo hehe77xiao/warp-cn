@@ -32,7 +32,10 @@ use crate::terminal::input::{MenuPositioning, MenuPositioningProvider};
 use crate::terminal::view::ambient_agent::{AmbientAgentViewModel, AmbientAgentViewModelEvent};
 use crate::ui_components::icons::Icon;
 use crate::view_components::action_button::{ActionButton, ButtonSize};
-use crate::workspaces::user_workspaces::{ResolvedTeamScope, UserWorkspaces};
+use crate::workspaces::user_workspaces::{
+    ResolvedTeamScope,
+    TeamContext,
+};
 
 const ITEM_FONT_SIZE: f32 = 14.;
 
@@ -418,7 +421,7 @@ impl ModelSelector {
                 .unwrap_or_else(|| "default".to_string()),
             _ => {
                 let scope = ResolvedTeamScope::from_scope(
-                    &UserWorkspaces::as_ref(ctx).team_context_for_view(ctx),
+                    &TeamContext::teamless(),
                 );
                 LLMPreferences::as_ref(ctx)
                     .get_active_base_model(&scope, ctx, Some(self.terminal_view_id))
@@ -442,7 +445,7 @@ impl ModelSelector {
         // Branch on harness: third-party harnesses show their own model list (e.g. opus,
         // sonnet, haiku), while Oz / no-harness fall back to the Agent Mode LLM list.
         let scope =
-            ResolvedTeamScope::from_scope(&UserWorkspaces::as_ref(ctx).team_context_for_view(ctx));
+            ResolvedTeamScope::from_scope(&TeamContext::teamless());
         let (mut items, selected_action): (
             Vec<MenuItem<ModelSelectorAction>>,
             ModelSelectorAction,
@@ -664,7 +667,7 @@ impl TypedActionView for ModelSelector {
                 let terminal_view_id = self.terminal_view_id;
                 let id_for_update = llm_id.clone();
                 let scope = ResolvedTeamScope::from_scope(
-                    &UserWorkspaces::as_ref(ctx).team_context_for_view(ctx),
+                    &TeamContext::teamless(),
                 );
                 LLMPreferences::handle(ctx).update(ctx, |prefs, ctx| {
                     prefs.update_preferred_agent_mode_llm(

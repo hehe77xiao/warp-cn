@@ -55,7 +55,7 @@ fn add_voice_model(app: &mut App) -> ModelHandle<TuiVoiceInputModel> {
     app.add_model(|ctx| {
         TuiVoiceInputModel::new(
             input_mode,
-            UserWorkspaces::teamless_context_resolver_for_test(),
+            UserWorkspaces::teamless_context_resolver(),
             ctx,
         )
     })

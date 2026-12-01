@@ -50,7 +50,7 @@ fn add_menu(
             TuiApiKeysMenuModel::new(
                 input.clone(),
                 mode.clone(),
-                UserWorkspaces::teamless_context_resolver_for_test(),
+                UserWorkspaces::teamless_context_resolver(),
                 ctx,
             )
         });
@@ -307,7 +307,7 @@ fn open_and_connect_grok_matches_selecting_the_grok_row() {
                 TuiApiKeysMenuModel::new(
                     input,
                     mode,
-                    UserWorkspaces::teamless_context_resolver_for_test(),
+                    UserWorkspaces::teamless_context_resolver(),
                     ctx,
                 )
             });
@@ -327,7 +327,7 @@ fn open_and_connect_grok_matches_selecting_the_grok_row() {
                 TuiApiKeysMenuModel::new(
                     input,
                     mode,
-                    UserWorkspaces::teamless_context_resolver_for_test(),
+                    UserWorkspaces::teamless_context_resolver(),
                     ctx,
                 )
             });

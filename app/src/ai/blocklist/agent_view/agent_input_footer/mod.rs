@@ -117,7 +117,7 @@ use crate::workspace::ToastStack;
 #[cfg(not(target_family = "wasm"))]
 use crate::workspace::WorkspaceAction;
 use crate::workspace::view::TOGGLE_PROJECT_EXPLORER_BINDING_NAME;
-use crate::workspaces::user_workspaces::{UserWorkspaces };
+use crate::workspaces::user_workspaces::UserWorkspaces;
 
 const LIVE_REMOTE_VM_INDICATOR_TOOLTIP: &str = "Connected to a live cloud agent session. Your next prompt continues on the running remote machine.";
 const NEW_CLOUD_VM_INDICATOR_TOOLTIP: &str = "Not connected to cloud agent. Your next prompt starts a new cloud machine to continue this conversation.";
@@ -1933,7 +1933,7 @@ impl AgentInputFooter {
                         .voice_input_language_code()
                         .map(str::to_owned);
                     let team_scope = RequestTeamScope::from_scope(
-                        &UserWorkspaces::as_ref(ctx).team_context_for_view(ctx),
+                        &TeamContext::teamless(),
                     );
                     if !self.cli_voice_input_lifecycle.begin_transcribing() {
                         return;

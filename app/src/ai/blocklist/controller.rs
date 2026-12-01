@@ -32,7 +32,12 @@ use warp_errors::report_error;
 use warp_multi_agent_api::{AgentType, Task, ToolType, message};
 use warpui::r#async::{SpawnedFutureHandle, Timer};
 use warpui::{
-    AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity, WeakViewHandle,
+    AppContext,
+    Entity,
+    EntityId,
+    ModelContext,
+    ModelHandle,
+    SingletonEntity,
 };
 
 use self::response_stream::{PendingResume, RecoveryBudget, ResponseStream, ResponseStreamEvent};
@@ -466,7 +471,7 @@ impl BlocklistAIController {
 
     /// Creates a controller for a terminal surface.
     #[allow(clippy::too_many_arguments)]
-    pub fn new<T: Entity>(
+    pub fn new(
         input_model: ModelHandle<BlocklistAIInputModel>,
         context_model: ModelHandle<BlocklistAIContextModel>,
         conversation_selection: ConversationSelectionHandle,
@@ -474,10 +479,9 @@ impl BlocklistAIController {
         active_session: ModelHandle<ActiveSession>,
         terminal_model: Arc<FairMutex<TerminalModel>>,
         terminal_surface_id: EntityId,
-        terminal_surface: WeakViewHandle<T>,
         ctx: &mut ModelContext<Self>,
     ) -> Self {
-        let team_context_resolver = UserWorkspaces::team_context_resolver(terminal_surface);
+        let team_context_resolver = UserWorkspaces::teamless_context_resolver();
         ctx.subscribe_to_model(&action_model, move |me, _, event, ctx| {
             let BlocklistAIActionEvent::FinishedAction {
                 conversation_id,

@@ -265,11 +265,7 @@ fn initialize_run_agents_test(app: &mut App, mode: ExecutionMode) -> RunAgentsTe
     });
     let start_agent_executor = app.add_model(StartAgentExecutor::new);
     let executor = app.add_model(|_| {
-        RunAgentsExecutor::new(
-            start_agent_executor.clone(),
-            terminal_view_id,
-            UserWorkspaces::teamless_context_resolver_for_test(),
-        )
+        RunAgentsExecutor::new(start_agent_executor.clone(), terminal_view_id)
     });
 
     RunAgentsTestState {

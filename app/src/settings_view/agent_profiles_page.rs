@@ -25,8 +25,15 @@ use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::ui_components::slider::SliderStateHandle;
 use warpui::ui_components::switch::SwitchStateHandle;
 use warpui::{
-    Action, AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
-    WeakViewHandle, id,
+    Action,
+    AppContext,
+    Entity,
+    SingletonEntity,
+    TypedActionView,
+    View,
+    ViewContext,
+    ViewHandle,
+    id,
 };
 
 use super::ai_shared::{
@@ -92,7 +99,6 @@ const CONTEXT_WINDOW_INPUT_BOX_WIDTH: f32 = 120.;
 
 pub struct AgentProfilesPageView {
     page: PageType<Self>,
-    self_handle: WeakViewHandle<Self>,
 
     autonomy_dropdown_menu: ViewHandle<Dropdown<AgentProfilesPageAction>>,
     code_read_autonomy_dropdown_menu: ViewHandle<Dropdown<AgentProfilesPageAction>>,
@@ -141,7 +147,6 @@ pub struct AgentProfilesPageView {
 
 impl AgentProfilesPageView {
     pub fn new(ctx: &mut ViewContext<Self>) -> Self {
-        let self_handle = ctx.handle();
         let is_any_ai_enabled = AISettings::as_ref(ctx).is_any_ai_enabled(ctx);
 
         let workspace = UserWorkspaces::handle(ctx);
@@ -522,7 +527,7 @@ impl AgentProfilesPageView {
             write_to_pty_editable,
             org_denylist,
         ) = {
-            let scope = UserWorkspaces::as_ref(ctx).team_context(&self_handle, ctx);
+            let scope = TeamContext::teamless();
             let permissions = BlocklistAIPermissions::as_ref(ctx);
             let ai_settings = AISettings::as_ref(ctx);
             (
@@ -878,7 +883,6 @@ impl AgentProfilesPageView {
 
         Self {
             page: Self::build_page(),
-            self_handle,
             command_execution_allowlist_editor,
             command_execution_denylist_editor,
             command_execution_allowlist_mouse_state_handles,
@@ -1047,7 +1051,7 @@ impl AgentProfilesPageView {
             }
 
             let scope = ResolvedTeamScope::from_scope(
-                &UserWorkspaces::as_ref(ctx).team_context_for_view(ctx),
+                &TeamContext::teamless(),
             );
             let choices = LLMPreferences::as_ref(ctx)
                 .get_base_llm_choices_for_agent_mode(&scope, ctx)
@@ -1093,7 +1097,7 @@ impl AgentProfilesPageView {
             }
 
             let scope = ResolvedTeamScope::from_scope(
-                &UserWorkspaces::as_ref(ctx).team_context_for_view(ctx),
+                &TeamContext::teamless(),
             );
             let choices = LLMPreferences::as_ref(ctx)
                 .get_coding_llm_choices(&scope, ctx)
@@ -1172,7 +1176,7 @@ impl AgentProfilesPageView {
             write_to_pty_setting,
             write_to_pty_disabled,
         ) = {
-            let scope = self.team_context(ctx);
+            let scope = TeamContext::teamless();
             let permissions = permissions.as_ref(ctx);
             let ai_settings = AISettings::as_ref(ctx);
             (
@@ -1232,7 +1236,7 @@ impl AgentProfilesPageView {
 
     fn reset_execution_profile_mouse_state_handles(&mut self, ctx: &mut ViewContext<Self>) {
         let blocklist_permissions = BlocklistAIPermissions::as_ref(ctx);
-        let scope = self.team_context(ctx);
+        let scope = TeamContext::teamless();
 
         self.directory_allowlist_mouse_state_handles = blocklist_permissions
             .get_read_files_allowlist(None, &scope, ctx)
@@ -1438,9 +1442,6 @@ impl AgentProfilesPageView {
             .collect()
     }
 
-    fn team_context<'a>(&self, app: &'a AppContext) -> TeamContext<'a> {
-        UserWorkspaces::as_ref(app).team_context(&self.self_handle, app)
-    }
 
     fn refresh_profile_views(&mut self, ctx: &mut ViewContext<Self>) {
         let new_profile_views = Self::create_profile_views(ctx);
@@ -1584,7 +1585,7 @@ impl TypedActionView for AgentProfilesPageView {
             }
             AgentProfilesPageAction::SetCodingModel(id) => {
                 let scope = ResolvedTeamScope::from_scope(
-                    &UserWorkspaces::as_ref(ctx).team_context_for_view(ctx),
+                    &TeamContext::teamless(),
                 );
                 LLMPreferences::handle(ctx).update(ctx, |prefs, ctx| {
                     prefs.update_preferred_coding_llm(&scope, id, None, ctx);
@@ -2471,7 +2472,7 @@ impl AgentsWidget {
         app: &AppContext,
     ) -> Box<dyn Element> {
         let is_any_ai_enabled = ai_settings.is_any_ai_enabled(app);
-        let scope = view.team_context(app);
+        let scope = TeamContext::teamless();
         let permissions_subheader = Container::new(render_custom_size_header(
             appearance,
             "Permissions",
@@ -2690,7 +2691,7 @@ impl AgentsWidget {
         app: &AppContext,
     ) -> Box<dyn Element> {
         let ai_disabled = !ai_settings.is_any_ai_enabled(app);
-        let scope = view.team_context(app);
+        let scope = TeamContext::teamless();
         let org_denylist = BlocklistAIPermissions::get_org_execute_commands_denylist(&scope, app);
         let mut tooltip_idx = 0usize;
         let list = render_input_list(
@@ -2741,7 +2742,7 @@ impl AgentsWidget {
         appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
-        let scope = view.team_context(app);
+        let scope = TeamContext::teamless();
         let disabled = !ai_settings.is_command_allowlist_editable(&scope, app);
         let list = render_input_list(
             None,
@@ -2779,7 +2780,7 @@ impl AgentsWidget {
         appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
-        let scope = view.team_context(app);
+        let scope = TeamContext::teamless();
         let disabled = !ai_settings.is_directory_allowlist_editable(&scope, app);
         let list = render_input_list(
             None,

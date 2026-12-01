@@ -1631,7 +1631,7 @@ fn accepted_model_only_changes_the_current_session() {
         let fixture = focus_test_fixture(&mut app);
         LLMPreferences::handle(&app).update(&mut app, |preferences, ctx| {
             let scope = ResolvedTeamScope::from_scope(
-                &UserWorkspaces::teamless_context_resolver_for_test()(ctx),
+                &UserWorkspaces::teamless_context_resolver()(ctx),
             );
             let mut alternate = preferences.get_default_base_model(&scope, ctx).clone();
             alternate.id = "tui-session-override".into();
@@ -1641,7 +1641,7 @@ fn accepted_model_only_changes_the_current_session() {
         let (first_view, _) = add_focus_test_session(&mut app, &fixture, true);
         let (second_view, _) = add_focus_test_session(&mut app, &fixture, false);
         let (profile_default_id, alternate_id) = app.read(|ctx| {
-            let scope = UserWorkspaces::teamless_context_resolver_for_test()(ctx);
+            let scope = UserWorkspaces::teamless_context_resolver()(ctx);
             let preferences = LLMPreferences::as_ref(ctx);
             let profile_default_id = preferences
                 .get_active_profile_base_model(&scope, ctx, None)
@@ -1661,7 +1661,7 @@ fn accepted_model_only_changes_the_current_session() {
         });
 
         app.read(|ctx| {
-            let scope = UserWorkspaces::teamless_context_resolver_for_test()(ctx);
+            let scope = UserWorkspaces::teamless_context_resolver()(ctx);
             let preferences = LLMPreferences::as_ref(ctx);
             let first_surface_id = first_view.as_ref(ctx).terminal_surface_id;
             let second_surface_id = second_view.as_ref(ctx).terminal_surface_id;
@@ -1697,7 +1697,7 @@ fn model_menu_labels_the_profile_default_model() {
         });
 
         view.read(&app, |view, ctx| {
-            let scope = UserWorkspaces::teamless_context_resolver_for_test()(ctx);
+            let scope = UserWorkspaces::teamless_context_resolver()(ctx);
             let default_name = LLMPreferences::as_ref(ctx)
                 .get_active_profile_base_model(&scope, ctx, Some(view.terminal_surface_id))
                 .display_name
@@ -2623,7 +2623,7 @@ fn footer_model_label_is_a_bounded_click_target() {
         });
 
         let model_name = view.read(&app, |view, ctx| {
-            let scope = UserWorkspaces::teamless_context_resolver_for_test()(ctx);
+            let scope = UserWorkspaces::teamless_context_resolver()(ctx);
             LLMPreferences::as_ref(ctx)
                 .get_active_base_model(&scope, ctx, Some(view.terminal_surface_id))
                 .display_name

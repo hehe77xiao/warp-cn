@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use crate::workspaces::user_workspaces::TeamContext;
 
 use uuid::Uuid;
 use warp_core::features::FeatureFlag;
@@ -8,8 +9,14 @@ use warpui::elements::{
 };
 use warpui::fonts::{Properties, Weight};
 use warpui::{
-    AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
-    WeakViewHandle,
+    AppContext,
+    Element,
+    Entity,
+    SingletonEntity,
+    TypedActionView,
+    View,
+    ViewContext,
+    ViewHandle,
 };
 
 use crate::ai::blocklist::BlocklistAIPermissions;
@@ -26,7 +33,7 @@ use crate::cloud_object::model::generic_string_model::StringModel;
 use crate::settings::AISettings;
 use crate::ui_components::icons::Icon;
 use crate::view_components::action_button::{ActionButton, ButtonSize, SecondaryTheme};
-use crate::{TemplatableMCPServerManager, UserWorkspaces};
+use crate::TemplatableMCPServerManager;
 
 #[derive(Debug, Clone)]
 pub enum ExecutionProfileViewAction {
@@ -39,13 +46,11 @@ pub enum ExecutionProfileViewEvent {
 
 pub struct ExecutionProfileView {
     profile_id: ExecutionProfileId,
-    self_handle: WeakViewHandle<Self>,
     edit_button: ViewHandle<ActionButton>,
 }
 
 impl ExecutionProfileView {
     pub fn new(profile_id: ExecutionProfileId, ctx: &mut ViewContext<Self>) -> Self {
-        let self_handle = ctx.handle();
         ctx.subscribe_to_model(&AIExecutionProfilesModel::handle(ctx), |me, _, event, ctx| {
             if matches!(event, AIExecutionProfilesModelEvent::ProfileUpdated(profile_id) if profile_id == &me.profile_id) {
                 ctx.notify();
@@ -81,7 +86,6 @@ impl ExecutionProfileView {
 
         Self {
             profile_id,
-            self_handle,
             edit_button,
         }
     }
@@ -101,7 +105,7 @@ impl View for ExecutionProfileView {
         let is_any_ai_enabled = AISettings::as_ref(app).is_any_ai_enabled(app);
 
         let permissions = BlocklistAIPermissions::as_ref(app);
-        let scope = UserWorkspaces::as_ref(app).team_context(&self.self_handle, app);
+        let scope = TeamContext::teamless();
         let profile = permissions.permissions_profile_for_id(&self.profile_id, &scope, app);
 
         let llm_preferences = LLMPreferences::as_ref(app);

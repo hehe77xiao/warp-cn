@@ -202,7 +202,7 @@ pub fn register_conversation_list_view_bindings(app: &mut AppContext) {
 
 impl ConversationListView {
     pub fn new(ctx: &mut ViewContext<Self>) -> Self {
-        let team_context_resolver = UserWorkspaces::team_context_resolver(ctx.handle());
+        let team_context_resolver = UserWorkspaces::teamless_context_resolver();
         let view_model = ctx.add_model(move |ctx| {
             ConversationListViewModel::new(team_context_resolver, ctx)
         });

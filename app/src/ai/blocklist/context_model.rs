@@ -254,7 +254,7 @@ impl BlocklistAIContextModel {
             pending_attachments: Default::default(),
             conversation_selection,
             terminal_surface_id,
-            team_context_resolver: UserWorkspaces::teamless_context_resolver_for_test(),
+            team_context_resolver: UserWorkspaces::teamless_context_resolver(),
             pending_inline_diff_hunk_attachments: Default::default(),
             pending_document_id: None,
             auto_attached_agent_view_user_block_ids: Vec::new(),
