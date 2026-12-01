@@ -1,5 +1,3 @@
-use std::cell::Cell;
-use std::rc::Rc;
 use std::time::Duration;
 
 use cloud_object_models::Workflow;
@@ -384,43 +382,6 @@ fn test_current_workspace_billing_metadata_uses_selected_teamless_workspace() {
 }
 
 #[test]
-fn test_window_team_assignment_inherits_from_source_or_default_team() {
-    let first_team = team_for_test();
-    let mut second_team = team_for_test();
-    second_team.uid = 456.into();
-    let mut workspace = workspace_for_test(&first_team);
-    workspace.teams.push(second_team.clone());
-
-    App::test((), |mut app| async move {
-        initialize_window_team_test_app(&mut app, vec![workspace]);
-
-        let source_window_id = WindowId::new();
-        let inherited_window_id = WindowId::new();
-        let fallback_window_id = WindowId::new();
-        UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
-            user_workspaces.set_team_for_window(source_window_id, second_team.uid, ctx);
-            let inherited_team_uid =
-                user_workspaces.inherited_or_default_team_uid(Some(source_window_id));
-            let fallback_team_uid = user_workspaces.inherited_or_default_team_uid(None);
-            user_workspaces.register_window(inherited_window_id, inherited_team_uid, ctx);
-            user_workspaces.register_window(fallback_window_id, fallback_team_uid, ctx);
-        });
-
-        app.read(|ctx| {
-            let user_workspaces = UserWorkspaces::as_ref(ctx);
-            assert_eq!(
-                user_workspaces.team_uid_for_window(inherited_window_id),
-                Some(second_team.uid)
-            );
-            assert_eq!(
-                user_workspaces.team_uid_for_window(fallback_window_id),
-                Some(first_team.uid)
-            );
-        });
-    })
-}
-
-#[test]
 fn warp_agent_cli_upgrade_link_is_channel_aware_and_user_bound() {
     let user_uid = UserUid::new("user-123");
 
@@ -442,98 +403,6 @@ fn warp_agent_cli_upgrade_link_uses_channel_aware_fallback_without_a_user() {
             ChannelState::server_root_url().trim_end_matches('/'),
         )
     );
-}
-
-#[test]
-fn test_every_departed_team_window_falls_back_when_team_is_removed() {
-    let first_team = team_for_test();
-    let mut removed_team = team_for_test();
-    removed_team.uid = 456.into();
-    let mut workspace = workspace_for_test(&first_team);
-    workspace.teams.push(removed_team.clone());
-
-    App::test((), |mut app| async move {
-        initialize_window_team_test_app(&mut app, vec![workspace.clone()]);
-        let first_removed_team_window = WindowId::new();
-        let second_removed_team_window = WindowId::new();
-        let existing_fallback_team_window = WindowId::new();
-        UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
-            user_workspaces.set_team_for_window(first_removed_team_window, removed_team.uid, ctx);
-            user_workspaces.set_team_for_window(second_removed_team_window, removed_team.uid, ctx);
-            user_workspaces.set_team_for_window(existing_fallback_team_window, first_team.uid, ctx);
-            workspace.teams.retain(|team| team.uid != removed_team.uid);
-            user_workspaces.update_workspaces(vec![workspace], ctx);
-        });
-
-        app.read(|ctx| {
-            let user_workspaces = UserWorkspaces::as_ref(ctx);
-            assert_eq!(
-                user_workspaces.team_uid_for_window(first_removed_team_window),
-                Some(first_team.uid)
-            );
-            assert_eq!(
-                user_workspaces.team_uid_for_window(second_removed_team_window),
-                Some(first_team.uid)
-            );
-            assert_eq!(
-                user_workspaces.team_uid_for_window(existing_fallback_team_window),
-                Some(first_team.uid)
-            );
-        });
-    })
-}
-
-#[test]
-fn test_every_departed_team_window_becomes_teamless_without_remaining_memberships() {
-    let removed_team = team_for_test();
-    let mut workspace = workspace_for_test(&removed_team);
-
-    App::test((), |mut app| async move {
-        initialize_window_team_test_app(&mut app, vec![workspace.clone()]);
-
-        let first_window = WindowId::new();
-        let second_window = WindowId::new();
-        UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
-            user_workspaces.set_team_for_window(first_window, removed_team.uid, ctx);
-            user_workspaces.set_team_for_window(second_window, removed_team.uid, ctx);
-            workspace.teams.clear();
-            user_workspaces.update_workspaces(vec![workspace], ctx);
-        });
-
-        app.read(|ctx| {
-            let user_workspaces = UserWorkspaces::as_ref(ctx);
-            assert_eq!(user_workspaces.team_uid_for_window(first_window), None);
-            assert_eq!(user_workspaces.team_uid_for_window(second_window), None);
-        });
-    })
-}
-
-#[test]
-fn test_window_team_assignment_reconciles_when_current_workspace_changes() {
-    let first_team = team_for_test();
-    let first_workspace = workspace_for_test(&first_team);
-    let mut second_team = team_for_test();
-    second_team.uid = 456.into();
-    let mut second_workspace = workspace_for_test(&second_team);
-    second_workspace.uid = "workspace_uid987654321".to_string().into();
-    let second_workspace_uid = second_workspace.uid;
-
-    App::test((), |mut app| async move {
-        initialize_window_team_test_app(&mut app, vec![first_workspace, second_workspace]);
-
-        let window_id = WindowId::new();
-        UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
-            user_workspaces.register_window(window_id, None, ctx);
-            user_workspaces.set_current_workspace_uid(second_workspace_uid, ctx);
-        });
-
-        app.read(|ctx| {
-            assert_eq!(
-                UserWorkspaces::as_ref(ctx).team_uid_for_window(window_id),
-                Some(second_team.uid)
-            );
-        });
-    })
 }
 
 #[derive(Default)]
@@ -561,191 +430,6 @@ fn create_test_window(app: &mut App) -> (WindowId, ViewHandle<TeamContextTestVie
     app.add_window(WindowStyle::NotStealFocus, |_| TeamContextTestView)
 }
 
-fn two_teams() -> (Team, Team) {
-    let team_a = team_for_test();
-    let mut team_b = team_for_test();
-    team_b.uid = 456.into();
-    team_b.name = "team-b".to_string();
-    (team_a, team_b)
-}
-
-#[test]
-fn test_team_context_for_operation_resolves_each_windows_own_team() {
-    let (team_a, team_b) = two_teams();
-    let mut workspace = workspace_for_test(&team_a);
-    workspace.teams.push(team_b.clone());
-
-    App::test((), |mut app| async move {
-        initialize_window_team_test_app(&mut app, vec![workspace]);
-
-        let (window_a, view_a) = create_test_window(&mut app);
-        let (window_b, view_b) = create_test_window(&mut app);
-        UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
-            user_workspaces.set_team_for_window(window_a, team_a.uid, ctx);
-            user_workspaces.set_team_for_window(window_b, team_b.uid, ctx);
-        });
-
-        let context_a = view_a.update(&mut app, |_, ctx| {
-            UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx)
-        });
-        let context_b = view_b.update(&mut app, |_, ctx| {
-            UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx)
-        });
-
-        assert_eq!(
-            context_a.team_uid(),
-            Some(team_a.uid),
-            "the view in window A should mint a context resolving to team A"
-        );
-        assert_eq!(
-            context_b.team_uid(),
-            Some(team_b.uid),
-            "the view in window B should mint a context resolving to team B"
-        );
-    })
-}
-
-/// A window only changes teams by reconciling away from a team that left the workspace, so
-/// that is also the only way to observe a captured context and a live render diverging.
-#[test]
-fn test_window_team_reconciliation_moves_rendering_but_not_a_captured_context() {
-    let (team_a, team_b) = two_teams();
-    let mut workspace = workspace_for_test(&team_a);
-    workspace.teams.push(team_b.clone());
-
-    App::test((), |mut app| async move {
-        initialize_window_team_test_app(&mut app, vec![workspace]);
-
-        let (window_id, view) = create_test_window(&mut app);
-        let weak_view = view.downgrade();
-        UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
-            user_workspaces.set_team_for_window(window_id, team_a.uid, ctx);
-        });
-
-        let context_a = view.update(&mut app, |_, ctx| {
-            UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx)
-        });
-
-        app.read(|ctx| {
-            assert_eq!(
-                UserWorkspaces::as_ref(ctx)
-                    .team_context(&weak_view, ctx)
-                    .team_uid(),
-                Some(team_a.uid),
-            );
-        });
-
-        UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
-            user_workspaces.update_workspaces(vec![workspace_for_test(&team_b)], ctx);
-        });
-
-        app.read(|ctx| {
-            assert_eq!(
-                UserWorkspaces::as_ref(ctx)
-                    .team_context(&weak_view, ctx)
-                    .team_uid(),
-                Some(team_b.uid),
-                "a freshly resolved render context should follow the window to team B"
-            );
-        });
-        assert_eq!(
-            context_a.team_uid(),
-            Some(team_a.uid),
-            "a context captured for team A should keep pointing at team A rather than follow \
-             the window onto team B"
-        );
-    })
-}
-
-fn team_named(uid: i64, name: &str) -> Team {
-    let mut team = team_for_test();
-    team.uid = uid.into();
-    team.name = name.to_owned();
-    team
-}
-
-/// Two teams in workspace order, so a test can tell the default apart from a chosen team.
-fn platform_and_security() -> (Team, Team, Workspace) {
-    let platform = team_named(123, "Platform");
-    let security = team_named(456, "Security");
-    let mut workspace = workspace_for_test(&platform);
-    workspace.teams.push(security.clone());
-    (platform, security, workspace)
-}
-
-#[test]
-fn switching_a_window_to_a_team_overwrites_and_announces_it() {
-    let (platform, security, workspace) = platform_and_security();
-
-    App::test((), |mut app| async move {
-        initialize_window_team_test_app(&mut app, vec![workspace]);
-
-        let window_id = WindowId::new();
-        let changes = Rc::new(Cell::new(0));
-        let changes_for_subscription = changes.clone();
-        app.update(|ctx| {
-            ctx.subscribe_to_model(&UserWorkspaces::handle(ctx), move |_, event, _| {
-                if matches!(event, UserWorkspacesEvent::WindowTeamChanged { .. }) {
-                    changes_for_subscription.set(changes_for_subscription.get() + 1);
-                }
-            });
-        });
-
-        UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
-            user_workspaces.register_window(window_id, Some(platform.uid), ctx);
-        });
-        let changes_after_register = changes.get();
-
-        UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
-            user_workspaces.switch_window_to_team(window_id, security.uid, ctx);
-        });
-
-        app.read(|ctx| {
-            assert_eq!(
-                UserWorkspaces::as_ref(ctx).team_uid_for_window(window_id),
-                Some(security.uid),
-                "switching must overwrite, unlike the insert-only registration paths"
-            );
-        });
-        assert_eq!(
-            changes.get(),
-            changes_after_register + 1,
-            "the switch must announce itself so scoped consumers resync"
-        );
-    })
-}
-
-#[test]
-fn switching_a_window_to_its_current_team_announces_nothing() {
-    let team = team_for_test();
-    let workspace = workspace_for_test(&team);
-
-    App::test((), |mut app| async move {
-        initialize_window_team_test_app(&mut app, vec![workspace]);
-
-        let window_id = WindowId::new();
-        UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
-            user_workspaces.register_window(window_id, Some(team.uid), ctx);
-        });
-
-        let changes = Rc::new(Cell::new(0));
-        let changes_for_subscription = changes.clone();
-        app.update(|ctx| {
-            ctx.subscribe_to_model(&UserWorkspaces::handle(ctx), move |_, event, _| {
-                if matches!(event, UserWorkspacesEvent::WindowTeamChanged { .. }) {
-                    changes_for_subscription.set(changes_for_subscription.get() + 1);
-                }
-            });
-        });
-
-        UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
-            user_workspaces.switch_window_to_team(window_id, team.uid, ctx);
-        });
-
-        assert_eq!(changes.get(), 0);
-    })
-}
-
 #[test]
 fn test_team_contexts_represent_a_registered_teamless_window() {
     App::test((), |mut app| async move {
@@ -753,7 +437,7 @@ fn test_team_contexts_represent_a_registered_teamless_window() {
 
         let (window_id, view) = create_test_window(&mut app);
         UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
-            user_workspaces.register_window(window_id, None, ctx);
+            user_workspaces.register_window(window_id, ctx);
         });
 
         let context = view.update(&mut app, |_, ctx| {
@@ -765,39 +449,6 @@ fn test_team_contexts_represent_a_registered_teamless_window() {
         app.read(|ctx| {
             let context = UserWorkspaces::as_ref(ctx).team_context(&weak_view, ctx);
             assert_eq!(context.team_uid(), None);
-        });
-    })
-}
-#[test]
-fn test_unassigned_window_is_initialized_after_workspace_metadata_loads() {
-    let team = team_for_test();
-    let workspace = workspace_for_test(&team);
-    let workspace_uid = workspace.uid;
-
-    App::test((), |mut app| async move {
-        initialize_window_team_test_app(&mut app, vec![]);
-
-        let window_id = WindowId::new();
-        UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
-            user_workspaces.register_window(window_id, None, ctx);
-        });
-        app.read(|ctx| {
-            assert_eq!(
-                UserWorkspaces::as_ref(ctx).team_uid_for_window(window_id),
-                None
-            );
-        });
-
-        UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
-            user_workspaces.update_workspaces(vec![workspace], ctx);
-            user_workspaces.set_current_workspace_uid(workspace_uid, ctx);
-        });
-
-        app.read(|ctx| {
-            assert_eq!(
-                UserWorkspaces::as_ref(ctx).team_uid_for_window(window_id),
-                Some(team.uid)
-            );
         });
     })
 }
@@ -913,79 +564,6 @@ fn test_joining_team_moves_objects() {
 }
 
 #[test]
-fn test_default_host_slug_resolves_each_windows_own_team() {
-    let (mut team_a, mut team_b) = two_teams();
-    team_a.settings.default_host_slug = Some("host-a".to_string());
-    team_b.settings.default_host_slug = Some("host-b".to_string());
-    let mut workspace = workspace_for_test(&team_a);
-    workspace.teams.push(team_b.clone());
-
-    App::test((), |mut app| async move {
-        initialize_window_team_test_app(&mut app, vec![workspace]);
-
-        let (window_a, _view_a) = create_test_window(&mut app);
-        let (window_b, _view_b) = create_test_window(&mut app);
-        UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
-            user_workspaces.set_team_for_window(window_a, team_a.uid, ctx);
-            user_workspaces.set_team_for_window(window_b, team_b.uid, ctx);
-        });
-
-        app.read(|ctx| {
-            let user_workspaces = UserWorkspaces::as_ref(ctx);
-            let scope_a = user_workspaces.team_context_for_window_for_test(window_a);
-            let scope_b = user_workspaces.team_context_for_window_for_test(window_b);
-            assert_eq!(user_workspaces.default_host_slug(&scope_a), Some("host-a"));
-            assert_eq!(user_workspaces.default_host_slug(&scope_b), Some("host-b"));
-        });
-    })
-}
-
-/// Reconciliation can move a window onto a different team, and the default host has to move
-/// with it rather than keep answering for the team the window was on before.
-#[test]
-fn test_default_host_slug_follows_a_window_reconciled_onto_another_team() {
-    let (mut team_a, mut team_b) = two_teams();
-    team_a.settings.default_host_slug = Some("host-a".to_string());
-    team_b.settings.default_host_slug = Some("host-b".to_string());
-    let mut workspace = workspace_for_test(&team_a);
-    workspace.teams.push(team_b.clone());
-
-    App::test((), |mut app| async move {
-        initialize_window_team_test_app(&mut app, vec![workspace]);
-
-        let (window_id, _view) = create_test_window(&mut app);
-        UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
-            user_workspaces.set_team_for_window(window_id, team_a.uid, ctx);
-        });
-
-        app.read(|ctx| {
-            let user_workspaces = UserWorkspaces::as_ref(ctx);
-            assert_eq!(
-                user_workspaces.default_host_slug(
-                    &user_workspaces.team_context_for_window_for_test(window_id)
-                ),
-                Some("host-a")
-            );
-        });
-
-        UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
-            user_workspaces.update_workspaces(vec![workspace_for_test(&team_b)], ctx);
-        });
-
-        app.read(|ctx| {
-            let user_workspaces = UserWorkspaces::as_ref(ctx);
-            assert_eq!(
-                user_workspaces.default_host_slug(
-                    &user_workspaces.team_context_for_window_for_test(window_id)
-                ),
-                Some("host-b"),
-                "the window reconciled onto team B, so its default host applies now"
-            );
-        });
-    })
-}
-
-#[test]
 fn test_default_host_slug_reads_workspace_settings_for_a_teamless_user() {
     let mut workspace = workspace_for_test(&team_for_test());
     workspace.teams.clear();
@@ -996,7 +574,7 @@ fn test_default_host_slug_reads_workspace_settings_for_a_teamless_user() {
 
         let (window_id, _view) = create_test_window(&mut app);
         UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
-            user_workspaces.register_window(window_id, None, ctx);
+            user_workspaces.register_window(window_id, ctx);
         });
 
         app.read(|ctx| {

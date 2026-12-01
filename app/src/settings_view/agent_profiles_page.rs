@@ -992,9 +992,8 @@ impl AgentProfilesPageView {
 
     fn initial_context_window_value(app: &AppContext) -> u32 {
         Self::current_context_window_display_value(app).unwrap_or_else(|| {
-            let team_uid = UserWorkspaces::as_ref(app).inherited_or_default_team_uid(None);
             LLMPreferences::as_ref(app)
-                .get_active_base_model_for_team_uid(team_uid, app, None)
+                .get_active_base_model_for_team_uid(None, app, None)
                 .context_window
                 .default_max
         })

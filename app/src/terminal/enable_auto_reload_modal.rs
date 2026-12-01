@@ -389,29 +389,12 @@ impl warpui::TypedActionView for EnableAutoReloadModalBody {
                 ctx.emit(EnableAutoReloadModalBodyEvent::Close);
             }
             Action::Enable => {
-                let workspaces = UserWorkspaces::as_ref(ctx);
-                let Some(team_uid) = workspaces.team_uid_for_window(ctx.window_id()) else {
-                    ctx.emit(EnableAutoReloadModalBodyEvent::ShowToast {
-                        message: "Oops, something went wrong; your team's data could not be found."
-                            .to_string(),
-                        flavor: ToastFlavor::Error,
-                    });
-                    return;
-                };
-
-                // Set loading state before making the API call
-                self.update_workspace_settings_loading = true;
-                ctx.notify();
-
-                UserWorkspaces::handle(ctx).update(ctx, move |user_workspaces, ctx| {
-                    user_workspaces.update_addon_credits_settings(
-                        team_uid,
-                        Some(true),
-                        // TODO: consider allowing user to set max monthly spend too in this modal
-                        None,
-                        Some(self.addon_credits_options[self.selected_denomination_index].credits),
-                        ctx,
-                    );
+                // Add-on credits are a team-scoped purchase and no window here belongs to a
+                // team, so there is never a subject for the settings update.
+                ctx.emit(EnableAutoReloadModalBodyEvent::ShowToast {
+                    message: "Oops, something went wrong; your team's data could not be found."
+                        .to_string(),
+                    flavor: ToastFlavor::Error,
                 });
             }
         }

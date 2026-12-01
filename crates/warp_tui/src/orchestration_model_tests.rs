@@ -1,10 +1,9 @@
 use warp::tui_export::{
     AIConversationId, AmbientAgentTaskId, BlocklistAIHistoryModel, CloudAgentStartupBlocker,
     CloudAgentStartupFailure, CloudAgentStartupIssue, ConversationStatus, Harness,
-    OrchestrationEventStreamerEvent, RenderableAIError, RequestTeamScope, StartAgentExecutionMode,
-    StartAgentExecutor, StartAgentExecutorEvent, StartAgentOutcome, StartAgentRequest,
-    TEAM_CHANGED_DURING_CHILD_LAUNCH_ERROR, UserWorkspaces,
-    register_tui_session_view_test_singletons, set_tui_workspace_teams_for_test,
+    OrchestrationEventStreamerEvent, RenderableAIError, RequestTeamScope,
+    StartAgentExecutionMode, StartAgentExecutor, StartAgentExecutorEvent, StartAgentOutcome,
+    StartAgentRequest, UserWorkspaces, register_tui_session_view_test_singletons,
 };
 use warp_core::features::FeatureFlag;
 use warpui::platform::WindowStyle;
@@ -34,84 +33,6 @@ struct CapturedRemoteDispatch {
 
 impl Entity for CapturedRemoteDispatch {
     type Event = ();
-}
-
-#[test]
-fn local_dispatch_fails_after_window_team_change() {
-    App::test((), |mut app| async move {
-        let fixture = orchestration_fixture_with_session_materialization(&mut app, false);
-        let parent_session_id = add_dispatching_session(&mut app, &fixture, true);
-        let parent_conversation_id = read_active_conversation_id(&app, parent_session_id);
-        let team_a_uid = 7.into();
-        let team_b_uid = 8.into();
-        app.update(|ctx| {
-            set_tui_workspace_teams_for_test(
-                vec![
-                    (team_a_uid, "team-a".to_string()),
-                    (team_b_uid, "team-b".to_string()),
-                ],
-                ctx,
-            );
-            UserWorkspaces::handle(ctx).update(ctx, |workspaces, ctx| {
-                workspaces.set_team_for_window(fixture.window_id, team_a_uid, ctx);
-            });
-        });
-        let request_team_scope = app.read(|ctx| {
-            RequestTeamScope::from_scope(
-                &UserWorkspaces::as_ref(ctx).team_context_for_window(fixture.window_id),
-            )
-        });
-        let (dispatch_tx, dispatch_rx) = async_channel::bounded(1);
-        let orchestration = app.read(TuiOrchestrationModel::handle);
-        app.update(|ctx| {
-            ctx.subscribe_to_model(&orchestration, move |_, event, _| {
-                if let super::TuiOrchestrationEvent::CreateLocalChildSession { .. } = event {
-                    dispatch_tx.try_send(()).unwrap();
-                }
-            });
-            UserWorkspaces::handle(ctx).update(ctx, |workspaces, ctx| {
-                workspaces.switch_window_to_team(fixture.window_id, team_b_uid, ctx);
-            });
-            orchestration.update(ctx, |model, ctx| {
-                model.dispatch_create_agent(
-                    parent_session_id,
-                    StartAgentRequest {
-                        id: Default::default(),
-                        name: "local-child".to_string(),
-                        prompt: "work".to_string(),
-                        execution_mode: StartAgentExecutionMode::Local {
-                            harness_type: Some("claude".to_string()),
-                            model_id: None,
-                        },
-                        lifecycle_subscription: None,
-                        parent_conversation_id,
-                        parent_run_id: Some("parent-run".to_string()),
-                        request_team_scope,
-                    },
-                    None,
-                    ctx,
-                );
-            });
-        });
-
-        assert!(dispatch_rx.try_recv().is_err());
-        app.read(|ctx| {
-            let history = BlocklistAIHistoryModel::as_ref(ctx);
-            let [child_conversation_id] =
-                history.child_conversation_ids_of(&parent_conversation_id)
-            else {
-                panic!("expected one failed child conversation");
-            };
-            let child = history
-                .conversation(child_conversation_id)
-                .expect("failed child conversation should exist");
-            assert_eq!(child.status(), &ConversationStatus::Error);
-            assert_eq!(
-                child.status_error_message().as_deref(),
-                Some(TEAM_CHANGED_DURING_CHILD_LAUNCH_ERROR)
-            );
-        });
-    });
 }
 fn remote_request(parent_conversation_id: AIConversationId) -> StartAgentRequest {
     StartAgentRequest {
@@ -375,18 +296,9 @@ fn remote_dispatch_uses_captured_scope_and_auth_secret() {
         let fixture = orchestration_fixture(&mut app);
         let parent_session_id = add_dispatching_session(&mut app, &fixture, true);
         let parent_conversation_id = read_active_conversation_id(&app, parent_session_id);
-        app.update(|ctx| {
-            set_tui_workspace_teams_for_test(vec![(7.into(), "team-a".to_string())], ctx);
-            UserWorkspaces::handle(ctx).update(ctx, |workspaces, ctx| {
-                workspaces.set_team_for_window(fixture.window_id, 7.into(), ctx);
-            });
-        });
         let mut request = remote_request(parent_conversation_id);
-        let captured_scope = app.read(|ctx| {
-            RequestTeamScope::from_scope(
-                &UserWorkspaces::as_ref(ctx).team_context_for_window(fixture.window_id),
-            )
-        });
+        let captured_scope =
+            RequestTeamScope::from_scope(&UserWorkspaces::teamless_context_for_operation_for_test());
         request.request_team_scope = captured_scope;
         let StartAgentExecutionMode::Remote {
             harness_type,

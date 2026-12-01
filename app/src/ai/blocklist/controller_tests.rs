@@ -991,48 +991,6 @@ fn controller_team_uid(terminal: &ViewHandle<TerminalView>, app: &mut App) -> Op
 }
 
 #[test]
-fn team_context_follows_each_terminals_window() {
-    App::test((), |mut app| async move {
-        initialize_app_for_terminal_view(&mut app);
-        let team_a = team_for_test(123, "team-a");
-        let team_b = team_for_test(456, "team-b");
-        set_current_workspace(
-            &mut app,
-            workspace_for_test(vec![team_a.clone(), team_b.clone()]),
-        );
-
-        let (window_a, terminal_a) = add_window_with_id_and_terminal(&mut app, None);
-        let (window_b, terminal_b) = add_window_with_id_and_terminal(&mut app, None);
-        UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
-            user_workspaces.set_team_for_window(window_a, team_a.uid, ctx);
-            user_workspaces.set_team_for_window(window_b, team_b.uid, ctx);
-        });
-
-        assert_eq!(
-            controller_team_uid(&terminal_a, &mut app),
-            Some(team_a.uid),
-            "the blocklist in window A is scoped to team A"
-        );
-        assert_eq!(
-            controller_team_uid(&terminal_b, &mut app),
-            Some(team_b.uid),
-            "the blocklist in window B is scoped to team B, concurrently with A"
-        );
-
-        let terminal_a_id = terminal_a.id();
-        app.update(|ctx| {
-            ctx.transfer_view_tree_to_window(terminal_a_id, window_a, window_b);
-        });
-
-        assert_eq!(
-            controller_team_uid(&terminal_a, &mut app),
-            Some(team_b.uid),
-            "after the transfer the blocklist is scoped to the destination window's team"
-        );
-    });
-}
-
-#[test]
 fn team_context_has_no_team_when_the_window_has_none() {
     App::test((), |mut app| async move {
         initialize_app_for_terminal_view(&mut app);
@@ -1041,7 +999,7 @@ fn team_context_has_no_team_when_the_window_has_none() {
 
         let (window_id, terminal) = add_window_with_id_and_terminal(&mut app, None);
         UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
-            user_workspaces.register_window(window_id, None, ctx);
+            user_workspaces.register_window(window_id, ctx);
         });
 
         assert_eq!(

@@ -89,7 +89,7 @@ use crate::view_components::{DismissibleToast, FilterableDropdown};
 use crate::workspace::{
     ForkedConversationDestination, RestoreConversationLayout, ToastStack, WorkspaceAction,
 };
-use crate::workspaces::user_workspaces::{UserWorkspaces, UserWorkspacesEvent};
+use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::{AgentModeEntrypoint, send_telemetry_from_ctx};
 
 lazy_static! {
@@ -216,19 +216,6 @@ impl AgentManagementView {
             &AgentConversationsModel::handle(ctx),
             Self::handle_agent_management_model_event,
         );
-        ctx.subscribe_to_model(&UserWorkspaces::handle(ctx), |me, _, event, ctx| {
-            if matches!(
-                event,
-                UserWorkspacesEvent::WindowTeamChanged { window_id }
-                    if *window_id == ctx.window_id()
-            ) {
-                me.trigger_filter_fetch(ctx);
-                me.update_creator_dropdown(ctx);
-                me.update_environment_dropdown(ctx);
-                me.get_tasks_from_model(ctx);
-            }
-        });
-
         ctx.subscribe_to_model(
             &HarnessAvailabilityModel::handle(ctx),
             |me, _, _event, ctx| {

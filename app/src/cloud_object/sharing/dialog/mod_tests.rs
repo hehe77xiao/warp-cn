@@ -11,48 +11,16 @@ use crate::server::ids::{ClientId, ServerId, SyncId};
 use crate::test_util::terminal::{
     add_window_with_id_and_terminal, initialize_app_for_terminal_view,
 };
-use crate::workspaces::team::{Team, TeamVisibility};
 use crate::workspaces::user_profiles::UserProfiles;
 use crate::workspaces::user_workspaces::UserWorkspaces;
-use crate::workspaces::workspace::{
-    EnforceableSetting, TeamLinkSharingSettings, TeamSettings, Workspace, WorkspaceSettings,
-};
+use crate::workspaces::workspace::{Workspace, WorkspaceSettings};
 
-fn team_with_link_sharing(uid: i64, name: &str, permitted: bool) -> Team {
-    let permission = EnforceableSetting {
-        value: permitted,
-        is_enforced_by_workspace: false,
-    };
-    Team {
-        uid: uid.into(),
-        name: name.to_string(),
-        color: None,
-        invite_link: None,
-        members: vec![],
-        pending_email_invites: vec![],
-        invite_link_domain_restrictions: vec![],
-        billing_metadata: Default::default(),
-        stripe_customer_id: None,
-        settings: TeamSettings {
-            link_sharing: TeamLinkSharingSettings {
-                anyone_with_link_sharing_enabled: permission.clone(),
-                direct_link_sharing_enabled: permission,
-            },
-            ..Default::default()
-        },
-        feature_model_choice: Default::default(),
-        is_eligible_for_discovery: false,
-        has_billing_history: false,
-        visibility: TeamVisibility::Open,
-    }
-}
-
-fn install_workspace_with_teams(app: &mut App, teams: Vec<Team>) {
+fn install_workspace(app: &mut App) {
     let workspace = Workspace {
         uid: "workspace_uid123456789".to_string().into(),
         name: "test".to_string(),
         stripe_customer_id: None,
-        teams,
+        teams: vec![],
         open_teams: vec![],
         billing_metadata: Default::default(),
         bonus_grants_purchased_this_month: Default::default(),
@@ -123,21 +91,12 @@ fn set_link_permissions(
     });
 }
 
-fn assert_set_link_permissions_dispatch(
-    permitted: bool,
-    access_level: Option<SharingAccessLevel>,
-    expected: bool,
-) {
+fn assert_set_link_permissions_dispatch(access_level: Option<SharingAccessLevel>) {
     App::test((), |mut app| async move {
         initialize_app_for_drive_object_dialog(&mut app);
 
         let (window_id, _terminal) = add_window_with_id_and_terminal(&mut app, None);
-        let team = team_with_link_sharing(123, "team", permitted);
-        install_workspace_with_teams(&mut app, vec![team.clone()]);
-
-        UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
-            user_workspaces.set_team_for_window(window_id, team.uid, ctx);
-        });
+        install_workspace(&mut app);
 
         let object_uid = add_shareable_object(&mut app);
         let dialog = app.add_typed_action_view(window_id, |ctx| {
@@ -145,19 +104,16 @@ fn assert_set_link_permissions_dispatch(
         });
 
         set_link_permissions(&dialog, access_level, &mut app);
-        assert_eq!(
-            permissions_change_reached_object(&app, object_uid),
-            expected
-        );
+        assert!(permissions_change_reached_object(&app, object_uid));
     });
 }
 
 #[test]
-fn set_link_permissions_allows_revocation_under_a_forbidding_team() {
-    assert_set_link_permissions_dispatch(false, None, true);
+fn set_link_permissions_revokes_link_access() {
+    assert_set_link_permissions_dispatch(None);
 }
 
 #[test]
-fn set_link_permissions_grants_under_a_permitting_team() {
-    assert_set_link_permissions_dispatch(true, Some(SharingAccessLevel::View), true);
+fn set_link_permissions_grants_link_access() {
+    assert_set_link_permissions_dispatch(Some(SharingAccessLevel::View));
 }

@@ -43,7 +43,7 @@ use warp::tui_export::{
     TuiOnboardingMarker, TuiOnboardingMarkers, TuiOnboardingMarkersEvent,
     TuiSlashCommandDataSource, TuiSlashCommandDataSourceArgs, TuiUpArrowHistoryItemKind,
     TuiUserInfoManager, TuiUserInfoManagerEvent, TuiZeroStateDataSource, UserTakeOverReason,
-    UserWorkspaces, UserWorkspacesEvent, WAKEUP_THROTTLE_PERIOD, WarpConfig, WarpConfigUpdateEvent,
+    UserWorkspaces, WAKEUP_THROTTLE_PERIOD, WarpConfig, WarpConfigUpdateEvent,
     block_context_from_terminal_model, build_slash_command_mixer, detect_possible_git_repo,
     export_conversation_markdown, loaded_subtree_rollup, log_out_tui,
     maybe_build_ai_query_upsert_event, prepare_conversation_block_restoration,
@@ -2161,15 +2161,6 @@ impl TuiTerminalSessionView {
                 event,
                 LLMPreferencesEvent::UpdatedAvailableLLMs
                     | LLMPreferencesEvent::UpdatedActiveAgentModeLLM
-            ) {
-                ctx.notify();
-            }
-        });
-        ctx.subscribe_to_model(&UserWorkspaces::handle(ctx), |_, _, event, ctx| {
-            if matches!(
-                event,
-                UserWorkspacesEvent::WindowTeamChanged { window_id }
-                    if *window_id == ctx.window_id()
             ) {
                 ctx.notify();
             }

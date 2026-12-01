@@ -202,10 +202,9 @@ pub fn register_conversation_list_view_bindings(app: &mut AppContext) {
 
 impl ConversationListView {
     pub fn new(ctx: &mut ViewContext<Self>) -> Self {
-        let window_id = ctx.window_id();
         let team_context_resolver = UserWorkspaces::team_context_resolver(ctx.handle());
         let view_model = ctx.add_model(move |ctx| {
-            ConversationListViewModel::new(window_id, team_context_resolver, ctx)
+            ConversationListViewModel::new(team_context_resolver, ctx)
         });
 
         ctx.subscribe_to_model(&view_model, |me, _, _, ctx| {

@@ -152,24 +152,17 @@ impl UserWorkspaces {
     /// Captures the team selected in a headless frontend's window.
     pub fn team_context_for_window_operation(
         &self,
-        window_id: WindowId,
+        _window_id: WindowId,
     ) -> TeamContextForOperation {
-        TeamContextForOperation {
-            team_uid: self.team_uid_for_window(window_id),
-        }
+        TeamContextForOperation { team_uid: None }
     }
 
     pub(crate) fn team_context<'a, T: Entity>(
         &'a self,
-        view: &WeakViewHandle<T>,
-        app: &AppContext,
+        _view: &WeakViewHandle<T>,
+        _app: &AppContext,
     ) -> TeamContext<'a> {
-        let team_uid = view
-            .window_id(app)
-            .and_then(|window_id| self.team_uid_for_window(window_id))
-            .and_then(|team_uid| self.team_from_uid(team_uid))
-            .map(|team| &team.uid);
-        TeamContext { team_uid }
+        TeamContext { team_uid: None }
     }
 
     pub(crate) fn team_context_for_view<T: Entity>(&self, ctx: &ViewContext<T>) -> TeamContext<'_> {
@@ -200,13 +193,8 @@ impl UserWorkspaces {
         TeamContextForOperation { team_uid: None }
     }
 
-    fn team_context_for_window_id(&self, window_id: WindowId) -> TeamContext<'_> {
-        TeamContext {
-            team_uid: self
-                .team_uid_for_window(window_id)
-                .and_then(|team_uid| self.team_from_uid(team_uid))
-                .map(|team| &team.uid),
-        }
+    fn team_context_for_window_id(&self, _window_id: WindowId) -> TeamContext<'_> {
+        TeamContext { team_uid: None }
     }
 
     pub fn team_context_for_window(&self, window_id: WindowId) -> TeamContext<'_> {

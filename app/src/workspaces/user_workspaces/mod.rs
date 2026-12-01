@@ -1,4 +1,3 @@
-use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -107,11 +106,6 @@ pub enum UserWorkspacesEvent {
     TeamsChanged,
     /// Fired when the selected workspace actually changes to a different one.
     CurrentWorkspaceChanged,
-    /// Fired when a single window's team assignment changes. Windows are independent, so
-    /// subscribers that hold per-window state must only react to their own window.
-    WindowTeamChanged {
-        window_id: WindowId,
-    },
     CodebaseContextEnablementChanged,
 }
 
@@ -122,7 +116,6 @@ pub enum UserWorkspacesEvent {
 pub struct UserWorkspaces {
     current_workspace_uid: Tracked<Option<WorkspaceUid>>,
     workspaces: Tracked<Vec<Workspace>>,
-    window_team_uids: HashMap<WindowId, Option<ServerId>>,
     joinable_teams: Vec<DiscoverableTeam>,
     /// The user-level plan terms from the latest workspaces-metadata response; the fallback for
     /// users whose only workspace is the server's placeholder filtered out of `workspaces`.
@@ -186,7 +179,6 @@ impl UserWorkspaces {
         Self {
             current_workspace_uid: cached_workspaces.first().map(|w| w.uid).into(),
             workspaces: cached_workspaces.into(),
-            window_team_uids: Default::default(),
             joinable_teams: Default::default(),
             user_tier: Default::default(),
             team_client,
@@ -236,7 +228,6 @@ impl UserWorkspaces {
         let mut me = Self {
             current_workspace_uid: current_workspace_uid.into(),
             workspaces: cached_workspaces.into(),
-            window_team_uids: Default::default(),
             joinable_teams: Default::default(),
             user_tier: Default::default(),
             team_client,
@@ -304,17 +295,9 @@ impl UserWorkspaces {
         self.team_from_uid(team_uid).is_some()
     }
 
-    pub fn register_window(
-        &mut self,
-        window_id: WindowId,
-        team_uid: Option<ServerId>,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        let previous_team_uid = self.team_uid_for_window(window_id);
-        self.window_team_uids.entry(window_id).or_insert(team_uid);
-        if self.team_uid_for_window(window_id) != previous_team_uid {
-            ctx.emit(UserWorkspacesEvent::WindowTeamChanged { window_id });
-        }
+    /// Records that a window exists. The notify is what subscribers that cache
+    /// per-window state wait on when a new window appears.
+    pub fn register_window(&mut self, _window_id: WindowId, ctx: &mut ModelContext<Self>) {
         ctx.notify();
     }
 
@@ -327,84 +310,6 @@ impl UserWorkspaces {
         ctx.emit(UserWorkspacesEvent::FetchDiscoveryOptionsSuccess(options));
         ctx.notify();
     }
-    pub fn inherited_or_default_team_uid(
-        &self,
-        source_window_id: Option<WindowId>,
-    ) -> Option<ServerId> {
-        source_window_id
-            .and_then(|source_window_id| self.team_uid_for_window(source_window_id))
-            .or_else(|| {
-                self.current_workspace()
-                    .and_then(|workspace| workspace.teams.first())
-                    .map(|team| team.uid)
-            })
-    }
-
-    pub fn set_team_for_window(
-        &mut self,
-        window_id: WindowId,
-        team_uid: ServerId,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        let window_team_uid = self.window_team_uids.entry(window_id).or_default();
-        if window_team_uid.is_none() {
-            *window_team_uid = Some(team_uid);
-            ctx.emit(UserWorkspacesEvent::WindowTeamChanged { window_id });
-            ctx.notify();
-        }
-    }
-
-    pub fn team_uid_for_window(&self, window_id: WindowId) -> Option<ServerId> {
-        self.window_team_uids.get(&window_id).copied().flatten()
-    }
-
-    pub fn switch_window_to_team(
-        &mut self,
-        window_id: WindowId,
-        team_uid: ServerId,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        if self.team_uid_for_window(window_id) == Some(team_uid) {
-            return;
-        }
-        self.window_team_uids.insert(window_id, Some(team_uid));
-        ctx.emit(UserWorkspacesEvent::WindowTeamChanged { window_id });
-        ctx.notify();
-    }
-
-    /// Returns the windows whose team assignment changed.
-    #[must_use]
-    fn reconcile_window_team_assignments(&mut self) -> Vec<WindowId> {
-        let team_uids = self
-            .current_workspace()
-            .map(|workspace| {
-                workspace
-                    .teams
-                    .iter()
-                    .map(|team| team.uid)
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
-        let fallback_team_uid = team_uids.first().copied();
-
-        let mut reassigned_windows = Vec::new();
-        for (window_id, window_team_uid) in self.window_team_uids.iter_mut() {
-            if window_team_uid.is_none_or(|team_uid| !team_uids.contains(&team_uid))
-                && *window_team_uid != fallback_team_uid
-            {
-                *window_team_uid = fallback_team_uid;
-                reassigned_windows.push(*window_id);
-            }
-        }
-        reassigned_windows
-    }
-
-    fn emit_window_team_changed(windows: Vec<WindowId>, ctx: &mut ModelContext<Self>) {
-        for window_id in windows {
-            ctx.emit(UserWorkspacesEvent::WindowTeamChanged { window_id });
-        }
-    }
-
     pub fn team_from_uid_across_all_workspaces(&self, team_uid: ServerId) -> Option<&Team> {
         self.workspaces
             .iter()
@@ -581,9 +486,7 @@ impl UserWorkspaces {
     ) {
         let changed = *self.current_workspace_uid != Some(workspace_uid);
         *self.current_workspace_uid = Some(workspace_uid);
-        let reassigned_windows = self.reconcile_window_team_assignments();
         self.notify_and_emit_teams_changed(ctx);
-        Self::emit_window_team_changed(reassigned_windows, ctx);
         if changed {
             ctx.emit(UserWorkspacesEvent::CurrentWorkspaceChanged);
         }
@@ -669,9 +572,7 @@ impl UserWorkspaces {
 
     pub fn update_workspaces(&mut self, workspaces: Vec<Workspace>, ctx: &mut ModelContext<Self>) {
         *self.workspaces = workspaces;
-        let reassigned_windows = self.reconcile_window_team_assignments();
         self.notify_and_emit_teams_changed(ctx);
-        Self::emit_window_team_changed(reassigned_windows, ctx);
     }
 
     fn notify_and_emit_teams_changed(&self, ctx: &mut ModelContext<Self>) {

@@ -1544,9 +1544,8 @@ fn initial_context_window_display_value(
     profile_data
         .context_window_display_value(app)
         .unwrap_or_else(|| {
-            let team_uid = UserWorkspaces::as_ref(app).inherited_or_default_team_uid(None);
             LLMPreferences::as_ref(app)
-                .get_default_base_model_for_team_uid(team_uid, app)
+                .get_default_base_model_for_team_uid(None, app)
                 .context_window
                 .default_max
         })

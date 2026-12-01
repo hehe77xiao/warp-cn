@@ -205,12 +205,7 @@ impl AuthSecretSelector {
             me.refresh_sidecar(ctx);
         });
         ctx.subscribe_to_model(&UserWorkspaces::handle(ctx), |me, _, event, ctx| {
-            let affects_window = matches!(event, UserWorkspacesEvent::TeamsChanged)
-                || matches!(
-                    event,
-                    UserWorkspacesEvent::WindowTeamChanged { window_id }
-                        if *window_id == ctx.window_id()
-                );
+            let affects_window = matches!(event, UserWorkspacesEvent::TeamsChanged);
             if affects_window {
                 me.handle_team_scope_changed(ctx);
             }

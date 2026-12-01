@@ -1,5 +1,5 @@
 use fuzzy_match::match_indices_case_insensitive;
-use warpui::{AppContext, Entity, ModelContext, ModelHandle, SingletonEntity, WindowId};
+use warpui::{AppContext, Entity, ModelContext, ModelHandle, SingletonEntity};
 
 use crate::ai::agent_conversations_model::{
     AgentConversationEntry, AgentConversationEntryId, AgentConversationsModel,
@@ -7,7 +7,7 @@ use crate::ai::agent_conversations_model::{
     CreatedOnFilter, CreatorFilter, OwnerFilter, SourceFilter, StatusFilter,
 };
 use crate::workspaces::user_workspaces::{
-    TeamContextResolver, UserWorkspaces, UserWorkspacesEvent,
+    TeamContextResolver,
 };
 
 pub struct ConversationListViewModelEvent;
@@ -32,7 +32,6 @@ impl Entity for ConversationListViewModel {
 
 impl ConversationListViewModel {
     pub fn new(
-        window_id: WindowId,
         team_context_resolver: TeamContextResolver,
         ctx: &mut ModelContext<Self>,
     ) -> Self {
@@ -64,17 +63,6 @@ impl ConversationListViewModel {
                 AgentConversationsModelEvent::ConversationArtifactsUpdated { .. } => {}
             }
         });
-        ctx.subscribe_to_model(&UserWorkspaces::handle(ctx), move |me, _, event, ctx| {
-            if matches!(
-                event,
-                UserWorkspacesEvent::WindowTeamChanged {
-                    window_id: changed_window_id
-                } if *changed_window_id == window_id
-            ) {
-                me.refresh_cached_items(ctx);
-            }
-        });
-
         let mut model = Self {
             conversations_model,
             cached_entry_ids: Vec::new(),

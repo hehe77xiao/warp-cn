@@ -79,7 +79,7 @@ impl RootTuiView {
     pub(crate) fn new(ctx: &mut ViewContext<Self>) -> Self {
         let window_id = ctx.window_id();
         UserWorkspaces::handle(ctx).update(ctx, |user_workspaces, ctx| {
-            user_workspaces.register_window(window_id, None, ctx);
+            user_workspaces.register_window(window_id, ctx);
         });
         Self {
             state: RootTuiState::Auth,

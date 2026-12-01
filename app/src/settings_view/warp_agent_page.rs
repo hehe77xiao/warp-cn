@@ -44,7 +44,7 @@ use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::ui_components::switch::{SwitchStateHandle, TooltipConfig};
 use warpui::{
     Action, AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext,
-    ViewHandle, WeakViewHandle, WindowId, id,
+    ViewHandle, WeakViewHandle, id,
 };
 
 use super::ai_shared::{
@@ -568,21 +568,6 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
     );
 }
 
-/// Whether `event` can change the team policy this page renders for `window_id`.
-///
-/// Team-scoped settings follow the window's selected team, so imperative widget state (button
-/// and editor enablement) has to be recomputed both when the teams themselves change and when
-/// this window switches to another team. Other windows' team changes are ignored.
-fn is_team_policy_change_for_window(event: &UserWorkspacesEvent, window_id: WindowId) -> bool {
-    matches!(event, UserWorkspacesEvent::TeamsChanged)
-        || matches!(
-            event,
-            UserWorkspacesEvent::WindowTeamChanged {
-                window_id: changed_window_id,
-            } if *changed_window_id == window_id
-        )
-}
-
 /// Whether `ctx`'s window's team allows its members to use their own provider API keys.
 ///
 /// Exchanges the [`ViewContext`] for a scope rather than a view handle so it is usable both
@@ -686,7 +671,7 @@ impl WarpAgentPageView {
 
         let workspace = UserWorkspaces::handle(ctx);
         ctx.subscribe_to_model(&workspace, |me, _workspace, event, ctx| {
-            if is_team_policy_change_for_window(event, ctx.window_id()) {
+            if matches!(event, UserWorkspacesEvent::TeamsChanged) {
                 me.sync_custom_endpoint_buttons(ctx);
                 ctx.notify();
             }
@@ -5125,7 +5110,7 @@ impl ApiKeysWidget {
                 });
                 let editor_clone = editor.clone();
                 ctx.subscribe_to_model(&workspace_handle, move |_, workspace, event, ctx| {
-                    if is_team_policy_change_for_window(event, ctx.window_id()) {
+                    if matches!(event, UserWorkspacesEvent::TeamsChanged) {
                         let is_any_ai_enabled =
                             AISettings::handle(ctx).as_ref(ctx).is_any_ai_enabled(ctx);
                         let is_byo_enabled = policy::is_byo_api_key_enabled(ctx);
@@ -5318,7 +5303,7 @@ impl ApiKeysWidget {
             chatgpt_disconnect_button.clone(),
         ];
         ctx.subscribe_to_model(&workspace_handle, move |_, workspace, event, ctx| {
-            if is_team_policy_change_for_window(event, ctx.window_id()) {
+            if matches!(event, UserWorkspacesEvent::TeamsChanged) {
                 let is_any_ai_enabled = AISettings::handle(ctx).as_ref(ctx).is_any_ai_enabled(ctx);
                 let is_byo_enabled = policy::is_byo_api_key_enabled(ctx);
                 let member_byo_keys_allowed = member_byo_keys_allowed_for_view(ctx);
@@ -5339,7 +5324,7 @@ impl ApiKeysWidget {
         // that mid-attempt.
         #[cfg(not(target_family = "wasm"))]
         ctx.subscribe_to_model(&workspace_handle, |me, _workspace, event, ctx| {
-            if is_team_policy_change_for_window(event, ctx.window_id())
+            if matches!(event, UserWorkspacesEvent::TeamsChanged)
                 && !member_byo_keys_allowed_for_view(ctx)
             {
                 me.cancel_grok_oauth(ctx);
