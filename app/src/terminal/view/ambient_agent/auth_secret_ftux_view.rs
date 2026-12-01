@@ -6,15 +6,13 @@ use warp_editor::editor::NavigationKey;
 use warp_managed_secrets::client::SecretOwner;
 use warpui::elements::{
     Border, ChildAnchor, ChildView, Clipped, ConstrainedBox, Container, CornerRadius,
-    CrossAxisAlignment, Empty, Expanded, Flex, Hoverable, MainAxisAlignment, MainAxisSize,
+    CrossAxisAlignment, Empty, Expanded, Flex, Hoverable, MainAxisSize,
     MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement as _, ParentOffsetBounds,
     Radius, Stack, Text, Wrap,
 };
 use warpui::fonts::{Properties, Weight};
-use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::{
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
-    WeakViewHandle,
 };
 
 use crate::ai::auth_secret_types::{
@@ -58,7 +56,6 @@ const FIELD_EDITOR_MIN_HEIGHT: f32 = 32.;
 
 const TYPE_DESCRIPTION_FONT_SIZE: f32 = 12.;
 
-const CHECKBOX_SIZE: f32 = 14.;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum AuthSecretFtuxAction {
@@ -70,7 +67,6 @@ pub enum AuthSecretFtuxAction {
     /// Open the harness-specific documentation in a browser.
     LearnMore(&'static str),
     /// Toggle the "Share with team" checkbox on the creation form.
-    ToggleTeamScope,
     /// Toggle the compact-mode harness picker. Ignored when compact mode
     /// is disabled (cloud mode).
     ToggleHarnessMenu,
@@ -119,17 +115,14 @@ struct ValidatedForm {
 }
 
 pub struct AuthSecretFtuxView {
-    view_handle: WeakViewHandle<Self>,
     harness: Harness,
     ftux_dropdown: ViewHandle<AuthSecretFtuxDropdown>,
     name_editor: ViewHandle<EditorView>,
     field_editors: Vec<ViewHandle<EditorView>>,
     creation_state: Option<SecretCreationState>,
     back_button_mouse_state: MouseStateHandle,
-    share_with_team: bool,
     continue_mouse_state: MouseStateHandle,
     learn_more_mouse_state: MouseStateHandle,
-    team_checkbox_mouse_state: MouseStateHandle,
     /// Suppresses the in-dropdown "Skip" item; default `false` (cloud mode
     /// keeps Skip, orchestration modal hides it).
     skip_hidden: bool,
@@ -255,17 +248,14 @@ impl AuthSecretFtuxView {
         });
 
         Self {
-            view_handle: ctx.handle(),
             harness,
             ftux_dropdown,
             name_editor,
             field_editors: Vec::new(),
             creation_state: None,
             back_button_mouse_state: MouseStateHandle::default(),
-            share_with_team: false,
             continue_mouse_state: MouseStateHandle::default(),
             learn_more_mouse_state: MouseStateHandle::default(),
-            team_checkbox_mouse_state: MouseStateHandle::default(),
             skip_hidden: false,
             compact_mode: false,
             harness_picker_mouse_state: MouseStateHandle::default(),
@@ -577,7 +567,6 @@ impl AuthSecretFtuxView {
             editors.push(editor);
         }
         self.field_editors = editors;
-        self.share_with_team = false;
         self.creation_state = Some(SecretCreationState {
             harness,
             secret_type_index: type_index,
@@ -692,27 +681,15 @@ impl AuthSecretFtuxView {
         ctx.notify();
 
         let team_scope = UserWorkspaces::as_ref(ctx).team_context_for_operation(ctx);
-        let owner = self.resolve_secret_owner(ctx);
+        let owner = SecretOwner::CurrentUser;
         HarnessAvailabilityModel::handle(ctx).update(ctx, |model, ctx| {
             model.create_auth_secret(&team_scope, harness, name, value, owner, ctx);
         });
     }
-    fn resolve_secret_owner(&self, ctx: &ViewContext<Self>) -> SecretOwner {
-        if self.share_with_team
-            && let Some(team) = UserWorkspaces::as_ref(ctx).team_for_view(ctx)
-        {
-            return SecretOwner::Team {
-                team_uid: team.uid.uid(),
-            };
-        }
-        SecretOwner::CurrentUser
-    }
-
     fn clear_creation_state(&mut self, ctx: &mut ViewContext<Self>) {
         if self.creation_state.is_some() {
             self.creation_state = None;
-            self.share_with_team = false;
-            self.clear_all_editor_buffers(ctx);
+                self.clear_all_editor_buffers(ctx);
             self.field_editors.clear();
             self.ftux_dropdown.update(ctx, |dropdown, ctx| {
                 dropdown.set_display_label(None, ctx);
@@ -863,51 +840,6 @@ impl AuthSecretFtuxView {
         .finish()
     }
 
-    fn render_scope_checkbox(&self, app: &AppContext) -> Box<dyn Element> {
-        let has_team = UserWorkspaces::as_ref(app)
-            .team_for_view_handle(&self.view_handle, app)
-            .is_some();
-        if !has_team {
-            return Empty::new().finish();
-        }
-
-        let appearance = Appearance::as_ref(app);
-        let zero = Coords::uniform(0.);
-        let checkbox = appearance
-            .ui_builder()
-            .checkbox(self.team_checkbox_mouse_state.clone(), Some(CHECKBOX_SIZE))
-            .with_style(UiComponentStyles {
-                margin: Some(zero),
-                ..Default::default()
-            })
-            .check(self.share_with_team)
-            .build()
-            .on_click(|ctx, _, _| {
-                ctx.dispatch_typed_action(AuthSecretFtuxAction::ToggleTeamScope);
-            })
-            .with_cursor(warpui::platform::Cursor::PointingHand)
-            .finish();
-
-        let theme = appearance.theme();
-        let label_color = internal_colors::text_sub(theme, theme.surface_1());
-        let label = Text::new_inline(
-            "Share with team".to_string(),
-            appearance.ui_font_family(),
-            TYPE_DESCRIPTION_FONT_SIZE,
-        )
-        .with_color(label_color)
-        .finish();
-
-        Flex::row()
-            .with_main_axis_size(MainAxisSize::Max)
-            .with_main_axis_alignment(MainAxisAlignment::End)
-            .with_cross_axis_alignment(CrossAxisAlignment::Center)
-            .with_spacing(6.)
-            .with_child(checkbox)
-            .with_child(label)
-            .finish()
-    }
-
     fn render_creation_form(&self, app: &AppContext) -> Box<dyn Element> {
         let Some(info) = self.current_type_info() else {
             return Empty::new().finish();
@@ -935,8 +867,6 @@ impl AuthSecretFtuxView {
                 column.add_child(self.render_editor_container(editor, app));
             }
         }
-
-        column.add_child(self.render_scope_checkbox(app));
 
         column.finish()
     }
@@ -1074,10 +1004,6 @@ impl TypedActionView for AuthSecretFtuxView {
             AuthSecretFtuxAction::Back => self.clear_creation_state(ctx),
             AuthSecretFtuxAction::LearnMore(url) => {
                 ctx.open_url(url);
-            }
-            AuthSecretFtuxAction::ToggleTeamScope => {
-                self.share_with_team = !self.share_with_team;
-                ctx.notify();
             }
             AuthSecretFtuxAction::ToggleHarnessMenu => self.handle_toggle_harness_menu(ctx),
             AuthSecretFtuxAction::SelectHarness(harness) => {

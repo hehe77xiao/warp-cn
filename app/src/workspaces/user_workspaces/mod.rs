@@ -6,8 +6,7 @@ use warp_core::features::FeatureFlag;
 use warp_core::settings::{ChangeEventReason, Setting};
 use warp_errors::report_error;
 use warpui::{
-    AppContext, Entity, ModelContext, SingletonEntity, Tracked, ViewContext, WeakViewHandle,
-    WindowId,
+    AppContext, Entity, ModelContext, SingletonEntity, Tracked, WindowId,
 };
 
 #[cfg(test)]
@@ -371,24 +370,6 @@ impl UserWorkspaces {
         self.window_team_uids.insert(window_id, Some(team_uid));
         ctx.emit(UserWorkspacesEvent::WindowTeamChanged { window_id });
         ctx.notify();
-    }
-
-    pub fn team_for_window(&self, window_id: WindowId) -> Option<&Team> {
-        self.team_uid_for_window(window_id)
-            .and_then(|team_uid| self.team_from_uid(team_uid))
-    }
-    pub fn team_for_view<T: Entity>(&self, ctx: &ViewContext<T>) -> Option<&Team> {
-        self.team_for_window(ctx.window_id())
-    }
-
-    pub fn team_for_view_handle<T: Entity>(
-        &self,
-        view_handle: &WeakViewHandle<T>,
-        ctx: &AppContext,
-    ) -> Option<&Team> {
-        view_handle
-            .window_id(ctx)
-            .and_then(|window_id| self.team_for_window(window_id))
     }
 
     /// Returns the windows whose team assignment changed.

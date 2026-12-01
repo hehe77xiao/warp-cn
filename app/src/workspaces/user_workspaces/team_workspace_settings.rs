@@ -164,7 +164,11 @@ impl UserWorkspaces {
         view: &WeakViewHandle<T>,
         app: &AppContext,
     ) -> TeamContext<'a> {
-        let team_uid = self.team_for_view_handle(view, app).map(|team| &team.uid);
+        let team_uid = view
+            .window_id(app)
+            .and_then(|window_id| self.team_uid_for_window(window_id))
+            .and_then(|team_uid| self.team_from_uid(team_uid))
+            .map(|team| &team.uid);
         TeamContext { team_uid }
     }
 

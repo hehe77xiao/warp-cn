@@ -39,11 +39,8 @@ const UNASSIGNED_USER_SPEND_LIMIT_PRIMARY_TEXT: &str =
 const WORKSPACE_SPEND_LIMIT_PRIMARY_TEXT: &str = "You've reached this workspace's spend limit";
 
 const ANONYMOUS_USER_REQUEST_LIMIT_ACTION_TEXT: &str = "Sign up for more AI credits";
-const DELINQUENT_DUE_TO_PAYMENT_ISSUE_ACTION_TEXT: &str = "Manage billing";
 const MANAGE_LIMIT_TEXT: &str = "Manage limit";
 const UPGRADE_TEXT: &str = "Upgrade";
-const COMPARE_PLANS_TEXT: &str = "Compare plans";
-const CONTACT_SUPPORT_TEXT: &str = "Contact support";
 const NON_ADMIN_CONTACT_ADMIN_TEXT: &str = ", contact a team admin";
 const NON_ADMIN_CONTACT_WORKSPACE_ADMIN_TEXT: &str = ", contact a workspace admin";
 const NON_ADMIN_ASK_WORKSPACE_ADMIN_TO_INCREASE_LIMIT_TEXT: &str =
@@ -106,7 +103,6 @@ fn enterprise_limit_cta(
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PromptAlertAction {
     SignUpClickedForAnonymousUser,
-    ManageBillingClicked { team_uid: ServerId },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -384,10 +380,6 @@ impl PromptAlertView {
     ) {
         let auth_state = AuthStateProvider::as_ref(app).get();
         let user_email = auth_state.user_email();
-        let current_team = UserWorkspaces::as_ref(app).team_for_view_handle(&self.view_handle, app);
-        let has_admin_permissions = current_team.is_some_and(|team| {
-            team.has_admin_permissions(user_email.as_deref().unwrap_or_default())
-        });
         let current_workspace = UserWorkspaces::as_ref(app).current_workspace();
 
         match state {
@@ -401,23 +393,9 @@ impl PromptAlertView {
                 ));
             }
             PromptAlertState::DelinquentDueToPaymentIssue => {
-                // Check if user is team admin with billing history
-                let has_billing_history = current_team
-                    .map(|team| team.has_billing_history)
-                    .unwrap_or_default();
-                if has_admin_permissions && has_billing_history {
-                    text_fragments.push(FormattedTextFragment::plain_text("  "));
-                    text_fragments.push(FormattedTextFragment::hyperlink_action(
-                        DELINQUENT_DUE_TO_PAYMENT_ISSUE_ACTION_TEXT,
-                        PromptAlertAction::ManageBillingClicked {
-                            team_uid: current_team.map(|team| team.uid).unwrap_or_default(),
-                        },
-                    ));
-                } else {
-                    text_fragments.push(FormattedTextFragment::plain_text(
-                        NON_ADMIN_CONTACT_ADMIN_TEXT,
-                    ));
-                }
+                text_fragments.push(FormattedTextFragment::plain_text(
+                    NON_ADMIN_CONTACT_ADMIN_TEXT,
+                ));
             }
             PromptAlertState::OveragesToggleableButNotEnabled => {
                 text_fragments.push(FormattedTextFragment::plain_text(
@@ -433,37 +411,14 @@ impl PromptAlertView {
             | PromptAlertState::EnterpriseIndividualSpendLimitReached
             | PromptAlertState::EnterpriseUnassignedUserSpendLimitReached
             | PromptAlertState::EnterpriseWorkspaceSpendLimitReached => {
-                if let Some(cta) = enterprise_limit_cta(
-                    state,
-                    current_workspace,
-                    current_team,
-                    user_email.as_deref(),
-                ) {
+                if let Some(cta) =
+                    enterprise_limit_cta(state, current_workspace, None, user_email.as_deref())
+                {
                     text_fragments.extend(cta);
                 }
             }
             PromptAlertState::RequestLimitReached => {
-                if let Some(team) = current_team {
-                    text_fragments.push(FormattedTextFragment::plain_text("  "));
-                    if team.billing_metadata.can_upgrade_to_higher_tier_plan() {
-                        let upgrade_url = UserWorkspaces::upgrade_link_for_team(team.uid);
-                        let upgrade_text = if !has_admin_permissions {
-                            COMPARE_PLANS_TEXT
-                        } else if team.billing_metadata.can_upgrade_to_build_plan() {
-                            "Upgrade to Build"
-                        } else {
-                            UPGRADE_TEXT
-                        };
-
-                        text_fragments
-                            .push(FormattedTextFragment::hyperlink(upgrade_text, upgrade_url));
-                    } else {
-                        text_fragments.push(FormattedTextFragment::hyperlink(
-                            CONTACT_SUPPORT_TEXT,
-                            "mailto:support@warp.dev".to_owned(),
-                        ));
-                    }
-                } else {
+                {
                     text_fragments.push(FormattedTextFragment::plain_text("  "));
                     let user_id = auth_state.user_id().unwrap_or_default();
                     let upgrade_url = UserWorkspaces::upgrade_link(user_id);
@@ -594,11 +549,6 @@ impl TypedActionView for PromptAlertView {
         match action {
             PromptAlertAction::SignUpClickedForAnonymousUser => {
                 ctx.emit(PromptAlertEvent::SignupAnonymousUser);
-            }
-            PromptAlertAction::ManageBillingClicked { team_uid } => {
-                ctx.emit(PromptAlertEvent::OpenBillingPortal {
-                    team_uid: *team_uid,
-                });
             }
         }
     }

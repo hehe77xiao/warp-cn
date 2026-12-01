@@ -877,7 +877,7 @@ impl AgentProfilesPageView {
         });
 
         Self {
-            page: Self::build_page(ctx),
+            page: Self::build_page(),
             self_handle,
             command_execution_allowlist_editor,
             command_execution_denylist_editor,
@@ -914,7 +914,7 @@ impl AgentProfilesPageView {
         }
     }
 
-    fn build_page(ctx: &mut ViewContext<Self>) -> PageType<Self> {
+    fn build_page() -> PageType<Self> {
         // This page is multi-section: it renders its own subheader-sized
         // section titles inside each widget, so it gets no page-level title,
         // in either arm below.
@@ -922,7 +922,7 @@ impl AgentProfilesPageView {
             PageType::new_monolith(AgentsWidget::default(), None, true)
         } else {
             let widgets: Vec<Box<dyn SettingsWidget<View = Self>>> = vec![
-                Box::new(UsageWidget::new(ctx)),
+                Box::new(UsageWidget::new()),
                 Box::new(AgentsWidget::default()),
             ];
             PageType::new_uncategorized(widgets, None)
@@ -1900,14 +1900,12 @@ fn format_allowance_count(used: usize, limit: usize, is_unlimited: bool) -> Stri
 }
 
 struct UsageWidget {
-    view_handle: WeakViewHandle<AgentProfilesPageView>,
     requests_highlight_index: HighlightedHyperlink,
 }
 
 impl UsageWidget {
-    fn new(ctx: &ViewContext<AgentProfilesPageView>) -> Self {
+    fn new() -> Self {
         Self {
-            view_handle: ctx.handle(),
             requests_highlight_index: Default::default(),
         }
     }
@@ -2070,9 +2068,10 @@ impl SettingsWidget for UsageWidget {
         let formatted_next_refresh_time = next_refresh_time.format("%b %d").to_string();
         let workspaces = UserWorkspaces::as_ref(app);
         let workspace_is_delinquent_due_to_payment_issue = workspaces
-            .team_for_view_handle(&self.view_handle, app)
-            .map(|team| team.billing_metadata.is_delinquent_due_to_payment_issue())
-            .unwrap_or_default();
+            .current_workspace()
+            .is_some_and(|workspace| {
+                workspace.billing_metadata.is_delinquent_due_to_payment_issue()
+            });
 
         let usage_header = Container::new(
             Flex::row()
@@ -2122,32 +2121,7 @@ impl SettingsWidget for UsageWidget {
         );
 
         let auth_state = AuthStateProvider::as_ref(app).get();
-        let upgrade_cta_text_fragments = if let Some(team) =
-            workspaces.team_for_view_handle(&self.view_handle, app)
-        {
-            let current_user_email = auth_state.user_email().unwrap_or_default();
-            let has_admin_permissions = team.has_admin_permissions(&current_user_email);
-            if team.billing_metadata.can_upgrade_to_higher_tier_plan() {
-                let upgrade_url = UserWorkspaces::upgrade_link_for_team(team.uid);
-                if has_admin_permissions {
-                    vec![
-                        FormattedTextFragment::hyperlink("Upgrade", upgrade_url),
-                        FormattedTextFragment::plain_text(" to get more AI usage."),
-                    ]
-                } else {
-                    // The /upgrade page says to contact their administrator.
-                    vec![
-                        FormattedTextFragment::hyperlink("Compare plans", upgrade_url),
-                        FormattedTextFragment::plain_text(" for more AI usage."),
-                    ]
-                }
-            } else {
-                vec![
-                    FormattedTextFragment::hyperlink("Contact support", "mailto:support@warp.dev"),
-                    FormattedTextFragment::plain_text(" for more AI usage."),
-                ]
-            }
-        } else {
+        let upgrade_cta_text_fragments = {
             let user_id = auth_state.user_id().unwrap_or_default();
             let upgrade_url = UserWorkspaces::upgrade_link(user_id);
             vec![

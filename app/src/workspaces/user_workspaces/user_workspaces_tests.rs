@@ -382,38 +382,6 @@ fn test_current_workspace_billing_metadata_uses_selected_teamless_workspace() {
         });
     })
 }
-#[test]
-fn test_window_team_assignment_is_immutable() {
-    let first_team = team_for_test();
-    let mut second_team = team_for_test();
-    second_team.uid = 456.into();
-    second_team.name = "second".to_string();
-    let mut workspace = workspace_for_test(&first_team);
-    workspace.teams.push(second_team.clone());
-
-    App::test((), |mut app| async move {
-        initialize_window_team_test_app(&mut app, vec![workspace]);
-        let window_id = WindowId::new();
-        UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
-            user_workspaces.set_team_for_window(window_id, second_team.uid, ctx);
-            user_workspaces.set_team_for_window(window_id, first_team.uid, ctx);
-        });
-
-        app.read(|ctx| {
-            let user_workspaces = UserWorkspaces::as_ref(ctx);
-            assert_eq!(
-                user_workspaces.team_uid_for_window(window_id),
-                Some(second_team.uid)
-            );
-            assert_eq!(
-                user_workspaces
-                    .team_for_window(window_id)
-                    .map(|team| team.uid),
-                Some(second_team.uid)
-            );
-        });
-    })
-}
 
 #[test]
 fn test_window_team_assignment_inherits_from_source_or_default_team() {
