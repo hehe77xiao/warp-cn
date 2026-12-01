@@ -3,7 +3,6 @@ use std::sync::Arc;
 use chrono::Utc;
 use persistence::model::ConversationUsageMetadata;
 use warp_cli::agent::Harness;
-use warp_graphql::object_permissions::AccessLevel;
 use warpui::{App, EntityId, SingletonEntity};
 
 use super::*;
@@ -21,15 +20,12 @@ use crate::ai::ambient_agents::{
 use crate::ai::blocklist::history_model::BlocklistAIHistoryModel;
 use crate::auth::user::TEST_USER_UID;
 use crate::auth::{AuthStateProvider, UserUid};
-use crate::cloud_object::{
-    Owner, Revision, ServerGuestSubject, ServerMetadata, ServerObjectGuest, ServerPermissions,
-};
+use crate::cloud_object::{Owner, Revision, ServerMetadata, ServerPermissions};
 use crate::server::ids::ServerId;
 use crate::server::server_api::team::MockTeamClient;
 use crate::server::server_api::workspace::MockWorkspaceClient;
 use crate::terminal::TerminalModel;
 use crate::terminal::shared_session::{SharedSessionSource, SharedSessionStatus};
-use crate::workspaces::team::Team;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::workspaces::workspace::Workspace;
 
@@ -74,8 +70,6 @@ fn routing_allows_live_input_only_for_executable_shared_session_role() {
 enum ConversationPermissionFixture {
     CurrentUserOwner,
     OtherUserOwner,
-    CurrentTeamOwner,
-    CurrentTeamEditorGuest,
 }
 
 struct TestHandles {
@@ -108,7 +102,7 @@ fn setup_app_with_creator(
             app.add_singleton_model(|_| AuthStateProvider::new_logged_out_for_test());
         }
     }
-    let workspaces = workspaces_for_permission_fixture(permissions_fixture);
+    let workspaces: Vec<Workspace> = Vec::new();
     app.add_singleton_model(|ctx| {
         UserWorkspaces::mock(
             Arc::new(MockTeamClient::new()),
@@ -268,38 +262,6 @@ impl AmbientAgentTaskTestExt for AmbientAgentTask {
     }
 }
 
-fn test_team_uid() -> ServerId {
-    ServerId::from(123)
-}
-
-fn workspaces_for_permission_fixture(
-    permissions_fixture: ConversationPermissionFixture,
-) -> Vec<Workspace> {
-    match permissions_fixture {
-        ConversationPermissionFixture::CurrentTeamOwner
-        | ConversationPermissionFixture::CurrentTeamEditorGuest => {
-            vec![{
-                let mut workspace = Workspace::from_local_cache(
-                    ServerId::from(456).into(),
-                    "Test Workspace".to_string(),
-                    None,
-                );
-                workspace.teams = vec![Team::from_local_cache(
-                    test_team_uid(),
-                    "Test Team".to_string(),
-                    None,
-                    None,
-                    None,
-                    None,
-                )];
-                workspace
-            }]
-        }
-        ConversationPermissionFixture::CurrentUserOwner
-        | ConversationPermissionFixture::OtherUserOwner => vec![],
-    }
-}
-
 fn server_conversation_metadata(
     harness: AIAgentHarness,
     permissions_fixture: ConversationPermissionFixture,
@@ -348,26 +310,11 @@ fn server_metadata(creator_uid: Option<String>) -> ServerMetadata {
 fn server_permissions(permissions_fixture: ConversationPermissionFixture) -> ServerPermissions {
     let space = match permissions_fixture {
         ConversationPermissionFixture::CurrentUserOwner => Owner::mock_current_user(),
-        ConversationPermissionFixture::OtherUserOwner
-        | ConversationPermissionFixture::CurrentTeamEditorGuest => Owner::User {
+        ConversationPermissionFixture::OtherUserOwner => Owner::User {
             user_uid: UserUid::new("other-user"),
         },
-        ConversationPermissionFixture::CurrentTeamOwner => Owner::Team {
-            team_uid: test_team_uid(),
-        },
     };
-    let guests = match permissions_fixture {
-        ConversationPermissionFixture::CurrentTeamEditorGuest => vec![ServerObjectGuest {
-            subject: ServerGuestSubject::Team {
-                team_uid: test_team_uid(),
-            },
-            access_level: AccessLevel::Editor,
-            source: None,
-        }],
-        ConversationPermissionFixture::CurrentUserOwner
-        | ConversationPermissionFixture::OtherUserOwner
-        | ConversationPermissionFixture::CurrentTeamOwner => vec![],
-    };
+    let guests = Vec::new();
 
     ServerPermissions {
         space,
@@ -840,55 +787,6 @@ fn retained_setup_failure_stays_eligible_while_a_debug_turn_pins_the_window() {
     });
 }
 
-/// A team-owned retained setup-failure run must be debug-routable for a team member who is not
-/// the literal creator, mirroring the pre-existing team-ownership recognition
-/// `third_party_conversation_owned_by_current_team_shows_continue_in_cloud_tombstone` already
-/// proves for the post-conversation-exists case. `creator` is only ever a natural person (see
-/// `RunCreatorInfoType`), so before `AmbientAgentTask::scope` existed, this predicate could
-/// only ever recognize the exact original creator — denying every other team member access the
-/// server would have genuinely authorized them for.
-#[test]
-fn retained_setup_failure_owned_by_current_team_is_debug_routable_for_non_creator() {
-    App::test((), |mut app| async move {
-        let TestHandles {
-            terminal_view_id,
-            task_id,
-        } = setup_app(
-            &mut app,
-            AuthFixture::LoggedIn,
-            AIAgentHarness::Oz,
-            ConversationPermissionFixture::CurrentTeamOwner,
-        );
-        AgentConversationsModel::handle(&app).update(&mut app, |model, _| {
-            let mut task =
-                ambient_agent_task(task_id, CONVERSATION_TOKEN, AmbientAgentTaskState::Failed)
-                    .with_creator("someone-else-on-the-team");
-            task.conversation_id = None;
-            task.debug_agent_available = true;
-            task.scope = Some(TaskScope {
-                scope_type: "TEAM".to_string(),
-                uid: test_team_uid().to_string(),
-            });
-            task.status_message = Some(TaskStatusMessage {
-                message: "Environment setup failed: Failed to run setup command: hi".to_string(),
-                error_code: Some(TaskStatusErrorCode::EnvironmentSetupFailed),
-                session_debug_until: Some(Utc::now() + chrono::Duration::minutes(5)),
-                debug_agent_active: false,
-            });
-            model.insert_task_for_test(task);
-        });
-
-        app.update(|ctx| {
-            let model = ambient_pane_model(task_id, SharedSessionStatus::NotShared);
-            assert_eq!(
-                resolve_ai_query_routing(terminal_view_id, None, &model, ctx),
-                AIQueryRouting::RetainedSetupFailureDebug { task_id },
-                "a fellow team member must be able to debug the run even though they are not its literal creator"
-            );
-        });
-    });
-}
-
 /// The team-membership recognition above must not grant access to a stranger: a team-owned
 /// run stays un-debuggable for a viewer who does not belong to that team.
 #[test]
@@ -945,60 +843,6 @@ fn third_party_conversation_created_by_current_user_shows_continue_in_cloud_tomb
             AIAgentHarness::ClaudeCode,
             ConversationPermissionFixture::OtherUserOwner,
             Some(TEST_USER_UID.to_string()),
-        );
-
-        app.update(|ctx| {
-            let state =
-                resolve_cloud_conversation_continuation_ui_state(terminal_view_id, task_id, ctx);
-
-            assert_eq!(
-                state,
-                Ok(CloudConversationContinuationUiState::Tombstone {
-                    cta: Some(TombstoneCta::ContinueInCloud { task_id }),
-                })
-            );
-        });
-    });
-}
-
-#[test]
-fn third_party_conversation_owned_by_current_team_shows_continue_in_cloud_tombstone() {
-    App::test((), |mut app| async move {
-        let TestHandles {
-            terminal_view_id,
-            task_id,
-        } = setup_app(
-            &mut app,
-            AuthFixture::LoggedIn,
-            AIAgentHarness::ClaudeCode,
-            ConversationPermissionFixture::CurrentTeamOwner,
-        );
-
-        app.update(|ctx| {
-            let state =
-                resolve_cloud_conversation_continuation_ui_state(terminal_view_id, task_id, ctx);
-
-            assert_eq!(
-                state,
-                Ok(CloudConversationContinuationUiState::Tombstone {
-                    cta: Some(TombstoneCta::ContinueInCloud { task_id }),
-                })
-            );
-        });
-    });
-}
-
-#[test]
-fn third_party_conversation_shared_with_current_team_as_editor_shows_continue_in_cloud_tombstone() {
-    App::test((), |mut app| async move {
-        let TestHandles {
-            terminal_view_id,
-            task_id,
-        } = setup_app(
-            &mut app,
-            AuthFixture::LoggedIn,
-            AIAgentHarness::ClaudeCode,
-            ConversationPermissionFixture::CurrentTeamEditorGuest,
         );
 
         app.update(|ctx| {

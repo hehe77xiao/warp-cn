@@ -12,7 +12,6 @@ use crate::server::server_api::object::GuestIdentifier;
 use crate::ui_components::avatar::{Avatar, AvatarContent};
 use crate::ui_components::icons::Icon;
 use crate::workspaces::user_profiles::UserProfiles;
-use crate::workspaces::user_workspaces::UserWorkspaces;
 
 pub mod dialog;
 mod style;
@@ -213,15 +212,13 @@ impl UserKindExt for UserKind {
 /// Extension trait for TeamKind with methods that require AppContext.
 pub trait TeamKindExt {
     /// Gets the display name for this team kind.
-    fn display_name(&self, app: &AppContext) -> Option<String>;
+    fn display_name(&self, _app: &AppContext) -> Option<String>;
 }
 
 impl TeamKindExt for TeamKind {
-    fn display_name(&self, app: &AppContext) -> Option<String> {
+    fn display_name(&self, _app: &AppContext) -> Option<String> {
         match self {
-            TeamKind::Team { team_uid, .. } => UserWorkspaces::as_ref(app)
-                .team_from_uid(*team_uid)
-                .map(|team| team.name.clone()),
+            TeamKind::Team { .. } => None,
             TeamKind::SharedSessionTeam { name, .. } => Some(name.clone()),
         }
     }

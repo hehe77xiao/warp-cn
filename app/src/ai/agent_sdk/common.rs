@@ -27,7 +27,7 @@ use crate::server::server_api::ai::AIClient;
 use crate::server::team_scope::RequestTeamScope;
 use crate::workspaces::update_manager::TeamUpdateManager;
 use crate::workspaces::user_workspaces::team_workspace_settings::HeadlessTeamScope;
-use crate::workspaces::user_workspaces::{SoleTeamError, TeamScope, UserWorkspaces};
+use crate::workspaces::user_workspaces::TeamScope;
 
 /// How long to wait for workspace metadata to refresh.
 pub const WORKSPACE_METADATA_REFRESH_TIMEOUT: Duration = Duration::from_secs(10);
@@ -96,40 +96,6 @@ pub(super) fn set_ambient_task_context_from_run_id(
         .get()
         .set_ambient_agent_task_id(Some(task_id));
     Ok(task_id)
-}
-
-pub(super) fn describe_sole_team_error(error: SoleTeamError, ctx: &AppContext) -> anyhow::Error {
-    match error {
-        SoleTeamError::NoTeam => anyhow::anyhow!("You are not on a team"),
-        SoleTeamError::MoreThanOneTeam { team_uids } => anyhow::anyhow!(
-            "You are on {} teams. Re-run with one of:\n\n{}",
-            team_uids.len(),
-            describe_team_choices(&team_uids, ctx)
-        ),
-    }
-}
-
-/// One `--team=<UID>` line per team, so the flag to copy starts each line and the name that
-/// identifies it follows. Sorted by name to keep the list stable across runs.
-fn describe_team_choices(team_uids: &[ServerId], ctx: &AppContext) -> String {
-    let workspaces = UserWorkspaces::as_ref(ctx);
-    let mut choices: Vec<(String, ServerId)> = team_uids
-        .iter()
-        .map(|uid| {
-            let name = workspaces
-                .team_from_uid(*uid)
-                .map(|team| team.name.clone())
-                .unwrap_or_default();
-            (name, *uid)
-        })
-        .collect();
-    choices.sort_by_key(|(name, _)| name.to_lowercase());
-
-    choices
-        .iter()
-        .map(|(name, uid)| format!("  --team={uid}   {name}").trim_end().to_string())
-        .collect::<Vec<_>>()
-        .join("\n")
 }
 
 /// Teams are removed in this fork, so every headless CLI request is personal-scoped: the

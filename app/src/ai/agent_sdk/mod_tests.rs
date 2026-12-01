@@ -476,13 +476,12 @@ fn team(uid: i64, name: &str) -> Team {
     }
 }
 
-fn initialize_team_scope_test_app(app: &mut App, teams: Vec<Team>) {
-    let mut workspace = Workspace::from_local_cache(
+fn initialize_team_scope_test_app(app: &mut App) {
+    let workspace = Workspace::from_local_cache(
         WorkspaceUid::from(ServerId::from(1)),
         "Workspace".to_string(),
         None,
     );
-    workspace.teams = teams;
     app.add_singleton_model(|ctx| {
         UserWorkspaces::mock(
             Arc::new(MockTeamClient::new()),

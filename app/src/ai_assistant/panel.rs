@@ -610,7 +610,7 @@ impl AIAssistantPanelView {
 
     fn issue_request(&mut self, request: String, ctx: &mut ViewContext<Self>) {
         self.requests_model.update(ctx, |requests_model, ctx| {
-            requests_model.issue_request(request, None, ctx);
+            requests_model.issue_request(request, ctx);
         });
         self.transcript_view.update(ctx, |transcript_view, ctx| {
             transcript_view.clear_selected_block(ctx);

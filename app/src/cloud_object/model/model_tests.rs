@@ -66,10 +66,11 @@ lazy_static! {
     );
 
     static ref TEST_WORKSPACE: Workspace = {
-        let mut workspace =
-            Workspace::from_local_cache(WorkspaceUid::from(ServerId::from(1)), "Test Workspace".to_string(), None);
-        workspace.teams = vec![TEST_TEAM.clone()];
-        workspace
+        Workspace::from_local_cache(
+            WorkspaceUid::from(ServerId::from(1)),
+            "Test Workspace".to_string(),
+            None,
+        )
     };
 }
 
@@ -1500,48 +1501,6 @@ fn test_shared_team_object() {
                 .expect("Notebook is in CloudModel")
                 .space(ctx);
             assert_eq!(space, Space::Shared);
-        });
-    });
-}
-
-#[test]
-fn test_unshared_team_object() {
-    let _guard = FeatureFlag::SharedWithMe.override_enabled(true);
-    App::test((), |mut app| async move {
-        initialize_app(
-            &mut app,
-            Vec::new(),
-            Arc::new(base_mock_cloud_object_server_api()),
-        );
-
-        // Use the current user's team.
-        let team_uid = TEST_TEAM.uid;
-        let shared_notebook_id = SyncId::ServerId(123.into());
-        let shared_notebook = CloudNotebook::new(
-            shared_notebook_id,
-            CloudNotebookModel {
-                title: "Shared Notebook".to_string(),
-                data: "Hello".to_string(),
-                ai_document_id: None,
-                conversation_id: None,
-            },
-            CloudObjectMetadata::new_from_server(mock_server_metadata()),
-            CloudObjectPermissions {
-                owner: Owner::Team { team_uid },
-                guests: Vec::new(),
-                permissions_last_updated_ts: None,
-                anyone_with_link: None,
-            },
-        );
-
-        CloudModel::handle(&app).update(&mut app, |cloud_model, ctx| {
-            cloud_model.add_object(shared_notebook_id, shared_notebook);
-
-            let space = cloud_model
-                .get_notebook(&shared_notebook_id)
-                .expect("Notebook is in CloudModel")
-                .space(ctx);
-            assert_eq!(space, Space::Team { team_uid });
         });
     });
 }

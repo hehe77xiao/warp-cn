@@ -8,8 +8,6 @@ use warpui::{
     AppContext, Entity, ModelContext, SingletonEntity, Tracked, WindowId,
 };
 
-#[cfg(test)]
-use super::team::TeamVisibility;
 use super::team::{DiscoverableTeam, DiscoveryOptions, MembershipRole, Team};
 #[cfg(test)]
 use super::workspace::WorkspaceMemberUsageInfo;
@@ -22,7 +20,7 @@ use crate::ai::request_usage_model::AIRequestUsageModel;
 use crate::auth::{AuthStateProvider, UserUid};
 use crate::channel::ChannelState;
 use crate::cloud_object::model::persistence::CloudModel;
-use crate::cloud_object::{CloudObjectEventEntrypoint, ObjectType, Owner, Space};
+use crate::cloud_object::{CloudObjectEventEntrypoint, Owner, Space};
 use crate::pricing::PricingInfoModel;
 use crate::server::experiments::{ServerExperiment, ServerExperiments, ServerExperimentsEvent};
 use crate::server::ids::ServerId;
@@ -35,7 +33,7 @@ use crate::settings::{
 };
 #[cfg(test)]
 use crate::workspaces::workspace::{
-    AiAutonomySettings, BillingMetadata, CustomerType, SplitListSetting, WorkspaceMember,
+    AiAutonomySettings, BillingMetadata, CustomerType, WorkspaceMember,
     WorkspaceSettings,
 };
 use crate::workspaces::workspace::{AiOverages, UsageBasedPricingSettings, UserTier};
@@ -155,14 +153,6 @@ pub struct WorkspacesMetadataWithPricing {
 pub struct CreateTeamResponse {
     pub workspace: Workspace,
     pub team: Team,
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum SoleTeamError {
-    #[error("you are not on a team")]
-    NoTeam,
-    #[error("you are on {} teams, so no single team applies", .team_uids.len())]
-    MoreThanOneTeam { team_uids: Vec<ServerId> },
 }
 
 impl UserWorkspaces {
@@ -286,14 +276,6 @@ impl UserWorkspaces {
         );
         format!("{upgrade_link}?source=warp-agent-cli")
     }
-    pub fn team_from_uid(&self, team_uid: ServerId) -> Option<&Team> {
-        self.current_workspace()
-            .and_then(|w| w.teams.iter().find(|t| t.uid == team_uid))
-    }
-
-    pub fn is_member_of_team(&self, team_uid: ServerId) -> bool {
-        self.team_from_uid(team_uid).is_some()
-    }
 
     /// Records that a window exists. The notify is what subscribers that cache
     /// per-window state wait on when a new window appears.
@@ -310,16 +292,6 @@ impl UserWorkspaces {
         ctx.emit(UserWorkspacesEvent::FetchDiscoveryOptionsSuccess(options));
         ctx.notify();
     }
-    pub fn team_from_uid_across_all_workspaces(&self, team_uid: ServerId) -> Option<&Team> {
-        self.workspaces
-            .iter()
-            .flat_map(|w| w.teams.iter())
-            .find(|t| t.uid == team_uid)
-    }
-
-    /// The teams [`Self::owner_to_space`] recognizes. An owner naming a team outside this set
-    /// resolves to the shared space instead of that team's space, so a change here remaps
-    /// objects between spaces without any of them changing.
 
     pub fn workspace_from_uid(&self, workspace_uid: WorkspaceUid) -> Option<&Workspace> {
         self.workspaces.iter().find(|w| w.uid == workspace_uid)
@@ -330,127 +302,6 @@ impl UserWorkspaces {
         workspace_uid: WorkspaceUid,
     ) -> Option<&mut Workspace> {
         self.workspaces.iter_mut().find(|w| w.uid == workspace_uid)
-    }
-
-    pub fn is_at_tier_limit_for_object_type(
-        team_uid: ServerId,
-        object_type: ObjectType,
-        ctx: &AppContext,
-    ) -> bool {
-        match object_type {
-            ObjectType::Notebook => {
-                !UserWorkspaces::has_capacity_for_shared_notebooks(team_uid, ctx, 1)
-            }
-            ObjectType::Workflow => {
-                !UserWorkspaces::has_capacity_for_shared_workflows(team_uid, ctx, 1)
-            }
-            ObjectType::Folder => false,
-            ObjectType::GenericStringObject(_) => false,
-        }
-    }
-
-    pub fn is_at_tier_limit_for_some_warp_drive_objects(
-        team_uid: ServerId,
-        ctx: &AppContext,
-    ) -> bool {
-        UserWorkspaces::is_at_tier_limit_for_object_type(team_uid, ObjectType::Notebook, ctx)
-            || UserWorkspaces::is_at_tier_limit_for_object_type(team_uid, ObjectType::Workflow, ctx)
-    }
-
-    // Checks if the team has capacity for another shared notebook for their current
-    // billing tier, given their current notebook count and delinquency status.
-    pub fn has_capacity_for_shared_notebooks(
-        team_uid: ServerId,
-        ctx: &AppContext,
-        new_shared_notebooks: usize,
-    ) -> bool {
-        let current_shared_notebooks = CloudModel::as_ref(ctx)
-            .active_notebooks_in_space(Space::Team { team_uid }, ctx)
-            .count();
-
-        let team = UserWorkspaces::as_ref(ctx).team_from_uid(team_uid);
-        if let Some(team) = team {
-            // If the team is past due or unpaid, then don't allow new notebooks.
-            if team.billing_metadata.is_delinquent_due_to_payment_issue() {
-                return false;
-            }
-
-            if let Some(policy) = team.billing_metadata.tier.shared_notebooks_policy {
-                // Allow new notebooks if policy is unlimited or if the number of notebooks
-                // is less than the limit.
-                policy.is_unlimited
-                    || current_shared_notebooks + new_shared_notebooks
-                        <= policy
-                            .limit
-                            .try_into()
-                            .expect("shared notebooks limit should be within max i64 range")
-            } else {
-                // If no policy is set, then allow it to go through by default (should still be enforced server-side)
-                true
-            }
-        } else {
-            // If the team is not found, then allow it to go through by default (should still be enforced server-side)
-            true
-        }
-    }
-
-    // Checks if the team has capacity for another shared workflow for their current
-    // billing tier, given their current workflow count and delinquency status.
-    pub fn has_capacity_for_shared_workflows(
-        team_uid: ServerId,
-        ctx: &AppContext,
-        new_shared_workflows: usize,
-    ) -> bool {
-        let current_shared_workflows = CloudModel::as_ref(ctx)
-            .active_workflows_in_space(Space::Team { team_uid }, ctx)
-            .count();
-
-        let team = UserWorkspaces::as_ref(ctx).team_from_uid(team_uid);
-        if let Some(team) = team {
-            // If the team is past due or unpaid, then don't allow new workflows.
-            if team.billing_metadata.is_delinquent_due_to_payment_issue() {
-                return false;
-            }
-
-            if let Some(policy) = team.billing_metadata.tier.shared_workflows_policy {
-                // Allow new workflows if policy is unlimited or if the number of workflows
-                // is less than the limit.
-                policy.is_unlimited
-                    || current_shared_workflows + new_shared_workflows
-                        <= policy
-                            .limit
-                            .try_into()
-                            .expect("shared workflows limit should be within max i64 range")
-            } else {
-                // If no policy is set, then allow it to go through by default (should still be enforced server-side)
-                true
-            }
-        } else {
-            // If the team is not found, then allow it to go through by default (should still be enforced server-side)
-            true
-        }
-    }
-
-    /// The user's single team in the current workspace.
-    ///
-    /// Having no workspace is reported as [`SoleTeamError::NoTeam`]: a user with no workspace
-    /// is on no team, and no caller can act differently on the distinction.
-    pub fn sole_team(&self) -> Result<&Team, SoleTeamError> {
-        let teams = self
-            .current_workspace()
-            .map(|workspace| workspace.teams.as_slice())
-            .unwrap_or_default();
-        match teams {
-            [] => Err(SoleTeamError::NoTeam),
-            [team] => Ok(team),
-            _ => Err(SoleTeamError::MoreThanOneTeam {
-                team_uids: teams.iter().map(|team| team.uid).collect(),
-            }),
-        }
-    }
-
-    pub fn sole_team_uid(&self) -> Result<ServerId, SoleTeamError> {
-        self.sole_team().map(|team| team.uid)
     }
 
     /// Note that the workspace is populated with dummy data until the initial fetch
@@ -550,12 +401,13 @@ impl UserWorkspaces {
                 }
             }
             Owner::Team { team_uid } => {
-                if !FeatureFlag::SharedWithMe.is_enabled()
-                    || self.team_from_uid_across_all_workspaces(team_uid).is_some()
-                {
-                    Space::Team { team_uid }
-                } else {
+                // The client no longer holds its team memberships, so a team owner is
+                // always an unknown one and lands in the shared space -- unless there
+                // is no shared space to land in.
+                if FeatureFlag::SharedWithMe.is_enabled() {
                     Space::Shared
+                } else {
+                    Space::Team { team_uid }
                 }
             }
         }
@@ -974,18 +826,6 @@ impl UserWorkspaces {
 }
 
 #[cfg(test)]
-fn split_test_list(values: Option<Vec<String>>) -> SplitListSetting<String> {
-    match values {
-        Some(values) => SplitListSetting {
-            team_entries: values.clone(),
-            values,
-            ..Default::default()
-        },
-        None => Default::default(),
-    }
-}
-
-#[cfg(test)]
 impl UserWorkspaces {
     /// Creates a test workspace with a team and sets it as the current workspace.
     /// Returns the workspace UID and admin UID for use in tests.
@@ -999,22 +839,6 @@ impl UserWorkspaces {
             uid: workspace_uid,
             name: "Test Workspace".to_string(),
             stripe_customer_id: None,
-            teams: vec![Team {
-                uid: ServerId::from(2),
-                name: "Test Team".to_string(),
-                settings: Default::default(),
-                color: None,
-                billing_metadata: BillingMetadata::default(),
-                members: vec![],
-                invite_link: None,
-                pending_email_invites: vec![],
-                invite_link_domain_restrictions: vec![],
-                stripe_customer_id: None,
-                feature_model_choice: Default::default(),
-                is_eligible_for_discovery: false,
-                has_billing_history: false,
-                visibility: TeamVisibility::Open,
-            }],
             open_teams: vec![],
             members: vec![WorkspaceMember {
                 uid: owner_uid,
@@ -1052,10 +876,6 @@ impl UserWorkspaces {
         F: FnOnce(&mut Workspace),
     {
         if let Some(workspace) = self.current_workspace() {
-            if workspace.teams.is_empty() {
-                panic!("No team found in current workspace. Did you call setup_test_workspace()?");
-            }
-
             let mut new_workspace = workspace.clone();
             f(&mut new_workspace);
 
@@ -1065,27 +885,6 @@ impl UserWorkspaces {
         }
     }
 
-    /// Sets the sandboxed-agent command denylist on [`Self::setup_test_workspace`]'s team, the
-    /// team [`Self::sandboxed_agent_execute_commands_denylist_for_scope`] reads for a scope on
-    /// it.
-    pub fn update_team_sandboxed_agent_denylist<F>(&mut self, f: F, ctx: &mut ModelContext<Self>)
-    where
-        F: FnOnce(&mut SplitListSetting<String>),
-    {
-        self.update_current_workspace(
-            |workspace| {
-                f(&mut workspace
-                    .teams
-                    .first_mut()
-                    .expect("test workspace should have a team")
-                    .settings
-                    .sandboxed_agent
-                    .execute_commands_denylist);
-            },
-            ctx,
-        );
-    }
-
     pub fn update_ai_autonomy_settings<F>(&mut self, f: F, ctx: &mut ModelContext<Self>)
     where
         F: FnOnce(&mut AiAutonomySettings),
@@ -1093,37 +892,6 @@ impl UserWorkspaces {
         self.update_current_workspace(
             |workspace| {
                 f(&mut workspace.settings.ai_autonomy_settings);
-                let settings = &workspace.settings.ai_autonomy_settings;
-                let team_settings = &mut workspace
-                    .teams
-                    .first_mut()
-                    .expect("test workspace should have a team")
-                    .settings
-                    .ai_autonomy;
-                team_settings.apply_code_diffs.value = settings.apply_code_diffs_setting;
-                team_settings.read_files.value = settings.read_files_setting;
-                team_settings.execute_commands.value = settings.execute_commands_setting;
-                team_settings.write_to_pty.value = settings.write_to_pty_setting;
-                team_settings.computer_use.value = settings.computer_use_setting;
-                team_settings.read_files_allowlist =
-                    split_test_list(settings.read_files_allowlist.as_ref().map(|items| {
-                        items
-                            .iter()
-                            .map(|path| path.display().to_string())
-                            .collect()
-                    }));
-                team_settings.execute_commands_allowlist = split_test_list(
-                    settings
-                        .execute_commands_allowlist
-                        .as_ref()
-                        .map(|items| items.iter().map(ToString::to_string).collect()),
-                );
-                team_settings.execute_commands_denylist = split_test_list(
-                    settings
-                        .execute_commands_denylist
-                        .as_ref()
-                        .map(|items| items.iter().map(ToString::to_string).collect()),
-                );
             },
             ctx,
         );

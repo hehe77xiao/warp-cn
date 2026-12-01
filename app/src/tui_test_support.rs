@@ -40,7 +40,6 @@ use crate::code_review::git_repo_model::GitRepoModels;
 use crate::network::NetworkStatus;
 use crate::persistence::PersistenceWriter;
 use crate::server::experiments::ServerExperiments;
-use crate::server::ids::ServerId;
 use crate::server::server_api::ServerApiProvider;
 use crate::server::sync_queue::SyncQueue;
 #[cfg(feature = "voice_input")]
@@ -66,9 +65,7 @@ use crate::tui_onboarding_markers::TuiOnboardingMarkers;
 use crate::user_config::WarpConfig;
 #[cfg(feature = "voice_input")]
 use crate::voice::transcriber::VoiceTranscriber;
-use crate::workspaces::team::{MembershipRole, Team, TeamMember};
 use crate::workspaces::user_workspaces::{TeamScope, UserWorkspaces};
-use crate::workspaces::workspace::Workspace;
 
 /// Builds a history model with persisted AI queries for TUI tests.
 pub fn blocklist_ai_history_model_with_queries(queries: Vec<String>) -> BlocklistAIHistoryModel {
@@ -268,49 +265,6 @@ pub fn register_tui_input_mode_test_settings(ctx: &mut AppContext) {
             Vec::new(),
             ctx,
         )
-    });
-}
-
-pub fn set_tui_default_team_admin_for_test(ctx: &mut AppContext) {
-    let auth = AuthStateProvider::as_ref(ctx).get();
-    let user_uid = auth.user_id().expect("test user should have an id");
-    let user_email = auth.user_email().expect("test user should have an email");
-    let mut team =
-        Team::from_local_cache(123.into(), "test team".to_owned(), None, None, None, None);
-    team.members.push(TeamMember {
-        uid: user_uid,
-        email: user_email,
-        role: MembershipRole::Owner,
-        is_disabled: false,
-    });
-    let mut workspace = Workspace::from_local_cache(
-        "workspace_uid123456789".to_owned().into(),
-        "test workspace".to_owned(),
-        None,
-    );
-    workspace.teams = vec![team];
-    let workspace_uid = workspace.uid;
-    UserWorkspaces::handle(ctx).update(ctx, |workspaces, ctx| {
-        workspaces.update_workspaces(vec![workspace], ctx);
-        workspaces.set_current_workspace_uid(workspace_uid, ctx);
-    });
-}
-
-pub fn set_tui_workspace_teams_for_test(teams: Vec<(ServerId, String)>, ctx: &mut AppContext) {
-    let teams = teams
-        .into_iter()
-        .map(|(uid, name)| Team::from_local_cache(uid, name, None, None, None, None))
-        .collect();
-    let mut workspace = Workspace::from_local_cache(
-        "workspace_uid123456789".to_owned().into(),
-        "test workspace".to_owned(),
-        None,
-    );
-    workspace.teams = teams;
-    let workspace_uid = workspace.uid;
-    UserWorkspaces::handle(ctx).update(ctx, |workspaces, ctx| {
-        workspaces.update_workspaces(vec![workspace], ctx);
-        workspaces.set_current_workspace_uid(workspace_uid, ctx);
     });
 }
 pub fn set_tui_auth_secret_preference_for_test<S: TeamScope + ?Sized>(

@@ -25,7 +25,6 @@ use crate::server::sync_queue::SyncQueue;
 use crate::settings::PrivacySettings;
 use crate::settings_view::keybindings::KeybindingChangedNotifier;
 use crate::test_util::settings::initialize_settings_for_tests;
-use crate::workspaces::team::{Team, TeamVisibility};
 use crate::workspaces::team_tester::TeamTesterStatus;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::workspaces::workspace::Workspace;
@@ -266,31 +265,11 @@ fn set_github_auth_call_state(form: &mut UpdateEnvironmentForm, state: GithubAut
     }
 }
 
-fn team_for_test() -> Team {
-    Team {
-        uid: 123.into(),
-        name: "test".to_string(),
-        color: None,
-        invite_link: None,
-        members: vec![],
-        pending_email_invites: vec![],
-        invite_link_domain_restrictions: vec![],
-        billing_metadata: Default::default(),
-        stripe_customer_id: None,
-        settings: Default::default(),
-        feature_model_choice: Default::default(),
-        is_eligible_for_discovery: false,
-        has_billing_history: false,
-        visibility: TeamVisibility::Open,
-    }
-}
-
-fn workspace_for_test(team: &Team) -> Workspace {
+fn workspace_for_test() -> Workspace {
     Workspace {
         uid: "workspace_uid123456789".to_string().into(),
         name: "test".to_string(),
         stripe_customer_id: None,
-        teams: vec![team.clone()],
         open_teams: vec![],
         billing_metadata: Default::default(),
         bonus_grants_purchased_this_month: Default::default(),
@@ -1110,8 +1089,7 @@ fn test_orchestration_modal_form_configuration_renders_footer_actions_without_te
         let window_id = create_test_window(&mut app);
 
         app.update(|ctx| {
-            let team = team_for_test();
-            let workspace = workspace_for_test(&team);
+            let workspace = workspace_for_test();
             let workspace_uid = workspace.uid;
 
             UserWorkspaces::handle(ctx).update(ctx, |user_workspaces, ctx| {

@@ -39,7 +39,7 @@ impl TeamClient for ServerApi {
         let metadata = match response.user {
             warp_graphql::queries::get_workspaces_metadata_for_user::UserResult::UserOutput(
                 user_output,
-            ) => workspaces_metadata_response_from_gql(user_output.user, self.is_service_account()),
+            ) => workspaces_metadata_response_from_gql(user_output.user),
             warp_graphql::queries::get_workspaces_metadata_for_user::UserResult::Unknown => {
                 return Err(anyhow!("Unable to fetch workspaces metadata"));
             }

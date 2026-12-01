@@ -1,16 +1,8 @@
 //! Team-scoped reads of workspace settings, plus the [`TeamScope`] types that name which team a
 //! read is for.
 //!
-//! Two layers gate what a member may do, at different granularities:
-//! - Plan entitlements are **workspace-level**: billing metadata is workspace-owned, so they hold
-//!   regardless of which team a window has selected, and read `current_workspace()` (e.g.
-//!   [`UserWorkspaces::is_managed_byok_byoe_enabled`]).
-//! - Admin policies are **team-scoped**: they narrow an entitlement for one team, so they take a
-//!   [`TeamScope`] and read that team (e.g. [`UserWorkspaces::team_byo_for_scope`]).
-//!
-//! A team-scoped policy only bites once its workspace-level entitlement turns it on -- a plan that
-//! does not manage credentials centrally has no `team_byo` to enforce, so members fall back to the
-//! plan's own BYO entitlement.
+//! [`TeamScope`] names the team a read is for. No window in this fork selects a team, so every
+//! scope resolves teamless and settings are read from `current_workspace()`.
 
 use std::rc::Rc;
 
@@ -18,8 +10,6 @@ use warpui::{AppContext, Entity, SingletonEntity, ViewContext, WeakViewHandle, W
 
 use super::UserWorkspaces;
 use crate::server::ids::ServerId;
-use crate::workspaces::team::Team;
-use crate::workspaces::workspace::Workspace;
 
 mod sealed {
     pub trait Sealed {}
@@ -209,47 +199,10 @@ impl UserWorkspaces {
         self.team_context_for_window_id(window_id)
     }
 
-    /// The team a scope names, when it names one that is still in the current workspace.
-    ///
-    /// Deliberately private. Callers get a resolved *setting* from a getter that takes their
-    /// scope, never a `&Team` they could carry somewhere the scope never reached. Wanting a
-    /// `&Team` at a call site means the read belongs behind a new getter here instead.
-    fn team_from_scope<S: TeamScope + ?Sized>(&self, scope: &S) -> Option<&Team> {
-        scope
-            .team_uid()
-            .and_then(|team_uid| self.team_from_uid(team_uid))
-    }
-
-    /// Resolves a per-team setting for `scope`: the scope's own team when it names one, otherwise
-    /// `current_workspace().settings`.
-    ///
-    /// A scope naming an unresolvable team yields `absent`, never another team's value. The
-    /// no-team branch reads `current_workspace().settings` unconditionally; for a member on teams
-    /// that is the server's arbitrarily-elected stand-in (see [`TeamScope`]), a deliberate
-    /// simplification because a windowed terminal is never expected to present a teamless scope,
-    /// so in practice only a genuinely teamless user reaches it, whose workspace settings the
-    /// server computes from tier defaults.
-    fn scoped_or_workspace_setting<'a, S: TeamScope + ?Sized, T>(
-        &'a self,
-        scope: &S,
-        from_team: impl FnOnce(&'a Team) -> T,
-        from_workspace: impl FnOnce(&'a Workspace) -> T,
-        absent: T,
-    ) -> T {
-        match scope.team_uid() {
-            Some(_) => self.team_from_scope(scope).map_or(absent, from_team),
-            None => self.current_workspace().map_or(absent, from_workspace),
-        }
-    }
-
-    /// The self-hosted worker host slug configured as the default for `scope`'s team. See
-    /// [`Self::scoped_or_workspace_setting`] for the no-team fallback.
-    pub(crate) fn default_host_slug<S: TeamScope + ?Sized>(&self, scope: &S) -> Option<&str> {
-        self.scoped_or_workspace_setting(
-            scope,
-            |team| team.settings.default_host_slug.as_deref(),
-            |workspace| workspace.settings.default_host_slug.as_deref(),
-            None,
-        )
+    /// The self-hosted worker host slug configured for the current workspace. The scope is
+    /// kept only so call sites keep their shape; no scope names a team in this fork.
+    pub(crate) fn default_host_slug<S: TeamScope + ?Sized>(&self, _scope: &S) -> Option<&str> {
+        self.current_workspace()
+            .and_then(|workspace| workspace.settings.default_host_slug.as_deref())
     }
 }

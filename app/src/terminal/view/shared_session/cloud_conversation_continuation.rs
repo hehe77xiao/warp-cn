@@ -14,10 +14,8 @@ use crate::ai::blocklist::BlocklistAIHistoryModel;
 use crate::auth::AuthStateProvider;
 use crate::cloud_object::sharing::SharingAccessLevel;
 use crate::cloud_object::{Owner, ServerGuestSubject};
-use crate::server::ids::ServerId;
 use crate::terminal::TerminalModel;
 use crate::terminal::view::ambient_agent::AmbientAgentViewModel;
-use crate::workspaces::user_workspaces::UserWorkspaces;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TombstoneCta {
@@ -358,14 +356,9 @@ pub(crate) fn conversation_access(
                 access_level = access_level.max(SharingAccessLevel::Full);
             }
         }
-        Owner::Team { team_uid } => {
-            let is_current_team_owner = UserWorkspaces::as_ref(app)
-                .team_from_uid_across_all_workspaces(team_uid)
-                .is_some();
-            if is_current_team_owner {
-                access_level = access_level.max(SharingAccessLevel::Full);
-            }
-        }
+        // Team membership is no longer known to the client, so a team-owned
+        // conversation grants nothing beyond the ACLs below.
+        Owner::Team { .. } => {}
     }
 
     if let Some(link_sharing) = &metadata.permissions.anyone_link_sharing {
@@ -381,14 +374,7 @@ pub(crate) fn conversation_access(
                     access_level = access_level.max(guest.access_level.into());
                 }
             }
-            ServerGuestSubject::Team { team_uid } => {
-                let matches_current_team = UserWorkspaces::as_ref(app)
-                    .team_from_uid_across_all_workspaces(*team_uid)
-                    .is_some();
-                if matches_current_team {
-                    access_level = access_level.max(guest.access_level.into());
-                }
-            }
+            ServerGuestSubject::Team { .. } => {}
             ServerGuestSubject::PendingUser { .. } => {}
         }
     }
@@ -420,14 +406,8 @@ pub(crate) fn completed_child_conversation_access(
     }
 }
 
-/// Whether the current principal may edit a task with no conversation yet: either its creator,
-/// or a member of the owning team, mirroring the team check `conversation_access` already
-/// applies once a conversation exists.
+/// Whether the current principal may edit a task with no conversation yet: its creator.
 fn task_ownership_access(task: &AmbientAgentTask, app: &AppContext) -> ConversationAccess {
-    if is_current_user_on_owning_team(task, app) {
-        return ConversationAccess::Edit;
-    }
-
     let current_user_uid = AuthStateProvider::as_ref(app).get().user_id();
     if task
         .creator
@@ -438,18 +418,6 @@ fn task_ownership_access(task: &AmbientAgentTask, app: &AppContext) -> Conversat
     } else {
         ConversationAccess::Unknown
     }
-}
-
-fn is_current_user_on_owning_team(task: &AmbientAgentTask, app: &AppContext) -> bool {
-    let Some(scope) = task.scope.as_ref().filter(|scope| scope.is_team()) else {
-        return false;
-    };
-    let Ok(team_uid) = ServerId::try_from(scope.uid.as_str()) else {
-        return false;
-    };
-    UserWorkspaces::as_ref(app)
-        .team_from_uid_across_all_workspaces(team_uid)
-        .is_some()
 }
 
 fn task_harness(task: &AmbientAgentTask) -> AIAgentHarness {

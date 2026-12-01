@@ -33,12 +33,8 @@ use crate::terminal::TerminalView;
 use crate::test_util::terminal::{
     add_window_with_id_and_terminal, add_window_with_terminal, initialize_app_for_terminal_view,
 };
-use crate::workspaces::team::{Team, TeamVisibility};
 use crate::workspaces::user_workspaces::{TeamScope, UserWorkspaces};
-use crate::workspaces::workspace::{
-    ByoApiKeyPolicy, ByoEndpointPolicy, HostEnablementSetting, LlmHostSettings,
-    ManagedByokByoePolicy, TeamByoSettings, Workspace,
-};
+use crate::workspaces::workspace::Workspace;
 
 fn new_ambient_agent_task_id() -> AmbientAgentTaskId {
     Uuid::new_v4().to_string().parse().unwrap()
@@ -934,31 +930,11 @@ fn drop_pending_events_for_exiting_conversation_drops_pending_events() {
     });
 }
 
-fn team_for_test(uid: i64, name: &str) -> Team {
-    Team {
-        uid: uid.into(),
-        name: name.to_owned(),
-        color: None,
-        invite_link: None,
-        members: vec![],
-        pending_email_invites: vec![],
-        invite_link_domain_restrictions: vec![],
-        billing_metadata: Default::default(),
-        stripe_customer_id: None,
-        settings: Default::default(),
-        feature_model_choice: Default::default(),
-        is_eligible_for_discovery: false,
-        has_billing_history: false,
-        visibility: TeamVisibility::Open,
-    }
-}
-
-fn workspace_for_test(teams: Vec<Team>) -> Workspace {
+fn workspace_for_test() -> Workspace {
     Workspace {
         uid: "workspace_uid123456789".to_string().into(),
         name: "test".to_owned(),
         stripe_customer_id: None,
-        teams,
         open_teams: vec![],
         billing_metadata: Default::default(),
         bonus_grants_purchased_this_month: Default::default(),
@@ -994,8 +970,7 @@ fn controller_team_uid(terminal: &ViewHandle<TerminalView>, app: &mut App) -> Op
 fn team_context_has_no_team_when_the_window_has_none() {
     App::test((), |mut app| async move {
         initialize_app_for_terminal_view(&mut app);
-        let team = team_for_test(123, "team-a");
-        set_current_workspace(&mut app, workspace_for_test(vec![team]));
+        set_current_workspace(&mut app, workspace_for_test());
 
         let (window_id, terminal) = add_window_with_id_and_terminal(&mut app, None);
         UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
@@ -1008,31 +983,4 @@ fn team_context_has_no_team_when_the_window_has_none() {
             "a window with no team must not borrow the workspace's only team's policy"
         );
     });
-}
-
-/// Two teams with opposing `team_byo` policy, so only the team's own policy can explain a
-/// difference in behaviour between them. The plan-level BYO entitlement
-/// (`byo_api_key_policy`/`byo_endpoint_policy`/`managed_byok_byoe_policy`) is workspace-owned,
-/// not team-owned (see [`UserWorkspaces::is_managed_byok_byoe_enabled`]), so it is set on the
-/// workspace by the caller instead of here.
-fn two_teams_of_opposing_byo_policy() -> (Team, Team) {
-    let mut team_a = team_for_test(123, "team-a");
-    team_a.settings.team_byo = Some(TeamByoSettings {
-        first_party_enabled: true,
-        endpoints_enabled: true,
-        allow_user_keys: true,
-        allow_user_endpoints: true,
-        first_party_keys: vec![],
-        endpoints: vec![],
-    });
-    let mut team_b = team_for_test(456, "team-b");
-    team_b.settings.team_byo = Some(TeamByoSettings {
-        first_party_enabled: true,
-        endpoints_enabled: true,
-        allow_user_keys: false,
-        allow_user_endpoints: false,
-        first_party_keys: vec![],
-        endpoints: vec![],
-    });
-    (team_a, team_b)
 }

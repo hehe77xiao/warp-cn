@@ -120,31 +120,6 @@ impl From<GqlDiscoverableWorkspaceData> for DiscoverableWorkspace {
     }
 }
 
-/// Narrows a workspace to the teams the authenticated user actually belongs to.
-///
-/// The server hands workspace admins every team in the workspace so admin
-/// surfaces can manage them, but a team the user is not a member of is not one
-/// they can operate as in the client. Filtering here keeps every consumer of
-/// `Workspace::teams` (team switcher, team spaces, warp drive teams, ...)
-/// scoped to real memberships.
-///
-/// Service accounts are never recorded as a human `TeamMember` (that list only tracks
-/// user-role memberships), so this membership check cannot recognize them and would strip
-/// every team out from under any service account. Skip it in that case and trust the server
-/// to have already scoped `teams` to the service account's own team.
-fn retain_authenticated_teams(
-    workspace: &mut Workspace,
-    user_uid: UserUid,
-    is_service_account: bool,
-) {
-    if is_service_account {
-        return;
-    }
-    workspace
-        .teams
-        .retain(|team| team.members.iter().any(|member| member.uid == user_uid));
-}
-
 impl From<GqlManagedByokByoePolicy> for ManagedByokByoePolicy {
     fn from(gql_managed_byok_byoe_policy: GqlManagedByokByoePolicy) -> ManagedByokByoePolicy {
         Self {
@@ -1435,12 +1410,6 @@ impl From<GqlWorkspace> for Workspace {
                 .stripe_customer_id
                 .as_ref()
                 .map(|id| id.clone().into_inner()),
-            teams: gql_workspace
-                .teams
-                .clone()
-                .into_iter()
-                .map(|gql_team| Team::from_gql(gql_workspace.clone(), gql_team))
-                .collect(),
             open_teams: gql_workspace
                 .open_teams
                 .clone()
@@ -1490,16 +1459,7 @@ impl From<GqlWorkspace> for Workspace {
 }
 
 /// Converts the `GetWorkspacesMetadataForUser` response into [`WorkspacesMetadataResponse`].
-///
-/// `is_service_account` controls whether [`retain_authenticated_teams`] filters each
-/// workspace's teams down to the caller's own human memberships; see that function's doc
-/// comment for why service accounts must skip it.
-pub fn workspaces_metadata_response_from_gql(
-    gql_user: GqlUser,
-    is_service_account: bool,
-) -> WorkspacesMetadataResponse {
-    let user_uid = UserUid::new(&gql_user.profile.uid);
-
+pub fn workspaces_metadata_response_from_gql(gql_user: GqlUser) -> WorkspacesMetadataResponse {
     let workspaces: Vec<Workspace> = gql_user
         .workspaces
         .clone()
@@ -1509,11 +1469,7 @@ pub fn workspaces_metadata_response_from_gql(
             // a workspace, and the server no longer returns a placeholder workspace.
             gql_workspace.uid != PLACEHOLDER_WORKSPACE_UID.into()
         })
-        .map(|gql_workspace| {
-            let mut workspace = gql_workspace.into();
-            retain_authenticated_teams(&mut workspace, user_uid, is_service_account);
-            workspace
-        })
+        .map(Into::into)
         .collect();
 
     let joinable_teams = gql_user

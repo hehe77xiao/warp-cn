@@ -1,6 +1,5 @@
 use std::time::Duration;
 
-use cloud_object_models::Workflow;
 use mockall::Sequence;
 use settings::{PrivatePreferences, PublicPreferences};
 use warp_graphql::billing::{
@@ -14,38 +13,23 @@ use warp_graphql::queries::get_workspaces_metadata_for_user::{
     UserPurchasePolicyTier,
 };
 use warp_graphql::user::DiscoverableTeamData as GqlDiscoverableTeamData;
-use warp_graphql::workspace::{
-    AddonCreditsSettings as GqlAddonCreditsSettings,
+use warp_graphql::workspace::{    AddonCreditsSettings as GqlAddonCreditsSettings,
     AdminEnablementSetting as GqlAdminEnablementSetting,
-    AdminEnablementSettingInfo as GqlAdminEnablementSettingInfo,
-    AiAutonomySettingInfo as GqlAiAutonomySettingInfo, AiAutonomySettings as GqlAiAutonomySettings,
-    AiAutonomySettingsInfo as GqlAiAutonomySettingsInfo, AiAutonomyValue as GqlAiAutonomyValue,
+    AiAutonomySettings as GqlAiAutonomySettings,
     AiPermissionsSettings as GqlAiPermissionsSettings,
-    AiPermissionsSettingsInfo as GqlAiPermissionsSettingsInfo, AvailableLlms as GqlAvailableLlms,
-    BooleanSettingInfo as GqlBooleanSettingInfo,
+    AvailableLlms as GqlAvailableLlms,
     CloudConversationStorageSettings as GqlCloudConversationStorageSettings,
     CodebaseContextSettings as GqlCodebaseContextSettings,
-    ComputerUseAutonomyValue as GqlComputerUseAutonomyValue,
-    ComputerUseSettingInfo as GqlComputerUseSettingInfo,
-    FeatureModelChoice as GqlFeatureModelChoice, LinkSharingSettings as GqlLinkSharingSettings,
-    LinkSharingSettingsInfo as GqlLinkSharingSettingsInfo, LlmContextWindow as GqlLlmContextWindow,
-    LlmInfo as GqlLlmInfo, LlmPricing as GqlLlmPricing, LlmProvider as GqlLlmProvider,
-    LlmSettings as GqlLlmSettings, LlmUsageMetadata as GqlLlmUsageMetadata,
-    MembershipRole as GqlMembershipRole,
-    SandboxedAgentSettingsInfo as GqlSandboxedAgentSettingsInfo,
-    SecretRedactionRegexListInfo as GqlSecretRedactionRegexListInfo,
+    FeatureModelChoice as GqlFeatureModelChoice,
+    LinkSharingSettings as GqlLinkSharingSettings,
+    LlmSettings as GqlLlmSettings,
     SecretRedactionSettings as GqlSecretRedactionSettings,
-    SecretRedactionSettingsInfo as GqlSecretRedactionSettingsInfo,
-    StringListSettingInfo as GqlStringListSettingInfo, Team as GqlTeam,
-    TeamMember as GqlTeamMember, TeamSettings as GqlTeamSettings,
-    TeamVisibility as GqlTeamVisibility, TelemetrySettings as GqlTelemetrySettings,
+    TelemetrySettings as GqlTelemetrySettings,
     UgcCollectionEnablementSetting as GqlUgcCollectionEnablementSetting,
-    UgcCollectionSettingInfo as GqlUgcCollectionSettingInfo,
     UgcCollectionSettings as GqlUgcCollectionSettings,
-    UsageBasedPricingSettings as GqlUsageBasedPricingSettings, Workspace as GqlWorkspace,
+    UsageBasedPricingSettings as GqlUsageBasedPricingSettings,
+    Workspace as GqlWorkspace,
     WorkspaceSettings as GqlWorkspaceSettings,
-    WriteToPtyAutonomyValue as GqlWriteToPtyAutonomyValue,
-    WriteToPtySettingInfo as GqlWriteToPtySettingInfo,
 };
 use warpui::elements::Empty;
 use warpui::platform::WindowStyle;
@@ -55,11 +39,9 @@ use warpui_extras::user_preferences;
 use super::*;
 use crate::auth::AuthManager;
 use crate::cloud_object::model::persistence::CloudModel;
-use crate::cloud_object::{CloudWorkflow, CloudWorkflowModel};
 use crate::features::FeatureFlag;
 use crate::network::NetworkStatus;
 use crate::server::cloud_objects::update_manager::UpdateManager;
-use crate::server::ids::ClientId;
 use crate::server::server_api::ServerApiProvider;
 use crate::server::server_api::team::{MockTeamClient, TeamClient};
 use crate::server::sync_queue::SyncQueue;
@@ -171,28 +153,11 @@ fn register_ai_usage_model(app: &mut App) {
 fn test_loading_all_spaces_after_switching_from_offline() {
     let _flag = FeatureFlag::KnowledgeSidebar.override_enabled(true);
 
-    let team = Team {
-        uid: 123.into(),
-        name: "test".to_string(),
-        color: None,
-        invite_link: None,
-        members: vec![],
-        pending_email_invites: vec![],
-        invite_link_domain_restrictions: vec![],
-        billing_metadata: Default::default(),
-        stripe_customer_id: None,
-        settings: Default::default(),
-        feature_model_choice: Default::default(),
-        is_eligible_for_discovery: false,
-        has_billing_history: false,
-        visibility: TeamVisibility::Open,
-    };
 
     let workspace = Workspace {
         uid: "workspace_uid123456789".to_string().into(),
         name: "test".to_string(),
         stripe_customer_id: None,
-        teams: vec![team.clone()],
         open_teams: vec![],
         billing_metadata: Default::default(),
         bonus_grants_purchased_this_month: Default::default(),
@@ -331,7 +296,6 @@ fn workspace_for_test(team: &Team) -> Workspace {
         uid: "workspace_uid123456789".to_string().into(),
         name: "test".to_string(),
         stripe_customer_id: None,
-        teams: vec![team.clone()],
         open_teams: vec![],
         billing_metadata: team.billing_metadata.clone(),
         bonus_grants_purchased_this_month: Default::default(),
@@ -347,19 +311,12 @@ fn workspace_for_test(team: &Team) -> Workspace {
     }
 }
 
-fn workspace_for_teams(teams: Vec<Team>) -> Workspace {
-    let mut workspace = workspace_for_test(&team_for_test());
-    workspace.teams = teams;
-    workspace
-}
-
 #[test]
 fn test_current_workspace_billing_metadata_uses_selected_teamless_workspace() {
     let first_team = team_for_test();
     let first_workspace = workspace_for_test(&first_team);
     let mut second_workspace = workspace_for_test(&first_team);
     second_workspace.uid = "workspace_uid987654321".to_string().into();
-    second_workspace.teams.clear();
     second_workspace.billing_metadata.customer_type = CustomerType::Enterprise;
     let second_workspace_uid = second_workspace.uid;
 
@@ -457,7 +414,6 @@ fn test_team_contexts_represent_a_registered_teamless_window() {
 fn test_codebase_context_uses_workspace_setting_without_teams() {
     let team = team_for_test();
     let mut workspace = workspace_for_test(&team);
-    workspace.teams.clear();
     workspace.settings.codebase_context_settings.setting = AdminEnablementSetting::Disable;
 
     App::test((), |mut app| async move {
@@ -478,95 +434,8 @@ fn test_codebase_context_uses_workspace_setting_without_teams() {
 }
 
 #[test]
-fn test_joining_team_moves_objects() {
-    let _flag = FeatureFlag::SharedWithMe.override_enabled(true);
-
-    let team = Team {
-        uid: 123.into(),
-        name: "test".to_string(),
-        color: None,
-        invite_link: None,
-        members: vec![],
-        pending_email_invites: vec![],
-        invite_link_domain_restrictions: vec![],
-        billing_metadata: Default::default(),
-        stripe_customer_id: None,
-        settings: Default::default(),
-        feature_model_choice: Default::default(),
-        is_eligible_for_discovery: false,
-        has_billing_history: false,
-        visibility: TeamVisibility::Open,
-    };
-    let team_uid = team.uid;
-    let workspace = Workspace {
-        uid: "workspace_uid123456789".to_string().into(),
-        name: "test".to_string(),
-        stripe_customer_id: None,
-        teams: vec![team.clone()],
-        open_teams: vec![],
-        billing_metadata: Default::default(),
-        bonus_grants_purchased_this_month: Default::default(),
-        billing_cycle_usage: None,
-        has_billing_history: false,
-        settings: Default::default(),
-        feature_model_choice: Default::default(),
-        invite_link_domain_restrictions: vec![],
-        pending_email_invites: vec![],
-        is_eligible_for_discovery: false,
-        members: vec![],
-        total_requests_used_since_last_refresh: 0,
-    };
-
-    let shared_object = CloudWorkflow::new_local(
-        CloudWorkflowModel {
-            data: Workflow::new("shared workflow", "echo shared"),
-        },
-        Owner::Team { team_uid },
-        None,
-        ClientId::default(),
-    );
-    let object_id = shared_object.id;
-
-    App::test((), |mut app| async move {
-        initialize_app(
-            &mut app,
-            CachedResources { workspaces: vec![] },
-            Arc::new(MockTeamClient::new()),
-            Arc::new(MockWorkspaceClient::new()),
-        );
-        CloudModel::handle(&app).update(&mut app, |cloud_model, _| {
-            cloud_model.add_object(object_id, shared_object);
-        });
-
-        // At first, the object is shared.
-        app.read(|ctx| {
-            let space = CloudModel::as_ref(ctx)
-                .get_by_uid(&object_id.uid())
-                .unwrap()
-                .space(ctx);
-            assert_eq!(space, Space::Shared);
-        });
-
-        // Now, the user joins the owning team.
-        UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
-            user_workspaces.update_workspaces(vec![workspace], ctx);
-        });
-
-        // This migrates the object into the team drive.
-        app.read(|ctx: &AppContext| {
-            let space = CloudModel::as_ref(ctx)
-                .get_by_uid(&object_id.uid())
-                .unwrap()
-                .space(ctx);
-            assert_eq!(space, Space::Team { team_uid });
-        });
-    })
-}
-
-#[test]
 fn test_default_host_slug_reads_workspace_settings_for_a_teamless_user() {
     let mut workspace = workspace_for_test(&team_for_test());
-    workspace.teams.clear();
     workspace.settings.default_host_slug = Some("workspace-host".to_string());
 
     App::test((), |mut app| async move {
@@ -590,130 +459,9 @@ fn test_default_host_slug_reads_workspace_settings_for_a_teamless_user() {
 }
 
 #[test]
-fn test_leaving_team_moves_objects() {
-    let _flag = FeatureFlag::SharedWithMe.override_enabled(true);
-
-    let team = Team {
-        uid: 123.into(),
-        name: "test".to_string(),
-        color: None,
-        invite_link: None,
-        members: vec![],
-        pending_email_invites: vec![],
-        invite_link_domain_restrictions: vec![],
-        billing_metadata: Default::default(),
-        stripe_customer_id: None,
-        settings: Default::default(),
-        feature_model_choice: Default::default(),
-        is_eligible_for_discovery: false,
-        has_billing_history: false,
-        visibility: TeamVisibility::Open,
-    };
-    let team_uid = team.uid;
-    let workspace = Workspace {
-        uid: "workspace_uid123456789".to_string().into(),
-        name: "test".to_string(),
-        stripe_customer_id: None,
-        teams: vec![team.clone()],
-        open_teams: vec![],
-        billing_metadata: Default::default(),
-        bonus_grants_purchased_this_month: Default::default(),
-        billing_cycle_usage: None,
-        has_billing_history: false,
-        settings: Default::default(),
-        feature_model_choice: Default::default(),
-        invite_link_domain_restrictions: vec![],
-        pending_email_invites: vec![],
-        is_eligible_for_discovery: false,
-        members: vec![],
-        total_requests_used_since_last_refresh: 0,
-    };
-
-    let shared_object = CloudWorkflow::new_local(
-        CloudWorkflowModel {
-            data: Workflow::new("shared workflow", "echo shared"),
-        },
-        Owner::Team { team_uid },
-        None,
-        ClientId::default(),
-    );
-    let object_id = shared_object.id;
-
-    App::test((), |mut app| async move {
-        initialize_app(
-            &mut app,
-            CachedResources {
-                workspaces: vec![workspace],
-            },
-            Arc::new(MockTeamClient::new()),
-            Arc::new(MockWorkspaceClient::new()),
-        );
-        CloudModel::handle(&app).update(&mut app, |cloud_model, _| {
-            cloud_model.add_object(object_id, shared_object);
-        });
-
-        // At first, the object is in the team drive.
-        app.read(|ctx| {
-            let space = CloudModel::as_ref(ctx)
-                .get_by_uid(&object_id.uid())
-                .unwrap()
-                .space(ctx);
-            assert_eq!(space, Space::Team { team_uid });
-        });
-
-        // Now, the user leaves the owning team. However, the object is still shared with them.
-        UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
-            user_workspaces.update_workspaces(vec![], ctx);
-        });
-
-        // This migrates the object into the shared space.
-        app.read(|ctx| {
-            let space = CloudModel::as_ref(ctx)
-                .get_by_uid(&object_id.uid())
-                .unwrap()
-                .space(ctx);
-            assert_eq!(space, Space::Shared);
-        });
-    })
-}
-
-#[test]
-fn test_team_billing_metadata_prefers_team_over_workspace() {
-    let mut team = team_for_test();
-    team.billing_metadata.customer_type = CustomerType::Build;
-    let mut workspace = workspace_for_test(&team);
-    workspace.billing_metadata.customer_type = CustomerType::Free;
-
-    App::test((), |mut app| async move {
-        initialize_window_team_test_app(&mut app, vec![workspace]);
-
-        app.read(|ctx| {
-            let user_workspaces = UserWorkspaces::as_ref(ctx);
-            let team = user_workspaces.team_from_uid(123.into());
-            assert!(team.is_some(), "test team should exist");
-            assert_eq!(
-                user_workspaces
-                    .team_billing_metadata(team)
-                    .map(|billing| billing.customer_type),
-                Some(CustomerType::Build),
-                "the team's billing metadata should win when a team exists"
-            );
-            assert_eq!(
-                user_workspaces
-                    .team_billing_metadata(None)
-                    .map(|billing| billing.customer_type),
-                Some(CustomerType::Free),
-                "the workspace's billing metadata should be used without a team"
-            );
-        });
-    })
-}
-
-#[test]
 fn test_team_billing_metadata_enables_teamless_premium_purchases() {
     let team = team_for_test();
     let mut workspace = workspace_for_test(&team);
-    workspace.teams.clear();
     workspace
         .billing_metadata
         .tier
@@ -745,7 +493,6 @@ fn test_team_billing_metadata_enables_teamless_premium_purchases() {
 fn test_team_billing_metadata_disabled_policy_stays_disabled_without_team() {
     let team = team_for_test();
     let mut workspace = workspace_for_test(&team);
-    workspace.teams.clear();
     workspace
         .billing_metadata
         .tier
@@ -864,7 +611,6 @@ fn test_remove_user_from_workspace_refreshes_state_only_on_success() {
         let workspace_uid = workspace.uid;
         let mut updated_workspace = workspace.clone();
         updated_workspace.members.clear();
-        updated_workspace.teams[0].members.clear();
 
         App::test((), move |mut app| async move {
             let mut workspace_client = MockWorkspaceClient::new();
@@ -948,13 +694,6 @@ fn test_remove_user_from_workspace_refreshes_state_only_on_success() {
                     .expect("workspace should remain available");
                 assert_eq!(
                     workspace
-                        .members
-                        .iter()
-                        .any(|member| member.uid == user_uid),
-                    !succeeds
-                );
-                assert_eq!(
-                    workspace.teams[0]
                         .members
                         .iter()
                         .any(|member| member.uid == user_uid),
@@ -1093,136 +832,6 @@ fn gql_workspace(
     }
 }
 
-/// Team settings with every group at its neutral value, so a fixture only has to
-/// override the field the test cares about.
-fn gql_team_settings() -> GqlTeamSettings {
-    fn admin_info() -> GqlAdminEnablementSettingInfo {
-        GqlAdminEnablementSettingInfo {
-            value: GqlAdminEnablementSetting::RespectUserSetting,
-            is_enforced_by_workspace: false,
-        }
-    }
-
-    fn bool_info(value: bool) -> GqlBooleanSettingInfo {
-        GqlBooleanSettingInfo {
-            value,
-            is_enforced_by_workspace: false,
-        }
-    }
-
-    fn autonomy_info() -> GqlAiAutonomySettingInfo {
-        GqlAiAutonomySettingInfo {
-            value: GqlAiAutonomyValue::RespectUserSetting,
-            is_enforced_by_workspace: false,
-        }
-    }
-
-    fn str_list() -> GqlStringListSettingInfo {
-        GqlStringListSettingInfo {
-            values: vec![],
-            workspace_entries: vec![],
-            team_entries: vec![],
-        }
-    }
-
-    GqlTeamSettings {
-        ugc_collection: GqlUgcCollectionSettingInfo {
-            value: GqlUgcCollectionEnablementSetting::RespectUserSetting,
-            is_enforced_by_workspace: false,
-        },
-        cloud_conversation_storage: admin_info(),
-        codebase_context: admin_info(),
-        ai_permissions: GqlAiPermissionsSettingsInfo {
-            allow_ai_in_remote_sessions: bool_info(true),
-            remote_session_regex_list: str_list(),
-        },
-        secret_redaction: GqlSecretRedactionSettingsInfo {
-            enabled: bool_info(false),
-            regexes: GqlSecretRedactionRegexListInfo {
-                values: vec![],
-                workspace_entries: vec![],
-                team_entries: vec![],
-            },
-        },
-        ai_autonomy: GqlAiAutonomySettingsInfo {
-            apply_code_diffs: autonomy_info(),
-            read_files: autonomy_info(),
-            create_plans: autonomy_info(),
-            execute_commands: autonomy_info(),
-            write_to_pty: GqlWriteToPtySettingInfo {
-                value: GqlWriteToPtyAutonomyValue::RespectUserSetting,
-                is_enforced_by_workspace: false,
-            },
-            computer_use: GqlComputerUseSettingInfo {
-                value: GqlComputerUseAutonomyValue::RespectUserSetting,
-                is_enforced_by_workspace: false,
-            },
-            read_files_allowlist: str_list(),
-            execute_commands_allowlist: str_list(),
-            execute_commands_denylist: str_list(),
-        },
-        link_sharing: GqlLinkSharingSettingsInfo {
-            anyone_with_link_sharing_enabled: bool_info(true),
-            direct_link_sharing_enabled: bool_info(true),
-        },
-        sandboxed_agent: GqlSandboxedAgentSettingsInfo {
-            execute_commands_denylist: str_list(),
-        },
-        llm_settings: GqlLlmSettings {
-            enabled: false,
-            host_configs: vec![],
-        },
-        telemetry_settings: GqlTelemetrySettings {
-            force_enabled: false,
-        },
-        usage_based_pricing_settings: GqlUsageBasedPricingSettings {
-            enabled: false,
-            max_monthly_spend_cents: None,
-        },
-        addon_credits_settings: GqlAddonCreditsSettings {
-            auto_reload_enabled: false,
-            max_monthly_spend_cents: None,
-            selected_auto_reload_credit_denomination: None,
-            selected_auto_reload_usage_cents: None,
-        },
-        ambient_agent_settings: None,
-        team_byo: None,
-    }
-}
-
-fn gql_team(uid: &str, name: &str, member_uids: &[&str]) -> GqlTeam {
-    let empty_llms = GqlAvailableLlms {
-        default_id: String::new(),
-        choices: vec![],
-        preferred_codex_model_id: None,
-    };
-    GqlTeam {
-        // `ServerId` rejects anything but a 22-character id.
-        uid: format!("{uid:0>22}").into(),
-        name: name.to_string(),
-        color: None,
-        members: member_uids
-            .iter()
-            .map(|member_uid| GqlTeamMember {
-                uid: (*member_uid).into(),
-                email: format!("{member_uid}@example.com"),
-                role: GqlMembershipRole::User,
-                is_disabled: false,
-            })
-            .collect(),
-        settings: gql_team_settings(),
-        invite_link: None,
-        visibility: GqlTeamVisibility::Open,
-        feature_model_choice: GqlFeatureModelChoice {
-            agent_mode: empty_llms.clone(),
-            planning: empty_llms.clone(),
-            coding: empty_llms.clone(),
-            cli_agent: empty_llms.clone(),
-            computer_use_agent: empty_llms,
-        },
-    }
-}
-
 fn apply_workspaces_metadata(app: &mut App, metadata: WorkspacesMetadataResponse) {
     UserWorkspaces::handle(app).update(app, |user_workspaces, ctx| {
         user_workspaces.on_workspaces_updated(
@@ -1235,19 +844,6 @@ fn apply_workspaces_metadata(app: &mut App, metadata: WorkspacesMetadataResponse
     });
 }
 
-fn current_team_names(user_workspaces: &UserWorkspaces) -> Vec<String> {
-    user_workspaces
-        .current_workspace()
-        .map(|workspace| {
-            workspace
-                .teams
-                .iter()
-                .map(|team| team.name.clone())
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
 #[test]
 fn test_teamless_user_falls_back_to_workspace_settings() {
     App::test((), |mut app| async move {
@@ -1258,11 +854,10 @@ fn test_teamless_user_falls_back_to_workspace_settings() {
         // in the client, so the workspace's own settings supply their defaults.
         let mut workspace = gql_workspace("workspace_uid123456789", None);
         workspace.settings.llm_settings.enabled = true;
-        workspace.teams = vec![gql_team("other-team", "Other Team", &["someone-else"])];
 
         apply_workspaces_metadata(
             &mut app,
-            workspaces_metadata_response_from_gql(gql_user(None, vec![workspace]), false),
+            workspaces_metadata_response_from_gql(gql_user(None, vec![workspace])),
         );
 
         app.read(|ctx| {
@@ -1270,36 +865,6 @@ fn test_teamless_user_falls_back_to_workspace_settings() {
             assert!(
                 user_workspaces.is_custom_llm_enabled_for_team(None),
                 "workspace settings should supply the teamless default"
-            );
-        });
-    })
-}
-
-#[test]
-fn test_member_team_settings_win_over_workspace_settings() {
-    App::test((), |mut app| async move {
-        initialize_window_team_test_app(&mut app, vec![]);
-        register_ai_usage_model(&mut app);
-
-        let mut workspace = gql_workspace("workspace_uid123456789", None);
-        workspace.settings.llm_settings.enabled = true;
-        let mut team = gql_team("member-team", "Member Team", &["test-user"]);
-        team.settings.llm_settings.enabled = false;
-        workspace.teams = vec![team];
-
-        apply_workspaces_metadata(
-            &mut app,
-            workspaces_metadata_response_from_gql(gql_user(None, vec![workspace]), false),
-        );
-
-        app.read(|ctx| {
-            let user_workspaces = UserWorkspaces::as_ref(ctx);
-            let team = user_workspaces
-                .sole_team()
-                .expect("the member team should survive filtering");
-            assert!(
-                !user_workspaces.is_custom_llm_enabled_for_team(Some(team)),
-                "the team's own settings should win when the user has a team"
             );
         });
     })
@@ -1356,7 +921,7 @@ fn test_workspace_open_teams_survive_metadata_conversion() {
         team_accepting_invites: true,
     }];
 
-    let response = workspaces_metadata_response_from_gql(gql_user(None, vec![workspace]), false);
+    let response = workspaces_metadata_response_from_gql(gql_user(None, vec![workspace]));
 
     let open_teams = &response.workspaces[0].open_teams;
     assert_eq!(open_teams.len(), 1);
@@ -1376,9 +941,7 @@ fn test_user_level_policy_survives_placeholder_filtering_for_teamless_users() {
             gql_user(
                 Some(gql_premium_purchase_policy()),
                 vec![gql_workspace(PLACEHOLDER_WORKSPACE_UID, None)],
-            ),
-            false,
-        );
+            ));
         assert!(
             response.workspaces.is_empty(),
             "the placeholder workspace must stay filtered out"
@@ -1439,9 +1002,7 @@ fn test_workspace_policy_wins_over_user_level_policy() {
                     gql_workspace(PLACEHOLDER_WORKSPACE_UID, None),
                     gql_workspace("workspace_uid123456789", Some(standard_policy)),
                 ],
-            ),
-            false,
-        );
+            ));
         assert_eq!(response.workspaces.len(), 1);
 
         UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
@@ -1467,103 +1028,4 @@ fn test_workspace_policy_wins_over_user_level_policy() {
             );
         });
     })
-}
-
-/// A `GqlLlmInfo` fixture identified by `id`, for the model-choice fixtures below.
-fn gql_llm_info(id: &str) -> GqlLlmInfo {
-    GqlLlmInfo {
-        display_name: id.to_string(),
-        base_model_name: id.to_string(),
-        id: id.to_string(),
-        reasoning_level: None,
-        usage_metadata: GqlLlmUsageMetadata {
-            credit_multiplier: None,
-            request_multiplier: 1,
-        },
-        description: None,
-        disable_reason: None,
-        vision_supported: false,
-        spec: None,
-        provider: GqlLlmProvider::Unknown,
-        host_configs: vec![],
-        pricing: GqlLlmPricing {
-            discount_percentage: None,
-        },
-        context_window: GqlLlmContextWindow {
-            is_configurable: false,
-            min: 0.into(),
-            max: 0.into(),
-            default: 0.into(),
-        },
-    }
-}
-
-/// A `GqlFeatureModelChoice` whose every feature offers exactly one model, `model_id`, so a
-/// test can tell two teams' choices apart by that single id.
-fn gql_feature_model_choice(model_id: &str) -> GqlFeatureModelChoice {
-    let llms = GqlAvailableLlms {
-        default_id: model_id.to_string(),
-        choices: vec![gql_llm_info(model_id)],
-        preferred_codex_model_id: None,
-    };
-    GqlFeatureModelChoice {
-        agent_mode: llms.clone(),
-        planning: llms.clone(),
-        coding: llms.clone(),
-        cli_agent: llms.clone(),
-        computer_use_agent: llms,
-    }
-}
-
-#[test]
-fn team_feature_model_choices_conversion_keeps_each_teams_choice_distinct() {
-    // Each team's uid must map to its own model choice, never a shared or swapped one.
-    let mut team_a = gql_team("team-a", "Team A", &["test-user"]);
-    team_a.feature_model_choice = gql_feature_model_choice("team-a-only");
-    let mut team_b = gql_team("team-b", "Team B", &["test-user"]);
-    team_b.feature_model_choice = gql_feature_model_choice("team-b-only");
-    let mut workspace = gql_workspace("workspace_uid123456789", None);
-    workspace.teams = vec![team_a, team_b];
-
-    let response: WorkspacesMetadataResponse =
-        workspaces_metadata_response_from_gql(gql_user(None, vec![workspace]), false);
-
-    assert_eq!(response.workspaces.len(), 1);
-    let teams = &response.workspaces[0].teams;
-    assert_eq!(
-        teams.len(),
-        2,
-        "both teams' choices should survive the fold"
-    );
-
-    let team_a_uid = ServerId::from_string_lossy(format!("{:0>22}", "team-a"));
-    let team_b_uid = ServerId::from_string_lossy(format!("{:0>22}", "team-b"));
-
-    let choice_a = &teams
-        .iter()
-        .find(|team| team.uid == team_a_uid)
-        .expect("team A's choice should be keyed by team A's own uid")
-        .feature_model_choice;
-    let choice_b = &teams
-        .iter()
-        .find(|team| team.uid == team_b_uid)
-        .expect("team B's choice should be keyed by team B's own uid")
-        .feature_model_choice;
-
-    assert!(
-        choice_a.info_for_id(&"team-a-only".into()).is_some(),
-        "team A's uid must map to team A's own choice, not a shared or swapped payload"
-    );
-    assert!(
-        choice_a.info_for_id(&"team-b-only".into()).is_none(),
-        "team A's uid must not resolve team B's choice"
-    );
-    assert!(
-        choice_b.info_for_id(&"team-b-only".into()).is_some(),
-        "team B's uid must map to team B's own choice, not a shared or swapped payload"
-    );
-    assert!(
-        choice_b.info_for_id(&"team-a-only".into()).is_none(),
-        "team B's uid must not resolve team A's choice"
-    );
 }

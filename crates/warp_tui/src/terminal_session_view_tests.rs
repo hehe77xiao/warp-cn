@@ -35,7 +35,7 @@ use warp::tui_export::{
     WarpConfigUpdateEvent, export_conversation_markdown, format_credits,
     forkable_tui_conversation_for_test,
     queue_tui_permission_action, register_tui_session_view_test_singletons,
-    set_tui_workspace_teams_for_test, slash_commands,
+    slash_commands,
 };
 use warp_core::channel::{Channel, ChannelState};
 use warp_core::features::FeatureFlag;

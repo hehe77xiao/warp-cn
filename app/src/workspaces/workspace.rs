@@ -13,7 +13,7 @@ pub use warp_graphql::billing::{
 };
 
 use super::gql_convert::{ToAgentModeCommandExecutionPredicates, ToPathBufs};
-use super::team::{DiscoverableTeam, MembershipRole, Team};
+use super::team::{DiscoverableTeam, MembershipRole};
 use crate::ai::execution_profiles::{
     ActionPermission, ComputerUsePermission, WriteToPtyPermission,
 };
@@ -45,7 +45,6 @@ pub struct Workspace {
     pub uid: WorkspaceUid,
     pub name: String,
     pub stripe_customer_id: Option<String>,
-    pub teams: Vec<Team>,
     pub open_teams: Vec<DiscoverableTeam>,
     pub billing_metadata: BillingMetadata,
     pub bonus_grants_purchased_this_month: BonusGrantsPurchased,
@@ -72,7 +71,6 @@ impl Workspace {
             uid,
             name,
             stripe_customer_id: Default::default(),
-            teams: Default::default(),
             open_teams: Default::default(),
             billing_metadata: BillingMetadata::default(),
             bonus_grants_purchased_this_month: Default::default(),
@@ -105,10 +103,7 @@ impl Workspace {
     }
 
     pub fn joinable_teams(&self) -> impl Iterator<Item = &DiscoverableTeam> {
-        self.open_teams.iter().filter(|open_team| {
-            let open_team_uid = ServerId::from_string_lossy(&open_team.team_uid);
-            self.teams.iter().all(|team| team.uid != open_team_uid)
-        })
+        self.open_teams.iter()
     }
 
     pub fn is_native_workspaces_admin(&self, user_email: &str) -> bool {

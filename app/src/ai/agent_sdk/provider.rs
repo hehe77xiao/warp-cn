@@ -7,9 +7,7 @@ use warp_core::channel::ChannelState;
 use warpui::platform::TerminationMode;
 use warpui::{AppContext, ModelContext, SingletonEntity};
 
-use crate::ai::agent_sdk::common::describe_sole_team_error;
 use crate::ai::agent_sdk::output::{self, TableFormat};
-use crate::workspaces::user_workspaces::UserWorkspaces;
 
 /// Handle provider-related CLI commands.
 pub fn run(
@@ -59,10 +57,10 @@ impl ProviderCommandRunner {
         // TODO(bens): initiate the OAuth flow and use the login-less auth URL
         let slug = provider_type.slug();
         let url = if use_team_auth {
-            let team_uid = UserWorkspaces::as_ref(ctx)
-                .sole_team_uid()
-                .map_err(|err| describe_sole_team_error(err, ctx))?;
-            format!("{server_url}/oauth/connect/{slug}?principalType=team&principalId={team_uid}")
+            return Err(anyhow::anyhow!(
+                "Provider '{}' cannot be set up for a team account: teams are not available",
+                slug
+            ));
         } else {
             format!("{server_url}/oauth/connect/{slug}")
         };
