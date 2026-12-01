@@ -245,12 +245,10 @@ fn on_workspaces_updated_keeps_teams_distinct_and_prunes_a_team_the_response_omi
         let model_b = LLMId::from("team-b-only");
 
         let workspace_with_teams = |teams: Vec<Team>| {
-            Workspace::from_local_cache(
-                workspace_uid,
-                "Test Workspace".to_owned(),
-                Some(teams),
-                None,
-            )
+            let mut workspace =
+                Workspace::from_local_cache(workspace_uid, "Test Workspace".to_owned(), None);
+            workspace.teams = teams;
+            workspace
         };
         let team_with_model = |uid: ServerId, model_id: &str| {
             Team::from_local_cache(

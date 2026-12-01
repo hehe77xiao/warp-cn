@@ -2499,7 +2499,6 @@ fn read_sqlite_data(
                 WorkspaceMetadata::from_local_cache(
                     workspace.server_uid.into(),
                     workspace.name,
-                    None,
                     feature_model_choice,
                 )
             })

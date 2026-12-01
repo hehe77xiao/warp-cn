@@ -1677,12 +1677,12 @@ fn auth_secret_selectors_follow_their_own_window_team() {
 
         let team_a = Team::from_local_cache(1.into(), "Team A".to_string(), None, None, None, None);
         let team_b = Team::from_local_cache(2.into(), "Team B".to_string(), None, None, None, None);
-        let workspace = Workspace::from_local_cache(
+        let mut workspace = Workspace::from_local_cache(
             "workspace_uid123456789".to_string().into(),
             "Workspace".to_string(),
-            Some(vec![team_a.clone(), team_b.clone()]),
             None,
         );
+        workspace.teams = vec![team_a.clone(), team_b.clone()];
         let workspace_uid = workspace.uid;
         app.update(|ctx| {
             UserWorkspaces::handle(ctx).update(ctx, |workspaces, ctx| {

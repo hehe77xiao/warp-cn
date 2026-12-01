@@ -481,7 +481,6 @@ fn initialize_team_scope_test_app(app: &mut App, teams: Vec<Team>) {
         WorkspaceUid::from(ServerId::from(1)),
         "Workspace".to_string(),
         None,
-        None,
     );
     workspace.teams = teams;
     app.add_singleton_model(|ctx| {

@@ -43,7 +43,6 @@ fn workspace_with_role(role: MembershipRole) -> Workspace {
         WorkspaceUid::from(ServerId::from(7_i64)),
         "Test Workspace".to_string(),
         None,
-        None,
     );
     workspace.billing_metadata.tier.native_workspaces_policy =
         Some(NativeWorkspacesPolicy { enabled: true });
@@ -461,7 +460,7 @@ fn test_out_of_credits_with_local_key_maps_to_no_alert() {
     App::test((), |mut app| async move {
         let uid = WorkspaceUid::from(crate::server::ids::ServerId::from(1_i64));
         let mut workspace =
-            Workspace::from_local_cache(uid, "Test Workspace".to_string(), None, None);
+            Workspace::from_local_cache(uid, "Test Workspace".to_string(), None);
         workspace.billing_metadata.tier.byo_api_key_policy =
             Some(ByoApiKeyPolicy { enabled: true });
         initialize_app_with_workspaces(&mut app, vec![workspace]);

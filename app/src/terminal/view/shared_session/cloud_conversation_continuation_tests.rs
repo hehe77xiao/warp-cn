@@ -278,19 +278,22 @@ fn workspaces_for_permission_fixture(
     match permissions_fixture {
         ConversationPermissionFixture::CurrentTeamOwner
         | ConversationPermissionFixture::CurrentTeamEditorGuest => {
-            vec![Workspace::from_local_cache(
-                ServerId::from(456).into(),
-                "Test Workspace".to_string(),
-                Some(vec![Team::from_local_cache(
+            vec![{
+                let mut workspace = Workspace::from_local_cache(
+                    ServerId::from(456).into(),
+                    "Test Workspace".to_string(),
+                    None,
+                );
+                workspace.teams = vec![Team::from_local_cache(
                     test_team_uid(),
                     "Test Team".to_string(),
                     None,
                     None,
                     None,
                     None,
-                )]),
-                None,
-            )]
+                )];
+                workspace
+            }]
         }
         ConversationPermissionFixture::CurrentUserOwner
         | ConversationPermissionFixture::OtherUserOwner => vec![],

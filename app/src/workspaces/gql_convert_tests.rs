@@ -22,12 +22,13 @@ fn team(name: &str, member_uids: &[&str]) -> Team {
 }
 
 fn workspace(teams: Vec<Team>) -> Workspace {
-    Workspace::from_local_cache(
+    let mut workspace = Workspace::from_local_cache(
         format!("{:0>22}", "workspace").into(),
         "workspace".to_string(),
-        Some(teams),
         None,
-    )
+    );
+    workspace.teams = teams;
+    workspace
 }
 
 fn team_names(workspace: &Workspace) -> Vec<&str> {

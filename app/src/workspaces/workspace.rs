@@ -66,24 +66,15 @@ impl Workspace {
     pub fn from_local_cache(
         uid: WorkspaceUid,
         name: String,
-        teams: Option<Vec<Team>>,
         feature_model_choice: Option<ModelsByFeature>,
     ) -> Self {
-        // Derive the workspace billing metadata from the first team's cached billing
-        // metadata, if available. This ensures the workspace-level billing info is
-        // consistent with team-level data loaded from the cache.
-        let billing_metadata = teams
-            .as_ref()
-            .and_then(|t| t.first())
-            .map(|team| team.billing_metadata.clone())
-            .unwrap_or_default();
         Self {
             uid,
             name,
             stripe_customer_id: Default::default(),
-            teams: teams.unwrap_or_default(),
+            teams: Default::default(),
             open_teams: Default::default(),
-            billing_metadata,
+            billing_metadata: BillingMetadata::default(),
             bonus_grants_purchased_this_month: Default::default(),
             billing_cycle_usage: None,
             has_billing_history: false,

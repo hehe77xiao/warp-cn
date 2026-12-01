@@ -342,12 +342,12 @@ fn local_child_dispatch_fails_after_window_team_change() {
             .unwrap(),
             ..Default::default()
         };
-        let workspace = Workspace::from_local_cache(
+        let mut workspace = Workspace::from_local_cache(
             "workspace_uid123456789".to_string().into(),
             "workspace".to_string(),
-            Some(vec![team_a, team_b]),
             None,
         );
+        workspace.teams = vec![team_a, team_b];
         let workspace_uid = workspace.uid;
         UserWorkspaces::handle(&app).update(&mut app, |workspaces, ctx| {
             workspaces.update_workspaces(vec![workspace], ctx);

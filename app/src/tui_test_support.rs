@@ -283,12 +283,12 @@ pub fn set_tui_default_team_admin_for_test(ctx: &mut AppContext) {
         role: MembershipRole::Owner,
         is_disabled: false,
     });
-    let workspace = Workspace::from_local_cache(
+    let mut workspace = Workspace::from_local_cache(
         "workspace_uid123456789".to_owned().into(),
         "test workspace".to_owned(),
-        Some(vec![team]),
         None,
     );
+    workspace.teams = vec![team];
     let workspace_uid = workspace.uid;
     UserWorkspaces::handle(ctx).update(ctx, |workspaces, ctx| {
         workspaces.update_workspaces(vec![workspace], ctx);
@@ -301,12 +301,12 @@ pub fn set_tui_workspace_teams_for_test(teams: Vec<(ServerId, String)>, ctx: &mu
         .into_iter()
         .map(|(uid, name)| Team::from_local_cache(uid, name, None, None, None, None))
         .collect();
-    let workspace = Workspace::from_local_cache(
+    let mut workspace = Workspace::from_local_cache(
         "workspace_uid123456789".to_owned().into(),
         "test workspace".to_owned(),
-        Some(teams),
         None,
     );
+    workspace.teams = teams;
     let workspace_uid = workspace.uid;
     UserWorkspaces::handle(ctx).update(ctx, |workspaces, ctx| {
         workspaces.update_workspaces(vec![workspace], ctx);
