@@ -48,7 +48,7 @@ use crate::server::server_api::ai::{
 };
 use crate::terminal::shared_session;
 use crate::util::time_format::format_approx_duration_from_now_utc;
-use crate::workspaces::user_workspaces::{HeadlessTeamScope, UserWorkspaces};
+use crate::workspaces::user_workspaces::UserWorkspaces;
 
 const MAX_LINE_WIDTH: usize = 90;
 const STREAM_RETRY_BACKOFF_STEPS: &[u64] = &[1, 2, 5, 10];
@@ -406,7 +406,6 @@ impl AmbientAgentRunner {
                 vec![]
             };
 
-            let team_scope = HeadlessTeamScope::Personal;
 
             let mut environment_args = args.environment;
             if environment_args.environment.is_none() && !environment_args.no_environment
@@ -418,9 +417,7 @@ impl AmbientAgentRunner {
                 }
 
             let environment_id = match EnvironmentChoice::resolve_for_create(
-                environment_args,
-                &team_scope,
-                ctx,
+                environment_args,                ctx,
             ) {
                 Ok(EnvironmentChoice::None) => {
                     eprintln!("Agent will run without an environment.");

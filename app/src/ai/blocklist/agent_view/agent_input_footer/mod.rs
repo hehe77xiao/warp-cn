@@ -41,8 +41,8 @@ use warpui::r#async::{SpawnedFutureHandle, Timer};
 use warpui::elements::{
     ChildAnchor, ChildView, Clipped, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
     DispatchEventResult, Element, Empty, EventHandler, Flex, MainAxisAlignment, MainAxisSize,
-    OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Radius,
-    Shrinkable, Stack, Wrap, WrapFill, WrapFillEntireRun,
+    OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Radius, Shrinkable, Stack,
+    Wrap, WrapFill, WrapFillEntireRun,
 };
 use warpui::{
     AppContext, Entity, EntityId, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
@@ -1930,9 +1930,6 @@ impl AgentInputFooter {
                     let language = AISettings::as_ref(ctx)
                         .voice_input_language_code()
                         .map(str::to_owned);
-                    let team_scope = RequestTeamScope::from_scope(
-                        &TeamContext::teamless(),
-                    );
                     if !self.cli_voice_input_lifecycle.begin_transcribing() {
                         return;
                     }
@@ -1942,11 +1939,7 @@ impl AgentInputFooter {
                     });
 
                     self.cli_transcription_handle = Some(ctx.spawn(
-                        async move {
-                            transcriber
-                                .transcribe(wav_base64, language, team_scope)
-                                .await
-                        },
+                        async move { transcriber.transcribe(wav_base64, language).await },
                         AgentInputFooter::apply_cli_transcribed_voice_input,
                     ));
                 } else {

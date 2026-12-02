@@ -12,7 +12,6 @@ use crate::ai::blocklist::BlocklistAIHistoryModel;
 use crate::features::FeatureFlag;
 use crate::send_telemetry_from_ctx;
 use crate::server::telemetry::TelemetryEvent;
-use crate::workspaces::user_workspaces::TeamContext;
 
 pub struct RequestComputerUseExecutor {
     terminal_view_id: EntityId,
@@ -38,7 +37,6 @@ impl RequestComputerUseExecutor {
     pub(super) fn should_autoexecute(
         &mut self,
         input: ExecuteActionInput,
-        scope: &TeamContext<'_>,
         ctx: &ModelContext<Self>,
     ) -> bool {
         let ExecuteActionInput { action, .. } = input;
@@ -48,7 +46,7 @@ impl RequestComputerUseExecutor {
 
         // Check profile permission
         let permission = crate::ai::blocklist::BlocklistAIPermissions::as_ref(ctx)
-            .get_computer_use_setting(Some(self.terminal_view_id), scope, ctx);
+            .get_computer_use_setting(Some(self.terminal_view_id), ctx);
         if permission.is_always_allow() {
             // Track that this action was auto-executed for telemetry in execute()
             self.autoexecuted_actions.insert(action.id.clone());

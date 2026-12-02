@@ -28,7 +28,6 @@ use crate::terminal::ShellLaunchData;
 use crate::terminal::model::session::active_session::ActiveSession;
 use crate::terminal::model::session::{ExecuteCommandOptions, Session, shell_quote_arg};
 use crate::terminal::shell::ShellType;
-use crate::workspaces::user_workspaces::TeamContext;
 use crate::{PrivacySettings, TelemetryEvent, send_telemetry_from_app_ctx};
 
 const GREP_TIMEOUT: Duration = Duration::from_secs(10);
@@ -194,7 +193,6 @@ impl GrepExecutor {
     pub(super) fn should_autoexecute(
         &self,
         input: ExecuteActionInput,
-        scope: &TeamContext<'_>,
         ctx: &ModelContext<Self>,
     ) -> bool {
         let ExecuteActionInput {
@@ -223,7 +221,6 @@ impl GrepExecutor {
                 &conversation_id,
                 vec![PathBuf::from(absolute_path)],
                 Some(self.terminal_view_id),
-                scope,
                 ctx,
             )
             .is_allowed()

@@ -79,7 +79,6 @@ use crate::server::server_api::ai::{
 use crate::server::server_api::managed_secrets::AppManagedSecretManager as ManagedSecretManager;
 use crate::server::server_api::{ServerApi, ServerApiProvider};
 use crate::terminal::view::ConversationRestorationInNewPaneType;
-use crate::workspaces::user_workspaces::HeadlessTeamScope;
 
 mod admin;
 mod agent_config;
@@ -643,7 +642,6 @@ fn build_execution_task_and_options(
         selected_harness,
         harness_transport: args.harness_transport.unwrap_or_default(),
         third_party_harness_model_config,
-        team_scope: None,
         snapshot_disabled: Some(config.snapshot_disabled),
         snapshot_upload_timeout: args.snapshot.snapshot_upload_timeout.map(Into::into),
         snapshot_script_timeout: args.snapshot.snapshot_script_timeout.map(Into::into),
@@ -780,20 +778,6 @@ impl warpui::Entity for AgentDriverRunner {
 
 impl warpui::SingletonEntity for AgentDriverRunner {}
 
-fn resolve_agent_driver_team_scope(
-    args: &RunAgentArgs,
-    ctx: &AppContext,
-) -> anyhow::Result<Option<HeadlessTeamScope>> {
-    // We need a team scope if either:
-    // 1. This is a local team-visible task that doesn't exist on the server yet.
-    // 2. This task is authenticated as a service account
-    if args.task_id.is_some() && !AuthStateProvider::as_ref(ctx).get().is_service_account() {
-        return Ok(None);
-    }
-    let scope = HeadlessTeamScope::Personal;
-    Ok(Some(scope))
-}
-
 impl AgentDriverRunner {
     #[tracing::instrument(skip_all, err, fields(
         tags.cloud_agent = true,
@@ -840,17 +824,6 @@ impl AgentDriverRunner {
                     Self::refresh_team_metadata(&foreground),
                 )
                 .await?;
-            let agent_driver_team_scope = if let Some(config) = execution_config {
-                Some(execution_config::team_scope(config.team_id.as_ref())
-                    .map_err(AgentDriverError::ConfigBuildFailed)?)
-            } else {
-                let args_for_team_scope = args.clone();
-                foreground
-                    .spawn(move |_, ctx| resolve_agent_driver_team_scope(&args_for_team_scope, ctx))
-                    .await?
-                    .map_err(AgentDriverError::ConfigBuildFailed)?
-            };
-
             // Wait for Warp Drive to sync before building the task config, since
             // prompt resolution (SavedPrompt -> workflow lookup) and environment
             // resolution (CloudAmbientAgentEnvironment lookup) depend on it.
@@ -884,7 +857,6 @@ impl AgentDriverRunner {
                 Self::build_driver_options_and_task(
                     &foreground,
                     args,
-                    agent_driver_team_scope,
                     &server_api,
                     &setup_events,
                     execution_data,
@@ -1291,7 +1263,6 @@ impl AgentDriverRunner {
     async fn build_driver_options_and_task(
         foreground: &ModelSpawner<Self>,
         args: RunAgentArgs,
-        agent_driver_team_scope: Option<HeadlessTeamScope>,
         server_api: &Arc<dyn AIClient>,
         setup_events: &SetupClientEventReporter,
         execution_data: Option<ExecutionTaskData>,
@@ -1345,7 +1316,6 @@ impl AgentDriverRunner {
                 })
                 .await?
                 .map_err(AgentDriverError::ConfigBuildFailed)?;
-            options.team_scope = agent_driver_team_scope;
             let task_id = options
                 .task_id
                 .ok_or(AgentDriverError::InvalidRuntimeState)?;
@@ -1390,7 +1360,6 @@ impl AgentDriverRunner {
             merged_config,
             mut task,
             mut driver_options,
-            agent_driver_team_scope,
             repository_preparation_overrides,
             remove_repository_origins,
         ) = foreground
@@ -1423,7 +1392,6 @@ impl AgentDriverRunner {
                     selected_harness: args.harness,
                     harness_transport: args.harness_transport.unwrap_or_default(),
                     third_party_harness_model_config,
-                    team_scope: None,
                     snapshot_disabled: args.snapshot.no_snapshot.then_some(true),
                     snapshot_upload_timeout: args
                         .snapshot
@@ -1443,7 +1411,6 @@ impl AgentDriverRunner {
                     merged_config,
                     task,
                     driver_options,
-                    agent_driver_team_scope,
                     args.repository_preparation_overrides,
                     args.remove_repository_origins,
                 ))
@@ -1458,7 +1425,6 @@ impl AgentDriverRunner {
         // the caller can wire up resume without a separate `--conversation` arg.
         let (task_conversation_id, additional_source_repos) = if let Some(task_id_str) = task_id_str
         {
-            driver_options.team_scope = agent_driver_team_scope;
             setup_events
                 .record_result(
                     SetupStep::TaskDataFetch,
@@ -1489,7 +1455,6 @@ impl AgentDriverRunner {
                 server_api,
                 prompt_for_task_creation,
                 merged_config,
-                agent_driver_team_scope.expect("new local runs resolve a team scope"),
                 &mut driver_options,
             )
             .await?;
@@ -1520,10 +1485,8 @@ impl AgentDriverRunner {
         server_api: &Arc<dyn AIClient>,
         prompt: String,
         merged_config: AgentConfigSnapshot,
-        team_scope: HeadlessTeamScope,
         driver_options: &mut AgentDriverOptions,
     ) -> Result<(), AgentDriverError> {
-        driver_options.team_scope = Some(team_scope);
         let environment = merged_config.environment_id.clone();
         let task_config = if merged_config.is_empty() {
             None
@@ -1750,7 +1713,6 @@ impl AgentDriverRunner {
             task_harness,
             task_harness_model_config,
             additional_source_repos,
-            task_team_scope,
             experimental,
         ) = match task_metadata_result {
             Ok(Some(task_metadata)) => {
@@ -1769,18 +1731,16 @@ impl AgentDriverRunner {
                 let additional_source_repos = agent_config_snapshot
                     .and_then(|config| config.additional_source_repos)
                     .unwrap_or_default();
-                let task_team_scope: Option<HeadlessTeamScope> = None;
                 (
                     task_metadata.parent_run_id,
                     task_metadata.conversation_id,
                     Some(task_harness),
                     task_harness_model_config,
                     additional_source_repos,
-                    task_team_scope,
                     experimental,
                 )
             }
-            Ok(None) => (None, None, None, None, Vec::new(), None, None),
+            Ok(None) => (None, None, None, None, Vec::new(), None),
             Err(err) => return Err(AgentDriverError::TaskMetadataFetchFailed(err)),
         };
         match experimental.as_ref() {
@@ -1811,12 +1771,6 @@ impl AgentDriverRunner {
         driver_options.parent_run_id = parent_run_id;
         driver_options.experimental = experimental;
         driver_options.secrets = secrets;
-        // The server-reported task scope is authoritative for the headless window this run
-        // creates; it supersedes whatever scope was resolved from CLI args before the task was
-        // fetched. Older servers that don't send `scope` fall back to that earlier resolution.
-        if let Some(task_team_scope) = task_team_scope {
-            driver_options.team_scope = Some(task_team_scope);
-        }
         // CLI flags continue to take precedence so users can still override per-invocation.
         if driver_options.third_party_harness_model_config.is_none() {
             driver_options.third_party_harness_model_config = task_harness_model_config;

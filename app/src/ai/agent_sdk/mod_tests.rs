@@ -19,12 +19,11 @@ use warp_cli::{Args, CliCommand, Command};
 use warp_core::features::FeatureFlag;
 use warp_core::telemetry::TelemetryEvent;
 use warp_graphql::ai::AgentTaskState;
-use warpui::{App, SingletonEntity, WindowId};
+use warpui::App;
 
 use super::{
     AgentDriverRunner, CommandAuthentication, command_authentication, command_requires_auth,
-    command_to_telemetry_event, reconcile_task_harness, resolve_agent_driver_team_scope,
-    selected_execution_skills,
+    command_to_telemetry_event, reconcile_task_harness, selected_execution_skills,
 };
 use crate::ai::agent_sdk::driver::environment::WorkspaceConfiguration;
 use crate::ai::agent_sdk::driver::harness::HarnessKind;
@@ -33,16 +32,13 @@ use crate::ai::ambient_agents::task::{AmbientAgentTask, AmbientAgentTaskState, T
 use crate::ai::cloud_environments::{AmbientAgentEnvironment, SourceRepo};
 use crate::ai::skills::ResolvedSkill;
 use crate::auth::AuthStateProvider;
-use crate::auth::user::{PrincipalType, User};
 use crate::network::NetworkStatus;
-use crate::root_view::NewWorkspaceSource;
 use crate::server::server_api::ServerApiProvider;
 use crate::server::server_api::ai::{AIClient, AgentConfigSnapshot, MockAIClient};
 use crate::server::server_api::managed_secrets::AppManagedSecretManager;
 use crate::server::server_api::team::MockTeamClient;
 use crate::workspaces::team_tester::TeamTesterStatus;
 use crate::workspaces::update_manager::TeamUpdateManager;
-use crate::workspaces::user_workspaces::HeadlessTeamScope;
 
 const TASK_ID: &str = "00000000-0000-0000-0000-000000000001";
 
@@ -253,10 +249,9 @@ fn deferred_capability_bootstrap_subprocess() {
         let (options, _, _) = AgentDriverRunner::build_driver_options_and_task(
             &foreground,
             args,
-            None,
             &ai_client,
             &events,
-            Some(data),
+            None,
         )
         .await
         .unwrap();
@@ -471,7 +466,6 @@ pub(crate) fn agent_driver_options() -> AgentDriverOptions {
         selected_harness: Harness::Oz,
         harness_transport: HarnessTransport::Pty,
         third_party_harness_model_config: None,
-        team_scope: None,
         snapshot_disabled: None,
         snapshot_upload_timeout: None,
         snapshot_script_timeout: None,
@@ -569,7 +563,6 @@ fn factory_experiment_bootstrap_subprocess() {
                 &ai_client,
                 "local prompt".to_string(),
                 AgentConfigSnapshot::default(),
-                HeadlessTeamScope::Personal,
                 &mut options,
             )
             .await

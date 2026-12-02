@@ -4,21 +4,19 @@ use settings::Setting as _;
 use warp_errors::report_if_error;
 use warpui::{AppContext, SingletonEntity as _};
 
-use crate::settings::{AISettings, CodeSettings};
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::ai::execution_profiles::{ActionPermission, WriteToPtyPermission};
 use crate::plan::policy;
 use crate::settings::ai::DefaultSessionMode;
 use crate::settings::warp_drive_settings::WarpDriveSettings;
+use crate::settings::{AISettings, CodeSettings};
 use crate::workspace::tab_settings::TabSettings;
-use crate::workspaces::user_workspaces::TeamContextForOperation;
 use crate::workspaces::workspace::FtueAccountClass;
 
 pub(crate) fn apply_account_first_onboarding_settings(
     selected_settings: &SelectedSettings,
     account_class: Option<FtueAccountClass>,
     is_new_account: bool,
-    team_context: TeamContextForOperation,
     app: &mut AppContext,
 ) {
     // Every authenticated account-first user gets the Warp Agent surface,
@@ -37,7 +35,7 @@ pub(crate) fn apply_account_first_onboarding_settings(
             ui_customization,
             ..
         } => {
-            apply_agent_settings(agent_settings, &team_context, app);
+            apply_agent_settings(agent_settings, app);
             if let Some(ui) = ui_customization {
                 apply_ui_customization_settings(ui, true, app);
             }
@@ -78,7 +76,6 @@ pub(crate) fn apply_account_first_onboarding_settings(
 pub(crate) fn apply_onboarding_settings(
     selected_settings: &SelectedSettings,
     has_account: bool,
-    team_context: TeamContextForOperation,
     app: &mut AppContext,
 ) {
     let is_ai_enabled = match selected_settings {
@@ -87,7 +84,7 @@ pub(crate) fn apply_onboarding_settings(
             ui_customization,
             ..
         } => {
-            apply_agent_settings(agent_settings, &team_context, app);
+            apply_agent_settings(agent_settings, app);
             if let Some(ui) = ui_customization {
                 apply_ui_customization_settings(ui, true, app);
             }
@@ -181,11 +178,7 @@ fn apply_ui_customization_settings(
     }
 }
 
-fn apply_agent_settings(
-    agent_settings: &AgentDevelopmentSettings,
-    team_context: &TeamContextForOperation,
-    app: &mut AppContext,
-) {
+fn apply_agent_settings(agent_settings: &AgentDevelopmentSettings, app: &mut AppContext) {
     // Apply session default mode.
     let default_mode = match agent_settings.session_default {
         SessionDefault::Agent => DefaultSessionMode::Agent,

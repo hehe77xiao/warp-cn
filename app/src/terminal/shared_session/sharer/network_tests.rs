@@ -34,8 +34,7 @@ use super::{
     MAX_PRE_RECONNECT_MESSAGES, Network, NetworkEvent, PTY_READS_BATCH_THRESHOLD,
     PtyBytesBatchStatus, RECONNECT_ATTEMPT_TIMEOUT, RECONNECT_CYCLE_TIMEOUT,
     RECONNECT_LIMIT_REACHED_MESSAGE, SERVER_MAX_WEBSOCKET_MESSAGE_BYTES, Stage, StartupFailure,
-    StartupRetryState, confirm_reconnection, share_with_team_uid_for_init_payload,
-    startup_max_attempts,
+    StartupRetryState, confirm_reconnection, startup_max_attempts,
 };
 use crate::auth::AuthStateProvider;
 use crate::auth::auth_manager::AuthManager;
@@ -953,25 +952,6 @@ fn test_oversized_initialize_fails_startup_without_retry() {
         );
         assert!(wire_rx.next().await.is_none());
     });
-}
-#[test]
-fn test_share_with_team_uid_for_init_payload_includes_team_scoped_view() {
-    let team_uid = crate::server::ids::ServerId::from(123);
-    let scope = crate::workspaces::user_workspaces::TeamContextForOperation::new_for_test(team_uid);
-    assert_eq!(
-        share_with_team_uid_for_init_payload(&scope),
-        Some(String::from(team_uid))
-    );
-}
-
-#[test]
-fn test_share_with_team_uid_for_init_payload_omits_personal_view() {
-    assert_eq!(
-        share_with_team_uid_for_init_payload(
-            &crate::workspaces::user_workspaces::TeamlessScopeForTest,
-        ),
-        None
-    );
 }
 
 #[test]

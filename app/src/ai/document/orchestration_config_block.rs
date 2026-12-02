@@ -50,9 +50,7 @@ use crate::server::experiments::{ServerExperiments, ServerExperimentsEvent};
 use crate::server::server_api::ServerApiProvider;
 use crate::ui_components::blended_colors;
 use crate::workspace::WorkspaceAction;
-use crate::workspaces::user_workspaces::{
-    TeamContext, TeamContextForOperation, TeamContextResolver, UserWorkspaces, UserWorkspacesEvent,
-};
+use crate::workspaces::user_workspaces::{UserWorkspaces, UserWorkspacesEvent};
 
 /// True when the mode is remote and `environment_id` is non-empty.
 fn env_presence(execution_mode: &RunAgentsExecutionMode) -> bool {
@@ -165,7 +163,6 @@ pub struct OrchestrationConfigBlockView {
     runners: Vec<(String, String)>,
     /// True while the `getRunners` fetch is in flight.
     runners_loading: bool,
-    team_context_resolver: TeamContextResolver,
 }
 
 impl OrchestrationConfigBlockView {
@@ -324,9 +321,8 @@ impl OrchestrationConfigBlockView {
             me.orchestration_edit_state
                 .orchestration_config_state
                 .auth_secret_selection = AuthSecretSelection::Unset;
-            let scope = TeamContextForOperation::teamless();
             ConnectedSelfHostedWorkersModel::handle(ctx).update(ctx, |model, ctx| {
-                model.refresh(&scope, ctx);
+                model.refresh(ctx);
             });
             if me.pickers_initialized {
                 oc::repopulate_all_pickers(
@@ -353,7 +349,6 @@ impl OrchestrationConfigBlockView {
             user_has_interacted: false,
             runners: Vec::new(),
             runners_loading: false,
-            team_context_resolver: UserWorkspaces::teamless_context_resolver(),
         };
         if view.is_approved {
             view.ensure_pickers(ctx);
@@ -541,8 +536,7 @@ impl OrchestrationConfigBlockView {
             // over the bare "warp" fallback so self-hosted teams see
             // their default pre-selected. Mirrors the Oz webapp's
             // `HostSelector` initial-selection behavior.
-            let scope = TeamContext::teamless();
-            let default_host = oc::resolve_default_host_slug(&scope, ctx)
+            let default_host = oc::resolve_default_host_slug(ctx)
                 .unwrap_or_else(|| oc::ORCHESTRATION_WARP_WORKER_HOST.to_string());
             self.orchestration_edit_state
                 .orchestration_config_state
@@ -580,9 +574,8 @@ impl OrchestrationConfigBlockView {
             RunAgentsExecutionMode::Remote { worker_host, .. } => worker_host.as_str(),
             RunAgentsExecutionMode::Local => oc::ORCHESTRATION_WARP_WORKER_HOST,
         };
-        let scope = TeamContextForOperation::teamless();
         ConnectedSelfHostedWorkersModel::handle(ctx).update(ctx, |model, ctx| {
-            model.refresh(&scope, ctx);
+            model.refresh(ctx);
         });
         let host_handle = ctx.add_typed_action_view(HostPicker::new);
         // Paint the open menu in the overlay layer so it doesn't get covered
@@ -593,9 +586,8 @@ impl OrchestrationConfigBlockView {
         oc::populate_host_picker(&host_handle, initial_host, ctx);
         ctx.subscribe_to_view(&host_handle, |_me, _, event, ctx| match event {
             HostPickerEvent::Opened => {
-                let scope = TeamContextForOperation::teamless();
                 ConnectedSelfHostedWorkersModel::handle(ctx).update(ctx, |model, ctx| {
-                    model.refresh(&scope, ctx);
+                    model.refresh(ctx);
                 });
             }
             HostPickerEvent::HostChanged { slug } => {
@@ -954,7 +946,6 @@ impl View for OrchestrationConfigBlockView {
                         .execution_mode,
                     oc::environment_snapshot(
                         &self.orchestration_edit_state.orchestration_config_state,
-                        &(self.team_context_resolver)(app),
                         app,
                     )
                     .rows

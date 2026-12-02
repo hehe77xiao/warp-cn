@@ -19,7 +19,6 @@ use crate::cloud_object::{
     CloudObject, GenericStringObjectFormat, GenericStringObjectUniqueKey, JsonObjectType, Revision,
 };
 use crate::server::sync_queue::QueueItem;
-use crate::workspaces::user_workspaces::TeamScope;
 
 /// Oz web app page for viewing and creating cloud environments.
 #[cfg(feature = "tui")]
@@ -80,14 +79,8 @@ pub fn owner_for_new_environment<T: Entity>(ctx: &ViewContext<T>) -> Option<Owne
     Some(Owner::User { user_uid: user_id })
 }
 
-pub(crate) fn environment_matches_scope(
-    environment: &CloudAmbientAgentEnvironment,
-    team_scope: &(impl TeamScope + ?Sized),
-    include_user_owned_for_team_scope: bool,
-) -> bool {
-    let selected_team_uid = team_scope.team_uid();
-    match environment.permissions().owner {
-        Owner::User { .. } => selected_team_uid.is_none() || include_user_owned_for_team_scope,
-        Owner::Team { team_uid } => selected_team_uid == Some(team_uid),
-    }
+/// Whether the environment belongs to the signed-in user. Team-owned environments exist only
+/// in workspace metadata, which this fork never resolves, so they are never selectable.
+pub(crate) fn environment_is_personal(environment: &CloudAmbientAgentEnvironment) -> bool {
+    matches!(environment.permissions().owner, Owner::User { .. })
 }

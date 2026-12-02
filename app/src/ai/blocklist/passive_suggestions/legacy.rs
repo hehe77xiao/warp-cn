@@ -40,7 +40,6 @@ use crate::terminal::model::session::active_session::ActiveSession;
 use crate::terminal::model::terminal_model::TerminalModel;
 use crate::terminal::model_events::{ModelEvent, ModelEventDispatcher};
 use crate::terminal::view::{AgentModePromptSuggestion, PromptSuggestion};
-use crate::workspaces::user_workspaces::UserWorkspaces;
 
 const NUM_TOP_BLOCK_LINES: usize = 100;
 const NUM_BOTTOM_BLOCK_LINES: usize = 200;
@@ -297,11 +296,8 @@ impl PassiveSuggestionsModel {
         };
 
         let server_api = ServerApiProvider::handle(ctx).as_ref(ctx).get();
-        let request_future = async move {
-            server_api
-                .generate_am_query_suggestions(&request)
-                .await
-        };
+        let request_future =
+            async move { server_api.generate_am_query_suggestions(&request).await };
 
         self.prompt_suggestions_future_handle =
             Some(ctx.spawn(request_future, move |me, result, ctx| {
@@ -405,7 +401,6 @@ impl PassiveSuggestionsModel {
             .cloned();
         let shell = self.active_session.as_ref(ctx).shell_launch_data(ctx);
 
-        let scope = self.ai_controller.as_ref(ctx).team_context(ctx);
         let can_read_file = BlocklistAIPermissions::as_ref(ctx)
             .can_read_files(
                 None,
@@ -420,7 +415,6 @@ impl PassiveSuggestionsModel {
                     })
                     .collect(),
                 Some(self.terminal_view_id),
-                &scope,
                 ctx,
             )
             .is_allowed();

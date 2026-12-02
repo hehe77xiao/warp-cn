@@ -20,8 +20,6 @@ use crate::auth::AuthStateProvider;
 use crate::server::server_api::ServerApiProvider;
 use crate::user_config::{WarpConfig, WarpConfigUpdateEvent};
 use crate::workspaces::update_manager::TeamUpdateManager;
-#[cfg(feature = "agent_mode_evals")]
-use crate::workspaces::user_workspaces::ResolvedTeamScope;
 use crate::workspaces::user_workspaces::{UserWorkspaces, UserWorkspacesEvent};
 
 /// Checks if a user's' API key is being used for the given provider.
@@ -837,7 +835,7 @@ impl LLMPreferences {
         // In production, this is handled reactively (on auth complete, network online, etc.)
         // to avoid duplicate requests at startup.
         #[cfg(feature = "agent_mode_evals")]
-        me.refresh_available_models(&ResolvedTeamScope::teamless(), ctx);
+        me.refresh_available_models(ctx);
 
         me
     }

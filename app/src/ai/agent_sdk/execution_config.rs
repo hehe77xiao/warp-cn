@@ -16,12 +16,6 @@ use super::{config_file, mcp_config};
 use crate::ai::cloud_environments::{
     AwsProviderConfig, GcpProviderConfig, ProvidersConfig, SourceRepo,
 };
-use crate::server::ids::ServerId;
-use crate::workspaces::user_workspaces::HeadlessTeamScope;
-
-pub(super) fn team_scope(_team_id: Option<&cynic::Id>) -> anyhow::Result<HeadlessTeamScope> {
-    Ok(HeadlessTeamScope::Personal)
-}
 
 pub(super) fn harness(value: &AgentHarness) -> anyhow::Result<Harness> {
     match value {

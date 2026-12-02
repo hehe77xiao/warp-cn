@@ -87,7 +87,7 @@ use crate::terminal::model::terminal_model::TerminalModel;
 use crate::terminal::view::inline_banner::ZeroStatePromptSuggestionType;
 use crate::workspace::OneTimeModalModel;
 use crate::workspaces::update_manager::TeamUpdateManager;
-use crate::workspaces::user_workspaces::{TeamContext, TeamContextResolver, UserWorkspaces};
+use crate::workspaces::user_workspaces::UserWorkspaces;
 
 const AGENT_SHELL_INTERRUPT_GRACE_PERIOD: Duration = Duration::from_millis(750);
 
@@ -337,7 +337,6 @@ pub struct BlocklistAIController {
 
     /// The ID of the terminal surface this controller is associated with.
     terminal_surface_id: EntityId,
-    team_context_resolver: TeamContextResolver,
 
     should_refresh_available_llms_on_stream_finish: bool,
 
@@ -450,10 +449,6 @@ impl BlocklistAIController {
         SessionContext::from_session(self.active_session.as_ref(ctx), ctx).skill_path_origin()
     }
 
-    pub(crate) fn team_context<'a>(&self, app: &'a AppContext) -> TeamContext<'a> {
-        (self.team_context_resolver)(app)
-    }
-
     /// Creates a controller for a terminal surface.
     #[allow(clippy::too_many_arguments)]
     pub fn new(
@@ -466,7 +461,6 @@ impl BlocklistAIController {
         terminal_surface_id: EntityId,
         ctx: &mut ModelContext<Self>,
     ) -> Self {
-        let team_context_resolver = UserWorkspaces::teamless_context_resolver();
         ctx.subscribe_to_model(&action_model, move |me, _, event, ctx| {
             let BlocklistAIActionEvent::FinishedAction {
                 conversation_id,
@@ -711,7 +705,6 @@ impl BlocklistAIController {
             terminal_model,
             in_flight_response_streams: PendingResponseStreams::new(),
             terminal_surface_id,
-            team_context_resolver,
             should_refresh_available_llms_on_stream_finish: false,
             shared_session_state: shared_session::SharedSessionState::default(),
             native_prompt_conversation_id: None,
@@ -2839,14 +2832,12 @@ impl BlocklistAIController {
             is_auto_resume_after_error: false,
         });
 
-        let scope = self.team_context(ctx);
         let request_params = api::RequestParams::new(
             Some(self.terminal_surface_id),
             SessionContext::from_session(self.active_session.as_ref(ctx), ctx),
             &request_input,
             conversation_data,
             metadata,
-            &scope,
             ctx,
         );
 
@@ -3065,14 +3056,12 @@ impl BlocklistAIController {
             &conversation_data.server_conversation_token,
         );
 
-        let scope = self.team_context(ctx);
         let mut request_params = api::RequestParams::new(
             Some(self.terminal_surface_id),
             SessionContext::from_session(self.active_session.as_ref(ctx), ctx),
             &request_input,
             conversation_data.clone(),
             query_metadata,
-            &scope,
             ctx,
         );
         request_params.parent_agent_id = parent_agent_id;

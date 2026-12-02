@@ -26,7 +26,6 @@ use crate::cloud_object::model::generic_string_model::StringModel;
 use crate::settings::AISettings;
 use crate::ui_components::icons::Icon;
 use crate::view_components::action_button::{ActionButton, ButtonSize, SecondaryTheme};
-use crate::workspaces::user_workspaces::TeamContext;
 
 #[derive(Debug, Clone)]
 pub enum ExecutionProfileViewAction {
@@ -98,8 +97,7 @@ impl View for ExecutionProfileView {
         let is_any_ai_enabled = AISettings::as_ref(app).is_any_ai_enabled(app);
 
         let permissions = BlocklistAIPermissions::as_ref(app);
-        let scope = TeamContext::teamless();
-        let profile = permissions.permissions_profile_for_id(&self.profile_id, &scope, app);
+        let profile = permissions.permissions_profile_for_id(&self.profile_id, app);
 
         let llm_preferences = LLMPreferences::as_ref(app);
 

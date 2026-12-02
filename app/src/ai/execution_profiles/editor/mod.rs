@@ -49,7 +49,7 @@ use crate::view_components::{
     Dropdown, DropdownItem, FilterableDropdown, SubmittableTextInput, SubmittableTextInputEvent,
 };
 use crate::workspace::WorkspaceAction;
-use crate::workspaces::user_workspaces::{TeamContext, UserWorkspacesEvent};
+use crate::workspaces::user_workspaces::UserWorkspacesEvent;
 use crate::{Appearance, TemplatableMCPServerManager, UserWorkspaces};
 
 const MODEL_MENU_WIDTH: f32 = 250.;
@@ -520,8 +520,7 @@ impl ExecutionProfileEditorView {
         });
 
         let permissions = BlocklistAIPermissions::as_ref(ctx);
-        let team_context = TeamContext::teamless();
-        let profile_data = permissions.permissions_profile_for_id(&profile_id, &team_context, ctx);
+        let profile_data = permissions.permissions_profile_for_id(&profile_id, ctx);
 
         let mcp_allowlist_mouse_state_handles = profile_data
             .mcp_allowlist
@@ -752,9 +751,7 @@ impl ExecutionProfileEditorView {
 
         ctx.subscribe_to_model(&LLMPreferences::handle(ctx), |me, _, event, ctx| {
             let permissions = BlocklistAIPermissions::as_ref(ctx);
-            let scope = TeamContext::teamless();
-            let current_permissions =
-                permissions.permissions_profile_for_id(&me.profile_id, &scope, ctx);
+            let current_permissions = permissions.permissions_profile_for_id(&me.profile_id, ctx);
 
             match event {
                 LLMPreferencesEvent::UpdatedAvailableLLMs => {
@@ -819,9 +816,8 @@ impl ExecutionProfileEditorView {
             &ApiKeyManager::handle(ctx),
             |me, _model, _event: &ApiKeyManagerEvent, ctx| {
                 let permissions = BlocklistAIPermissions::as_ref(ctx);
-                let scope = TeamContext::teamless();
                 let current_permissions =
-                    permissions.permissions_profile_for_id(&me.profile_id, &scope, ctx);
+                    permissions.permissions_profile_for_id(&me.profile_id, ctx);
                 Self::refresh_filterable_model_dropdown(
                     &me.base_model_dropdown,
                     current_permissions.base_model.clone(),
@@ -882,9 +878,7 @@ impl ExecutionProfileEditorView {
 
     fn update_mouse_state_handles(&mut self, ctx: &mut ViewContext<Self>) {
         let permissions = BlocklistAIPermissions::as_ref(ctx);
-        let scope = TeamContext::teamless();
-        let current_permissions =
-            permissions.permissions_profile_for_id(&self.profile_id, &scope, ctx);
+        let current_permissions = permissions.permissions_profile_for_id(&self.profile_id, ctx);
 
         self.command_allowlist_mouse_state_handles = current_permissions
             .command_allowlist
@@ -925,18 +919,14 @@ impl ExecutionProfileEditorView {
 
     fn refresh_profile_state(&mut self, ctx: &mut ViewContext<Self>) {
         let permissions = BlocklistAIPermissions::as_ref(ctx);
-        let scope = TeamContext::teamless();
-        let current_permissions =
-            permissions.permissions_profile_for_id(&self.profile_id, &scope, ctx);
+        let current_permissions = permissions.permissions_profile_for_id(&self.profile_id, ctx);
         let ai_settings = AISettings::as_ref(ctx);
 
-        let apply_code_diffs_disabled =
-            !ai_settings.is_code_diffs_permissions_editable(&scope, ctx);
-        let read_files_disabled = !ai_settings.is_read_files_permissions_editable(&scope, ctx);
-        let execute_commands_disabled =
-            !ai_settings.is_execute_commands_permissions_editable(&scope, ctx);
-        let write_to_pty_disabled = !ai_settings.is_write_to_pty_permissions_editable(&scope, ctx);
-        let computer_use_disabled = !ai_settings.is_computer_use_permissions_editable(&scope, ctx);
+        let apply_code_diffs_disabled = !ai_settings.is_code_diffs_permissions_editable(ctx);
+        let read_files_disabled = !ai_settings.is_read_files_permissions_editable(ctx);
+        let execute_commands_disabled = !ai_settings.is_execute_commands_permissions_editable(ctx);
+        let write_to_pty_disabled = !ai_settings.is_write_to_pty_permissions_editable(ctx);
+        let computer_use_disabled = !ai_settings.is_computer_use_permissions_editable(ctx);
         let ask_user_question_disabled =
             !ai_settings.is_ask_user_question_permissions_editable(ctx);
         let run_agents_disabled = !ai_settings.is_run_agents_permissions_editable(ctx);
@@ -1327,9 +1317,8 @@ impl ExecutionProfileEditorView {
             return;
         }
 
-        let scope = TeamContext::teamless();
         let current_name = BlocklistAIPermissions::as_ref(ctx)
-            .permissions_profile_for_id(&self.profile_id, &scope, ctx)
+            .permissions_profile_for_id(&self.profile_id, ctx)
             .name;
 
         if current_name != new_name {
@@ -1403,22 +1392,14 @@ impl ExecutionProfileEditorView {
     }
 
     fn configurable_context_window(&self, app: &AppContext) -> Option<LLMContextWindow> {
-        let scope = TeamContext::teamless();
-        let profile = BlocklistAIPermissions::as_ref(app).permissions_profile_for_id(
-            &self.profile_id,
-            &scope,
-            app,
-        );
+        let profile =
+            BlocklistAIPermissions::as_ref(app).permissions_profile_for_id(&self.profile_id, app);
         profile.configurable_context_window(app)
     }
 
     fn current_context_window_display_value(&self, app: &AppContext) -> Option<u32> {
-        let scope = TeamContext::teamless();
-        let profile = BlocklistAIPermissions::as_ref(app).permissions_profile_for_id(
-            &self.profile_id,
-            &scope,
-            app,
-        );
+        let profile =
+            BlocklistAIPermissions::as_ref(app).permissions_profile_for_id(&self.profile_id, app);
         profile.context_window_display_value(app)
     }
 
@@ -1525,8 +1506,7 @@ impl View for ExecutionProfileEditorView {
         use ui_helpers::*;
 
         let permissions = BlocklistAIPermissions::as_ref(app);
-        let scope = TeamContext::teamless();
-        let profile_data = permissions.permissions_profile_for_id(&self.profile_id, &scope, app);
+        let profile_data = permissions.permissions_profile_for_id(&self.profile_id, app);
 
         let mut column = Flex::column()
             .with_child(render_header_section(

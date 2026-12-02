@@ -42,7 +42,7 @@ use warp::tui_export::{
     TuiMcpServerId, TuiMcpVariableValue, TuiOnboardingMarker, TuiOnboardingMarkers,
     TuiOnboardingMarkersEvent, TuiSlashCommandDataSource, TuiSlashCommandDataSourceArgs,
     TuiUpArrowHistoryItemKind, TuiUserInfoManager, TuiUserInfoManagerEvent, TuiZeroStateDataSource,
-    UserTakeOverReason, UserWorkspaces, WAKEUP_THROTTLE_PERIOD, WarpConfig, WarpConfigUpdateEvent,
+    UserTakeOverReason, WAKEUP_THROTTLE_PERIOD, WarpConfig, WarpConfigUpdateEvent,
     block_context_from_terminal_model, build_slash_command_mixer, detect_possible_git_repo,
     export_conversation_markdown, loaded_subtree_rollup, log_out_tui,
     maybe_build_ai_query_upsert_event, prepare_conversation_block_restoration,
@@ -124,7 +124,6 @@ use crate::prompt_and_command_history_menu::{
 };
 use crate::read_only_menu::{TuiReadOnlyMenu, TuiReadOnlyMenuKind};
 use crate::resume::TuiExitSummaryHandle;
-use crate::root_view::RootTuiView;
 use crate::session_registry::TuiSessions;
 use crate::skills_menu::{TuiSkillMenuEvent, TuiSkillMenuModel};
 use crate::slash_commands::TuiSlashCommandModel;
@@ -1545,7 +1544,6 @@ impl TuiTerminalSessionView {
             )
         });
         let get_relevant_files_controller = ctx.add_model(GetRelevantFilesController::new);
-        let team_context_resolver = UserWorkspaces::teamless_context_resolver();
         let action_model = ctx.add_model(|ctx| {
             BlocklistAIActionModel::new(
                 model.clone(),
@@ -1553,7 +1551,6 @@ impl TuiTerminalSessionView {
                 &model_events,
                 get_relevant_files_controller,
                 terminal_surface_id,
-                team_context_resolver,
                 ctx,
             )
         });
@@ -1633,7 +1630,6 @@ impl TuiTerminalSessionView {
         let read_only_menu_selection = TuiSelectionHandle::default();
         let read_only_menu_viewport = TuiViewportedListState::new_at_end();
         read_only_menu_viewport.scroll_to_rows_from_top(0);
-        let slash_commands_team_context = UserWorkspaces::teamless_context_resolver();
         let slash_commands_source = ctx.add_model(|ctx| {
             TuiSlashCommandDataSource::new(
                 TuiSlashCommandDataSourceArgs {
@@ -1641,7 +1637,6 @@ impl TuiTerminalSessionView {
                     cli_subagent_controller: cli_subagent_controller.clone(),
                     terminal_view_id: terminal_surface_id,
                     terminal_model: model.clone(),
-                    team_context_resolver: slash_commands_team_context,
                 },
                 ctx,
             )
@@ -1662,25 +1657,17 @@ impl TuiTerminalSessionView {
         });
         ctx.subscribe_to_model(&slash_commands, |_, _, _, ctx| ctx.notify());
         let window_id = ctx.window_id();
-        let api_keys_team_context = UserWorkspaces::teamless_context_resolver();
         let api_keys_menu = ctx.add_model(|ctx| {
-            TuiApiKeysMenuModel::new(
-                input_editor_model.clone(),
-                suggestions_mode.clone(),
-                api_keys_team_context,
-                ctx,
-            )
+            TuiApiKeysMenuModel::new(input_editor_model.clone(), suggestions_mode.clone(), ctx)
         });
         ctx.subscribe_to_model(&api_keys_menu, |_, _, _: &TuiApiKeysMenuEvent, ctx| {
             ctx.notify();
         });
-        let conversation_menu_team_context = UserWorkspaces::teamless_context_resolver();
         let conversation_menu = ctx.add_model(|ctx| {
             TuiConversationMenuModel::new(
                 input_editor_model.clone(),
                 suggestions_mode.clone(),
                 conversation_selection.clone(),
-                conversation_menu_team_context,
                 window_id,
                 ctx,
             )

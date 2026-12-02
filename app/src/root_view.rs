@@ -101,9 +101,7 @@ use crate::workspace::{
     OneTimeModalModel, PaneViewLocator, Workspace, WorkspaceAction, WorkspaceRegistry,
 };
 use crate::workspaces::update_manager::TeamUpdateManager;
-use crate::workspaces::user_workspaces::{
-    TeamContext, TeamContextForOperation, UserWorkspaces, UserWorkspacesEvent,
-};
+use crate::workspaces::user_workspaces::{UserWorkspaces, UserWorkspacesEvent};
 use crate::workspaces::workspace::FtueAccountClass;
 use crate::{
     ChannelState, GlobalResourceHandles, GlobalResourceHandlesProvider, UpdateQuakeModeEventArg,
@@ -2093,10 +2091,7 @@ impl RootView {
                 if !matches!(event, AIRequestUsageModelEvent::CreditAvailabilityUpdated) {
                     return;
                 }
-                let available = {
-                    let scope = TeamContext::teamless();
-                    AIRequestUsageModel::as_ref(ctx).has_any_ai_remaining(&scope, ctx)
-                };
+                let available = { AIRequestUsageModel::as_ref(ctx).has_any_ai_remaining(ctx) };
                 onboarding_view_for_usage.update(ctx, |onboarding_view, ctx| {
                     onboarding_view.on_ai_credit_availability_observed(available, ctx);
                 });
@@ -2333,12 +2328,10 @@ impl RootView {
         let account_class = completion.account_class();
         self.pending_account_first_sso_login = None;
         if let Some(selected_settings) = self.pending_post_auth_onboarding_settings.take() {
-            let team_context = TeamContextForOperation::teamless();
             apply_account_first_onboarding_settings(
                 &selected_settings,
                 account_class,
                 is_new_account,
-                team_context,
                 ctx,
             );
         }
@@ -2400,8 +2393,7 @@ impl RootView {
                 // User opted out of login: apply locally (no cloud race).
                 // Skipping leaves the user without an account, so AI is disabled.
                 if let Some(selected_settings) = self.pending_post_auth_onboarding_settings.take() {
-                    let team_context = TeamContextForOperation::teamless();
-                    apply_onboarding_settings(&selected_settings, false, team_context, ctx);
+                    apply_onboarding_settings(&selected_settings, false, ctx);
                 }
                 self.auth_onboarding_state = AuthOnboardingState::Terminal(workspace);
                 ctx.emit(RootViewEvent::AuthOnboardingStateChanged);
@@ -2551,8 +2543,7 @@ impl RootView {
                     return;
                 }
 
-                let team_context = TeamContextForOperation::teamless();
-                apply_onboarding_settings(selected_settings, is_logged_in, team_context, ctx);
+                apply_onboarding_settings(selected_settings, is_logged_in, ctx);
 
                 if is_logged_in {
                     AuthManager::handle(ctx)
@@ -3332,8 +3323,7 @@ impl RootView {
                         self.pending_post_auth_onboarding_settings.take()
                     {
                         // Skipped login → no account → AI disabled.
-                        let team_context = TeamContextForOperation::teamless();
-                        apply_onboarding_settings(&selected_settings, false, team_context, ctx);
+                        apply_onboarding_settings(&selected_settings, false, ctx);
                     }
                     self.auth_onboarding_state = AuthOnboardingState::Terminal(workspace);
                     ctx.emit(RootViewEvent::AuthOnboardingStateChanged);

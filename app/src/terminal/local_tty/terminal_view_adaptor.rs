@@ -80,9 +80,6 @@ use crate::terminal::view::{ConversationRestorationInNewPaneType, Event as Termi
 use crate::terminal::writeable_pty::terminal_manager_util::wire_up_remote_server_controller_with_view;
 use crate::terminal::{TerminalManager as TerminalManagerTrait, TerminalModel, TerminalView};
 use crate::view_components::ToastFlavor;
-#[cfg(not(any(test, feature = "integration_tests")))]
-use crate::workspaces::user_workspaces::{ResolvedTeamScope, TeamScope};
-
 const ACL_UPDATE_FAILURE_RESPONSE: &str = "Something went wrong. Please try again.";
 
 /// Whether the given CRDT operation should be dropped when broadcasting
@@ -992,7 +989,8 @@ impl TerminalManager<TerminalView> {
                     cli_agent_session,
                 };
 
-                let team_uid = ResolvedTeamScope::from_uid(None).team_uid();
+                // This fork resolves no team, so a shared session is never shared with one.
+                let team_uid: Option<crate::server::ids::ServerId> = None;
                 let network = ctx.add_model(|ctx| {
                     Network::new(
                         model.clone(),

@@ -41,7 +41,6 @@ use crate::server::server_api::AIApiError;
 use crate::server::telemetry::TelemetryEvent;
 use crate::settings::AISettings;
 use crate::terminal::safe_mode_settings::get_secret_obfuscation_mode;
-use crate::workspaces::user_workspaces::TeamScope;
 
 /// Unique, server-generated conversation-scoped token to be roundtripped to the API when sending
 /// requests that follow-up within a given conversation.
@@ -258,7 +257,6 @@ impl RequestParams {
         request_input: &RequestInput,
         conversation: ConversationData,
         metadata: Option<RequestMetadata>,
-        scope: &impl TeamScope,
         app: &AppContext,
     ) -> Self {
         let ai_settings = AISettings::as_ref(app);
@@ -378,7 +376,7 @@ impl RequestParams {
         let is_ambient_agent = conversation.ambient_agent_task_id.is_some();
         let computer_use_requested = FeatureFlag::AgentModeComputerUse.is_enabled()
             && BlocklistAIPermissions::as_ref(app)
-                .get_computer_use_setting(terminal_view_id, scope, app)
+                .get_computer_use_setting(terminal_view_id, app)
                 .is_enabled()
             && (FeatureFlag::LocalComputerUse.is_enabled() || is_ambient_agent);
         let computer_use_supported = computer_use::is_supported_on_current_platform();

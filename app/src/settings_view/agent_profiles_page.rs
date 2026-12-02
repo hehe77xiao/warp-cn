@@ -81,7 +81,7 @@ use crate::view_components::{
     Dropdown, DropdownItem, FilterableDropdown, SubmittableTextInput, SubmittableTextInputEvent,
     WarningBoxConfig, render_warning_box,
 };
-use crate::workspaces::user_workspaces::{TeamContext, UserWorkspacesEvent};
+use crate::workspaces::user_workspaces::UserWorkspacesEvent;
 use crate::{TelemetryEvent, UserWorkspaces, send_telemetry_from_ctx};
 
 const AI_SETTINGS_DROPDOWN_WIDTH: f32 = 250.;
@@ -519,16 +519,15 @@ impl AgentProfilesPageView {
             write_to_pty_editable,
             org_denylist,
         ) = {
-            let scope = TeamContext::teamless();
             let permissions = BlocklistAIPermissions::as_ref(ctx);
             let ai_settings = AISettings::as_ref(ctx);
             (
-                permissions.active_permissions_profile(None, &scope, ctx),
-                ai_settings.is_code_diffs_permissions_editable(&scope, ctx),
-                ai_settings.is_read_files_permissions_editable(&scope, ctx),
-                ai_settings.is_execute_commands_permissions_editable(&scope, ctx),
-                ai_settings.is_write_to_pty_permissions_editable(&scope, ctx),
-                BlocklistAIPermissions::get_org_execute_commands_denylist(&scope, ctx),
+                permissions.active_permissions_profile(None, ctx),
+                ai_settings.is_code_diffs_permissions_editable(ctx),
+                ai_settings.is_read_files_permissions_editable(ctx),
+                ai_settings.is_execute_commands_permissions_editable(ctx),
+                ai_settings.is_write_to_pty_permissions_editable(ctx),
+                BlocklistAIPermissions::get_org_execute_commands_denylist(ctx),
             )
         };
 
@@ -1160,18 +1159,17 @@ impl AgentProfilesPageView {
             write_to_pty_setting,
             write_to_pty_disabled,
         ) = {
-            let scope = TeamContext::teamless();
             let permissions = permissions.as_ref(ctx);
             let ai_settings = AISettings::as_ref(ctx);
             (
-                permissions.get_apply_code_diffs_setting(None, &scope, ctx),
-                !ai_settings.is_code_diffs_permissions_editable(&scope, ctx),
-                permissions.get_read_files_setting(None, &scope, ctx),
-                !ai_settings.is_read_files_permissions_editable(&scope, ctx),
-                permissions.get_execute_commands_setting(None, &scope, ctx),
-                !ai_settings.is_execute_commands_permissions_editable(&scope, ctx),
-                permissions.get_write_to_pty_setting(None, &scope, ctx),
-                !ai_settings.is_write_to_pty_permissions_editable(&scope, ctx),
+                permissions.get_apply_code_diffs_setting(None, ctx),
+                !ai_settings.is_code_diffs_permissions_editable(ctx),
+                permissions.get_read_files_setting(None, ctx),
+                !ai_settings.is_read_files_permissions_editable(ctx),
+                permissions.get_execute_commands_setting(None, ctx),
+                !ai_settings.is_execute_commands_permissions_editable(ctx),
+                permissions.get_write_to_pty_setting(None, ctx),
+                !ai_settings.is_write_to_pty_permissions_editable(ctx),
             )
         };
 
@@ -1220,26 +1218,25 @@ impl AgentProfilesPageView {
 
     fn reset_execution_profile_mouse_state_handles(&mut self, ctx: &mut ViewContext<Self>) {
         let blocklist_permissions = BlocklistAIPermissions::as_ref(ctx);
-        let scope = TeamContext::teamless();
 
         self.directory_allowlist_mouse_state_handles = blocklist_permissions
-            .get_read_files_allowlist(None, &scope, ctx)
+            .get_read_files_allowlist(None, ctx)
             .iter()
             .map(|_| Default::default())
             .collect();
 
         self.command_denylist_mouse_state_handles = blocklist_permissions
-            .get_execute_commands_denylist(None, &scope, ctx)
+            .get_execute_commands_denylist(None, ctx)
             .iter()
             .map(|_| Default::default())
             .collect();
 
-        let org_denylist = BlocklistAIPermissions::get_org_execute_commands_denylist(&scope, ctx);
+        let org_denylist = BlocklistAIPermissions::get_org_execute_commands_denylist(ctx);
         self.command_denylist_tooltip_mouse_state_handles =
             org_denylist.iter().map(|_| Default::default()).collect();
 
         self.command_allowlist_mouse_state_handles = blocklist_permissions
-            .get_execute_commands_allowlist(None, &scope, ctx)
+            .get_execute_commands_allowlist(None, ctx)
             .iter()
             .map(|_| Default::default())
             .collect();
@@ -2453,7 +2450,6 @@ impl AgentsWidget {
         app: &AppContext,
     ) -> Box<dyn Element> {
         let is_any_ai_enabled = ai_settings.is_any_ai_enabled(app);
-        let scope = TeamContext::teamless();
         let permissions_subheader = Container::new(render_custom_size_header(
             appearance,
             "Permissions",
@@ -2464,7 +2460,7 @@ impl AgentsWidget {
         .finish();
 
         let code_diff_setting =
-            BlocklistAIPermissions::as_ref(app).get_apply_code_diffs_setting(None, &scope, app);
+            BlocklistAIPermissions::as_ref(app).get_apply_code_diffs_setting(None, app);
         let code_diffs = self.render_execution_profile_dropdown(
             "Apply code diffs",
             Icon::Code2,
@@ -2476,7 +2472,7 @@ impl AgentsWidget {
         );
 
         let read_files_setting =
-            BlocklistAIPermissions::as_ref(app).get_read_files_setting(None, &scope, app);
+            BlocklistAIPermissions::as_ref(app).get_read_files_setting(None, app);
         let mut read_files_flex = Flex::column().with_main_axis_size(MainAxisSize::Min);
         read_files_flex.add_child(self.render_execution_profile_dropdown(
             "Read files",
@@ -2490,7 +2486,7 @@ impl AgentsWidget {
 
         if read_files_setting == ActionPermission::AlwaysAsk {
             let directory_allowlist =
-                BlocklistAIPermissions::as_ref(app).get_read_files_allowlist(None, &scope, app);
+                BlocklistAIPermissions::as_ref(app).get_read_files_allowlist(None, app);
             read_files_flex.add_child(
                 Container::new(Self::render_directory_allowlist(
                     directory_allowlist,
@@ -2506,7 +2502,7 @@ impl AgentsWidget {
         let read_files = read_files_flex.finish();
 
         let execute_commands_setting =
-            BlocklistAIPermissions::as_ref(app).get_execute_commands_setting(None, &scope, app);
+            BlocklistAIPermissions::as_ref(app).get_execute_commands_setting(None, app);
         let mut execute_commands_flex = Flex::column().with_main_axis_size(MainAxisSize::Min);
         execute_commands_flex.add_child(self.render_execution_profile_dropdown(
             "Execute commands",
@@ -2521,8 +2517,8 @@ impl AgentsWidget {
         if execute_commands_setting == ActionPermission::AlwaysAsk
             || execute_commands_setting == ActionPermission::AgentDecides
         {
-            let command_allowlist = BlocklistAIPermissions::as_ref(app)
-                .get_execute_commands_allowlist(None, &scope, app);
+            let command_allowlist =
+                BlocklistAIPermissions::as_ref(app).get_execute_commands_allowlist(None, app);
             execute_commands_flex.add_child(
                 Container::new(Self::render_command_allowlist(
                     command_allowlist,
@@ -2538,8 +2534,7 @@ impl AgentsWidget {
 
         if execute_commands_setting != ActionPermission::AlwaysAsk {
             let command_denylist = Container::new(Self::render_command_denylist(
-                BlocklistAIPermissions::as_ref(app)
-                    .get_execute_commands_denylist(None, &scope, app),
+                BlocklistAIPermissions::as_ref(app).get_execute_commands_denylist(None, app),
                 view,
                 ai_settings,
                 appearance,
@@ -2568,7 +2563,7 @@ impl AgentsWidget {
         widget_children.extend([code_diffs, read_files, execute_commands]);
 
         let write_to_pty_setting =
-            BlocklistAIPermissions::as_ref(app).get_write_to_pty_setting(None, &scope, app);
+            BlocklistAIPermissions::as_ref(app).get_write_to_pty_setting(None, app);
         let write_to_pty = self.render_execution_profile_dropdown(
             "Interact with running commands",
             Icon::Workflow,
@@ -2672,8 +2667,7 @@ impl AgentsWidget {
         app: &AppContext,
     ) -> Box<dyn Element> {
         let ai_disabled = !ai_settings.is_any_ai_enabled(app);
-        let scope = TeamContext::teamless();
-        let org_denylist = BlocklistAIPermissions::get_org_execute_commands_denylist(&scope, app);
+        let org_denylist = BlocklistAIPermissions::get_org_execute_commands_denylist(app);
         let mut tooltip_idx = 0usize;
         let list = render_input_list(
             None,
@@ -2723,8 +2717,7 @@ impl AgentsWidget {
         appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
-        let scope = TeamContext::teamless();
-        let disabled = !ai_settings.is_command_allowlist_editable(&scope, app);
+        let disabled = !ai_settings.is_command_allowlist_editable(app);
         let list = render_input_list(
             None,
             command_allowlist
@@ -2761,8 +2754,7 @@ impl AgentsWidget {
         appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
-        let scope = TeamContext::teamless();
-        let disabled = !ai_settings.is_directory_allowlist_editable(&scope, app);
+        let disabled = !ai_settings.is_directory_allowlist_editable(app);
         let list = render_input_list(
             None,
             directory_allowlist

@@ -24,22 +24,18 @@ use crate::auth::AuthStateProvider;
 use crate::cloud_object::model::persistence::CloudModel;
 use crate::network::NetworkStatus;
 use crate::server::cloud_objects::update_manager::UpdateManager;
-use crate::server::ids::ServerId;
 use crate::server::sync_queue::SyncQueue;
 use crate::settings::{AISettings, AgentModeCommandExecutionPredicate, PrivacySettings};
 use crate::terminal::cli_agent_sessions::CLIAgentSessionsModel;
 use crate::test_util::settings::initialize_settings_for_tests_with_mode;
 use crate::workspaces::team_tester::TeamTesterStatus;
-use crate::workspaces::user_workspaces::{TeamContextForOperation, UserWorkspaces};
+use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::{
     AgentNotificationsModel, GlobalResourceHandles, GlobalResourceHandlesProvider, LaunchMode,
 };
 
 /// The team [`UserWorkspaces::setup_test_workspace`] puts in the test workspace. Tests that
 /// never create one resolve this scope to no team, which is what a real teamless window does.
-fn test_scope() -> TeamContextForOperation {
-    TeamContextForOperation::new_for_test(ServerId::from(2))
-}
 
 struct PermissionsTestState {
     convo_id: AIConversationId,
@@ -121,15 +117,11 @@ fn execution_computer_use_is_scoped_to_the_terminal() {
         });
         state.permissions.read(&app, |permissions, ctx| {
             assert_eq!(
-                permissions.get_computer_use_setting(
-                    Some(state.terminal_view_id),
-                    &test_scope(),
-                    ctx
-                ),
+                permissions.get_computer_use_setting(Some(state.terminal_view_id), ctx),
                 ComputerUsePermission::AlwaysAllow
             );
             assert_ne!(
-                permissions.get_computer_use_setting(Some(other_terminal), &test_scope(), ctx),
+                permissions.get_computer_use_setting(Some(other_terminal), ctx),
                 ComputerUsePermission::AlwaysAllow
             );
         });
@@ -154,16 +146,12 @@ fn execution_computer_use_is_scoped_to_the_terminal() {
         });
         state.permissions.read(&app, |permissions, ctx| {
             assert_eq!(
-                permissions.get_computer_use_setting(
-                    Some(state.terminal_view_id),
-                    &test_scope(),
-                    ctx
-                ),
+                permissions.get_computer_use_setting(Some(state.terminal_view_id), ctx),
                 initial_profile.computer_use
             );
             assert_eq!(
                 permissions
-                    .active_permissions_profile(Some(state.terminal_view_id), &test_scope(), ctx)
+                    .active_permissions_profile(Some(state.terminal_view_id), ctx)
                     .computer_use_model,
                 initial_profile.computer_use_model
             );
@@ -186,7 +174,6 @@ fn test_can_read_files_empty_paths() {
                 &convo_id,
                 vec![],
                 Some(terminal_view_id),
-                &test_scope(),
                 ctx,
             );
             assert!(result.is_allowed());
@@ -228,7 +215,6 @@ fn test_can_read_files_workspace_settings_override_profile() {
                 &convo_id,
                 vec![PathBuf::from("/test/file.txt")],
                 Some(terminal_view_id),
-                &test_scope(),
                 ctx,
             );
             assert!(result.is_allowed());
@@ -256,7 +242,6 @@ fn test_can_read_files_workspace_settings_override_profile() {
                 &convo_id,
                 vec![PathBuf::from("/test/file.txt")],
                 Some(terminal_view_id),
-                &test_scope(),
                 ctx,
             );
             assert!(!result.is_allowed());
@@ -304,7 +289,6 @@ fn test_can_read_files_profile_workspace_allowlist_interaction() {
                 &convo_id,
                 vec![PathBuf::from("/profile/allowed/file.txt")],
                 Some(terminal_view_id),
-                &test_scope(),
                 ctx,
             );
             assert!(result.is_allowed());
@@ -318,7 +302,6 @@ fn test_can_read_files_profile_workspace_allowlist_interaction() {
                 &convo_id,
                 vec![PathBuf::from("/not/allowed/file.txt")],
                 Some(terminal_view_id),
-                &test_scope(),
                 ctx,
             );
             assert!(!result.is_allowed());
@@ -346,7 +329,6 @@ fn test_can_read_files_profile_workspace_allowlist_interaction() {
                 &convo_id,
                 vec![PathBuf::from("/profile/allowed/file.txt")],
                 Some(terminal_view_id),
-                &test_scope(),
                 ctx,
             );
             assert!(result.is_allowed());
@@ -374,7 +356,6 @@ fn test_can_read_files_profile_workspace_allowlist_interaction() {
                 &convo_id,
                 vec![PathBuf::from("/workspace/allowed/file.txt")],
                 Some(terminal_view_id),
-                &test_scope(),
                 ctx,
             );
             assert!(result.is_allowed());
@@ -388,7 +369,6 @@ fn test_can_read_files_profile_workspace_allowlist_interaction() {
                 &convo_id,
                 vec![PathBuf::from("/profile/allowed/file.txt")],
                 Some(terminal_view_id),
-                &test_scope(),
                 ctx,
             );
             assert!(!result.is_allowed());
@@ -402,7 +382,6 @@ fn test_can_read_files_profile_workspace_allowlist_interaction() {
                 &convo_id,
                 vec![PathBuf::from("/not/allowed/file.txt")],
                 Some(terminal_view_id),
-                &test_scope(),
                 ctx,
             );
             assert!(!result.is_allowed());
@@ -436,8 +415,7 @@ fn test_can_write_files() {
         });
 
         permissions.read(&app, |model, ctx| {
-            let result =
-                model.can_write_files(&convo_id, &[], Some(terminal_view_id), &test_scope(), ctx);
+            let result = model.can_write_files(&convo_id, &[], Some(terminal_view_id), ctx);
             assert!(!result.is_allowed());
             assert!(
                 matches!(
@@ -458,8 +436,7 @@ fn test_can_write_files() {
         });
 
         permissions.read(&app, |model, ctx| {
-            let result =
-                model.can_write_files(&convo_id, &[], Some(terminal_view_id), &test_scope(), ctx);
+            let result = model.can_write_files(&convo_id, &[], Some(terminal_view_id), ctx);
             assert!(result.is_allowed());
             assert!(matches!(
                 result,
@@ -479,8 +456,7 @@ fn test_can_write_files() {
         });
 
         permissions.read(&app, |model, ctx| {
-            let result =
-                model.can_write_files(&convo_id, &[], Some(terminal_view_id), &test_scope(), ctx);
+            let result = model.can_write_files(&convo_id, &[], Some(terminal_view_id), ctx);
             assert!(!result.is_allowed());
             assert!(matches!(
                 result,
@@ -514,8 +490,7 @@ fn test_can_write_files_workspace_settings_override_profile() {
 
         // Test that profile setting is respected when no workspace setting
         permissions.read(&app, |model, ctx| {
-            let result =
-                model.can_write_files(&convo_id, &[], Some(terminal_view_id), &test_scope(), ctx);
+            let result = model.can_write_files(&convo_id, &[], Some(terminal_view_id), ctx);
             assert!(result.is_allowed());
             assert!(matches!(
                 result,
@@ -538,8 +513,7 @@ fn test_can_write_files_workspace_settings_override_profile() {
 
         // Test that workspace setting overrides profile
         permissions.read(&app, |model, ctx| {
-            let result =
-                model.can_write_files(&convo_id, &[], Some(terminal_view_id), &test_scope(), ctx);
+            let result = model.can_write_files(&convo_id, &[], Some(terminal_view_id), ctx);
             assert!(!result.is_allowed());
             assert!(matches!(
                 result,
@@ -581,7 +555,6 @@ fn test_can_write_files_mcp_config_always_denied() {
                     &convo_id,
                     std::slice::from_ref(&path),
                     Some(terminal_view_id),
-                    &test_scope(),
                     ctx,
                 );
                 assert!(
@@ -619,7 +592,6 @@ fn cloud_mcp_config_writes_follow_profile_permissions() {
                 &state.convo_id,
                 &[PathBuf::from("/project/.warp/.mcp.json")],
                 Some(state.terminal_view_id),
-                &test_scope(),
                 ctx,
             );
             assert!(
@@ -657,7 +629,6 @@ fn cloud_auto_approve_allows_mcp_config_writes() {
                 &state.convo_id,
                 &[PathBuf::from("/project/.warp/.mcp.json")],
                 Some(state.terminal_view_id),
-                &test_scope(),
                 ctx,
             );
             assert!(
@@ -684,7 +655,6 @@ fn local_app_auto_approve_requires_mcp_config_approval() {
                 &state.convo_id,
                 &[PathBuf::from("/project/.warp/.mcp.json")],
                 Some(state.terminal_view_id),
-                &test_scope(),
                 ctx,
             );
             assert!(
@@ -711,7 +681,6 @@ fn local_cli_auto_approve_requires_mcp_config_approval() {
                 &state.convo_id,
                 &[PathBuf::from("/project/.warp/.mcp.json")],
                 Some(state.terminal_view_id),
-                &test_scope(),
                 ctx,
             );
             assert!(
@@ -763,7 +732,6 @@ fn test_can_autoexecute_command_workspace_settings_override_profile() {
                 false,
                 None,
                 Some(terminal_view_id),
-                &test_scope(),
                 ctx,
             );
             assert!(result.is_allowed());
@@ -795,7 +763,6 @@ fn test_can_autoexecute_command_workspace_settings_override_profile() {
                 false,
                 None,
                 Some(terminal_view_id),
-                &test_scope(),
                 ctx,
             );
             assert!(!result.is_allowed());
@@ -838,7 +805,6 @@ fn test_can_autoexecute_command_denylist_precedence() {
                 false,
                 None,
                 Some(terminal_view_id),
-                &test_scope(),
                 ctx,
             );
             assert!(!result.is_allowed());
@@ -895,7 +861,6 @@ fn test_can_autoexecute_command_denylist_matches_env_prefixed_commands() {
                     false,
                     None,
                     Some(terminal_view_id),
-                    &test_scope(),
                     ctx,
                 );
                 assert!(
@@ -918,7 +883,6 @@ fn test_can_autoexecute_command_denylist_matches_env_prefixed_commands() {
                 false,
                 None,
                 Some(terminal_view_id),
-                &test_scope(),
                 ctx,
             );
             assert!(matches!(
@@ -975,7 +939,6 @@ fn test_can_autoexecute_command_allowlist_precedence() {
                 false,
                 None,
                 Some(terminal_view_id),
-                &test_scope(),
                 ctx,
             );
             assert!(result.is_allowed());
@@ -1011,7 +974,6 @@ fn test_can_autoexecute_command_allowlist_precedence() {
                 false,
                 None,
                 Some(terminal_view_id),
-                &test_scope(),
                 ctx,
             );
             assert!(!result.is_allowed());
@@ -1030,7 +992,6 @@ fn test_can_autoexecute_command_allowlist_precedence() {
                 false,
                 None,
                 Some(terminal_view_id),
-                &test_scope(),
                 ctx,
             );
             assert!(result.is_allowed());
@@ -1048,7 +1009,6 @@ fn test_can_autoexecute_command_allowlist_precedence() {
                 false,
                 None,
                 Some(terminal_view_id),
-                &test_scope(),
                 ctx,
             );
             assert!(
@@ -1097,7 +1057,6 @@ fn test_can_autoexecute_command_auto_approve_bypasses_user_denylist() {
                 false,
                 None,
                 Some(terminal_view_id),
-                &test_scope(),
                 ctx,
             );
             assert!(matches!(
@@ -1149,7 +1108,6 @@ fn test_can_autoexecute_command_auto_approve_respects_local_denylist_when_bypass
                 false,
                 None,
                 Some(terminal_view_id),
-                &test_scope(),
                 ctx,
             );
             assert!(matches!(
@@ -1166,7 +1124,6 @@ fn test_can_autoexecute_command_auto_approve_respects_local_denylist_when_bypass
                 false,
                 None,
                 Some(terminal_view_id),
-                &test_scope(),
                 ctx,
             );
             assert!(matches!(
@@ -1204,7 +1161,6 @@ fn test_can_autoexecute_command_auto_approve_allows_non_denylisted() {
                 true,        // read-only command
                 Some(false), // not risky
                 Some(terminal_view_id),
-                &test_scope(),
                 ctx,
             );
             assert!(result.is_allowed());
@@ -1242,8 +1198,7 @@ fn test_can_write_to_pty() {
 
         // Test that profile setting is respected when no workspace setting
         permissions.read(&app, |model, ctx| {
-            let result =
-                model.can_write_to_pty(&convo_id, Some(terminal_view_id), &test_scope(), ctx);
+            let result = model.can_write_to_pty(&convo_id, Some(terminal_view_id), ctx);
             assert_eq!(result, WriteToPtyPermission::AlwaysAllow);
         });
 
@@ -1260,8 +1215,7 @@ fn test_can_write_to_pty() {
 
         // Test that workspace setting overrides profile
         permissions.read(&app, |model, ctx| {
-            let result =
-                model.can_write_to_pty(&convo_id, Some(terminal_view_id), &test_scope(), ctx);
+            let result = model.can_write_to_pty(&convo_id, Some(terminal_view_id), ctx);
             assert_eq!(result, WriteToPtyPermission::AlwaysAsk);
         });
     })
@@ -1554,8 +1508,7 @@ fn test_sandboxed_mode_allows_read_write_files() {
         // In sandboxed mode the workspace read/write restrictions are bypassed,
         // so the profile's AlwaysAllow setting takes effect.
         permissions.read(&app, |model, ctx| {
-            let result =
-                model.can_write_files(&convo_id, &[], Some(terminal_view_id), &test_scope(), ctx);
+            let result = model.can_write_files(&convo_id, &[], Some(terminal_view_id), ctx);
             assert!(
                 result.is_allowed(),
                 "write files should be allowed in sandboxed mode (workspace restriction bypassed)"
@@ -1571,7 +1524,6 @@ fn test_sandboxed_mode_allows_read_write_files() {
                 &convo_id,
                 vec![PathBuf::from("/test/file.txt")],
                 Some(terminal_view_id),
-                &test_scope(),
                 ctx,
             );
             assert!(
@@ -1626,7 +1578,6 @@ fn test_empty_org_denylist_allows_user_entries() {
                 false,
                 None,
                 Some(terminal_view_id),
-                &test_scope(),
                 ctx,
             );
             assert!(
@@ -1666,7 +1617,6 @@ fn test_denylist_matches_multiline_commands() {
                 false,
                 None,
                 Some(terminal_view_id),
-                &test_scope(),
                 ctx,
             );
             assert!(!result.is_allowed());
@@ -1687,7 +1637,6 @@ fn test_denylist_matches_multiline_commands() {
                 false,
                 None,
                 Some(terminal_view_id),
-                &test_scope(),
                 ctx,
             );
             assert!(
@@ -1711,7 +1660,6 @@ fn test_denylist_matches_multiline_commands() {
                 false,
                 None,
                 Some(terminal_view_id),
-                &test_scope(),
                 ctx,
             );
             assert!(
@@ -1735,7 +1683,6 @@ fn test_denylist_matches_multiline_commands() {
                 false,
                 None,
                 Some(terminal_view_id),
-                &test_scope(),
                 ctx,
             );
             assert!(
@@ -1798,7 +1745,6 @@ fn test_direct_backend_v4_flash_read_only_batch_under_default_profile() {
                     /* is_read_only = */ true,
                     /* is_risky    = */ None, // matches our adapter's mapping
                     Some(terminal_view_id),
-                    &test_scope(),
                     ctx,
                 );
                 assert!(
@@ -1855,7 +1801,6 @@ fn test_direct_backend_screenshot31_pipe_and_dev_null_batch() {
                     /* is_read_only = */ true,
                     /* is_risky    = */ None,
                     Some(terminal_view_id),
-                    &test_scope(),
                     ctx,
                 );
                 if !result.is_allowed() {
@@ -1909,7 +1854,6 @@ fn test_direct_backend_coerces_always_ask_to_agent_decides() {
                 /* is_read_only = */ true,
                 /* is_risky    = */ None,
                 Some(terminal_view_id),
-                &test_scope(),
                 ctx,
             );
             assert!(

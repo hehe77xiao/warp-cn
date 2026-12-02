@@ -49,7 +49,7 @@ use crate::workspaces::gql_convert::{
 };
 use crate::workspaces::team_tester::TeamTesterStatus;
 use crate::workspaces::update_manager::TeamUpdateManager;
-use crate::workspaces::user_workspaces::{TeamContext, UserWorkspaces};
+use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::workspaces::workspace::{
     AdminEnablementSetting, MembershipRole, PurchaseAddOnCreditsPolicy, Workspace, WorkspaceMember,
     WorkspaceMemberUsageInfo,
@@ -387,9 +387,8 @@ fn test_default_host_slug_reads_workspace_settings_for_a_teamless_user() {
 
         app.read(|ctx| {
             let user_workspaces = UserWorkspaces::as_ref(ctx);
-            let scope = TeamContext::teamless();
             assert_eq!(
-                user_workspaces.default_host_slug(&scope),
+                user_workspaces.default_host_slug(),
                 Some("workspace-host"),
                 "a genuinely teamless user reads the workspace's own default host"
             );

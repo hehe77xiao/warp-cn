@@ -24,7 +24,7 @@ use crate::ai::agent_sdk::oauth_flow::poll_oauth_until_terminal;
 use crate::ai::agent_sdk::output::{self, TableFormat};
 use crate::ai::cloud_environments::{
     AmbientAgentEnvironment, BaseImage, CloudAmbientAgentEnvironment,
-    CloudAmbientAgentEnvironmentModel, GithubRepo, environment_matches_scope,
+    CloudAmbientAgentEnvironmentModel, GithubRepo, environment_is_personal,
 };
 use crate::auth::UserUid;
 use crate::cloud_object::model::generic_string_model::GenericStringObjectId;
@@ -37,7 +37,6 @@ use crate::server::server_api::ServerApiProvider;
 use crate::server::server_api::factory::FactoryClient;
 use crate::util::time_format::format_approx_duration_from_now_utc;
 use crate::workspaces::user_profiles::UserProfiles;
-use crate::workspaces::user_workspaces::HeadlessTeamScope;
 
 const WARP_DEV_ENVIRONMENTS_REPO: &str = "https://github.com/warpdotdev/warp-dev-environments";
 
@@ -190,17 +189,11 @@ impl EnvironmentCommandRunner {
                 super::report_fatal_error(err, ctx);
                 return;
             }
-            let team_scope = Some(HeadlessTeamScope::Personal);
-
             let environments = CloudAmbientAgentEnvironment::get_all(ctx);
 
             let environment_infos: Vec<_> = environments
                 .iter()
-                .filter(|environment| {
-                    team_scope.as_ref().is_none_or(|team_scope| {
-                        environment_matches_scope(environment, team_scope, false)
-                    })
-                })
+                .filter(|environment| environment_is_personal(environment))
                 .map(|environment| {
                     let name = environment.model().string_model.name.clone();
                     let description = environment.model().string_model.description.clone();

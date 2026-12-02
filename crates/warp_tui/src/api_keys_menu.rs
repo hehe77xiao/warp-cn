@@ -5,7 +5,6 @@ use ai::api_keys::{ApiKeyManager, ApiKeyManagerEvent, CustomEndpointId};
 use ai::grok_subscription::oauth::OauthAttempt;
 use warp::editor::{CodeEditorModel, CodeEditorModelEvent};
 use warp::settings::{AISettings, AISettingsChangedEvent};
-use warp::tui_export::{TeamContextResolver, UserWorkspaces};
 use warp_core::features::FeatureFlag;
 use warp_core::settings::ToggleableSetting as _;
 use warp_editor::model::CoreEditorModel;
@@ -78,7 +77,6 @@ pub(crate) struct TuiApiKeysMenuEvent;
 pub(crate) struct TuiApiKeysMenuModel {
     input_editor: ModelHandle<CodeEditorModel>,
     suggestions_mode: ModelHandle<TuiInputSuggestionsModeModel>,
-    team_context: TeamContextResolver,
     state: TuiApiKeysMenuState,
 }
 
@@ -86,7 +84,6 @@ impl TuiApiKeysMenuModel {
     pub(crate) fn new(
         input_editor: ModelHandle<CodeEditorModel>,
         suggestions_mode: ModelHandle<TuiInputSuggestionsModeModel>,
-        team_context: TeamContextResolver,
         ctx: &mut ModelContext<Self>,
     ) -> Self {
         ctx.subscribe_to_model(&input_editor, |model, _, event, ctx| {
@@ -145,7 +142,6 @@ impl TuiApiKeysMenuModel {
         Self {
             input_editor,
             suggestions_mode,
-            team_context,
             state: TuiApiKeysMenuState::Closed,
         }
     }

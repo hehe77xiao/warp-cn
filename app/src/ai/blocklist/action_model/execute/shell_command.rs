@@ -40,7 +40,6 @@ use crate::terminal::model::session::SessionType;
 use crate::terminal::model::session::active_session::ActiveSession;
 use crate::terminal::model_events::{ModelEvent, ModelEventDispatcher};
 use crate::terminal::shell::ShellType;
-use crate::workspaces::user_workspaces::TeamContext;
 use crate::{TelemetryEvent, send_telemetry_from_ctx};
 
 pub struct ShellCommandExecutor {
@@ -212,7 +211,6 @@ impl ShellCommandExecutor {
     pub(super) fn should_autoexecute(
         &self,
         input: ExecuteActionInput,
-        scope: &TeamContext<'_>,
         ctx: &ModelContext<Self>,
     ) -> bool {
         let blocklist_permissions = BlocklistAIPermissions::as_ref(ctx);
@@ -238,7 +236,6 @@ impl ShellCommandExecutor {
                     is_read_only.unwrap_or(false),
                     *is_risky,
                     Some(self.terminal_view_id),
-                    scope,
                     ctx,
                 );
                 if let CommandExecutionPermission::Allowed(reason) = autoexecution_permission {
@@ -265,7 +262,6 @@ impl ShellCommandExecutor {
                     let should_autoexecute = match blocklist_permissions.can_write_to_pty(
                         &input.conversation_id,
                         Some(self.terminal_view_id),
-                        scope,
                         ctx,
                     ) {
                         WriteToPtyPermission::AlwaysAllow => true,

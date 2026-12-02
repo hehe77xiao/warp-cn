@@ -47,7 +47,6 @@ use crate::server::server_api::ai::{
 };
 use crate::terminal::CLIAgent;
 use crate::terminal::view::ambient_agent::{SetupCommandGroupId, SetupCommandState};
-use crate::workspaces::user_workspaces::TeamScope;
 
 /// Tracks progress timestamps for each step during ambient agent spawning.
 #[derive(Debug, Clone)]
@@ -1111,7 +1110,6 @@ impl AmbientAgentViewModel {
         &mut self,
         prompt: String,
         attachments: Vec<AttachmentInput>,
-        scope: &impl TeamScope,
         ctx: &mut ModelContext<Self>,
     ) {
         let config = Some(self.build_default_spawn_config(ctx));
@@ -1122,7 +1120,7 @@ impl AmbientAgentViewModel {
             mode,
             config,
             title: None,
-            team: Some(scope.team_uid().is_some()),
+            team: Some(false),
             agent_identity_uid: None,
             skill: None,
             attachments,

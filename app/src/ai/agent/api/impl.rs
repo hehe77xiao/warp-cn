@@ -160,12 +160,8 @@ pub async fn generate_multi_agent_output(
         return Ok(Box::pin(stream.take_until(cancellation_rx)));
     }
 
-    let response_stream = warp_multi_agent_client::generate_multi_agent_output(
-        server_api.as_ref(),
-        &request,
-        None::<String>,
-    )
-    .await;
+    let response_stream =
+        warp_multi_agent_client::generate_multi_agent_output(server_api.as_ref(), &request).await;
     match response_stream {
         Ok(stream) => {
             let output_stream = stream

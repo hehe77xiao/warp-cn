@@ -39,7 +39,6 @@ use crate::terminal::shared_session::{self, IsSharedSessionCreator, SharedSessio
 use crate::terminal::shell::ShellType;
 use crate::terminal::view::{ConversationRestorationInNewPaneType, Event};
 use crate::terminal::{ShellLaunchData, TerminalView};
-use crate::workspaces::user_workspaces::{HeadlessTeamScope, TeamScope};
 
 /// Describes why a terminal session bootstrap failed.
 #[derive(Debug)]
@@ -110,13 +109,12 @@ const TERMINAL_SESSION_BOOTSTRAP_TIMEOUT: Duration = Duration::from_secs(60);
 const TERMINAL_SESSION_SHARE_DELAY: Duration = Duration::from_secs(20);
 
 /// Options for creating the terminal view before constructing a [`TerminalDriver`].
-pub(crate) struct TerminalDriverOptions<'a> {
+pub(crate) struct TerminalDriverOptions {
     pub working_dir: PathBuf,
     pub env_vars: HashMap<OsString, OsString>,
     pub should_share: bool,
     pub task_id: Option<AmbientAgentTaskId>,
     pub conversation_restoration: Option<ConversationRestorationInNewPaneType>,
-    pub team_scope: Option<&'a HeadlessTeamScope>,
 }
 
 /// Events emitted by [`TerminalDriver`] for [`super::AgentDriver`] to react to.
@@ -192,7 +190,7 @@ impl Entity for TerminalDriver {
 /// This is separate from [`TerminalDriver::new`] because [`AppContext::add_model`]
 /// requires an infallible constructor; the fallible window/view creation must happen first.
 fn create_terminal_view(
-    options: TerminalDriverOptions<'_>,
+    options: TerminalDriverOptions,
     ctx: &mut AppContext,
 ) -> Result<ViewHandle<TerminalView>, AgentDriverError> {
     let is_shared_session_creator = if options.should_share {
@@ -203,7 +201,6 @@ fn create_terminal_view(
         IsSharedSessionCreator::No
     };
 
-    let initial_team_uid = options.team_scope.and_then(TeamScope::team_uid);
     let (_, root_view) = open_new_with_workspace_source(
         NewWorkspaceSource::Session {
             options: Box::new(NewTerminalOptions {
@@ -213,7 +210,8 @@ fn create_terminal_view(
                 conversation_restoration: options.conversation_restoration,
                 ..Default::default()
             }),
-            initial_team_uid,
+            // A headless run in this fork never belongs to a team.
+            initial_team_uid: None,
         },
         ctx,
     );
@@ -232,7 +230,7 @@ fn create_terminal_view(
 impl TerminalDriver {
     /// Create a terminal view from the given options and wrap it in a new `TerminalDriver` model.
     pub(crate) fn create(
-        options: TerminalDriverOptions<'_>,
+        options: TerminalDriverOptions,
         ctx: &mut AppContext,
     ) -> Result<ModelHandle<Self>, AgentDriverError> {
         let should_share = options.should_share;

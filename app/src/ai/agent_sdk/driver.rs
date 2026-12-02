@@ -103,7 +103,7 @@ use crate::terminal::cli_agent_sessions::{
 use crate::terminal::model::BlockId;
 use crate::terminal::shell::ShellType;
 use crate::terminal::view::ConversationRestorationInNewPaneType;
-use crate::workspaces::user_workspaces::{HeadlessTeamScope, UserWorkspaces};
+use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::workspaces::workspace::BillingMetadata;
 
 pub(crate) mod attachments;
@@ -661,8 +661,6 @@ pub struct AgentDriverOptions {
     pub harness_transport: HarnessTransport,
     /// Model config for the selected harness. Only used for non-Oz harnesses.
     pub third_party_harness_model_config: Option<HarnessModelConfig>,
-    /// Stable team scope assigned to this run and its headless window.
-    pub team_scope: Option<HeadlessTeamScope>,
     /// Whether to skip end-of-run snapshot upload.
     pub snapshot_disabled: Option<bool>,
     /// End-of-run snapshot upload timeout override.
@@ -714,7 +712,6 @@ pub struct AgentDriver {
         reason = "the driver retains server-owned experiments without interpreting them"
     )]
     pub experimental: Option<serde_json::Map<String, serde_json::Value>>,
-    team_scope: Option<HeadlessTeamScope>,
 
     /// Harness adapter for the running agent. This is only set if:
     /// - The harness has started successfully.
@@ -1146,7 +1143,6 @@ impl AgentDriver {
             selected_harness,
             harness_transport,
             third_party_harness_model_config,
-            team_scope,
             snapshot_disabled,
             snapshot_upload_timeout,
             snapshot_script_timeout,
@@ -1242,7 +1238,6 @@ impl AgentDriver {
                 should_share,
                 task_id,
                 conversation_restoration,
-                team_scope: team_scope.as_ref(),
             },
             ctx,
         )?;
@@ -1342,7 +1337,6 @@ impl AgentDriver {
             task_id,
             use_factory_repositories,
             experimental,
-            team_scope,
             harness: None,
             idle_on_complete,
             idle_on_fail,
@@ -1397,7 +1391,6 @@ impl AgentDriver {
             task_id: None,
             use_factory_repositories: false,
             experimental: None,
-            team_scope: None,
             harness: None,
             idle_on_complete: None,
             idle_on_fail: None,

@@ -5,15 +5,7 @@ use warpui::elements::{
     ConstrainedBox, Container, CrossAxisAlignment, Flex, FormattedTextElement,
     HighlightedHyperlink, HyperlinkLens, MainAxisAlignment, MainAxisSize, ParentElement,
 };
-use warpui::{
-    AppContext,
-    Element,
-    Entity,
-    SingletonEntity,
-    TypedActionView,
-    View,
-    ViewContext,
-};
+use warpui::{AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext};
 
 use crate::ai::AIRequestUsageModel;
 use crate::ai::blocklist::error_color;
@@ -25,7 +17,7 @@ use crate::server::ids::ServerId;
 use crate::settings_view::{AdminActions, SettingsSection};
 use crate::ui_components::icons::Icon;
 use crate::workspace::WorkspaceAction;
-use crate::workspaces::user_workspaces::{TeamContext, TeamScope, UserWorkspaces};
+use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::workspaces::workspace::Workspace;
 
 const ANONYMOUS_USER_REQUEST_LIMIT_SOFT_GATE_PERCENTAGE: f32 = 0.5;
@@ -61,10 +53,9 @@ fn enterprise_limit_cta(
     let user_email = user_email.unwrap_or_default();
     let (admin_panel_link, non_admin_text) = match state {
         PromptAlertState::EnterpriseTeamSpendLimitReached
-        | PromptAlertState::EnterpriseIndividualSpendLimitReached => (
-            None,
-            NON_ADMIN_CONTACT_ADMIN_TEXT,
-        ),
+        | PromptAlertState::EnterpriseIndividualSpendLimitReached => {
+            (None, NON_ADMIN_CONTACT_ADMIN_TEXT)
+        }
         PromptAlertState::EnterpriseUnassignedUserSpendLimitReached => (
             workspace
                 .filter(|workspace| workspace.is_native_workspaces_admin(user_email))
@@ -187,33 +178,26 @@ impl PromptAlertView {
         let api_key_manager = ApiKeyManager::handle(ctx);
 
         ctx.subscribe_to_model(&request_usage_model, |me, _, _, ctx| {
-            me.state =
-                Self::determine_state(&TeamContext::teamless(), ctx);
+            me.state = Self::determine_state(ctx);
             ctx.notify();
         });
 
         ctx.subscribe_to_model(&user_workspaces, |me, _, _, ctx| {
-            me.state =
-                Self::determine_state(&TeamContext::teamless(), ctx);
+            me.state = Self::determine_state(ctx);
             ctx.notify();
         });
 
         ctx.subscribe_to_model(&network_status, |me, _, _, ctx| {
-            me.state =
-                Self::determine_state(&TeamContext::teamless(), ctx);
+            me.state = Self::determine_state(ctx);
             ctx.notify();
         });
 
         ctx.subscribe_to_model(&api_key_manager, |me, _, _, ctx| {
-            me.state =
-                Self::determine_state(&TeamContext::teamless(), ctx);
+            me.state = Self::determine_state(ctx);
             ctx.notify();
         });
 
-        let state = {
-            let scope = TeamContext::teamless();
-            Self::determine_state(&scope, ctx)
-        };
+        let state = { Self::determine_state(ctx) };
 
         Self {
             state,
@@ -221,7 +205,7 @@ impl PromptAlertView {
         }
     }
 
-    pub fn determine_state<S: TeamScope + ?Sized>(scope: &S, app: &AppContext) -> PromptAlertState {
+    pub fn determine_state(app: &AppContext) -> PromptAlertState {
         // First, if the user is offline, no AI features will work.
         if !NetworkStatus::as_ref(app).is_online() {
             return PromptAlertState::NoConnection;
@@ -253,7 +237,7 @@ impl PromptAlertView {
         // The server-authoritative availability decision drives the alert once
         // it has been fetched; local data below is only a pre-fetch fallback.
         if let Some(availability) = request_usage_model.server_availability() {
-            return Self::state_from_server_availability(availability, scope, app);
+            return Self::state_from_server_availability(availability, app);
         }
 
         // Legacy locally derived fallback, used only before the first
@@ -267,7 +251,7 @@ impl PromptAlertView {
         }
 
         // If there is ever any ai remaining, no alert
-        if request_usage_model.has_any_ai_remaining(scope, app) {
+        if request_usage_model.has_any_ai_remaining(app) {
             return PromptAlertState::NoAlert;
         }
 
@@ -277,9 +261,8 @@ impl PromptAlertView {
     /// Maps the server-authoritative availability decision to presentation
     /// state. The server decides *whether* AI is available; workspace policy
     /// only shapes the call-to-action copy.
-    fn state_from_server_availability<S: TeamScope + ?Sized>(
+    fn state_from_server_availability(
         availability: AICreditAvailability,
-        scope: &S,
         app: &AppContext,
     ) -> PromptAlertState {
         if availability.available {
@@ -306,7 +289,7 @@ impl PromptAlertView {
                 // An out-of-credits denial only means the server found no path
                 // it can see; a locally stored API key still permits requests,
                 // which `has_any_ai_remaining` accounts for.
-                if AIRequestUsageModel::as_ref(app).has_any_ai_remaining(scope, app) {
+                if AIRequestUsageModel::as_ref(app).has_any_ai_remaining(app) {
                     return PromptAlertState::NoAlert;
                 }
                 Self::out_of_credits_presentation(app)
@@ -344,11 +327,8 @@ impl PromptAlertView {
         &self.state
     }
 
-    pub fn does_alert_block_ai_requests<S: TeamScope + ?Sized>(
-        scope: &S,
-        app: &AppContext,
-    ) -> bool {
-        does_alert_block_ai_requests(&Self::determine_state(scope, app))
+    pub fn does_alert_block_ai_requests(app: &AppContext) -> bool {
+        does_alert_block_ai_requests(&Self::determine_state(app))
     }
 
     fn primary_text(
@@ -469,8 +449,7 @@ impl View for PromptAlertView {
 
     fn render(&self, app: &AppContext) -> Box<dyn Element> {
         let appearance = Appearance::as_ref(app);
-        let scope = TeamContext::teamless();
-        let state = Self::determine_state(&scope, app);
+        let state = Self::determine_state(app);
         let mut text_fragments = vec![];
 
         self.primary_text(&state, &mut text_fragments);

@@ -25,7 +25,6 @@ use crate::view_components::{
     Dropdown, DropdownItemAction, FilterableDropdown, SubmittableTextInput, WarningBoxConfig,
     render_warning_box,
 };
-use crate::workspaces::user_workspaces::TeamContext;
 use crate::{Appearance, TemplatableMCPServerManager};
 
 const CONTEXT_WINDOW_SLIDER_WIDTH: f32 = 220.;
@@ -428,9 +427,8 @@ fn render_context_window_row(
     let mut column = Flex::column()
         .with_child(Container::new(label_desc).with_margin_bottom(4.).finish())
         .with_child(slider_row);
-    let scope = TeamContext::teamless();
     if BlocklistAIPermissions::as_ref(app)
-        .permissions_profile_for_id(view.profile_id(), &scope, app)
+        .permissions_profile_for_id(view.profile_id(), app)
         .should_show_long_context_pricing_warning(view.dragged_context_window_value, app)
     {
         column.add_child(render_long_context_pricing_warning(appearance));
@@ -450,7 +448,6 @@ pub fn render_permissions_section(
     app: &warpui::AppContext,
 ) -> Box<dyn Element> {
     let ai_settings = AISettings::as_ref(app);
-    let scope = TeamContext::teamless();
     let mut column = Flex::column().with_children([
         render_separator(appearance),
         render_section_label("PERMISSIONS", appearance),
@@ -460,7 +457,7 @@ pub fn render_permissions_section(
             "Apply code diffs",
             &view.apply_code_diffs_dropdown,
             profile_data.apply_code_diffs.description(),
-            !ai_settings.is_code_diffs_permissions_editable(&scope, app),
+            !ai_settings.is_code_diffs_permissions_editable(app),
             view.tooltip_mouse_state_handles
                 .apply_code_diffs_tooltip_mouse_state
                 .clone(),
@@ -471,7 +468,7 @@ pub fn render_permissions_section(
             "Read files",
             &view.read_files_dropdown,
             profile_data.read_files.description(),
-            !ai_settings.is_read_files_permissions_editable(&scope, app),
+            !ai_settings.is_read_files_permissions_editable(app),
             view.tooltip_mouse_state_handles
                 .read_files_tooltip_mouse_state
                 .clone(),
@@ -495,7 +492,7 @@ pub fn render_permissions_section(
         "Execute commands",
         &view.execute_commands_dropdown,
         profile_data.execute_commands.description(),
-        !ai_settings.is_execute_commands_permissions_editable(&scope, app),
+        !ai_settings.is_execute_commands_permissions_editable(app),
         view.tooltip_mouse_state_handles
             .execute_commands_tooltip_mouse_state
             .clone(),
@@ -532,7 +529,7 @@ pub fn render_permissions_section(
         "Interact with running commands",
         &view.write_to_pty_dropdown,
         profile_data.write_to_pty.description(),
-        !ai_settings.is_write_to_pty_permissions_editable(&scope, app),
+        !ai_settings.is_write_to_pty_permissions_editable(app),
         view.tooltip_mouse_state_handles
             .write_to_pty_tooltip_mouse_state
             .clone(),
@@ -545,7 +542,7 @@ pub fn render_permissions_section(
             "Computer use",
             &view.computer_use_dropdown,
             profile_data.computer_use.description(),
-            !ai_settings.is_computer_use_permissions_editable(&scope, app),
+            !ai_settings.is_computer_use_permissions_editable(app),
             view.tooltip_mouse_state_handles
                 .computer_use_tooltip_mouse_state
                 .clone(),
@@ -722,8 +719,7 @@ fn render_directory_allowlist_section(
     app: &warpui::AppContext,
 ) -> Box<dyn Element> {
     let ai_settings = AISettings::as_ref(app);
-    let scope = TeamContext::teamless();
-    let is_editable = ai_settings.is_directory_allowlist_editable(&scope, app);
+    let is_editable = ai_settings.is_directory_allowlist_editable(app);
 
     render_list_section(
         "Directory allowlist",
@@ -748,8 +744,7 @@ fn render_command_allowlist_section(
     app: &warpui::AppContext,
 ) -> Box<dyn Element> {
     let ai_settings = AISettings::as_ref(app);
-    let scope = TeamContext::teamless();
-    let is_editable = ai_settings.is_command_allowlist_editable(&scope, app);
+    let is_editable = ai_settings.is_command_allowlist_editable(app);
 
     render_list_section(
         "Command allowlist",
@@ -777,8 +772,7 @@ fn render_command_denylist_section(
     use crate::ai::blocklist::BlocklistAIPermissions;
 
     let ai_disabled = !AISettings::as_ref(app).is_any_ai_enabled(app);
-    let scope = TeamContext::teamless();
-    let org_denylist = BlocklistAIPermissions::get_org_execute_commands_denylist(&scope, app);
+    let org_denylist = BlocklistAIPermissions::get_org_execute_commands_denylist(app);
     let mut tooltip_idx = 0usize;
 
     let input_items: Vec<InputListItem<ExecutionProfileEditorViewAction>> = profile_data

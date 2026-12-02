@@ -29,7 +29,7 @@ use warpui::{
 
 use crate::LLMPreferences;
 use crate::ai::blocklist::inline_action::host_picker::HostPicker;
-use crate::ai::cloud_environments::{CloudEnvironmentCatalog, environment_matches_scope};
+use crate::ai::cloud_environments::{CloudEnvironmentCatalog, environment_is_personal};
 use crate::ai::execution_profiles::model_menu_items::{
     CollapsedModelVariants, available_model_menu_items,
 };
@@ -56,7 +56,6 @@ use crate::view_components::FilterableDropdown;
 use crate::view_components::dropdown::{
     Dropdown, DropdownAction, DropdownItemAction, DropdownStyle,
 };
-use crate::workspaces::user_workspaces::{TeamContext, TeamContextForOperation};
 
 // ── Shared constants ────────────────────────────────────────────────
 
@@ -86,11 +85,8 @@ pub fn runner_controls_enabled(ctx: &AppContext) -> bool {
 
 /// Resolves the default environment visible to the current window.
 pub fn resolve_default_environment_id<V: View>(ctx: &ViewContext<V>) -> Option<String> {
-    let scope = TeamContextForOperation::teamless();
     CloudEnvironmentCatalog::as_ref(ctx)
-        .orchestration_default_environment_id_matching(ctx, |environment| {
-            environment_matches_scope(environment, &scope, true)
-        })
+        .orchestration_default_environment_id_matching(ctx, environment_is_personal)
         .map(|id| id.uid())
 }
 
@@ -443,8 +439,7 @@ pub fn populate_environment_picker<A: OrchestrationControlAction, V: View>(
         },
     );
     dropdown_handle.update(ctx, |dropdown, ctx_dropdown| {
-        let scope = TeamContext::teamless();
-        let snapshot = environment_snapshot(&state, &scope, ctx_dropdown);
+        let snapshot = environment_snapshot(&state, ctx_dropdown);
         let selected_label = selected_row_label(&snapshot);
         let items = snapshot
             .rows
@@ -585,8 +580,7 @@ pub fn populate_host_picker<V: View>(
             runner_id: String::new(),
         },
     );
-    let scope = TeamContext::teamless();
-    let snapshot = host_snapshot(&state, &scope, ctx);
+    let snapshot = host_snapshot(&state, ctx);
     let selected = snapshot
         .selected_id
         .unwrap_or_else(|| ORCHESTRATION_WARP_WORKER_HOST.to_string());
@@ -879,8 +873,7 @@ pub fn sync_picker_selections<A: OrchestrationControlAction, V: View>(
         });
     }
     if let Some(environment_picker) = handles.environment_picker.clone() {
-        let scope = TeamContext::teamless();
-        let snapshot = environment_snapshot(state, &scope, ctx);
+        let snapshot = environment_snapshot(state, ctx);
         if let Some(label) = selected_row_label(&snapshot) {
             environment_picker.update(ctx, |dropdown, ctx_dropdown| {
                 dropdown.set_selected_by_name(&label, ctx_dropdown);

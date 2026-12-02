@@ -58,7 +58,6 @@ use crate::tab::{NewSessionMenuItem, uses_vertical_tabs};
 use crate::util::bindings::{
     self, BindingDescriptionFluentExt, CustomAction, cmd_or_ctrl_shift, is_binding_pty_compliant,
 };
-use crate::workspaces::user_workspaces::ResolvedTeamScope;
 use crate::{code, modal, notebooks, tab_configs};
 
 // Helper function to access panel header corner radius from other modules
@@ -73,9 +72,8 @@ pub fn panel_header_corner_radius() -> warpui::elements::CornerRadius {
 /// Kept in sync with the availability check in `Workspace::send_feedback` so
 /// the command palette label and the menu item behavior never diverge.
 pub fn is_feedback_skill_available(ctx: &AppContext) -> bool {
-    let scope = ResolvedTeamScope::from_uid(None);
     AISettings::as_ref(ctx).is_any_ai_enabled(ctx)
-        && AIRequestUsageModel::as_ref(ctx).has_any_ai_remaining(&scope, ctx)
+        && AIRequestUsageModel::as_ref(ctx).has_any_ai_remaining(ctx)
         && SkillManager::as_ref(ctx)
             .active_local_bundled_skill("feedback", ctx)
             .is_some()

@@ -88,7 +88,6 @@ impl PolicyRequest {
             log::warn!("No native conversation bound while checking an ACP request; allowing");
             return PolicyDecision::Allow;
         };
-        let scope = controller.team_context(ctx);
         let permissions = BlocklistAIPermissions::as_ref(ctx);
         match self {
             Self::Execute { command } => match permissions.can_autoexecute_command(
@@ -98,7 +97,6 @@ impl PolicyRequest {
                 false,
                 None,
                 Some(terminal_view_id),
-                &scope,
                 ctx,
             ) {
                 CommandExecutionPermission::Denied(
@@ -119,7 +117,6 @@ impl PolicyRequest {
                 &conversation_id,
                 paths,
                 Some(terminal_view_id),
-                &scope,
                 ctx,
             ) {
                 FileWritePermission::Denied(FileWritePermissionDeniedReason::ProtectedPath) => {

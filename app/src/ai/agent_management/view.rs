@@ -88,9 +88,6 @@ use crate::view_components::{DismissibleToast, FilterableDropdown};
 use crate::workspace::{
     ForkedConversationDestination, RestoreConversationLayout, ToastStack, WorkspaceAction,
 };
-use crate::workspaces::user_workspaces::{
-    TeamContext,
-};
 use crate::{AgentModeEntrypoint, send_telemetry_from_ctx};
 
 lazy_static! {
@@ -98,7 +95,10 @@ lazy_static! {
 }
 
 fn format_request_usage(credits: f32) -> String {
-    t!("ai-ui-agent-metadata-credits-used", usage = format_credits(credits))
+    t!(
+        "ai-ui-agent-metadata-credits-used",
+        usage = format_credits(credits)
+    )
 }
 
 #[cfg(test)]
@@ -366,8 +366,7 @@ impl AgentManagementView {
 
     fn get_view_state(&self, app: &AppContext) -> ViewState {
         let model = AgentConversationsModel::as_ref(app);
-        let scope = TeamContext::teamless();
-        let has_items = model.has_items(&scope, app);
+        let has_items = model.has_items(app);
 
         // If loading with zero items, show skeleton cards
         // If loading with items, show list of interactive conversations (with loading indicator in header)
@@ -808,8 +807,7 @@ impl AgentManagementView {
     /// set of tasks.
     fn update_environment_dropdown(&mut self, ctx: &mut ViewContext<Self>) {
         let model = AgentConversationsModel::as_ref(ctx);
-        let scope = TeamContext::teamless();
-        let envs = model.get_all_environment_ids_and_names(&scope, ctx);
+        let envs = model.get_all_environment_ids_and_names(ctx);
 
         let selected_name = match &self.filters.environment {
             EnvironmentFilter::All => Some(t!("ai-ui-agent-filter-all")),
@@ -859,8 +857,7 @@ impl AgentManagementView {
     }
 
     fn update_creator_dropdown(&mut self, ctx: &mut ViewContext<Self>) {
-        let scope = TeamContext::teamless();
-        let creators = AgentConversationsModel::as_ref(ctx).get_all_creators(&scope, ctx);
+        let creators = AgentConversationsModel::as_ref(ctx).get_all_creators(ctx);
         let creator_filter_name = match &self.filters.creator {
             CreatorFilter::All => t!("ai-ui-agent-filter-all"),
             CreatorFilter::Specific { name, .. } => name.clone(),
@@ -985,10 +982,9 @@ impl AgentManagementView {
 
         // Get sorted tasks and conversations from model
         let model = AgentConversationsModel::as_ref(ctx);
-        let scope = TeamContext::teamless();
         let search_query = self.search_query.trim().to_lowercase();
         let cards: Vec<CardData> = model
-            .get_entries(&self.filters, &scope, ctx)
+            .get_entries(&self.filters, ctx)
             .into_iter()
             .filter(|entry| {
                 if search_query.is_empty() {

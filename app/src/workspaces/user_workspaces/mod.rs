@@ -34,14 +34,7 @@ use crate::workspaces::workspace::{
 };
 use crate::workspaces::workspace::{AiOverages, UsageBasedPricingSettings, UserTier};
 pub(crate) mod billing_workspace_settings;
-pub(crate) mod team_workspace_settings;
-#[cfg(not(target_family = "wasm"))]
-pub(crate) use team_workspace_settings::HeadlessTeamScope;
-#[cfg(test)]
-pub(crate) use team_workspace_settings::TeamlessScopeForTest;
-pub use team_workspace_settings::{
-    ResolvedTeamScope, TeamContext, TeamContextForOperation, TeamContextResolver, TeamScope,
-};
+pub(crate) mod workspace_settings;
 
 const STRIPE_SUBSCRIPTION_INTERVAL_PAGE_PREFIX: &str = "/upgrade";
 
@@ -201,20 +194,13 @@ impl UserWorkspaces {
         )
     }
 
-    pub(crate) fn upgrade_link_for_scope<S: TeamScope + ?Sized>(
-        &self,
-        scope: &S,
-        app: &AppContext,
-    ) -> String {
-        match scope.team_uid() {
-            Some(team_uid) => Self::upgrade_link_for_team(team_uid),
-            None => Self::upgrade_link(
-                AuthStateProvider::as_ref(app)
-                    .get()
-                    .user_id()
-                    .unwrap_or_default(),
-            ),
-        }
+    pub(crate) fn upgrade_link_for_current_user(app: &AppContext) -> String {
+        Self::upgrade_link(
+            AuthStateProvider::as_ref(app)
+                .get()
+                .user_id()
+                .unwrap_or_default(),
+        )
     }
 
     pub fn warp_agent_cli_upgrade_link(user_id: Option<UserUid>) -> String {

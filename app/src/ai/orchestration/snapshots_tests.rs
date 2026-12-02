@@ -17,7 +17,6 @@ use crate::ai::orchestration::config_state::{AuthSecretSelection, OrchestrationC
 use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::{CloudObjectMetadata, CloudObjectPermissions, Owner};
 use crate::server::ids::{ServerId, SyncId};
-use crate::workspaces::user_workspaces::TeamContextForOperation;
 
 fn entry(harness: Harness, display_name: &str, enabled: bool) -> HarnessEntryInput {
     HarnessEntryInput {
@@ -307,14 +306,11 @@ fn environment_snapshot_puts_empty_option_first() {
 }
 
 #[test]
-fn environment_snapshot_shows_personal_and_current_team_environments() {
+fn environment_snapshot_excludes_team_owned_environments() {
     App::test((), |mut app| async move {
         let cloud_model = app.add_singleton_model(CloudModel::mock);
-        let current_team_uid = ServerId::from(100);
-        let other_team_uid = ServerId::from(200);
         let personal_id = SyncId::ServerId(ServerId::from(1));
-        let current_team_id = SyncId::ServerId(ServerId::from(2));
-        let other_team_id = SyncId::ServerId(ServerId::from(3));
+        let team_id = SyncId::ServerId(ServerId::from(2));
 
         cloud_model.update(&mut app, |model, ctx| {
             model.create_object(
@@ -323,41 +319,30 @@ fn environment_snapshot_shows_personal_and_current_team_environments() {
                 ctx,
             );
             model.create_object(
-                current_team_id,
+                team_id,
                 environment(
-                    current_team_id,
-                    "Current team",
+                    team_id,
+                    "Team",
                     Owner::Team {
-                        team_uid: current_team_uid,
-                    },
-                ),
-                ctx,
-            );
-            model.create_object(
-                other_team_id,
-                environment(
-                    other_team_id,
-                    "Other team",
-                    Owner::Team {
-                        team_uid: other_team_uid,
+                        team_uid: ServerId::from(100),
                     },
                 ),
                 ctx,
             );
         });
 
+        // A team environment id can still be the run's selection, but it is never a row.
         let state = OrchestrationConfigState::from_run_agents_fields(
             None,
             None,
             &RunAgentsExecutionMode::Remote {
-                environment_id: current_team_id.uid(),
+                environment_id: team_id.uid(),
                 worker_host: "warp".to_string(),
                 computer_use_enabled: false,
                 runner_id: String::new(),
             },
         );
-        let scope = TeamContextForOperation::new_for_test(current_team_uid);
-        let snapshot = app.update(|ctx| environment_snapshot(&state, &scope, ctx));
+        let snapshot = app.update(|ctx| environment_snapshot(&state, ctx));
 
         assert_eq!(
             snapshot
@@ -365,9 +350,9 @@ fn environment_snapshot_shows_personal_and_current_team_environments() {
                 .iter()
                 .map(|row| row.label.as_str())
                 .collect::<Vec<_>>(),
-            vec!["Empty environment", "Current team", "Personal"]
+            vec!["Empty environment", "Personal"]
         );
-        assert_eq!(snapshot.selected_id, Some(current_team_id.uid()));
+        assert_eq!(snapshot.selected_id, None);
     });
 }
 

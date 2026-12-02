@@ -351,17 +351,6 @@ impl StartupFailure {
     }
 }
 
-#[cfg(test)]
-fn share_with_team_uid_for_init_payload(
-    scope: &(impl crate::workspaces::user_workspaces::TeamScope + ?Sized),
-) -> Option<String> {
-    use crate::workspaces::user_workspaces::TeamScope;
-
-    crate::workspaces::user_workspaces::ResolvedTeamScope::from_scope(scope)
-        .team_uid()
-        .map(String::from)
-}
-
 #[cfg_attr(any(test, feature = "integration_tests"), allow(dead_code))]
 fn startup_max_attempts(source: &SharedSessionSource) -> usize {
     if matches!(source.source_type, SessionSourceType::AmbientAgent { .. }) {

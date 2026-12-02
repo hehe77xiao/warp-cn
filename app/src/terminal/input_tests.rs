@@ -7,7 +7,6 @@ use std::time::Duration;
 
 use ai::index::full_source_code_embedding::manager::CodebaseIndexManager;
 use chrono::Local;
-use cloud_object_models::{Argument, ArgumentType, Workflow};
 use fuzzy_match::FuzzyMatchResult;
 use repo_metadata::RepoMetadataModel;
 use repo_metadata::repositories::DetectedRepositories;
@@ -54,7 +53,7 @@ use crate::auth::auth_manager::AuthManager;
 use crate::changelog_model::ChangelogModel;
 use crate::cloud_object::model::persistence::CloudModel;
 use crate::context_chips::prompt::Prompt;
-use crate::editor::{DisplayPoint, EditorAction, Point, TextStyleOperation};
+use crate::editor::{DisplayPoint, EditorAction, Point};
 use crate::input_suggestions::{HistoryOrder, Item};
 use crate::network::NetworkStatus;
 use crate::pricing::PricingInfoModel;
@@ -104,15 +103,13 @@ use crate::terminal::shared_session::permissions_manager::SessionPermissionsMana
 use crate::terminal::shell::{Shell, ShellType};
 use crate::terminal::universal_developer_input::UniversalDeveloperInputButtonBarEvent;
 use crate::terminal::view::Event as TerminalViewEvent;
-use crate::terminal::writeable_pty::command_history::update_command_history;
 use crate::test_util::assert_eventually;
 use crate::test_util::settings::initialize_settings_for_tests;
-use crate::themes::theme::AnsiColorIdentifier;
 use crate::warp_managed_paths_watcher::WarpManagedPathsWatcher;
 use crate::workspace::{ActiveSession, OneTimeModalModel, ToastStack, WorkspaceRegistry};
 use crate::workspaces::team_tester::TeamTesterStatus;
 use crate::workspaces::update_manager::TeamUpdateManager;
-use crate::workspaces::user_workspaces::{TeamContextForOperation, UserWorkspaces};
+use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::{
     AgentNotificationsModel, GlobalResourceHandles, GlobalResourceHandlesProvider, experiments,
 };
@@ -1697,19 +1694,6 @@ fn teamless_cloud_mode_host_selector_ignores_team_worker_cache() {
             assert!(
                 input.visible_host_selector(ctx).is_none(),
                 "host selector must be hidden with no default host and no connected workers"
-            );
-        });
-
-        // A worker connected under an unrelated team must not leak into this teamless window.
-        let team_scope = TeamContextForOperation::new_for_test(123_i64.into());
-        ConnectedSelfHostedWorkersModel::handle(&app).update(&mut app, |model, ctx| {
-            model.set_workers_for_test(&team_scope, &["oz-k8s-worker"], ctx);
-        });
-
-        input.read(&app, |input, ctx| {
-            assert!(
-                input.visible_host_selector(ctx).is_none(),
-                "a teamless window must not show another team's connected worker"
             );
         });
     });

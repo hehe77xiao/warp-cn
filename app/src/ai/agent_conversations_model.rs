@@ -60,7 +60,6 @@ use crate::server::server_api::presigned_upload::HttpStatusError;
 use crate::settings::AISettings;
 use crate::ui_components::icons::Icon;
 use crate::workspace::{RestoreConversationLayout, WorkspaceAction};
-use crate::workspaces::user_workspaces::{TeamContextResolver, TeamScope};
 
 const POLLING_INTERVAL: Duration = Duration::from_secs(30);
 const RTC_TASK_REFRESH_THROTTLE: Duration = Duration::from_secs(5);
@@ -635,7 +634,7 @@ pub struct AgentConversationsModel {
     next_poll_abort_handle: Option<AbortHandle>,
     /// Team resolvers for views actively consuming this model's data per window.
     /// When a window has at least one consumer, we poll for new tasks while that window is active.
-    active_data_consumers_per_window: HashMap<WindowId, HashMap<EntityId, TeamContextResolver>>,
+    active_data_consumers_per_window: HashMap<WindowId, HashSet<EntityId>>,
     initial_load_state: InitialConversationLoadState,
     /// Per-task fetch state for `get_or_async_fetch_task_data`. See [`TaskFetchState`] for
     /// the meaning of each variant. Tasks that have been successfully fetched live in `tasks`
@@ -1126,13 +1125,12 @@ impl AgentConversationsModel {
         &mut self,
         window_id: WindowId,
         view_id: EntityId,
-        team_context_resolver: TeamContextResolver,
         ctx: &mut ModelContext<Self>,
     ) {
         self.active_data_consumers_per_window
             .entry(window_id)
             .or_default()
-            .insert(view_id, team_context_resolver);
+            .insert(view_id);
         self.update_polling_state(ctx);
 
         // Flush dirty tasks accumulated while no list surface was open.
@@ -1161,38 +1159,35 @@ impl AgentConversationsModel {
 
     /// Updates the polling state based on whether the active window has the view open.
     fn update_polling_state(&mut self, ctx: &mut ModelContext<Self>) {
-        match self.polling_team_context_resolver(ctx) {
-            Some(team_context_resolver) if self.next_poll_abort_handle.is_none() => {
-                self.poll_for_tasks(team_context_resolver, ctx);
+        if self.can_poll_active_window(ctx) {
+            if self.next_poll_abort_handle.is_none() {
+                self.poll_for_tasks(ctx);
             }
-            None => self.abort_existing_poll(),
-            Some(_) => {}
+        } else {
+            self.abort_existing_poll();
         }
     }
 
-    fn polling_team_context_resolver(
-        &self,
-        ctx: &ModelContext<Self>,
-    ) -> Option<TeamContextResolver> {
+    fn can_poll_active_window(&self, ctx: &ModelContext<Self>) -> bool {
         if !self.initial_load_state.can_poll() {
-            return None;
+            return false;
         }
 
         // Don't poll if we're using RTC
         if FeatureFlag::AmbientAgentsRTC.is_enabled() {
-            return None;
+            return false;
         }
 
         if !NetworkStatus::as_ref(ctx).is_online() {
-            return None;
+            return false;
         }
 
-        let active_window = WindowManager::as_ref(ctx).active_window()?;
+        let Some(active_window) = WindowManager::as_ref(ctx).active_window() else {
+            return false;
+        };
         self.active_data_consumers_per_window
-            .get(&active_window)?
-            .values()
-            .next()
-            .cloned()
+            .get(&active_window)
+            .is_some_and(|views| !views.is_empty())
     }
 
     /// Abort the current in-flight poll (does NOT abort initial sync)
@@ -1205,43 +1200,31 @@ impl AgentConversationsModel {
         }
     }
 
-    fn schedule_next_poll(
-        &mut self,
-        team_context_resolver: TeamContextResolver,
-        ctx: &mut ModelContext<Self>,
-    ) {
+    fn schedule_next_poll(&mut self, ctx: &mut ModelContext<Self>) {
         let future_handle = ctx.spawn(
             async move {
                 Timer::after(duration_with_jitter(POLLING_INTERVAL, 0.2)).await;
             },
             move |model, _, ctx| {
-                model.poll_for_tasks(team_context_resolver, ctx);
+                model.poll_for_tasks(ctx);
             },
         );
         self.next_poll_abort_handle = Some(future_handle.abort_handle());
     }
-    fn poll_for_tasks(
-        &mut self,
-        team_context_resolver: TeamContextResolver,
-        ctx: &mut ModelContext<Self>,
-    ) {
+    fn poll_for_tasks(&mut self, ctx: &mut ModelContext<Self>) {
         self.abort_existing_poll();
-        if self.polling_team_context_resolver(ctx).is_none() {
+        if !self.can_poll_active_window(ctx) {
             return;
         }
 
         let ai_client = ServerApiProvider::as_ref(ctx).get_ai_client();
-        let _scope = team_context_resolver(ctx);
 
         let future = ctx.spawn_with_retry_on_error(
             move || {
                 let ai_client = ai_client.clone();
                 async move {
                     ai_client
-                        .list_ambient_agent_tasks(
-                            100,
-                            TaskListFilter::default(),
-                        )
+                        .list_ambient_agent_tasks(100, TaskListFilter::default())
                         .await
                 }
             },
@@ -1254,7 +1237,7 @@ impl AgentConversationsModel {
                 }
 
                 if should_poll_again {
-                    model.schedule_next_poll(team_context_resolver.clone(), ctx);
+                    model.schedule_next_poll(ctx);
                 }
             },
         );
@@ -1319,43 +1302,35 @@ impl AgentConversationsModel {
     }
 
     /// Returns normalized, owned entries for agent management/navigation surfaces.
-    pub fn get_entries<S: TeamScope + ?Sized>(
+    pub fn get_entries(
         &self,
         filters: &AgentManagementFilters,
-        scope: &S,
         app: &AppContext,
     ) -> Vec<AgentConversationEntry> {
         self.unfiltered_entries(app)
             .into_iter()
-            .filter(|entry| self.entry_matches_scope(entry, scope.team_uid()))
+            .filter(|entry| self.entry_is_not_team_scoped(entry))
             .filter(|entry| entry.matches_filters(filters, app))
             .sorted_by(|a, b| b.display.last_updated.cmp(&a.display.last_updated))
             .collect()
     }
 
-    pub fn has_items<S: TeamScope + ?Sized>(&self, scope: &S, app: &AppContext) -> bool {
+    pub fn has_items(&self, app: &AppContext) -> bool {
         self.unfiltered_entries(app)
             .into_iter()
-            .any(|entry| self.entry_matches_scope(&entry, scope.team_uid()))
+            .any(|entry| self.entry_is_not_team_scoped(&entry))
     }
 
-    fn entry_matches_scope(
-        &self,
-        entry: &AgentConversationEntry,
-        team_uid: Option<ServerId>,
-    ) -> bool {
+    fn entry_is_not_team_scoped(&self, entry: &AgentConversationEntry) -> bool {
         entry
             .identity
             .ambient_agent_task_id
             .and_then(|task_id| self.tasks.get(&task_id))
-            .is_none_or(|task| Self::task_matches_team(task, team_uid))
+            .is_none_or(|task| Self::task_is_not_team_scoped(task))
     }
 
-    fn task_matches_team(task: &AmbientAgentTask, team_uid: Option<ServerId>) -> bool {
-        task.scope
-            .as_ref()
-            .filter(|scope| scope.is_team())
-            .is_none_or(|scope| team_uid.is_some_and(|team_uid| scope.uid == team_uid.to_string()))
+    fn task_is_not_team_scoped(task: &AmbientAgentTask) -> bool {
+        !task.scope.as_ref().is_some_and(|scope| scope.is_team())
     }
 
     /// Returns normalized entries before user-selected filters are applied.
@@ -1893,15 +1868,11 @@ impl AgentConversationsModel {
     ///
     /// We use this function to populate the available creator filter list
     /// based on the tasks we have.
-    pub fn get_all_creators<S: TeamScope + ?Sized>(
-        &self,
-        scope: &S,
-        app: &AppContext,
-    ) -> Vec<(String, String)> {
+    pub fn get_all_creators(&self, app: &AppContext) -> Vec<(String, String)> {
         let mut creators: Vec<(String, String)> = self
             .tasks
             .values()
-            .filter(|task| Self::task_matches_team(task, scope.team_uid()))
+            .filter(|task| Self::task_is_not_team_scoped(task))
             .filter_map(|task| {
                 let name = entry::task_creator_name(task, app)?;
                 let uid = entry::task_creator_uid(task)?;
@@ -1925,16 +1896,12 @@ impl AgentConversationsModel {
     ///
     /// When multiple environments share the same name, each is disambiguated
     /// as "<name> (<id>)".
-    pub fn get_all_environment_ids_and_names<S: TeamScope + ?Sized>(
-        &self,
-        scope: &S,
-        ctx: &AppContext,
-    ) -> HashMap<String, String> {
+    pub fn get_all_environment_ids_and_names(&self, ctx: &AppContext) -> HashMap<String, String> {
         let mut envs = HashMap::<String, String>::new();
         for task in self
             .tasks
             .values()
-            .filter(|task| Self::task_matches_team(task, scope.team_uid()))
+            .filter(|task| Self::task_is_not_team_scoped(task))
         {
             let Some(environment_id) = task
                 .agent_config_snapshot
@@ -2051,10 +2018,7 @@ impl AgentConversationsModel {
                 let task_filter = task_filter.clone();
                 async move {
                     ai_client
-                        .list_ambient_agent_tasks(
-                            INITIAL_TASK_AMOUNT,
-                            task_filter,
-                        )
+                        .list_ambient_agent_tasks(INITIAL_TASK_AMOUNT, task_filter)
                         .await
                 }
             },

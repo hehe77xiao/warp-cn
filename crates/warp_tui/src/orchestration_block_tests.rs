@@ -8,8 +8,8 @@ use warp::tui_export::{
     AIActionStatus, AIAgentAction, AIAgentActionId, AIAgentActionType, AIConversationId,
     Appearance, AuthSecretSelection, OptionRow, OptionSnapshot, OptionSourceStatus,
     OrchestrationConfigState, OrchestrationEditState, RunAgentsAgentRunConfig,
-    RunAgentsExecutionMode, RunAgentsRequest, ServerApiProvider, TaskId, TeamContext,
-    UserWorkspaces, register_tui_session_view_test_singletons,
+    RunAgentsExecutionMode, RunAgentsRequest, ServerApiProvider, TaskId, UserWorkspaces,
+    register_tui_session_view_test_singletons,
 };
 use warp_core::features::FeatureFlag;
 use warpui::platform::WindowStyle;
@@ -265,7 +265,6 @@ impl OrchestrationBlockController for TestController {
         &self,
         page: ConfigPage,
         state: &OrchestrationConfigState,
-        _scope: &TeamContext,
         _ctx: &warpui::AppContext,
     ) -> OptionSnapshot {
         let (rows, selected_id) = match page {

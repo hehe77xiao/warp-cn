@@ -337,9 +337,7 @@ use crate::workspace::{
     CommandSearchOptions, ForkFromExchange, ForkedConversationDestination, InitContent,
     RestoreConversationLayout, ToastStack, WorkspaceAction,
 };
-use crate::workspaces::user_workspaces::{
-    TeamContext, TeamContextForOperation, UserWorkspaces, UserWorkspacesEvent,
-};
+use crate::workspaces::user_workspaces::{UserWorkspaces, UserWorkspacesEvent};
 #[allow(unused_imports)]
 use crate::{AgentModeEntrypoint, ServerApiProvider, cmd_or_ctrl_shift, send_telemetry_from_ctx};
 
@@ -403,9 +401,7 @@ fn effective_default_host(app: &AppContext) -> Option<String> {
         return Some(slug);
     }
     let workspaces = UserWorkspaces::as_ref(app);
-    workspaces
-        .default_host_slug(&TeamContext::teamless())
-        .map(String::from)
+    workspaces.default_host_slug().map(String::from)
 }
 
 pub const COMPLETIONS_MENU_WIDTH: f32 = 330.;
@@ -2412,9 +2408,8 @@ impl Input {
             if !affects_this_window {
                 return;
             }
-            let scope = TeamContextForOperation::teamless();
             ConnectedSelfHostedWorkersModel::handle(ctx).update(ctx, |model, ctx| {
-                model.refresh(&scope, ctx);
+                model.refresh(ctx);
             });
             // `None` has to be applied, not skipped: it means the window's team configures no
             // self-hosted default, and leaving the previous value in place would keep the
@@ -3592,7 +3587,6 @@ impl Input {
             me.handle_prompt_suggestions_event(event, ctx);
         });
 
-        let slash_command_team_context_resolver = UserWorkspaces::teamless_context_resolver();
         let slash_command_data_source = ctx.add_model(|ctx| {
             let args = slash_commands::GuiDataSourceArgs {
                 active_session: active_session.clone(),
@@ -3601,7 +3595,6 @@ impl Input {
                 terminal_view_id,
                 // Wired post-construction via `attach_ambient_agent_view_model`.
                 ambient_agent_view_model: None,
-                team_context_resolver: slash_command_team_context_resolver.clone(),
             };
             GuiSlashCommandDataSource::new(args, ctx)
         });
@@ -3622,7 +3615,6 @@ impl Input {
                     terminal_view_id,
                     // Wired post-construction via `attach_ambient_agent_view_model`.
                     ambient_agent_view_model: None,
-                    team_context_resolver: slash_command_team_context_resolver,
                 };
                 Some(ctx.add_model(|ctx| GuiSlashCommandDataSource::for_cloud_mode_v2(args, ctx)))
             } else {
@@ -6294,10 +6286,7 @@ impl Input {
         triggered_from: ZeroStatePromptSuggestionTriggeredFrom,
         ctx: &mut ViewContext<Self>,
     ) {
-        let has_any_ai = {
-            let scope = TeamContext::teamless();
-            AIRequestUsageModel::as_ref(ctx).has_any_ai_remaining(&scope, ctx)
-        };
+        let has_any_ai = { AIRequestUsageModel::as_ref(ctx).has_any_ai_remaining(ctx) };
         if !has_any_ai {
             return;
         }
@@ -13025,9 +13014,8 @@ impl Input {
                 });
 
                 if let Some(ambient_agent_view_model) = self.ambient_agent_view_model() {
-                    let scope = TeamContextForOperation::teamless();
                     ambient_agent_view_model.update(ctx, |state, ctx| {
-                        state.spawn_agent(prompt, attachments, &scope, ctx);
+                        state.spawn_agent(prompt, attachments, ctx);
                     });
                 }
                 return;
@@ -13776,10 +13764,7 @@ impl Input {
             return;
         }
 
-        let alert_blocks_ai = {
-            let scope = TeamContext::teamless();
-            PromptAlertView::does_alert_block_ai_requests(&scope, ctx)
-        };
+        let alert_blocks_ai = { PromptAlertView::does_alert_block_ai_requests(ctx) };
         if alert_blocks_ai {
             AIRequestUsageModel::handle(ctx).update(ctx, |usage_model, ctx| {
                 // Rate limit requests to fetch the user's AI usage if triggered by enter

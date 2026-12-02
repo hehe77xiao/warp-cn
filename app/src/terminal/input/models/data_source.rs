@@ -46,7 +46,7 @@ use crate::terminal::input::inline_menu::{
 use crate::terminal::input::message_bar::{Message, MessageItem};
 use crate::terminal::view::ambient_agent::AmbientAgentViewModel;
 use crate::workspace::WorkspaceAction;
-use crate::workspaces::user_workspaces::{TeamContextResolver, UserWorkspaces};
+use crate::workspaces::user_workspaces::UserWorkspaces;
 
 #[derive(Clone, Debug)]
 pub struct AcceptModel {
@@ -205,19 +205,16 @@ pub fn query_model_picker_choices<'a>(
 
 pub struct ModelSelectorDataSource {
     terminal_view_id: EntityId,
-    team_context: TeamContextResolver,
     ambient_agent_view_model: Option<ModelHandle<AmbientAgentViewModel>>,
 }
 
 impl ModelSelectorDataSource {
     pub fn new(
         terminal_view_id: EntityId,
-        team_context: TeamContextResolver,
         ambient_agent_view_model: Option<ModelHandle<AmbientAgentViewModel>>,
     ) -> Self {
         Self {
             terminal_view_id,
-            team_context,
             ambient_agent_view_model,
         }
     }
@@ -288,7 +285,6 @@ impl SyncDataSource for ModelSelectorDataSource {
     ) -> Result<Vec<QueryResult<Self::Action>>, DataSourceRunErrorWrapper> {
         let llm_preferences = LLMPreferences::as_ref(app);
         let is_full_terminal = query.filters.contains(&QueryFilter::FullTerminalUseModels);
-        let scope = (self.team_context)(app);
 
         let active_llm_id = if is_full_terminal {
             llm_preferences
@@ -320,7 +316,7 @@ impl SyncDataSource for ModelSelectorDataSource {
                 })
                 .collect_vec()
         };
-        let upgrade_url = UserWorkspaces::as_ref(app).upgrade_link_for_scope(&scope, app);
+        let upgrade_url = UserWorkspaces::upgrade_link_for_current_user(app);
         let conversation =
             BlocklistAIHistoryModel::as_ref(app).active_conversation(self.terminal_view_id);
         Ok(

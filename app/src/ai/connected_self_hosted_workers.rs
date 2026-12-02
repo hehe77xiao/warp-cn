@@ -1,15 +1,10 @@
-use std::collections::HashMap;
-
-use warp_errors::report_error;
 use warpui::{Entity, ModelContext, SingletonEntity};
 
 use crate::auth::AuthStateProvider;
 use crate::auth::auth_manager::{AuthManager, AuthManagerEvent};
 use crate::network::{NetworkStatus, NetworkStatusEvent, NetworkStatusKind};
-use crate::server::ids::ServerId;
-use crate::server::server_api::ServerApiProvider;
 use crate::server::server_api::ai::ConnectedSelfHostedWorker;
-use crate::workspaces::user_workspaces::{TeamScope, UserWorkspaces, UserWorkspacesEvent};
+use crate::workspaces::user_workspaces::{UserWorkspaces, UserWorkspacesEvent};
 pub const WARP_WORKER_HOST: &str = "warp";
 
 pub enum ConnectedSelfHostedWorkersEvent {
@@ -17,7 +12,7 @@ pub enum ConnectedSelfHostedWorkersEvent {
 }
 
 pub struct ConnectedSelfHostedWorkersModel {
-    workers_by_team: HashMap<ServerId, Vec<ConnectedSelfHostedWorker>>,
+    workers: Vec<ConnectedSelfHostedWorker>,
 }
 
 impl ConnectedSelfHostedWorkersModel {
@@ -54,17 +49,13 @@ impl ConnectedSelfHostedWorkersModel {
         });
 
         Self {
-            workers_by_team: HashMap::new(),
+            workers: Vec::new(),
         }
     }
 
-    pub fn worker_hosts_excluding<S: TeamScope + ?Sized>(
-        &self,
-        scope: &S,
-        excluded: Option<&str>,
-    ) -> Vec<String> {
+    pub fn worker_hosts_excluding(&self, excluded: Option<&str>) -> Vec<String> {
         let mut hosts: Vec<String> = self
-            .workers_for_scope(scope)
+            .workers()
             .iter()
             .map(|worker| worker.worker_host.clone())
             .filter(|host| !host.trim().is_empty())
@@ -79,43 +70,17 @@ impl ConnectedSelfHostedWorkersModel {
         hosts
     }
 
-    pub fn refresh(&mut self, scope: &impl TeamScope, ctx: &mut ModelContext<Self>) {
+    pub fn refresh(&mut self, ctx: &mut ModelContext<Self>) {
         if !AuthStateProvider::as_ref(ctx).get().is_logged_in() {
             self.clear_workers(ctx);
-            return;
         }
-        let Some(team_uid) = scope.team_uid() else {
-            return;
-        };
-        let ai_client = ServerApiProvider::as_ref(ctx).get_ai_client();
-        ctx.spawn(
-            async move {
-                ai_client
-                    .list_connected_self_hosted_workers()
-                    .await
-            },
-            move |me, result, ctx| match result {
-                Ok(response) => {
-                    let mut workers = response.workers;
-                    workers.sort_by(|left, right| left.worker_host.cmp(&right.worker_host));
-                    if me.workers_by_team.get(&team_uid) != Some(&workers) {
-                        me.workers_by_team.insert(team_uid, workers);
-                        ctx.emit(ConnectedSelfHostedWorkersEvent::Changed);
-                    }
-                }
-                Err(e) => {
-                    report_error!(e.context("Failed to fetch connected self-hosted workers"));
-                }
-            },
-        );
+        // The connected-worker list is a team-scoped server endpoint and this fork resolves
+        // no team, so there is nothing to fetch: the host pickers never show a connected
+        // worker row. Re-wire a teamless fetch here if the fork grows that endpoint.
     }
 
-    fn workers_for_scope(&self, scope: &(impl TeamScope + ?Sized)) -> &[ConnectedSelfHostedWorker] {
-        scope
-            .team_uid()
-            .and_then(|team_uid| self.workers_by_team.get(&team_uid))
-            .map(Vec::as_slice)
-            .unwrap_or_default()
+    fn workers(&self) -> &[ConnectedSelfHostedWorker] {
+        &self.workers
     }
 
     fn clear_workers(&mut self, ctx: &mut ModelContext<Self>) {
@@ -125,10 +90,10 @@ impl ConnectedSelfHostedWorkersModel {
     }
 
     fn clear_worker_cache(&mut self) -> bool {
-        if self.workers_by_team.is_empty() {
+        if self.workers.is_empty() {
             return false;
         }
-        self.workers_by_team.clear();
+        self.workers.clear();
         true
     }
 }
@@ -136,15 +101,7 @@ impl ConnectedSelfHostedWorkersModel {
 #[cfg(test)]
 impl ConnectedSelfHostedWorkersModel {
     /// Test hook: set the connected workers and emit `Changed`.
-    pub fn set_workers_for_test(
-        &mut self,
-        scope: &impl TeamScope,
-        worker_hosts: &[&str],
-        ctx: &mut ModelContext<Self>,
-    ) {
-        let Some(team_uid) = scope.team_uid() else {
-            return;
-        };
+    pub fn set_workers_for_test(&mut self, worker_hosts: &[&str], ctx: &mut ModelContext<Self>) {
         let workers = worker_hosts
             .iter()
             .map(|host| ConnectedSelfHostedWorker {
@@ -154,7 +111,7 @@ impl ConnectedSelfHostedWorkersModel {
                 last_seen_at: String::new(),
             })
             .collect();
-        self.workers_by_team.insert(team_uid, workers);
+        self.workers = workers;
         ctx.emit(ConnectedSelfHostedWorkersEvent::Changed);
     }
 }

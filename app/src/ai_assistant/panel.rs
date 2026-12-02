@@ -21,15 +21,8 @@ use warpui::presenter::ChildView;
 use warpui::ui_components::button::ButtonVariant;
 use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::{
-    AppContext,
-    Entity,
-    FocusContext,
-    ModelHandle,
-    SingletonEntity,
-    TypedActionView,
-    View,
-    ViewContext,
-    ViewHandle,
+    AppContext, Entity, FocusContext, ModelHandle, SingletonEntity, TypedActionView, View,
+    ViewContext, ViewHandle,
 };
 
 use super::execution_context::execution_context_for_session;
@@ -55,7 +48,7 @@ use crate::ui_components::blended_colors;
 use crate::ui_components::buttons::icon_button;
 use crate::util::bindings::{BindingDescriptionFluentExt, CustomAction, cmd_or_ctrl_shift};
 use crate::workspace::{ActiveSession, TAB_BAR_HEIGHT};
-use crate::workspaces::user_workspaces::{TeamContext, UserWorkspaces};
+use crate::workspaces::user_workspaces::UserWorkspaces;
 
 const INFO_ICON_SVG_PATH: &str = "bundled/svg/info.svg";
 pub const HEXAGON_ALERT_SVG_PATH: &str = "bundled/svg/alert-hexagon.svg";
@@ -910,8 +903,7 @@ impl AIAssistantPanelView {
             );
 
         let user_workspaces = UserWorkspaces::as_ref(app);
-        let scope = TeamContext::teamless();
-        if AIRequestUsageModel::as_ref(app).has_any_ai_remaining(&scope, app) {
+        if AIRequestUsageModel::as_ref(app).has_any_ai_remaining(app) {
             column.add_children([
                 Container::new(render_prepared_response_button(
                     appearance,

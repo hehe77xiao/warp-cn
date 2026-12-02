@@ -506,7 +506,7 @@ use crate::workspace::view::orchestration_launch_modal::{
 };
 use crate::workspace::view::right_panel::{RightPanelEvent, RightPanelView};
 use crate::workspace::{ForkFromExchange, ForkedConversationDestination};
-use crate::workspaces::user_workspaces::{TeamContextForOperation, UserWorkspaces};
+use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::workspaces::workspace::AdminEnablementSetting;
 use crate::{
     AgentNotificationsModel, BlocklistAIHistoryModel, GlobalResourceHandles, TelemetryEvent,
@@ -8597,10 +8597,9 @@ impl Workspace {
         self.current_workspace_state.is_agent_management_view_open = is_open;
         let window_id = self.window_id;
         let view_id = self.agent_management_view.id();
-        let team_context_resolver = UserWorkspaces::teamless_context_resolver();
         AgentConversationsModel::handle(ctx).update(ctx, move |model, ctx| {
             if is_open {
-                model.register_view_open(window_id, view_id, team_context_resolver, ctx);
+                model.register_view_open(window_id, view_id, ctx);
             } else {
                 model.register_view_closed(window_id, view_id, ctx);
             }
@@ -14467,11 +14466,10 @@ impl Workspace {
                         Some((prompt, attachments))
                     })
                 });
-                let scope = TeamContextForOperation::teamless();
                 model_handle.update(ctx, |model, ctx| {
                     model.set_environment_id(Some(env_id), ctx);
                     if let Some((prompt, attachments)) = pending {
-                        model.spawn_agent(prompt, attachments, &scope, ctx);
+                        model.spawn_agent(prompt, attachments, ctx);
                     }
                 });
             }

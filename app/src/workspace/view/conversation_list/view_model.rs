@@ -6,7 +6,6 @@ use crate::ai::agent_conversations_model::{
     AgentConversationsModelEvent, AgentManagementFilters, ArtifactFilter, ConversationUpdateKind,
     CreatedOnFilter, CreatorFilter, OwnerFilter, SourceFilter, StatusFilter,
 };
-use crate::workspaces::user_workspaces::TeamContextResolver;
 
 pub struct ConversationListViewModelEvent;
 
@@ -21,7 +20,6 @@ pub struct ConversationListViewModel {
     cached_entry_ids: Vec<AgentConversationEntryId>,
     filtered_items: Vec<ConversationEntry>,
     search_query: String,
-    team_context_resolver: TeamContextResolver,
 }
 
 impl Entity for ConversationListViewModel {
@@ -29,7 +27,7 @@ impl Entity for ConversationListViewModel {
 }
 
 impl ConversationListViewModel {
-    pub fn new(team_context_resolver: TeamContextResolver, ctx: &mut ModelContext<Self>) -> Self {
+    pub fn new(ctx: &mut ModelContext<Self>) -> Self {
         let conversations_model = AgentConversationsModel::handle(ctx);
 
         ctx.subscribe_to_model(&conversations_model, |me, _, event, ctx| {
@@ -63,7 +61,6 @@ impl ConversationListViewModel {
             cached_entry_ids: Vec::new(),
             filtered_items: Vec::new(),
             search_query: String::new(),
-            team_context_resolver,
         };
         model.refresh_cached_items(ctx);
         model
@@ -78,7 +75,6 @@ impl ConversationListViewModel {
     /// emitting `ConversationListViewModelEvent` is sufficient there.
     fn refresh_cached_items(&mut self, ctx: &mut ModelContext<Self>) {
         let model = self.conversations_model.as_ref(ctx);
-        let scope = (self.team_context_resolver)(ctx);
         self.cached_entry_ids = model
             .get_entries(
                 &AgentManagementFilters {
@@ -91,7 +87,6 @@ impl ConversationListViewModel {
                     environment: Default::default(),
                     harness: Default::default(),
                 },
-                &scope,
                 ctx,
             )
             .into_iter()

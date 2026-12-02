@@ -10,7 +10,7 @@ use super::{
 use crate::LaunchMode;
 use crate::ai::cloud_environments::{
     AmbientAgentEnvironment, CloudAmbientAgentEnvironment, CloudAmbientAgentEnvironmentModel,
-    environment_matches_scope,
+    environment_is_personal,
 };
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::ai::llms::{
@@ -29,9 +29,7 @@ use crate::server::server_api::ServerApiProvider;
 use crate::server::sync_queue::SyncQueue;
 use crate::test_util::settings::initialize_settings_for_tests;
 use crate::workspaces::team_tester::TeamTesterStatus;
-use crate::workspaces::user_workspaces::{
-    TeamContextForOperation, TeamlessScopeForTest, UserWorkspaces,
-};
+use crate::workspaces::user_workspaces::UserWorkspaces;
 fn environment_with_owner(
     sync_id: SyncId,
     name: &str,
@@ -55,72 +53,24 @@ fn environment_with_owner(
 }
 
 #[test]
-fn environment_matching_respects_user_owned_policy() {
-    let selected_team_uid = ServerId::from(123);
-    let other_team_uid = ServerId::from(456);
-    let selected_scope = TeamContextForOperation::new_for_test(selected_team_uid);
+fn personal_environments_are_selectable_and_team_ones_are_not() {
     let personal_environment = environment_with_owner(
         SyncId::ServerId(ServerId::from(1)),
         "Personal",
         Owner::mock_current_user(),
     );
-    let selected_team_environment = environment_with_owner(
+    let team_environment = environment_with_owner(
         SyncId::ServerId(ServerId::from(2)),
-        "Selected team",
+        "Team",
         Owner::Team {
-            team_uid: selected_team_uid,
-        },
-    );
-    let other_team_environment = environment_with_owner(
-        SyncId::ServerId(ServerId::from(3)),
-        "Other team",
-        Owner::Team {
-            team_uid: other_team_uid,
+            team_uid: ServerId::from(123),
         },
     );
 
-    assert!(environment_matches_scope(
-        &personal_environment,
-        &selected_scope,
-        true
-    ));
-    assert!(environment_matches_scope(
-        &selected_team_environment,
-        &selected_scope,
-        true
-    ));
-    assert!(!environment_matches_scope(
-        &other_team_environment,
-        &selected_scope,
-        true
-    ));
-
-    assert!(environment_matches_scope(
-        &personal_environment,
-        &TeamlessScopeForTest,
-        false
-    ));
-    assert!(!environment_matches_scope(
-        &selected_team_environment,
-        &TeamlessScopeForTest,
-        false
-    ));
-    assert!(!environment_matches_scope(
-        &personal_environment,
-        &selected_scope,
-        false
-    ));
-    assert!(environment_matches_scope(
-        &selected_team_environment,
-        &selected_scope,
-        false
-    ));
-    assert!(!environment_matches_scope(
-        &other_team_environment,
-        &selected_scope,
-        false
-    ));
+    assert!(environment_is_personal(&personal_environment));
+    assert!(!environment_is_personal(&team_environment));
 }
+
 #[test]
 fn explicit_environment_id_remains_resource_authoritative() {
     App::test((), |mut app| async move {
@@ -144,7 +94,6 @@ fn explicit_environment_id_remains_resource_authoritative() {
                     environment: Some(server_id.to_string()),
                     no_environment: false,
                 },
-                &TeamlessScopeForTest,
                 ctx,
             )
         });

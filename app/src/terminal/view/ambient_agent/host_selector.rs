@@ -27,7 +27,6 @@ use crate::terminal::input::{MenuPositioning, MenuPositioningProvider};
 use crate::view_components::action_button::{
     ActionButton, ActionButtonTheme, ButtonSize, TooltipAlignment,
 };
-use crate::workspaces::user_workspaces::{TeamContext, TeamContextForOperation};
 
 const HEADER_FONT_SIZE: f32 = 12.;
 
@@ -270,9 +269,8 @@ impl HostSelector {
     }
 
     fn refresh_connected_hosts(&mut self, ctx: &mut ViewContext<Self>) {
-        let scope = TeamContextForOperation::teamless();
         ConnectedSelfHostedWorkersModel::handle(ctx).update(ctx, |model, ctx| {
-            model.refresh(&scope, ctx);
+            model.refresh(ctx);
         });
     }
 
@@ -343,7 +341,6 @@ fn build_menu_items(
         clickable: false,
         right_side_fields: None,
     };
-    let scope = TeamContext::teamless();
 
     let item_for = |host: Host, badge: Option<&str>| {
         let label = host.display_name().to_string();
@@ -376,7 +373,7 @@ fn build_menu_items(
         Some(Host::Warp) | None => None,
     };
     let mut connected_hosts = ConnectedSelfHostedWorkersModel::as_ref(ctx)
-        .worker_hosts_excluding(&scope, default_slug)
+        .worker_hosts_excluding(default_slug)
         .into_iter()
         .collect::<Vec<_>>();
     connected_hosts.sort();

@@ -1,11 +1,8 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use std::time::SystemTime;
 
-use ai::api_keys::{ApiKeyManager, AwsCredentials, AwsCredentialsState, CustomEndpointParams};
 use chrono::Local;
 use uuid::Uuid;
-use warp_core::features::FeatureFlag;
 use warp_graphql::ai::{AgentTaskState, PlatformErrorCode};
 use warp_multi_agent_api::{AgentType, response_event};
 use warpui::{App, ModelHandle, SingletonEntity, ViewHandle};
@@ -26,15 +23,10 @@ use crate::ai::blocklist::{
     BlocklistAIHistoryEvent, BlocklistAIHistoryModel, PendingAttachment, PendingFile, RequestInput,
     ResponseStream, ResponseStreamId,
 };
-use crate::ai::llms::{LLMId, LLMModelHost, LLMProvider};
-use crate::server::ids::ServerId;
+use crate::ai::llms::LLMId;
 use crate::server::server_api::AIApiError;
 use crate::terminal::TerminalView;
-use crate::test_util::terminal::{
-    add_window_with_id_and_terminal, add_window_with_terminal, initialize_app_for_terminal_view,
-};
-use crate::workspaces::user_workspaces::{TeamScope, UserWorkspaces};
-use crate::workspaces::workspace::Workspace;
+use crate::test_util::terminal::{add_window_with_terminal, initialize_app_for_terminal_view};
 
 fn new_ambient_agent_task_id() -> AmbientAgentTaskId {
     Uuid::new_v4().to_string().parse().unwrap()
@@ -927,56 +919,5 @@ fn drop_pending_events_for_exiting_conversation_drops_pending_events() {
                 assert!(!service.has_pending_events(conversation_id));
             });
         });
-    });
-}
-
-fn workspace_for_test() -> Workspace {
-    Workspace {
-        uid: "workspace_uid123456789".to_string().into(),
-        name: "test".to_owned(),
-        stripe_customer_id: None,
-        billing_metadata: Default::default(),
-        bonus_grants_purchased_this_month: Default::default(),
-        billing_cycle_usage: None,
-        has_billing_history: false,
-        settings: Default::default(),
-        feature_model_choice: Default::default(),
-        members: vec![],
-        total_requests_used_since_last_refresh: 0,
-    }
-}
-
-fn set_current_workspace(app: &mut App, workspace: Workspace) {
-    let workspace_uid = workspace.uid;
-    let user_workspaces = UserWorkspaces::handle(app);
-    user_workspaces.update(app, |user_workspaces, ctx| {
-        user_workspaces.update_workspaces(vec![workspace], ctx);
-        user_workspaces.set_current_workspace_uid(workspace_uid, ctx);
-    });
-}
-
-fn controller_team_uid(terminal: &ViewHandle<TerminalView>, app: &mut App) -> Option<ServerId> {
-    terminal.update(app, |terminal, ctx| {
-        let controller = terminal.ai_controller().clone();
-        controller.as_ref(ctx).team_context(ctx).team_uid()
-    })
-}
-
-#[test]
-fn team_context_has_no_team_when_the_window_has_none() {
-    App::test((), |mut app| async move {
-        initialize_app_for_terminal_view(&mut app);
-        set_current_workspace(&mut app, workspace_for_test());
-
-        let (window_id, terminal) = add_window_with_id_and_terminal(&mut app, None);
-        UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
-            user_workspaces.register_window(window_id, ctx);
-        });
-
-        assert_eq!(
-            controller_team_uid(&terminal, &mut app),
-            None,
-            "a window with no team must not borrow the workspace's only team's policy"
-        );
     });
 }

@@ -5,7 +5,6 @@ use super::*;
 use crate::ai::llms::{AvailableLLMs, LLMId, LLMInfo, LLMPreferences, ModelsByFeature};
 use crate::server::server_api::ClientError;
 use crate::test_util::terminal::{add_window_with_terminal, initialize_app_for_terminal_view};
-use crate::workspaces::user_workspaces::TeamlessScopeForTest;
 
 fn attachment() -> AttachmentInput {
     AttachmentInput {
@@ -149,7 +148,7 @@ fn spawn_agent_omits_orchestration_handoff_for_fresh_launches() {
         let model = add_model(&mut app);
 
         model.update(&mut app, |model, ctx| {
-            model.spawn_agent("new run".to_owned(), vec![], &TeamlessScopeForTest, ctx);
+            model.spawn_agent("new run".to_owned(), vec![], ctx);
         });
 
         model.read(&app, |model, _| {

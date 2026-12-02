@@ -119,8 +119,8 @@ pub use crate::ai::blocklist::{
     QueuedQueryModel, RequestFileEditsExecutor, RunAgentsExecutor, RunAgentsExecutorEvent,
     RunAgentsSpawningSnapshot, ShellCommandExecutor, ShellCommandExecutorEvent, StartAgentExecutor,
     StartAgentExecutorEvent, StartAgentOutcome, StartAgentRequest, StartAgentRequestId,
-    block_context_from_terminal_model,
-    inherit_child_agent_settings, maybe_build_ai_query_upsert_event,
+    block_context_from_terminal_model, inherit_child_agent_settings,
+    maybe_build_ai_query_upsert_event,
 };
 #[cfg(not(target_family = "wasm"))]
 pub use crate::ai::blocklist::{
@@ -178,6 +178,7 @@ pub use crate::completer::SessionContext;
 pub use crate::global_resource_handles::GlobalResourceHandlesProvider;
 pub use crate::persistence::PersistenceWriter;
 pub use crate::persistence::model::ChargedUsageTotals;
+pub use crate::plan::policy as plan_policy;
 pub use crate::prefix::longest_common_prefix;
 pub use crate::search::slash_command_menu::static_commands::commands::{
     self as slash_commands, COMMAND_REGISTRY,
@@ -278,15 +279,9 @@ pub use crate::util::repo_detection::{RepoDetectionSessionType, detect_possible_
 pub use crate::util::time_format::format_elapsed_seconds;
 #[cfg(feature = "voice_input")]
 pub use crate::voice::transcriber::{Transcriber, VoiceTranscriber};
-pub use crate::plan::policy as plan_policy;
 pub use crate::workspaces::update_manager::TeamUpdateManager;
-pub use crate::workspaces::user_workspaces::{
-    ResolvedTeamScope, TeamContext, TeamContextForOperation, TeamContextResolver, TeamScope,
-    UserWorkspaces, UserWorkspacesEvent,
-};
-pub use crate::workspaces::workspace::{
-    AiCreditsUsageAndCostType, UsageVisibilityGranularity,
-};
+pub use crate::workspaces::user_workspaces::{UserWorkspaces, UserWorkspacesEvent};
+pub use crate::workspaces::workspace::{AiCreditsUsageAndCostType, UsageVisibilityGranularity};
 
 pub fn format_usage_cost_cents(cents: i64) -> String {
     crate::settings_view::format_cost_cents(cents)

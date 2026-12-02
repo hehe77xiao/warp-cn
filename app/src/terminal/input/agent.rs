@@ -31,7 +31,6 @@ use crate::settings::InputModeSettings;
 use crate::terminal::settings::TerminalSettings;
 use crate::terminal::view::TerminalAction;
 use crate::terminal::view::ambient_agent::HostSelector;
-use crate::workspaces::user_workspaces::TeamContext;
 
 pub(super) const CLOUD_MODE_V2_MAX_WIDTH: f32 = 720.;
 
@@ -512,10 +511,9 @@ impl Input {
         app: &AppContext,
     ) -> Option<&ViewHandle<HostSelector>> {
         let host_selector = self.host_selector()?;
-        let scope = TeamContext::teamless();
         let should_show = host_selector.as_ref(app).has_default_host()
             || !ConnectedSelfHostedWorkersModel::as_ref(app)
-                .worker_hosts_excluding(&scope, None)
+                .worker_hosts_excluding(None)
                 .is_empty();
         should_show.then_some(host_selector)
     }

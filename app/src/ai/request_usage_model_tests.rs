@@ -1,8 +1,7 @@
 use std::sync::Arc;
-use std::time::SystemTime;
 
 use ai::LLMProvider;
-use ai::api_keys::{ApiKeyManager, AwsCredentials, AwsCredentialsState, GrokTokens};
+use ai::api_keys::{ApiKeyManager, GrokTokens};
 use chrono::Duration;
 use warp_core::features::FeatureFlag;
 use warp_core::telemetry::testing::MockTelemetryContextProvider;
@@ -17,13 +16,10 @@ use crate::server::server_api::ServerApiProvider;
 use crate::server::server_api::ai::MockAIClient;
 use crate::server::server_api::team::MockTeamClient;
 use crate::server::server_api::workspace::MockWorkspaceClient;
-use crate::workspaces::user_workspaces::{
-    TeamContextForOperation, TeamlessScopeForTest, UserWorkspaces,
-};
+use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::workspaces::workspace::{
     AiOverages, ByoApiKeyPolicy, CustomerType, EnterpriseCreditsAutoReloadPolicy,
-    EnterprisePayAsYouGoPolicy, HostEnablementSetting, LlmHostSettings, ManagedByokByoePolicy,
-    PurchaseAddOnCreditsPolicy, TeamByoSettings, Workspace, WorkspaceUid,
+    EnterprisePayAsYouGoPolicy, PurchaseAddOnCreditsPolicy, Workspace, WorkspaceUid,
 };
 
 fn create_test_workspace() -> (WorkspaceUid, Workspace) {
@@ -343,7 +339,7 @@ fn test_has_any_ai_remaining_true_with_remaining_requests() {
         request_usage_model.update(&mut app, |model, ctx| {
             // Some requests remaining, no bonus or overages needed.
             model.request_limit_info = RequestLimitInfo::new_for_test(10, 5);
-            assert!(model.has_any_ai_remaining(&TeamlessScopeForTest, ctx));
+            assert!(model.has_any_ai_remaining(ctx));
         });
     });
 }
@@ -395,7 +391,7 @@ fn test_has_any_ai_remaining_false_when_no_requests_or_bonus() {
         request_usage_model.update(&mut app, |model, ctx| {
             // At limit, no bonus credits and no overages.
             model.request_limit_info = RequestLimitInfo::new_for_test(10, 10);
-            assert!(!model.has_any_ai_remaining(&TeamlessScopeForTest, ctx));
+            assert!(!model.has_any_ai_remaining(ctx));
         });
     });
 }
@@ -426,7 +422,7 @@ fn test_has_any_ai_remaining_true_with_user_bonus_credits() {
             }];
 
             assert!(
-                model.has_any_ai_remaining(&TeamlessScopeForTest, ctx),
+                model.has_any_ai_remaining(ctx),
                 "expected has_any_ai_remaining to be true when user bonus credits exist",
             );
         });
@@ -458,7 +454,7 @@ fn test_has_any_ai_remaining_true_with_workspace_overages() {
             model.bonus_grants.clear();
 
             assert!(
-                model.has_any_ai_remaining(&TeamlessScopeForTest, ctx),
+                model.has_any_ai_remaining(ctx),
                 "expected overages to count as remaining AI when standard requests are exhausted",
             );
         });
@@ -492,7 +488,7 @@ fn test_has_any_ai_remaining_true_with_workspace_bonus_credits() {
             }];
 
             assert!(
-                model.has_any_ai_remaining(&TeamlessScopeForTest, ctx),
+                model.has_any_ai_remaining(ctx),
                 "expected has_any_ai_remaining to be true when workspace bonus credits exist",
             );
         });
@@ -666,7 +662,7 @@ fn test_has_any_ai_remaining_true_with_payg_enabled() {
             model.bonus_grants.clear();
 
             assert!(
-                model.has_any_ai_remaining(&TeamlessScopeForTest, ctx),
+                model.has_any_ai_remaining(ctx),
                 "expected has_any_ai_remaining to be true when pay-as-you-go is enabled",
             );
         });
@@ -694,7 +690,7 @@ fn test_has_any_ai_remaining_true_with_enterprise_auto_reload() {
             model.bonus_grants.clear();
 
             assert!(
-                model.has_any_ai_remaining(&TeamlessScopeForTest, ctx),
+                model.has_any_ai_remaining(ctx),
                 "expected has_any_ai_remaining to be true when enterprise auto-reload is enabled",
             );
         });
@@ -719,7 +715,7 @@ fn test_has_any_ai_remaining_false_with_enterprise_auto_reload_policy_on_non_ent
             model.bonus_grants.clear();
 
             assert!(
-                !model.has_any_ai_remaining(&TeamlessScopeForTest, ctx),
+                !model.has_any_ai_remaining(ctx),
                 "expected has_any_ai_remaining to be false when enterprise auto-reload policy is enabled for a non-enterprise workspace",
             );
         });
@@ -745,7 +741,7 @@ fn test_has_any_ai_remaining_true_with_self_serve_auto_reload() {
             model.bonus_grants.clear();
 
             assert!(
-                model.has_any_ai_remaining(&TeamlessScopeForTest, ctx),
+                model.has_any_ai_remaining(ctx),
                 "expected has_any_ai_remaining to be true when self-serve auto-reload is enabled",
             );
         });
@@ -771,7 +767,7 @@ fn test_has_any_ai_remaining_true_with_premium_auto_reload() {
             model.bonus_grants.clear();
 
             assert!(
-                model.has_any_ai_remaining(&TeamlessScopeForTest, ctx),
+                model.has_any_ai_remaining(ctx),
                 "expected has_any_ai_remaining to be true when premium-plan auto-reload is enabled",
             );
         });
@@ -804,7 +800,7 @@ fn test_has_any_ai_remaining_false_when_premium_auto_reload_would_exceed_limit()
             model.bonus_grants.clear();
 
             assert!(
-                !model.has_any_ai_remaining(&TeamlessScopeForTest, ctx),
+                !model.has_any_ai_remaining(ctx),
                 "expected has_any_ai_remaining to be false when the premium-priced reload would exceed the monthly spend limit",
             );
         });
@@ -832,7 +828,7 @@ fn test_has_any_ai_remaining_true_with_self_serve_auto_reload_and_billing_v2_dis
             model.bonus_grants.clear();
 
             assert!(
-                model.has_any_ai_remaining(&TeamlessScopeForTest, ctx),
+                model.has_any_ai_remaining(ctx),
                 "expected has_any_ai_remaining to be true when self-serve auto-reload is enabled without Billing and Usage V2",
             );
         });
@@ -863,7 +859,7 @@ fn test_has_any_ai_remaining_false_with_add_on_credits_policy_when_purchase_woul
             model.bonus_grants.clear();
 
             assert!(
-                !model.has_any_ai_remaining(&TeamlessScopeForTest, ctx),
+                !model.has_any_ai_remaining(ctx),
                 "expected has_any_ai_remaining to be false when add-on credit purchase would exceed the monthly spend limit",
             );
         });
@@ -885,7 +881,7 @@ fn test_has_any_ai_remaining_false_with_workspace_no_pricing_no_overages_no_cred
             model.bonus_grants.clear();
 
             assert!(
-                !model.has_any_ai_remaining(&TeamlessScopeForTest, ctx),
+                !model.has_any_ai_remaining(ctx),
                 "expected has_any_ai_remaining to be false with no pricing, no overages, no credits",
             );
         });
@@ -916,7 +912,7 @@ fn test_has_any_ai_remaining_false_both_payg_and_autoreload_disabled() {
             model.bonus_grants.clear();
 
             assert!(
-                !model.has_any_ai_remaining(&TeamlessScopeForTest, ctx),
+                !model.has_any_ai_remaining(ctx),
                 "expected has_any_ai_remaining to be false with policies but payg and auto-reload disabled",
             );
         });
@@ -944,7 +940,7 @@ fn test_has_any_ai_remaining_true_with_byok_enabled_and_key_provided() {
             model.bonus_grants.clear();
 
             assert!(
-                model.has_any_ai_remaining(&TeamlessScopeForTest, ctx),
+                model.has_any_ai_remaining(ctx),
                 "expected has_any_ai_remaining to be true when BYOK is enabled and a key is provided",
             );
         });
@@ -968,7 +964,7 @@ fn test_has_any_ai_remaining_false_with_byok_enabled_but_no_key() {
             model.bonus_grants.clear();
 
             assert!(
-                !model.has_any_ai_remaining(&TeamlessScopeForTest, ctx),
+                !model.has_any_ai_remaining(ctx),
                 "expected has_any_ai_remaining to be false when BYOK is enabled but no key is provided",
             );
         });
@@ -1004,7 +1000,7 @@ fn test_has_any_ai_remaining_true_with_grok_subscription_connected() {
             model.bonus_grants.clear();
 
             assert!(
-                model.has_any_ai_remaining(&TeamlessScopeForTest, ctx),
+                model.has_any_ai_remaining(ctx),
                 "expected has_any_ai_remaining to be true when a Grok subscription is connected and BYO is enabled",
             );
         });
@@ -1036,7 +1032,7 @@ fn test_has_any_ai_remaining_false_with_grok_subscription_but_byo_disabled() {
             model.bonus_grants.clear();
 
             assert!(
-                !model.has_any_ai_remaining(&TeamlessScopeForTest, ctx),
+                !model.has_any_ai_remaining(ctx),
                 "expected has_any_ai_remaining to be false when a Grok subscription is connected but BYO is disabled",
             );
         });
@@ -1062,7 +1058,7 @@ fn test_has_any_ai_remaining_true_with_byo_key_and_no_workspace() {
             model.bonus_grants.clear();
 
             assert!(
-                model.has_any_ai_remaining(&TeamlessScopeForTest, ctx),
+                model.has_any_ai_remaining(ctx),
                 "expected has_any_ai_remaining to be true when user has a BYO key but no workspace",
             );
         });
@@ -1093,7 +1089,7 @@ fn test_byo_api_key_disabled_for_anonymous_firebase_user() {
             model.bonus_grants.clear();
 
             assert!(
-                !model.has_any_ai_remaining(&TeamlessScopeForTest, ctx),
+                !model.has_any_ai_remaining(ctx),
                 "expected has_any_ai_remaining to be false for anonymous Firebase user even with BYO key and SoloUserByok enabled",
             );
         });
@@ -1126,7 +1122,7 @@ fn test_has_any_ai_remaining_false_with_only_ambient_bonus_credits() {
             }];
 
             assert!(
-                !model.has_any_ai_remaining(&TeamlessScopeForTest, ctx),
+                !model.has_any_ai_remaining(ctx),
                 "expected has_any_ai_remaining to be false when only ambient-only bonus credits exist",
             );
         });
@@ -1142,7 +1138,7 @@ fn test_server_availability_overrides_locally_derived_state() {
         request_usage_model.update(&mut app, |model, ctx| {
             // Local state says AI is available.
             model.request_limit_info = RequestLimitInfo::new_for_test(10, 5);
-            assert!(model.has_any_ai_remaining(&TeamlessScopeForTest, ctx));
+            assert!(model.has_any_ai_remaining(ctx));
 
             // The server-authoritative decision wins over local state.
             model.apply_server_availability(
@@ -1151,7 +1147,7 @@ fn test_server_availability_overrides_locally_derived_state() {
                 )),
                 ctx,
             );
-            assert!(!model.has_any_ai_remaining(&TeamlessScopeForTest, ctx));
+            assert!(!model.has_any_ai_remaining(ctx));
 
             // And in the other direction: local state is exhausted, but the
             // server reports a usable fallback source.
@@ -1162,7 +1158,7 @@ fn test_server_availability_overrides_locally_derived_state() {
                 ))),
                 ctx,
             );
-            assert!(model.has_any_ai_remaining(&TeamlessScopeForTest, ctx));
+            assert!(model.has_any_ai_remaining(ctx));
         });
     });
 }
@@ -1186,7 +1182,7 @@ fn test_availability_refresh_failure_keeps_last_known_good() {
             // recorded but neither flips availability nor re-enables the
             // pre-server-decision fallback.
             assert_eq!(model.server_availability(), Some(denied));
-            assert!(!model.has_any_ai_remaining(&TeamlessScopeForTest, ctx));
+            assert!(!model.has_any_ai_remaining(ctx));
             assert_eq!(
                 model.server_availability.last_error.as_deref(),
                 Some("transient failure")
@@ -1208,7 +1204,7 @@ fn test_availability_refresh_failure_before_first_success_uses_prefetch_fallback
             // Without any successful fetch (e.g. server doesn't support the
             // field yet), the pre-server-decision fallback still applies.
             assert_eq!(model.server_availability(), None);
-            assert!(model.has_any_ai_remaining(&TeamlessScopeForTest, ctx));
+            assert!(model.has_any_ai_remaining(ctx));
         });
     });
 }
@@ -1227,13 +1223,13 @@ fn test_reset_server_availability_restores_prefetch_fallback() {
                 )),
                 ctx,
             );
-            assert!(!model.has_any_ai_remaining(&TeamlessScopeForTest, ctx));
+            assert!(!model.has_any_ai_remaining(ctx));
 
             // On logout the server decision is cleared and the pre-server-decision
             // fallback is restored for the next principal.
             model.reset_server_availability(ctx);
             assert_eq!(model.server_availability(), None);
-            assert!(model.has_any_ai_remaining(&TeamlessScopeForTest, ctx));
+            assert!(model.has_any_ai_remaining(ctx));
         });
     });
 }
@@ -1259,7 +1255,7 @@ fn test_out_of_credits_refined_by_local_byo_key() {
                 ctx,
             );
             assert!(
-                !model.has_any_ai_remaining(&TeamlessScopeForTest, ctx),
+                !model.has_any_ai_remaining(ctx),
                 "out of credits without a stored key should gate AI",
             );
         });
@@ -1270,7 +1266,7 @@ fn test_out_of_credits_refined_by_local_byo_key() {
         });
         request_usage_model.read(&app, |model, ctx| {
             assert!(
-                model.has_any_ai_remaining(&TeamlessScopeForTest, ctx),
+                model.has_any_ai_remaining(ctx),
                 "out of credits with a stored key should permit AI",
             );
         });
@@ -1291,7 +1287,7 @@ fn test_server_managed_availability_trusted_without_local_keys() {
                 Ok(AICreditAvailability::available_with_source(None)),
                 ctx,
             );
-            assert!(model.has_any_ai_remaining(&TeamlessScopeForTest, ctx));
+            assert!(model.has_any_ai_remaining(ctx));
         });
     });
 }
@@ -1318,7 +1314,7 @@ fn test_server_unavailable_overrides_local_byo_key() {
                 )),
                 ctx,
             );
-            assert!(!model.has_any_ai_remaining(&TeamlessScopeForTest, ctx));
+            assert!(!model.has_any_ai_remaining(ctx));
         });
     });
 }

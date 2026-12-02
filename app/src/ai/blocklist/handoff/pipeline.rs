@@ -540,7 +540,6 @@ pub fn prepare_handoff(
         .into_iter()
         .map(|environment| environment.id)
         .collect();
-    let scope = controller.as_ref(ctx).team_context(ctx);
     let preferences = LLMPreferences::as_ref(ctx);
     let active_model_id = &preferences
         .get_active_base_model(ctx, Some(terminal_surface_id))
@@ -553,7 +552,7 @@ pub fn prepare_handoff(
         environment_id: environment_id.map(|id| id.to_string()),
         model_id: Some(model_id.clone()),
         computer_use_enabled: Some(computer_use_enabled),
-        worker_host: resolve_default_host_slug(&scope, ctx),
+        worker_host: resolve_default_host_slug(ctx),
         ..Default::default()
     };
     let snapshot_disabled = should_disable_snapshot(ctx);

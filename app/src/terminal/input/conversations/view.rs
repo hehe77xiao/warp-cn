@@ -23,7 +23,6 @@ use crate::terminal::input::suggestions_mode_model::{
     InputSuggestionsModeEvent, InputSuggestionsModeModel,
 };
 use crate::terminal::model::session::active_session::ActiveSession;
-use crate::workspaces::user_workspaces::UserWorkspaces;
 
 /// Events emitted by InlineConversationMenuView.
 #[derive(Debug, Clone)]
@@ -68,13 +67,8 @@ impl InlineConversationMenuView {
         active_session: ModelHandle<ActiveSession>,
         ctx: &mut ViewContext<Self>,
     ) -> Self {
-        let team_context_resolver = UserWorkspaces::teamless_context_resolver();
         let data_source = ctx.add_model(move |_| {
-            ConversationMenuDataSource::new(
-                conversation_selection,
-                active_session,
-                team_context_resolver,
-            )
+            ConversationMenuDataSource::new(conversation_selection, active_session)
         });
         let tab_configs = TAB_CONFIGS.clone();
         let initial_filters = tab_configs

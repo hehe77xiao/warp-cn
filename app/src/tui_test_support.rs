@@ -65,7 +65,7 @@ use crate::tui_onboarding_markers::TuiOnboardingMarkers;
 use crate::user_config::WarpConfig;
 #[cfg(feature = "voice_input")]
 use crate::voice::transcriber::VoiceTranscriber;
-use crate::workspaces::user_workspaces::{TeamScope, UserWorkspaces};
+use crate::workspaces::user_workspaces::UserWorkspaces;
 
 /// Builds a history model with persisted AI queries for TUI tests.
 pub fn blocklist_ai_history_model_with_queries(queries: Vec<String>) -> BlocklistAIHistoryModel {
@@ -267,7 +267,7 @@ pub fn register_tui_input_mode_test_settings(ctx: &mut AppContext) {
         )
     });
 }
-pub fn set_tui_auth_secret_preference_for_test<S: TeamScope + ?Sized>(
+pub fn set_tui_auth_secret_preference_for_test(
     harness: Harness,
     name: String,
     ctx: &mut AppContext,

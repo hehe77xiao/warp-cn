@@ -18,7 +18,7 @@ use warpui::{
 use super::{AgentInputButtonTheme, AmbientAgentViewModel};
 use crate::ai::ambient_agents::telemetry::CloudAgentTelemetryEvent;
 use crate::ai::cloud_environments::{
-    CloudAmbientAgentEnvironment, CloudEnvironmentCatalog, environment_matches_scope,
+    CloudAmbientAgentEnvironment, CloudEnvironmentCatalog, environment_is_personal,
 };
 use crate::appearance::Appearance;
 use crate::cloud_object::CloudObjectLookup as _;
@@ -32,7 +32,7 @@ use crate::terminal::input::{
 use crate::terminal::view::ambient_agent::AmbientAgentViewModelEvent;
 use crate::ui_components::icons::Icon;
 use crate::view_components::action_button::{ActionButton, ActionButtonTheme, ButtonSize};
-use crate::workspaces::user_workspaces::{TeamContextForOperation, UserWorkspaces, UserWorkspacesEvent};
+use crate::workspaces::user_workspaces::{UserWorkspaces, UserWorkspacesEvent};
 
 /// Normalizes ambient-agent and handoff environment selection state behind one API.
 #[derive(Clone)]
@@ -409,20 +409,18 @@ impl EnvironmentSelector {
     }
 
     fn is_environment_visible(&self, environment_id: SyncId, ctx: &ViewContext<Self>) -> bool {
-        let scope = TeamContextForOperation::teamless();
         CloudAmbientAgentEnvironment::get_by_id(&environment_id, ctx)
-            .is_some_and(|environment| environment_matches_scope(environment, &scope, true))
+            .is_some_and(|environment| environment_is_personal(environment))
     }
 
     fn visible_environment_ids(&self, ctx: &ViewContext<Self>) -> Vec<SyncId> {
-        let scope = TeamContextForOperation::teamless();
         self.environments
             .as_ref(ctx)
             .environments()
             .iter()
             .filter_map(|environment| {
                 CloudAmbientAgentEnvironment::get_by_id(&environment.id, ctx)
-                    .filter(|environment| environment_matches_scope(environment, &scope, true))
+                    .filter(|environment| environment_is_personal(environment))
                     .map(|_| environment.id)
             })
             .collect()
