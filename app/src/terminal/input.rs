@@ -337,7 +337,9 @@ use crate::workspace::{
     CommandSearchOptions, ForkFromExchange, ForkedConversationDestination, InitContent,
     RestoreConversationLayout, ToastStack, WorkspaceAction,
 };
-use crate::workspaces::user_workspaces::{ResolvedTeamScope, TeamContext, TeamContextForOperation, UserWorkspaces, UserWorkspacesEvent};
+use crate::workspaces::user_workspaces::{
+    TeamContext, TeamContextForOperation, UserWorkspaces, UserWorkspacesEvent,
+};
 #[allow(unused_imports)]
 use crate::{AgentModeEntrypoint, ServerApiProvider, cmd_or_ctrl_shift, send_telemetry_from_ctx};
 
@@ -3558,11 +3560,8 @@ impl Input {
                     .attachment_chips
                     .iter()
                     .any(|c| matches!(c.attachment_type, AttachmentType::Image));
-                let scope = ResolvedTeamScope::from_scope(
-                    &TeamContext::teamless(),
-                );
                 let vision_supported = LLMPreferences::as_ref(ctx)
-                    .vision_supported(&scope, ctx, Some(me.terminal_view_id));
+                    .vision_supported(ctx, Some(me.terminal_view_id));
                 if has_image_chips && !vision_supported {
                     let window_id = ctx.window_id();
                     ToastStack::handle(ctx).update(ctx, |ts, ctx| {
@@ -3597,8 +3596,7 @@ impl Input {
             me.handle_prompt_suggestions_event(event, ctx);
         });
 
-        let slash_command_team_context_resolver =
-            UserWorkspaces::teamless_context_resolver();
+        let slash_command_team_context_resolver = UserWorkspaces::teamless_context_resolver();
         let slash_command_data_source = ctx.add_model(|ctx| {
             let args = slash_commands::GuiDataSourceArgs {
                 active_session: active_session.clone(),
@@ -4733,13 +4731,9 @@ impl Input {
     /// front instead of failing at spawn time.
     #[cfg(all(feature = "local_fs", not(target_family = "wasm")))]
     fn block_cloud_handoff_if_model_unsupported(&self, ctx: &mut ViewContext<Self>) -> bool {
-        let scope =
-            ResolvedTeamScope::from_scope(&TeamContext::teamless());
-        if LLMPreferences::as_ref(ctx).is_active_base_model_cloud_runnable(
-            &scope,
-            self.terminal_view_id,
-            ctx,
-        ) {
+        if LLMPreferences::as_ref(ctx)
+            .is_active_base_model_cloud_runnable(self.terminal_view_id, ctx)
+        {
             return false;
         }
         let window_id = ctx.window_id();
@@ -5218,14 +5212,10 @@ impl Input {
                     .id()
                     .clone();
 
-                let scope = ResolvedTeamScope::from_scope(
-                    &TeamContext::teamless(),
-                );
                 match selected_tab {
                     InlineModelSelectorTab::BaseAgent => {
                         LLMPreferences::handle(ctx).update(ctx, |preferences, ctx| {
                             preferences.update_preferred_agent_mode_llm(
-                                &scope,
                                 id,
                                 self.terminal_view_id,
                                 ctx,
@@ -6205,9 +6195,7 @@ impl Input {
 
         let llm_prefs = LLMPreferences::as_ref(ctx);
 
-        let scope =
-            ResolvedTeamScope::from_scope(&TeamContext::teamless());
-        let vision_supported = llm_prefs.vision_supported(&scope, ctx, Some(self.terminal_view_id));
+        let vision_supported = llm_prefs.vision_supported(ctx, Some(self.terminal_view_id));
 
         let num_images_attached = self.ai_context_model.as_ref(ctx).pending_images().len();
 
@@ -6540,7 +6528,6 @@ impl Input {
         // If the focus handle hasn't been set yet, assume we're not in a split pane and therefore focused.
         self.focus_handle.as_ref().is_none_or(|h| h.is_focused(app))
     }
-
 
     fn is_active_session(&self, app: &AppContext) -> bool {
         self.focus_handle
@@ -12993,12 +12980,11 @@ impl Input {
                 let has_enabled_harness = !FeatureFlag::AgentHarness.is_enabled()
                     || HarnessAvailabilityModel::as_ref(ctx).has_any_enabled_harness();
                 let blocker_message = match cloud_agent_start_blocker(has_enabled_harness) {
-                        Some(CloudAgentStartBlocker::NoEnabledHarnesses) => Some(
-                            "No agent harnesses are available. Contact your team admin."
-                                .to_string(),
-                        ),
-                        None => None,
-                    };
+                    Some(CloudAgentStartBlocker::NoEnabledHarnesses) => Some(
+                        "No agent harnesses are available. Contact your team admin.".to_string(),
+                    ),
+                    None => None,
+                };
                 if let Some(message) = blocker_message {
                     let window_id = ctx.window_id();
                     ToastStack::handle(ctx).update(ctx, |ts, ctx| {

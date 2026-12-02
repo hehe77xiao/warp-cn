@@ -81,8 +81,7 @@ use crate::terminal::writeable_pty::terminal_manager_util::wire_up_remote_server
 use crate::terminal::{TerminalManager as TerminalManagerTrait, TerminalModel, TerminalView};
 use crate::view_components::ToastFlavor;
 #[cfg(not(any(test, feature = "integration_tests")))]
-use crate::workspaces::user_workspaces::TeamScope;
-use crate::workspaces::user_workspaces::ResolvedTeamScope;
+use crate::workspaces::user_workspaces::{ResolvedTeamScope, TeamScope};
 
 const ACL_UPDATE_FAILURE_RESPONSE: &str = "Something went wrong. Please try again.";
 
@@ -459,10 +458,9 @@ fn wire_up_terminal_view_session_sharing(
             if weak_view_for_models.window_id(ctx).is_none() {
                 return;
             }
-            let scope = ResolvedTeamScope::from_uid(None);
             let llm_prefs = LLMPreferences::as_ref(ctx);
             let selected_model_id: String = llm_prefs
-                .get_active_base_model(&scope, ctx, Some(terminal_view_id))
+                .get_active_base_model(ctx, Some(terminal_view_id))
                 .id
                 .clone()
                 .into();

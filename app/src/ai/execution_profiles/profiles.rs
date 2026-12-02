@@ -1319,9 +1319,7 @@ impl AIExecutionProfilesModel {
                 .base_model
                 .as_ref()
                 .and_then(|id| llm_preferences.get_llm_info(id, ctx))
-                .unwrap_or_else(|| {
-                    llm_preferences.get_default_base_model_for_team_uid(None, ctx)
-                });
+                .unwrap_or_else(|| llm_preferences.get_default_base_model(ctx));
             send_telemetry_from_ctx!(
                 TelemetryEvent::AIExecutionProfileContextWindowSelected {
                     tokens: limit,

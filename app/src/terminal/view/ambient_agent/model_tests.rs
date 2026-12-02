@@ -18,9 +18,7 @@ fn attachment() -> AttachmentInput {
 fn add_model(app: &mut App) -> warpui::ModelHandle<AmbientAgentViewModel> {
     let terminal_view = add_window_with_terminal(app, None);
     let terminal_view_id = terminal_view.id();
-    app.add_model(|ctx| {
-        AmbientAgentViewModel::new(terminal_view_id, ctx)
-    })
+    app.add_model(|ctx| AmbientAgentViewModel::new(terminal_view_id, ctx))
 }
 
 #[test]
@@ -90,10 +88,7 @@ fn spawn_config_falls_back_to_auto_only_for_non_cloud_runnable_model() {
         );
         model.read(&app, |model, app| {
             assert_eq!(
-                model
-                    .build_default_spawn_config(&TeamlessScopeForTest, app)
-                    .model_id
-                    .as_deref(),
+                model.build_default_spawn_config(app).model_id.as_deref(),
                 Some("auto")
             );
         });
@@ -101,10 +96,7 @@ fn spawn_config_falls_back_to_auto_only_for_non_cloud_runnable_model() {
         install_default_agent_mode_model(&model, &mut app, LLMInfo::new_for_test("auto-genius"));
         model.read(&app, |model, app| {
             assert_eq!(
-                model
-                    .build_default_spawn_config(&TeamlessScopeForTest, app)
-                    .model_id
-                    .as_deref(),
+                model.build_default_spawn_config(app).model_id.as_deref(),
                 Some("auto-genius")
             );
         });
@@ -133,8 +125,7 @@ fn spawn_config_honors_pane_model_override() {
             };
             LLMPreferences::handle(ctx).update(ctx, |prefs, ctx| {
                 prefs.update_feature_model_choices(Ok(models), ctx);
-                prefs.update_preferred_agent_mode_llm_for_team_uid(
-                    None,
+                prefs.update_preferred_agent_mode_llm(
                     &LLMId::from("auto-genius"),
                     terminal_view_id,
                     ctx,
@@ -144,10 +135,7 @@ fn spawn_config_honors_pane_model_override() {
 
         model.read(&app, |model, app| {
             assert_eq!(
-                model
-                    .build_default_spawn_config(&TeamlessScopeForTest, app)
-                    .model_id
-                    .as_deref(),
+                model.build_default_spawn_config(app).model_id.as_deref(),
                 Some("auto-genius")
             );
         });
@@ -181,11 +169,7 @@ fn duplicate_handoff_completion_is_ignored() {
 
         model.update(&mut app, |model, ctx| {
             let (cancel, _) = oneshot::channel();
-            model.begin_local_to_cloud_handoff(
-                retry_request("initial request"),
-                cancel,
-                ctx,
-            );
+            model.begin_local_to_cloud_handoff(retry_request("initial request"), cancel, ctx);
             model.handle_handoff_commit_failure(
                 HandoffCommitFailure {
                     issue: CloudAgentStartupIssue::Failed(CloudAgentStartupFailure::Other {
@@ -232,11 +216,7 @@ fn handoff_cancellation_is_signalled_and_late_failure_is_ignored() {
         let (cancel, mut cancellation) = oneshot::channel();
 
         model.update(&mut app, |model, ctx| {
-            model.begin_local_to_cloud_handoff(
-                retry_request("queued prompt"),
-                cancel,
-                ctx,
-            );
+            model.begin_local_to_cloud_handoff(retry_request("queued prompt"), cancel, ctx);
             assert_eq!(
                 model
                     .request()

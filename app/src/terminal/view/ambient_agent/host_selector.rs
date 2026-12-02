@@ -27,10 +27,7 @@ use crate::terminal::input::{MenuPositioning, MenuPositioningProvider};
 use crate::view_components::action_button::{
     ActionButton, ActionButtonTheme, ButtonSize, TooltipAlignment,
 };
-use crate::workspaces::user_workspaces::{
-    TeamContext,
-    TeamContextForOperation,
-};
+use crate::workspaces::user_workspaces::{TeamContext, TeamContextForOperation};
 
 const HEADER_FONT_SIZE: f32 = 12.;
 

@@ -31,14 +31,7 @@ use warp_core::assertions::safe_assert;
 use warp_errors::report_error;
 use warp_multi_agent_api::{AgentType, Task, ToolType, message};
 use warpui::r#async::{SpawnedFutureHandle, Timer};
-use warpui::{
-    AppContext,
-    Entity,
-    EntityId,
-    ModelContext,
-    ModelHandle,
-    SingletonEntity,
-};
+use warpui::{AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
 
 use self::response_stream::{PendingResume, RecoveryBudget, ResponseStream, ResponseStreamEvent};
 use super::action_model::{BlocklistAIActionEvent, BlocklistAIActionModel};
@@ -94,9 +87,7 @@ use crate::terminal::model::terminal_model::TerminalModel;
 use crate::terminal::view::inline_banner::ZeroStatePromptSuggestionType;
 use crate::workspace::OneTimeModalModel;
 use crate::workspaces::update_manager::TeamUpdateManager;
-use crate::workspaces::user_workspaces::{
-    ResolvedTeamScope, TeamContext, TeamContextResolver, TeamScope, UserWorkspaces,
-};
+use crate::workspaces::user_workspaces::{TeamContext, TeamContextResolver, UserWorkspaces};
 
 const AGENT_SHELL_INTERRUPT_GRACE_PERIOD: Duration = Duration::from_millis(750);
 
@@ -237,7 +228,6 @@ impl RequestInput {
         shared_session_response_initiator: Option<ParticipantId>,
         conversation_id: AIConversationId,
         terminal_surface_id: EntityId,
-        scope: &impl TeamScope,
         app: &AppContext,
     ) -> Self {
         let mut me = Self::new_with_common_fields(
@@ -245,7 +235,6 @@ impl RequestInput {
             active_session,
             shared_session_response_initiator,
             terminal_surface_id,
-            scope,
             app,
         );
         me.input_messages.insert(task_id, inputs);
@@ -260,7 +249,6 @@ impl RequestInput {
         shared_session_response_initiator: Option<ParticipantId>,
         conversation_id: AIConversationId,
         terminal_surface_id: EntityId,
-        scope: &impl TeamScope,
         app: &AppContext,
     ) -> Self {
         let mut me = Self::new_with_common_fields(
@@ -268,7 +256,6 @@ impl RequestInput {
             active_session,
             shared_session_response_initiator,
             terminal_surface_id,
-            scope,
             app,
         );
         for result in action_results.into_iter() {
@@ -297,24 +284,23 @@ impl RequestInput {
         active_session: &ModelHandle<ActiveSession>,
         shared_session_response_initiator: Option<ParticipantId>,
         terminal_surface_id: EntityId,
-        scope: &impl TeamScope,
         app: &AppContext,
     ) -> Self {
         let llm_prefs = LLMPreferences::as_ref(app);
         let model_id = llm_prefs
-            .get_active_base_model(scope, app, Some(terminal_surface_id))
+            .get_active_base_model(app, Some(terminal_surface_id))
             .id
             .clone();
         let coding_model_id = llm_prefs
-            .get_active_coding_model(scope, app, Some(terminal_surface_id))
+            .get_active_coding_model(app, Some(terminal_surface_id))
             .id
             .clone();
         let cli_agent_model_id = llm_prefs
-            .get_active_cli_agent_model(scope, app, Some(terminal_surface_id))
+            .get_active_cli_agent_model(app, Some(terminal_surface_id))
             .id
             .clone();
         let computer_use_model_id = llm_prefs
-            .get_active_computer_use_model(scope, app, Some(terminal_surface_id))
+            .get_active_computer_use_model(app, Some(terminal_surface_id))
             .id
             .clone();
         let working_directory = active_session
@@ -956,7 +942,6 @@ impl BlocklistAIController {
             });
         }
 
-        let scope = ResolvedTeamScope::from_scope(&self.team_context(ctx));
         let send_result = self.send_request_input(
             RequestInput::for_task(
                 inputs,
@@ -965,7 +950,6 @@ impl BlocklistAIController {
                 self.get_current_response_initiator(),
                 conversation_id,
                 self.terminal_surface_id,
-                &scope,
                 ctx,
             ),
             Some(RequestMetadata {
@@ -2142,7 +2126,6 @@ impl BlocklistAIController {
             vec![],
             ctx,
         );
-        let scope = ResolvedTeamScope::from_scope(&self.team_context(ctx));
         let mut request_input = RequestInput::for_actions_results(
             finished_results,
             context,
@@ -2150,7 +2133,6 @@ impl BlocklistAIController {
             self.get_current_response_initiator(),
             conversation_id,
             self.terminal_surface_id,
-            &scope,
             ctx,
         );
 
@@ -2475,7 +2457,6 @@ impl BlocklistAIController {
         // `send_request_input` needs to skip resetting the user's live draft context.
         let is_queued_prompt = steered_input.is_some();
 
-        let scope = ResolvedTeamScope::from_scope(&self.team_context(ctx));
         let mut request_input = RequestInput::for_task(
             inputs,
             task_id,
@@ -2483,7 +2464,6 @@ impl BlocklistAIController {
             self.get_current_response_initiator(),
             conversation_id,
             self.terminal_surface_id,
-            &scope,
             ctx,
         );
         if let (Some(steered_input), Some(root_task_id)) = (steered_input, root_task_id) {
@@ -2633,7 +2613,6 @@ impl BlocklistAIController {
         } else {
             None
         };
-        let scope = ResolvedTeamScope::from_scope(&self.team_context(ctx));
         let resume_result = self.send_request_input(
             RequestInput::for_task(
                 inputs,
@@ -2642,7 +2621,6 @@ impl BlocklistAIController {
                 self.get_current_response_initiator(),
                 conversation_id,
                 self.terminal_surface_id,
-                &scope,
                 ctx,
             ),
             metadata,
@@ -2722,7 +2700,6 @@ impl BlocklistAIController {
             input_context.push(block_context);
         }
 
-        let scope = ResolvedTeamScope::from_scope(&self.team_context(ctx));
         let new_conversation = self.start_new_conversation_for_request(ctx);
         self.send_request_input(
             RequestInput::for_task(
@@ -2735,7 +2712,6 @@ impl BlocklistAIController {
                 self.get_current_response_initiator(),
                 new_conversation.id(),
                 self.terminal_surface_id,
-                &scope,
                 ctx,
             ),
             Some(RequestMetadata {
@@ -2844,7 +2820,6 @@ impl BlocklistAIController {
             trigger: trigger.clone(),
         }];
 
-        let scope = ResolvedTeamScope::from_scope(&self.team_context(ctx));
         let request_input = RequestInput::for_task(
             inputs,
             task_id,
@@ -2852,7 +2827,6 @@ impl BlocklistAIController {
             self.get_current_response_initiator(),
             conversation_id,
             self.terminal_surface_id,
-            &scope,
             ctx,
         )
         .with_supported_tools(supported_tools);
@@ -2900,7 +2874,6 @@ impl BlocklistAIController {
             trigger,
         }];
 
-        let scope = ResolvedTeamScope::from_scope(&self.team_context(ctx));
         let new_conversation = self.start_new_conversation_for_request(ctx);
         self.send_request_input(
             RequestInput::for_task(
@@ -2910,7 +2883,6 @@ impl BlocklistAIController {
                 self.get_current_response_initiator(),
                 new_conversation.id(),
                 self.terminal_surface_id,
-                &scope,
                 ctx,
             ),
             Some(RequestMetadata {
@@ -3118,12 +3090,7 @@ impl BlocklistAIController {
                 client_exchange_id: None,
                 model_id: Some(request_params.model.clone()),
             };
-            ResponseStream::new(
-                request_params.clone(),
-                ai_identifiers,
-                recovery,
-                ctx,
-            )
+            ResponseStream::new(request_params.clone(), ai_identifiers, recovery, ctx)
         });
         let response_stream_id = response_stream.as_ref(ctx).id().clone();
         let response_stream_clone = response_stream.clone();

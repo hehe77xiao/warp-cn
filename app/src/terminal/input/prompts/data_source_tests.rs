@@ -98,7 +98,9 @@ fn seed_prompts(app: &mut App, some_team: ServerId, other_team: ServerId) {
         model.upsert_from_server_workflow(
             mock_server_prompt(
                 TEAM_PROMPT_ID.into(),
-                Owner::Team { team_uid: some_team },
+                Owner::Team {
+                    team_uid: some_team,
+                },
                 "align the release notes",
             ),
             ctx,
@@ -106,7 +108,9 @@ fn seed_prompts(app: &mut App, some_team: ServerId, other_team: ServerId) {
         model.upsert_from_server_workflow(
             mock_server_prompt(
                 OTHER_TEAM_PROMPT_ID.into(),
-                Owner::Team { team_uid: other_team },
+                Owner::Team {
+                    team_uid: other_team,
+                },
                 "audit the other team's billing",
             ),
             ctx,
@@ -149,11 +153,7 @@ fn prompt_ids_for_query(
 fn test_prompts_menu_empty_query_only_returns_personal_prompts() {
     App::test((), |mut app| async move {
         initialize_app(&mut app, vec![]);
-        seed_prompts(
-            &mut app,
-            team_uid_for_test(123),
-            team_uid_for_test(456),
-        );
+        seed_prompts(&mut app, team_uid_for_test(123), team_uid_for_test(456));
 
         let data_source = app.add_model(|_| PromptsMenuDataSource::new());
 
@@ -170,11 +170,7 @@ fn test_prompts_menu_empty_query_only_returns_personal_prompts() {
 fn test_prompts_menu_single_character_query_only_returns_personal_prompts() {
     App::test((), |mut app| async move {
         initialize_app(&mut app, vec![]);
-        seed_prompts(
-            &mut app,
-            team_uid_for_test(123),
-            team_uid_for_test(456),
-        );
+        seed_prompts(&mut app, team_uid_for_test(123), team_uid_for_test(456));
 
         let data_source = app.add_model(|_| PromptsMenuDataSource::new());
 
@@ -194,7 +190,9 @@ fn test_prompts_menu_search_query_only_returns_personal_prompts() {
             model.upsert_from_server_workflow(
                 mock_server_prompt(
                     TEAM_PROMPT_ID.into(),
-                    Owner::Team { team_uid: ServerId::from(123) },
+                    Owner::Team {
+                        team_uid: ServerId::from(123),
+                    },
                     "deployment runbook",
                 ),
                 ctx,
@@ -223,11 +221,7 @@ fn test_prompts_menu_search_query_only_returns_personal_prompts() {
 fn test_prompts_menu_teamless_user_returns_personal_prompts() {
     App::test((), |mut app| async move {
         initialize_app(&mut app, vec![]);
-        seed_prompts(
-            &mut app,
-            team_uid_for_test(123),
-            team_uid_for_test(456),
-        );
+        seed_prompts(&mut app, team_uid_for_test(123), team_uid_for_test(456));
 
         let data_source = app.add_model(|_| PromptsMenuDataSource::new());
 

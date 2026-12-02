@@ -16,7 +16,7 @@ use crate::ai::agent::conversation::ServerAIConversationMetadata;
 use crate::ai::agent_sdk::driver::{AgentDriverError, WARP_DRIVE_SYNC_TIMEOUT};
 use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::ai::cloud_environments::{CloudAmbientAgentEnvironment, environment_matches_scope};
-use crate::ai::llms::{LLMId, LLMPreferences, is_model_allowed_for_scope};
+use crate::ai::llms::{LLMId, LLMPreferences};
 use crate::auth::UserUid;
 use crate::auth::auth_state::AuthStateProvider;
 use crate::cloud_object::{CloudObject, CloudObjectLookup as _, Owner};
@@ -36,15 +36,25 @@ pub fn validate_agent_mode_base_model_id(
 ) -> anyhow::Result<LLMId> {
     let llm_prefs = LLMPreferences::as_ref(ctx);
     let valid_ids = llm_prefs
-        .get_base_llm_choices_for_agent_mode_for_team_uid(None, ctx)
+        .get_base_llm_choices_for_agent_mode(ctx)
         .map(|info| info.id.clone())
         .collect::<Vec<_>>();
-
-    classify_agent_mode_base_model_id(
+    let llm_id = classify_agent_mode_base_model_id(
         model_id,
         &valid_ids,
-        llm_prefs.agent_mode_models_unavailable_for_team_uid(None),
-    )
+        llm_prefs.agent_mode_models_unavailable(),
+    )?;
+    // A user's own custom endpoint is only usable while the BYOE policy allows it; the
+    // scope-shaped form of that check is gone, so the policy is consulted directly here.
+    if llm_prefs.custom_llm_info_for_id(&llm_id).is_some()
+        && !crate::plan::policy::are_member_byo_endpoints_allowed()
+    {
+        return Err(anyhow::anyhow!(
+            "Model '{model_id}' is one of your own custom endpoints, which the current \
+             policy does not allow."
+        ));
+    }
+    Ok(llm_id)
 }
 
 /// Classifies a user-supplied agent-mode model id against the available model
@@ -100,36 +110,6 @@ pub fn resolve_owner(ctx: &AppContext) -> anyhow::Result<Owner> {
     Ok(Owner::User {
         user_uid: current_user_uid(ctx)?,
     })
-}
-
-pub(super) fn validate_agent_mode_base_model_id_for_scope(
-    model_id: &str,
-    team_scope: &impl TeamScope,
-    ctx: &AppContext,
-) -> anyhow::Result<LLMId> {
-    let llm_prefs = LLMPreferences::as_ref(ctx);
-    let valid_ids = llm_prefs
-        .get_base_llm_choices_for_agent_mode(team_scope, ctx)
-        .map(|info| info.id.clone())
-        .collect::<Vec<_>>();
-    let llm_id = classify_agent_mode_base_model_id(
-        model_id,
-        &valid_ids,
-        llm_prefs.agent_mode_models_unavailable(team_scope),
-    )?;
-    let Some(llm) = llm_prefs.custom_llm_info_for_id(&llm_id) else {
-        return Ok(llm_id);
-    };
-    if is_model_allowed_for_scope(llm_prefs, llm, team_scope, ctx) {
-        return Ok(llm_id);
-    }
-    let scope = team_scope.team_uid().map_or_else(
-        || "your personal scope".to_string(),
-        |team_uid| format!("team {team_uid}"),
-    );
-    Err(anyhow::anyhow!(
-        "Model '{model_id}' is one of your own custom endpoints, which {scope} does not allow."
-    ))
 }
 
 fn current_user_uid(ctx: &AppContext) -> anyhow::Result<UserUid> {

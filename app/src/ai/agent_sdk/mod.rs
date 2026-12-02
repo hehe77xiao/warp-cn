@@ -360,7 +360,6 @@ fn build_merged_config_and_task(
     args: &RunAgentArgs,
     resolved_skill: &Option<ResolvedSkill>,
     prompt: &Option<Prompt>,
-    local_run_team_scope: Option<&HeadlessTeamScope>,
     ctx: &mut AppContext,
 ) -> anyhow::Result<(AgentConfigSnapshot, Task)> {
     // Server-side prompt resolution (task_id is set): the task config already lives on the
@@ -443,12 +442,7 @@ fn build_merged_config_and_task(
         .model_id
         .as_deref()
         .filter(|_| args.harness == Harness::Oz)
-        .map(|model_id| match local_run_team_scope {
-            Some(team_scope) => {
-                common::validate_agent_mode_base_model_id_for_scope(model_id, team_scope, ctx)
-            }
-            None => common::validate_agent_mode_base_model_id(model_id, ctx),
-        })
+        .map(|model_id| common::validate_agent_mode_base_model_id(model_id, ctx))
         .transpose()?;
 
     // Keep the task config snapshot aligned with the effective model selection.
@@ -1401,13 +1395,8 @@ impl AgentDriverRunner {
             remove_repository_origins,
         ) = foreground
             .spawn(move |_, ctx| -> anyhow::Result<_> {
-                let (merged_config, task) = build_merged_config_and_task(
-                    &args,
-                    &resolved_skill,
-                    &prompt_clone,
-                    agent_driver_team_scope.as_ref(),
-                    ctx,
-                )?;
+                let (merged_config, task) =
+                    build_merged_config_and_task(&args, &resolved_skill, &prompt_clone, ctx)?;
 
                 let task_id = args.task_id.as_ref().and_then(|s| s.parse().ok());
                 let should_share = (args.share.is_shared() || args.task_id.is_some())

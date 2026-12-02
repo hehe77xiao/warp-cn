@@ -16,7 +16,7 @@ use crate::server::sync_queue::SyncQueue;
 use crate::terminal::input::models::query_model_picker_choices;
 use crate::test_util::settings::initialize_settings_for_tests;
 use crate::workspaces::team_tester::TeamTesterStatus;
-use crate::workspaces::user_workspaces::{TeamlessScopeForTest, UserWorkspaces};
+use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::{LaunchMode, TuiEntryPoint};
 
 // -- DisableReason::should_clear_preference tests --
@@ -562,24 +562,16 @@ fn active_models_fall_back_to_usable_choice_or_custom_endpoint_when_default_disa
         llm_preferences.read(&app, |preferences, app| {
             // Falls back to the first usable hosted choice.
             assert_eq!(
-                preferences
-                    .get_active_base_model(&TeamlessScopeForTest, app, None)
-                    .id
-                    .as_str(),
+                preferences.get_active_base_model(app, None).id.as_str(),
                 "gpt-x"
             );
             assert_eq!(
-                preferences
-                    .get_active_coding_model(&TeamlessScopeForTest, app, None)
-                    .id
-                    .as_str(),
+                preferences.get_active_coding_model(app, None).id.as_str(),
                 "gpt-x"
             );
             // No usable hosted CLI choice → falls back to the custom endpoint.
             assert_eq!(
-                preferences
-                    .get_active_cli_agent_model(&TeamlessScopeForTest, app, None)
-                    .id,
+                preferences.get_active_cli_agent_model(app, None).id,
                 custom_model_id
             );
         });
@@ -589,13 +581,10 @@ fn active_models_fall_back_to_usable_choice_or_custom_endpoint_when_default_disa
 /// Runs picker-query assertions with searchable, selectable, and disabled model fixtures plus
 /// the app singletons consulted by model eligibility logic. The scope is teamless: these
 /// fixtures exercise ordering and filtering, not team credential policy.
-fn with_model_picker_query_test_context(
-    f: impl FnOnce(&LLMPreferences, &dyn TeamScope, &AppContext) + 'static,
-) {
+fn with_model_picker_query_test_context(f: impl FnOnce(&LLMPreferences, &AppContext) + 'static) {
     App::test((), |mut app| async move {
         app.add_singleton_model(|_| AuthStateProvider::new_for_test());
         app.add_singleton_model(UserWorkspaces::default_mock);
-        let scope = UserWorkspaces::teamless_context_resolver();
 
         let agent_mode = AvailableLLMs::new(
             "auto".into(),
@@ -613,7 +602,7 @@ fn with_model_picker_query_test_context(
             ..Default::default()
         });
         app.read(|app_ctx| {
-            f(&preferences, &scope(app_ctx), app_ctx);
+            f(&preferences, app_ctx);
         });
     });
 }
@@ -656,15 +645,12 @@ fn active_models_use_default_when_usable() {
 
         llm_preferences.read(&app, |preferences, app| {
             assert_eq!(
-                preferences
-                    .get_active_base_model(&TeamlessScopeForTest, app, None)
-                    .id
-                    .as_str(),
+                preferences.get_active_base_model(app, None).id.as_str(),
                 "auto"
             );
             assert_eq!(
                 preferences
-                    .get_active_cli_agent_model(&TeamlessScopeForTest, app, None)
+                    .get_active_cli_agent_model(app, None)
                     .id
                     .as_str(),
                 "cli-agent-auto"
@@ -1178,11 +1164,7 @@ fn computer_use_model_override_takes_precedence_over_the_profile() {
         preferences.read(app, |preferences, ctx| {
             assert_eq!(
                 preferences
-                    .get_active_computer_use_model(
-                        &TeamlessScopeForTest,
-                        ctx,
-                        Some(terminal_view_id)
-                    )
+                    .get_active_computer_use_model(ctx, Some(terminal_view_id))
                     .id
                     .as_str(),
                 "computer-use-model"
@@ -1213,11 +1195,7 @@ fn computer_use_default_override_ignores_the_profile_model() {
         preferences.read(app, |preferences, ctx| {
             assert_eq!(
                 preferences
-                    .get_active_computer_use_model(
-                        &TeamlessScopeForTest,
-                        ctx,
-                        Some(terminal_view_id)
-                    )
+                    .get_active_computer_use_model(ctx, Some(terminal_view_id))
                     .id
                     .as_str(),
                 "computer-use-agent-auto"
@@ -1244,11 +1222,7 @@ fn computer_use_model_falls_back_to_the_profile_without_a_terminal_override() {
         preferences.read(app, |preferences, ctx| {
             assert_eq!(
                 preferences
-                    .get_active_computer_use_model(
-                        &TeamlessScopeForTest,
-                        ctx,
-                        Some(terminal_view_id)
-                    )
+                    .get_active_computer_use_model(ctx, Some(terminal_view_id))
                     .id
                     .as_str(),
                 "profile-model"
@@ -1283,11 +1257,7 @@ fn clearing_computer_use_model_override_restores_the_profile_model() {
         preferences.read(app, |preferences, ctx| {
             assert_eq!(
                 preferences
-                    .get_active_computer_use_model(
-                        &TeamlessScopeForTest,
-                        ctx,
-                        Some(terminal_view_id)
-                    )
+                    .get_active_computer_use_model(ctx, Some(terminal_view_id))
                     .id
                     .as_str(),
                 "profile-model"
@@ -1311,11 +1281,7 @@ fn computer_use_model_override_falls_back_to_default_for_an_unknown_model() {
         preferences.read(app, |preferences, ctx| {
             assert_eq!(
                 preferences
-                    .get_active_computer_use_model(
-                        &TeamlessScopeForTest,
-                        ctx,
-                        Some(terminal_view_id)
-                    )
+                    .get_active_computer_use_model(ctx, Some(terminal_view_id))
                     .id
                     .as_str(),
                 "computer-use-agent-auto"
@@ -1348,11 +1314,7 @@ fn resetting_session_model_overrides_restores_the_computer_use_profile_model() {
         preferences.read(app, |preferences, ctx| {
             assert_eq!(
                 preferences
-                    .get_active_computer_use_model(
-                        &TeamlessScopeForTest,
-                        ctx,
-                        Some(terminal_view_id)
-                    )
+                    .get_active_computer_use_model(ctx, Some(terminal_view_id))
                     .id
                     .as_str(),
                 "profile-model"
@@ -1369,12 +1331,7 @@ fn resetting_session_model_overrides_restores_the_agent_mode_profile_model() {
         let terminal_view_id = EntityId::new();
         preferences.update(app, |preferences, ctx| {
             preferences.add_agent_mode_model_for_test(agent_llm("claude-opus", "Opus"));
-            preferences.set_agent_mode_llm_override(
-                &TeamlessScopeForTest,
-                terminal_view_id,
-                "claude-opus".into(),
-                ctx,
-            );
+            preferences.set_agent_mode_llm_override(terminal_view_id, "claude-opus".into(), ctx);
         });
 
         preferences.update(app, |preferences, _| preferences.reset_session_overrides());
@@ -1382,7 +1339,7 @@ fn resetting_session_model_overrides_restores_the_agent_mode_profile_model() {
         preferences.read(app, |preferences, ctx| {
             assert_eq!(
                 preferences
-                    .get_active_base_model(&TeamlessScopeForTest, ctx, Some(terminal_view_id))
+                    .get_active_base_model(ctx, Some(terminal_view_id))
                     .id
                     .as_str(),
                 "auto"
@@ -1393,13 +1350,12 @@ fn resetting_session_model_overrides_restores_the_agent_mode_profile_model() {
 
 #[test]
 fn shared_model_picker_query_orders_filters_and_marks_disabled_choices() {
-    with_model_picker_query_test_context(|preferences, scope, app| {
+    with_model_picker_query_test_context(|preferences, app| {
         let all = query_model_picker_choices(
             preferences,
-            preferences.get_base_llm_choices_for_agent_mode(&TeamlessScopeForTest, app),
+            preferences.get_base_llm_choices_for_agent_mode(app),
             "",
             None,
-            scope,
             app,
         );
         assert_eq!(
@@ -1414,10 +1370,9 @@ fn shared_model_picker_query_orders_filters_and_marks_disabled_choices() {
 
         let filtered = query_model_picker_choices(
             preferences,
-            preferences.get_base_llm_choices_for_agent_mode(&TeamlessScopeForTest, app),
+            preferences.get_base_llm_choices_for_agent_mode(app),
             "gpt 5",
             None,
-            scope,
             app,
         );
         assert_eq!(filtered.len(), 1);
@@ -1483,7 +1438,7 @@ fn updating_active_profile_base_model_persists_and_updates_resolution() {
         preferences.read(&app, |preferences, ctx| {
             assert_eq!(
                 preferences
-                    .get_active_base_model(&TeamlessScopeForTest, ctx, Some(surface_id))
+                    .get_active_base_model(ctx, Some(surface_id))
                     .id
                     .as_str(),
                 "claude-opus"
@@ -1525,18 +1480,8 @@ fn selecting_a_custom_profile_default_clears_the_session_override() {
             profiles.set_base_model(&profile_id, Some(custom_model_id.clone()), ctx);
         });
         preferences.update(&mut app, |preferences, ctx| {
-            preferences.set_agent_mode_llm_override(
-                &TeamlessScopeForTest,
-                surface_id,
-                LLMId::from("claude-opus"),
-                ctx,
-            );
-            preferences.update_preferred_agent_mode_llm(
-                &TeamlessScopeForTest,
-                &custom_model_id,
-                surface_id,
-                ctx,
-            );
+            preferences.set_agent_mode_llm_override(surface_id, LLMId::from("claude-opus"), ctx);
+            preferences.update_preferred_agent_mode_llm(&custom_model_id, surface_id, ctx);
         });
 
         preferences.read(&app, |preferences, _| {
@@ -1551,7 +1496,7 @@ fn selecting_a_custom_profile_default_clears_the_session_override() {
         preferences.read(&app, |preferences, ctx| {
             assert_eq!(
                 preferences
-                    .get_active_base_model(&TeamlessScopeForTest, ctx, Some(surface_id))
+                    .get_active_base_model(ctx, Some(surface_id))
                     .id
                     .as_str(),
                 "auto"
@@ -1590,18 +1535,13 @@ fn explicit_child_model_pin_preserves_gui_behavior_and_only_emits_for_effective_
 
         let surface_id = EntityId::new();
         preferences.update(&mut app, |preferences, ctx| {
-            preferences.set_agent_mode_llm_override(
-                &TeamlessScopeForTest,
-                surface_id,
-                LLMId::from("auto"),
-                ctx,
-            );
+            preferences.set_agent_mode_llm_override(surface_id, LLMId::from("auto"), ctx);
         });
         assert_eq!(active_model_events.get(), 0);
         preferences.read(&app, |preferences, ctx| {
             assert_eq!(
                 preferences
-                    .get_active_base_model(&TeamlessScopeForTest, ctx, Some(surface_id))
+                    .get_active_base_model(ctx, Some(surface_id))
                     .id
                     .as_str(),
                 "auto"
@@ -1622,7 +1562,7 @@ fn explicit_child_model_pin_preserves_gui_behavior_and_only_emits_for_effective_
         preferences.read(&app, |preferences, ctx| {
             assert_eq!(
                 preferences
-                    .get_active_base_model(&TeamlessScopeForTest, ctx, Some(surface_id))
+                    .get_active_base_model(ctx, Some(surface_id))
                     .id
                     .as_str(),
                 "auto"
@@ -1630,21 +1570,11 @@ fn explicit_child_model_pin_preserves_gui_behavior_and_only_emits_for_effective_
         });
 
         preferences.update(&mut app, |preferences, ctx| {
-            preferences.set_agent_mode_llm_override(
-                &TeamlessScopeForTest,
-                surface_id,
-                LLMId::from("claude-opus"),
-                ctx,
-            );
+            preferences.set_agent_mode_llm_override(surface_id, LLMId::from("claude-opus"), ctx);
         });
         assert_eq!(active_model_events.get(), 1);
         preferences.update(&mut app, |preferences, ctx| {
-            preferences.set_agent_mode_llm_override(
-                &TeamlessScopeForTest,
-                surface_id,
-                LLMId::from("claude-opus"),
-                ctx,
-            );
+            preferences.set_agent_mode_llm_override(surface_id, LLMId::from("claude-opus"), ctx);
         });
         assert_eq!(active_model_events.get(), 1);
     });

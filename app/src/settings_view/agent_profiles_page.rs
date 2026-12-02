@@ -25,15 +25,7 @@ use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::ui_components::slider::SliderStateHandle;
 use warpui::ui_components::switch::SwitchStateHandle;
 use warpui::{
-    Action,
-    AppContext,
-    Entity,
-    SingletonEntity,
-    TypedActionView,
-    View,
-    ViewContext,
-    ViewHandle,
-    id,
+    Action, AppContext, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle, id,
 };
 
 use super::ai_shared::{
@@ -89,7 +81,7 @@ use crate::view_components::{
     Dropdown, DropdownItem, FilterableDropdown, SubmittableTextInput, SubmittableTextInputEvent,
     WarningBoxConfig, render_warning_box,
 };
-use crate::workspaces::user_workspaces::{ResolvedTeamScope, TeamContext, UserWorkspacesEvent};
+use crate::workspaces::user_workspaces::{TeamContext, UserWorkspacesEvent};
 use crate::{TelemetryEvent, UserWorkspaces, send_telemetry_from_ctx};
 
 const AI_SETTINGS_DROPDOWN_WIDTH: f32 = 250.;
@@ -997,7 +989,7 @@ impl AgentProfilesPageView {
     fn initial_context_window_value(app: &AppContext) -> u32 {
         Self::current_context_window_display_value(app).unwrap_or_else(|| {
             LLMPreferences::as_ref(app)
-                .get_active_base_model_for_team_uid(None, app, None)
+                .get_active_base_model(app, None)
                 .context_window
                 .default_max
         })
@@ -1050,11 +1042,8 @@ impl AgentProfilesPageView {
                 menu.set_enabled(ctx);
             }
 
-            let scope = ResolvedTeamScope::from_scope(
-                &TeamContext::teamless(),
-            );
             let choices = LLMPreferences::as_ref(ctx)
-                .get_base_llm_choices_for_agent_mode(&scope, ctx)
+                .get_base_llm_choices_for_agent_mode(ctx)
                 .collect_vec();
 
             let items = available_model_menu_items(
@@ -1068,12 +1057,11 @@ impl AgentProfilesPageView {
                 None,
                 CollapsedModelVariants::default(),
                 None,
-                &scope,
                 ctx,
             );
             menu.set_rich_items(items, ctx);
 
-            let active = LLMPreferences::as_ref(ctx).get_active_base_model(&scope, ctx, None);
+            let active = LLMPreferences::as_ref(ctx).get_active_base_model(ctx, None);
             menu.set_selected_by_action(
                 AgentProfilesPageAction::SetBaseModel(active.id.clone()),
                 ctx,
@@ -1096,11 +1084,8 @@ impl AgentProfilesPageView {
                 menu.set_enabled(ctx);
             }
 
-            let scope = ResolvedTeamScope::from_scope(
-                &TeamContext::teamless(),
-            );
             let choices = LLMPreferences::as_ref(ctx)
-                .get_coding_llm_choices(&scope, ctx)
+                .get_coding_llm_choices(ctx)
                 .collect_vec();
 
             let items = available_model_menu_items(
@@ -1114,11 +1099,10 @@ impl AgentProfilesPageView {
                 None,
                 CollapsedModelVariants::default(),
                 None,
-                &scope,
                 ctx,
             );
             menu.set_rich_items(items, ctx);
-            let active = LLMPreferences::as_ref(ctx).get_active_coding_model(&scope, ctx, None);
+            let active = LLMPreferences::as_ref(ctx).get_active_coding_model(ctx, None);
 
             menu.set_selected_by_action(
                 AgentProfilesPageAction::SetCodingModel(active.id.clone()),
@@ -1442,7 +1426,6 @@ impl AgentProfilesPageView {
             .collect()
     }
 
-
     fn refresh_profile_views(&mut self, ctx: &mut ViewContext<Self>) {
         let new_profile_views = Self::create_profile_views(ctx);
         self.profile_views = new_profile_views;
@@ -1584,11 +1567,8 @@ impl TypedActionView for AgentProfilesPageView {
                 ctx.notify();
             }
             AgentProfilesPageAction::SetCodingModel(id) => {
-                let scope = ResolvedTeamScope::from_scope(
-                    &TeamContext::teamless(),
-                );
                 LLMPreferences::handle(ctx).update(ctx, |prefs, ctx| {
-                    prefs.update_preferred_coding_llm(&scope, id, None, ctx);
+                    prefs.update_preferred_coding_llm(id, None, ctx);
                 });
             }
             AgentProfilesPageAction::ContextWindowSliderDragged(value) => {
@@ -2067,10 +2047,11 @@ impl SettingsWidget for UsageWidget {
         let next_refresh_time = ai_request_usage_model.next_refresh_time();
         let formatted_next_refresh_time = next_refresh_time.format("%b %d").to_string();
         let workspaces = UserWorkspaces::as_ref(app);
-        let workspace_is_delinquent_due_to_payment_issue = workspaces
-            .current_workspace()
-            .is_some_and(|workspace| {
-                workspace.billing_metadata.is_delinquent_due_to_payment_issue()
+        let workspace_is_delinquent_due_to_payment_issue =
+            workspaces.current_workspace().is_some_and(|workspace| {
+                workspace
+                    .billing_metadata
+                    .is_delinquent_due_to_payment_issue()
             });
 
         let usage_header = Container::new(

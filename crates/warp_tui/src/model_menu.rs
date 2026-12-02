@@ -2,11 +2,9 @@
 
 use warp::editor::{CodeEditorModel, CodeEditorModelEvent};
 use warp::settings::AISettings;
-#[cfg(test)]
-use warp::tui_export::UserWorkspaces;
 use warp::tui_export::{
     AISettingsChangedEvent, LLMId, LLMPreferences, LLMPreferencesEvent, ModelPickerChoice,
-    TeamContextResolver, TeamScope, query_model_picker_choices, should_show_key_icon_for_model,
+    query_model_picker_choices, should_show_key_icon_for_model,
 };
 use warp_editor::model::CoreEditorModel;
 use warpui_core::{AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
@@ -45,7 +43,6 @@ pub(crate) struct TuiModelMenuModel {
     input_editor: ModelHandle<CodeEditorModel>,
     suggestions_mode: ModelHandle<TuiInputSuggestionsModeModel>,
     terminal_view_id: EntityId,
-    team_context: TeamContextResolver,
     state: TuiModelMenuState,
 }
 
@@ -54,7 +51,6 @@ impl TuiModelMenuModel {
         input_editor: ModelHandle<CodeEditorModel>,
         suggestions_mode: ModelHandle<TuiInputSuggestionsModeModel>,
         terminal_view_id: EntityId,
-        team_context: TeamContextResolver,
         ctx: &mut ModelContext<Self>,
     ) -> Self {
         ctx.subscribe_to_model(&input_editor, |model, _, event, ctx| {
@@ -84,7 +80,6 @@ impl TuiModelMenuModel {
             input_editor,
             suggestions_mode,
             terminal_view_id,
-            team_context,
             state: TuiModelMenuState::Closed,
         }
     }
@@ -117,7 +112,6 @@ impl TuiModelMenuModel {
             input_editor,
             suggestions_mode,
             terminal_view_id: EntityId::new(),
-            team_context: UserWorkspaces::teamless_context_resolver(),
             state: TuiModelMenuState::Open { list },
         }
     }
@@ -243,27 +237,25 @@ impl TuiModelMenuModel {
             return;
         }
         let query = input_text(&self.input_editor, ctx);
-        let scope = (self.team_context)(ctx);
         let preferences = LLMPreferences::as_ref(ctx);
         let active_id = preferences
-            .get_active_base_model(&scope, ctx, Some(self.terminal_view_id))
+            .get_active_base_model(ctx, Some(self.terminal_view_id))
             .id
             .clone();
         let profile_default_id = preferences
-            .get_active_profile_base_model(&scope, ctx, Some(self.terminal_view_id))
+            .get_active_profile_base_model(ctx, Some(self.terminal_view_id))
             .id
             .clone();
         let choices = query_model_picker_choices(
             preferences,
-            preferences.get_base_llm_choices_for_agent_mode(&scope, ctx),
+            preferences.get_base_llm_choices_for_agent_mode(ctx),
             &query,
             None,
-            &scope,
             ctx,
         );
         let rows = choices
             .into_iter()
-            .map(|choice| model_menu_row(choice, &profile_default_id, &scope, ctx))
+            .map(|choice| model_menu_row(choice, &profile_default_id, ctx))
             .collect::<Vec<_>>();
         let preferred_index = preferred_selection_index(&rows, &active_id, query.trim().is_empty());
         let TuiModelMenuState::Open { list } = &mut self.state else {
@@ -279,10 +271,9 @@ impl TuiModelMenuModel {
 fn model_menu_row(
     choice: ModelPickerChoice,
     profile_default_id: &LLMId,
-    scope: &dyn TeamScope,
     app: &AppContext,
 ) -> TuiModelMenuRow {
-    let is_key_connected = should_show_key_icon_for_model(&choice.llm, None, scope, app);
+    let is_key_connected = should_show_key_icon_for_model(&choice.llm, None, app);
     let uses_external_inference = is_key_connected;
     TuiModelMenuRow {
         is_selectable: choice.is_selectable(),

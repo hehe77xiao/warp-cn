@@ -33,9 +33,7 @@ use crate::ai::ambient_agents::task::normalize_orchestrator_agent_name;
 use crate::ai::blocklist::BlocklistAIHistoryEvent;
 use crate::ai::blocklist::agent_view::{AgentViewControllerEvent, AgentViewEntryOrigin};
 use crate::ai::blocklist::orchestration_event_streamer::OrchestrationEventStreamer;
-use crate::ai::blocklist::{
-    BlocklistAIHistoryModel, StartAgentRequest,
-};
+use crate::ai::blocklist::{BlocklistAIHistoryModel, StartAgentRequest};
 #[cfg(not(target_family = "wasm"))]
 use crate::ai::blocklist::{
     apply_child_agent_model_override, finish_local_oz_child_conversation,
@@ -71,7 +69,6 @@ use crate::view_components::ToastFlavor;
 use crate::workspace::sync_inputs::SyncedInputState;
 use crate::workspace::{PaneViewLocator, WorkspaceRegistry};
 #[cfg(not(target_family = "wasm"))]
-use crate::workspaces::user_workspaces::TeamContextForOperation;
 #[cfg(not(target_family = "wasm"))]
 use crate::{
     pane_group::child_agent::{
@@ -1498,21 +1495,13 @@ fn dispatch_start_agent_conversation(
     request: StartAgentRequest,
     ctx: &mut ViewContext<PaneGroup>,
 ) {
-    let team_context = TeamContextForOperation::teamless();
     match request.execution_mode.clone() {
         #[cfg(not(target_family = "wasm"))]
         StartAgentExecutionMode::Local {
             harness_type: None,
             model_id,
         } => {
-            launch_local_no_harness_child(
-                group,
-                parent_pane_id,
-                request,
-                model_id,
-                team_context,
-                ctx,
-            );
+            launch_local_no_harness_child(group, parent_pane_id, request, model_id, ctx);
         }
         #[cfg(not(target_family = "wasm"))]
         StartAgentExecutionMode::Local {
@@ -1526,7 +1515,6 @@ fn dispatch_start_agent_conversation(
                 request,
                 harness_type,
                 model_id,
-                team_context,
                 ctx,
             );
         }
@@ -1606,7 +1594,6 @@ fn launch_local_no_harness_child(
     parent_pane_id: PaneId,
     request: StartAgentRequest,
     model_id: Option<String>,
-    team_context: TeamContextForOperation,
     ctx: &mut ViewContext<PaneGroup>,
 ) {
     let request_id = request.id;
@@ -1645,7 +1632,6 @@ fn launch_local_no_harness_child(
                     }),
                     is_shared_session_creator,
                 },
-                &team_context,
                 ctx,
             ) {
                 Some(HiddenChildAgentConversation {
@@ -1654,12 +1640,7 @@ fn launch_local_no_harness_child(
                     conversation_id,
                     ..
                 }) => {
-                    apply_child_agent_model_override(
-                        &team_context,
-                        terminal_view_id,
-                        model_id.as_deref(),
-                        ctx,
-                    );
+                    apply_child_agent_model_override(terminal_view_id, model_id.as_deref(), ctx);
                     finish_local_oz_child_conversation(
                         conversation_id,
                         terminal_view_id,
@@ -1733,7 +1714,6 @@ fn launch_local_harness_child(
     request: StartAgentRequest,
     harness_type: String,
     model_id: Option<String>,
-    team_context: TeamContextForOperation,
     ctx: &mut ViewContext<PaneGroup>,
 ) {
     let startup_directory = group.startup_path_for_new_session(Some(terminal_pane_id), ctx);
@@ -1794,7 +1774,6 @@ fn launch_local_harness_child(
                         task_context: None,
                         is_shared_session_creator,
                     },
-                    &team_context,
                     ctx,
                 ) {
                     Some(HiddenChildAgentConversation {
@@ -1804,7 +1783,6 @@ fn launch_local_harness_child(
                         ..
                     }) => {
                         apply_child_agent_model_override(
-                            &team_context,
                             terminal_view_id,
                             model_id.as_deref(),
                             ctx,

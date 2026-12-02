@@ -25,7 +25,6 @@ use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
 use crate::ai::blocklist::history_model::BlocklistAIHistoryModel;
 use crate::ai::blocklist::local_agent_task_sync_model::LocalAgentTaskSyncModel;
 use crate::server::server_api::ServerApiProvider;
-use crate::workspaces::user_workspaces::ResolvedTeamScope;
 
 /// Resolution of the local conversation a shared-session-injected prompt should target. See
 /// [`BlocklistAIController::resolve_shared_session_prompt_target`].
@@ -223,7 +222,6 @@ impl BlocklistAIController {
         });
 
         // Eagerly create an exchange for this request (with empty inputs) and initialize output.
-        let scope = ResolvedTeamScope::from_scope(&self.team_context(ctx));
         history.update(ctx, |history_model, ctx| {
             let _ = history_model.update_conversation_for_new_request_input(
                 RequestInput::for_task(
@@ -233,7 +231,6 @@ impl BlocklistAIController {
                     self.get_current_response_initiator(),
                     conversation_id,
                     self.terminal_surface_id,
-                    &scope,
                     ctx,
                 ),
                 stream_id.clone(),

@@ -6,9 +6,7 @@ use crate::ai::agent_conversations_model::{
     AgentConversationsModelEvent, AgentManagementFilters, ArtifactFilter, ConversationUpdateKind,
     CreatedOnFilter, CreatorFilter, OwnerFilter, SourceFilter, StatusFilter,
 };
-use crate::workspaces::user_workspaces::{
-    TeamContextResolver,
-};
+use crate::workspaces::user_workspaces::TeamContextResolver;
 
 pub struct ConversationListViewModelEvent;
 
@@ -31,10 +29,7 @@ impl Entity for ConversationListViewModel {
 }
 
 impl ConversationListViewModel {
-    pub fn new(
-        team_context_resolver: TeamContextResolver,
-        ctx: &mut ModelContext<Self>,
-    ) -> Self {
+    pub fn new(team_context_resolver: TeamContextResolver, ctx: &mut ModelContext<Self>) -> Self {
         let conversations_model = AgentConversationsModel::handle(ctx);
 
         ctx.subscribe_to_model(&conversations_model, |me, _, event, ctx| {

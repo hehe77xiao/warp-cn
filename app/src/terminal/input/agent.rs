@@ -1,4 +1,3 @@
-use crate::workspaces::user_workspaces::TeamContext;
 use warp_cli::agent::Harness;
 use warp_core::settings::Setting;
 use warp_core::ui::theme::color::internal_colors;
@@ -32,6 +31,7 @@ use crate::settings::InputModeSettings;
 use crate::terminal::settings::TerminalSettings;
 use crate::terminal::view::TerminalAction;
 use crate::terminal::view::ambient_agent::HostSelector;
+use crate::workspaces::user_workspaces::TeamContext;
 
 pub(super) const CLOUD_MODE_V2_MAX_WIDTH: f32 = 720.;
 

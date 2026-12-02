@@ -17,41 +17,17 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use warp::tui_export::{
-    AIConversation,
-    AIConversationId,
-    AgentRunDisplayStatus,
-    AmbientAgentTaskId,
-    BlocklistAIHistoryEvent,
-    BlocklistAIHistoryModel,
-    CloudAgentStartupIssue,
-    CloudConversationData,
-    ConversationStatus,
-    Harness,
-    LoadedSubtreeRollup,
-    OrchestrationEventStreamer,
-    OrchestrationEventStreamerEvent,
-    PreparedRemoteChildLaunch,
-    RemoteChildLaunchConfig,
-    RenderableAIError,
-    ServerApiProvider,
-    StartAgentExecutionMode,
-    StartAgentRequest,
-    TeamContextForOperation,
-    aggregated_orchestrator_status,
-    apply_child_agent_model_override,
-    child_conversations_in_pill_order,
-    classify_cloud_agent_startup_error,
-    descendant_conversation_ids_in_spawn_order,
-    descendant_conversations_in_pill_order,
-    finish_local_oz_child_conversation,
-    inherit_child_agent_settings,
-    loaded_subtree_rollup,
-    orchestration_root_conversation_id,
-    oz_run_url,
-    prepare_local_oz_child_launch,
-    prepare_remote_child_launch,
-    register_agent_event_consumer,
-    unregister_agent_event_consumer,
+    AIConversation, AIConversationId, AgentRunDisplayStatus, AmbientAgentTaskId,
+    BlocklistAIHistoryEvent, BlocklistAIHistoryModel, CloudAgentStartupIssue,
+    CloudConversationData, ConversationStatus, Harness, LoadedSubtreeRollup,
+    OrchestrationEventStreamer, OrchestrationEventStreamerEvent, PreparedRemoteChildLaunch,
+    RemoteChildLaunchConfig, RenderableAIError, ServerApiProvider, StartAgentExecutionMode,
+    StartAgentRequest, aggregated_orchestrator_status, apply_child_agent_model_override,
+    child_conversations_in_pill_order, classify_cloud_agent_startup_error,
+    descendant_conversation_ids_in_spawn_order, descendant_conversations_in_pill_order,
+    finish_local_oz_child_conversation, inherit_child_agent_settings, loaded_subtree_rollup,
+    orchestration_root_conversation_id, oz_run_url, prepare_local_oz_child_launch,
+    prepare_remote_child_launch, register_agent_event_consumer, unregister_agent_event_consumer,
 };
 use warp_core::features::FeatureFlag;
 use warpui::SingletonEntity;
@@ -818,7 +794,6 @@ impl TuiOrchestrationModel {
     pub(crate) fn register_local_oz_child_session(
         &mut self,
         child: MaterializedLocalOzChildSession,
-        team_scope: &TeamContextForOperation,
         ctx: &mut ModelContext<Self>,
     ) {
         let MaterializedLocalOzChildSession {
@@ -832,8 +807,8 @@ impl TuiOrchestrationModel {
         } = child;
         let child_surface_id = session_id.surface_id();
         let parent_surface_id = parent_session_id.surface_id();
-        inherit_child_agent_settings(team_scope, parent_surface_id, child_surface_id, ctx);
-        apply_child_agent_model_override(team_scope, child_surface_id, model_id.as_deref(), ctx);
+        inherit_child_agent_settings(parent_surface_id, child_surface_id, ctx);
+        apply_child_agent_model_override(child_surface_id, model_id.as_deref(), ctx);
 
         let conversation_id = BlocklistAIHistoryModel::handle(ctx).update(ctx, |history, ctx| {
             let conversation_id = history.start_new_child_conversation(

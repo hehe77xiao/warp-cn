@@ -1010,11 +1010,7 @@ fn test_local_to_cloud_handoff_session_join_keeps_details_panel_hidden() {
                 .clone();
             ambient_agent_view_model.update(ctx, |model, ctx| {
                 let (cancel, _) = oneshot::channel();
-                model.begin_local_to_cloud_handoff(
-                    handoff_request_for_test(),
-                    cancel,
-                    ctx,
-                );
+                model.begin_local_to_cloud_handoff(handoff_request_for_test(), cancel, ctx);
             });
 
             view.on_session_share_joined(

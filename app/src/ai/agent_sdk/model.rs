@@ -9,7 +9,6 @@ use warpui::{AppContext, ModelContext, SingletonEntity};
 
 use crate::ai::agent_sdk::output::{self, TableFormat};
 use crate::ai::llms::LLMPreferences;
-use crate::workspaces::user_workspaces::HeadlessTeamScope;
 
 /// Handle model-related CLI commands.
 pub fn run(
@@ -49,11 +48,9 @@ impl ModelCommandRunner {
                 );
                 return;
             }
-            let team_scope = HeadlessTeamScope::Personal;
-
             let llm_prefs = LLMPreferences::as_ref(ctx);
             let mut ids = BTreeSet::new();
-            for info in llm_prefs.get_base_llm_choices_for_agent_mode(&team_scope, ctx) {
+            for info in llm_prefs.get_base_llm_choices_for_agent_mode(ctx) {
                 ids.insert(info.id.to_string());
             }
 

@@ -543,12 +543,12 @@ pub fn prepare_handoff(
     let scope = controller.as_ref(ctx).team_context(ctx);
     let preferences = LLMPreferences::as_ref(ctx);
     let active_model_id = &preferences
-        .get_active_base_model(&scope, ctx, Some(terminal_surface_id))
+        .get_active_base_model(ctx, Some(terminal_surface_id))
         .id;
     let model_id = preferences.cloud_runnable_oz_model_id_or_fallback(active_model_id);
     let model_is_cloud_runnable =
         preferences.is_cloud_runnable_oz_model_id(&LLMId::from(model_id.as_str()));
-    let computer_use_enabled = resolve_cloud_agent_computer_use_state(&scope, ctx).enabled;
+    let computer_use_enabled = resolve_cloud_agent_computer_use_state(ctx).enabled;
     let config = AgentConfigSnapshot {
         environment_id: environment_id.map(|id| id.to_string()),
         model_id: Some(model_id.clone()),
@@ -797,9 +797,7 @@ async fn execute_validated_handoff(
         settled.forked_conversation_id,
         settled.initial_snapshot_token,
     );
-    let response = ai_client
-        .spawn_agent(request.clone())
-        .await;
+    let response = ai_client.spawn_agent(request.clone()).await;
     if cancellation
         .as_mut()
         .is_some_and(handoff_cancellation_requested)

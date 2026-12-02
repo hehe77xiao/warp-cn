@@ -1,5 +1,4 @@
 use std::path::PathBuf;
-use crate::workspaces::user_workspaces::TeamContext;
 
 use uuid::Uuid;
 use warp_core::features::FeatureFlag;
@@ -9,16 +8,10 @@ use warpui::elements::{
 };
 use warpui::fonts::{Properties, Weight};
 use warpui::{
-    AppContext,
-    Element,
-    Entity,
-    SingletonEntity,
-    TypedActionView,
-    View,
-    ViewContext,
-    ViewHandle,
+    AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
 
+use crate::TemplatableMCPServerManager;
 use crate::ai::blocklist::BlocklistAIPermissions;
 use crate::ai::execution_profiles::profiles::{
     AIExecutionProfilesModel, AIExecutionProfilesModelEvent,
@@ -33,7 +26,7 @@ use crate::cloud_object::model::generic_string_model::StringModel;
 use crate::settings::AISettings;
 use crate::ui_components::icons::Icon;
 use crate::view_components::action_button::{ActionButton, ButtonSize, SecondaryTheme};
-use crate::TemplatableMCPServerManager;
+use crate::workspaces::user_workspaces::TeamContext;
 
 #[derive(Debug, Clone)]
 pub enum ExecutionProfileViewAction {
@@ -117,7 +110,7 @@ impl View for ExecutionProfileView {
             .map(|info| info.display_name.clone())
             .unwrap_or_else(|| {
                 llm_preferences
-                    .get_default_base_model(&scope, app)
+                    .get_default_base_model(app)
                     .display_name
                     .clone()
             });
@@ -129,7 +122,7 @@ impl View for ExecutionProfileView {
             .map(|info| info.display_name.clone())
             .unwrap_or_else(|| {
                 llm_preferences
-                    .get_default_cli_agent_model(&scope, app)
+                    .get_default_cli_agent_model(app)
                     .display_name
                     .clone()
             });
@@ -141,7 +134,7 @@ impl View for ExecutionProfileView {
             .map(|info| info.display_name.clone())
             .unwrap_or_else(|| {
                 llm_preferences
-                    .get_default_computer_use_model(&scope, app)
+                    .get_default_computer_use_model(app)
                     .display_name
                     .clone()
             });

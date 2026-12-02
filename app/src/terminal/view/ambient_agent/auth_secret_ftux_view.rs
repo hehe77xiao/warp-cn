@@ -6,9 +6,9 @@ use warp_editor::editor::NavigationKey;
 use warp_managed_secrets::client::SecretOwner;
 use warpui::elements::{
     Border, ChildAnchor, ChildView, Clipped, ConstrainedBox, Container, CornerRadius,
-    CrossAxisAlignment, Empty, Expanded, Flex, Hoverable, MainAxisSize,
-    MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement as _, ParentOffsetBounds,
-    Radius, Stack, Text, Wrap,
+    CrossAxisAlignment, Empty, Expanded, Flex, Hoverable, MainAxisSize, MouseStateHandle,
+    OffsetPositioning, ParentAnchor, ParentElement as _, ParentOffsetBounds, Radius, Stack, Text,
+    Wrap,
 };
 use warpui::fonts::{Properties, Weight};
 use warpui::{
@@ -32,7 +32,9 @@ use crate::terminal::view::ambient_agent::auth_secret_ftux_dropdown::{
 use crate::ui_components::icons::Icon as UiIcon;
 use crate::view_components::DismissibleToast;
 use crate::workspace::ToastStack;
-use crate::workspaces::user_workspaces::{TeamContextForOperation, UserWorkspaces, UserWorkspacesEvent};
+use crate::workspaces::user_workspaces::{
+    TeamContextForOperation, UserWorkspaces, UserWorkspacesEvent,
+};
 
 const DESCRIPTION_FONT_SIZE: f32 = 14.;
 
@@ -55,7 +57,6 @@ const CORNER_RADIUS: f32 = 4.;
 const FIELD_EDITOR_MIN_HEIGHT: f32 = 32.;
 
 const TYPE_DESCRIPTION_FONT_SIZE: f32 = 12.;
-
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum AuthSecretFtuxAction {
@@ -684,7 +685,7 @@ impl AuthSecretFtuxView {
     fn clear_creation_state(&mut self, ctx: &mut ViewContext<Self>) {
         if self.creation_state.is_some() {
             self.creation_state = None;
-                self.clear_all_editor_buffers(ctx);
+            self.clear_all_editor_buffers(ctx);
             self.field_editors.clear();
             self.ftux_dropdown.update(ctx, |dropdown, ctx| {
                 dropdown.set_display_label(None, ctx);

@@ -208,14 +208,10 @@ async fn load_tasks_for_output(
     json_output: &JsonOutput,
 ) -> anyhow::Result<ListTasksOutput> {
     if matches!(output_format, OutputFormat::Json) || json_output.force_json_output() {
-        let response = ai_client
-            .list_agent_runs_raw(limit, filter)
-            .await?;
+        let response = ai_client.list_agent_runs_raw(limit, filter).await?;
         Ok(ListTasksOutput::Raw(response))
     } else {
-        let tasks = ai_client
-            .list_ambient_agent_tasks(limit, filter)
-            .await?;
+        let tasks = ai_client.list_ambient_agent_tasks(limit, filter).await?;
         Ok(ListTasksOutput::Tasks(tasks))
     }
 }
@@ -511,11 +507,7 @@ impl AmbientAgentRunner {
                     .model_id
                     .as_deref()
                     .map(|model_id| {
-                        super::common::validate_agent_mode_base_model_id_for_scope(
-                            model_id,
-                            &team_scope,
-                            ctx,
-                        )
+                        super::common::validate_agent_mode_base_model_id(model_id, ctx)
                     })
                     .transpose()
                 {

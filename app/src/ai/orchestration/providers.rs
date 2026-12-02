@@ -32,7 +32,7 @@ pub(crate) fn get_base_model_choices<'a>(
     is_local: bool,
 ) -> impl Iterator<Item = &'a LLMInfo> {
     llm_prefs
-        .get_base_llm_choices_for_agent_mode_for_team_uid(None, app)
+        .get_base_llm_choices_for_agent_mode(app)
         .filter(move |llm| is_local || llm_prefs.custom_llm_info_for_id(&llm.id).is_none())
 }
 
@@ -76,7 +76,7 @@ pub fn first_filtered_model_id(harness_type: &str, ctx: &AppContext) -> Option<S
         Some(Harness::Oz) | None => {
             let llm_prefs = LLMPreferences::as_ref(ctx);
             llm_prefs
-                .get_base_llm_choices_for_agent_mode_for_team_uid(None, ctx)
+                .get_base_llm_choices_for_agent_mode(ctx)
                 .next()
                 .map(|llm| llm.id.to_string())
         }

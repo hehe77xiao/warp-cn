@@ -43,16 +43,8 @@ use warpui::ui_components::button::ButtonVariant;
 use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::ui_components::switch::{SwitchStateHandle, TooltipConfig};
 use warpui::{
-    Action,
-    AppContext,
-    Element,
-    Entity,
-    SingletonEntity,
-    TypedActionView,
-    View,
-    ViewContext,
-    ViewHandle,
-    id,
+    Action, AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext,
+    ViewHandle, id,
 };
 
 use super::ai_shared::{
@@ -107,7 +99,7 @@ use crate::settings::{
     OrchestrationMessageDisplayMode, PromptSubmissionMode,
     ShouldRenderUseAgentToolbarForUserCommands, ShouldShowOzUpdatesInZeroState, ShowAgentTips,
     ShowConversationHistory, ShowHintText, ThinkingDisplayMode, VOICE_INPUT_LANGUAGES,
-    VoiceInputEnabled, VoiceInputLanguage, VoiceInputToggleKey,
+    VoiceInputEnabled, VoiceInputToggleKey,
 };
 use crate::ui_components::blended_colors;
 use crate::ui_components::icons::Icon;
@@ -116,7 +108,7 @@ use crate::view_components::action_button::{
     ActionButton, ButtonSize, DangerSecondaryTheme, SecondaryTheme,
 };
 use crate::view_components::{Dropdown, DropdownItem, FilterableDropdown};
-use crate::workspaces::user_workspaces::{ResolvedTeamScope, TeamContext, UserWorkspacesEvent};
+use crate::workspaces::user_workspaces::UserWorkspacesEvent;
 use crate::workspaces::workspace::AdminEnablementSetting;
 use crate::{TelemetryEvent, UserWorkspaces, send_telemetry_from_ctx};
 
@@ -1311,11 +1303,9 @@ impl WarpAgentPageView {
     /// one of their custom-endpoint models. `auto` models report `false` since
     /// they always consume Warp credits.
     fn active_base_model_is_byo_covered(ctx: &ViewContext<Self>) -> bool {
-        let scope =
-            ResolvedTeamScope::from_scope(&TeamContext::teamless());
         let (active_id, active_provider) = {
             let prefs = LLMPreferences::as_ref(ctx);
-            let active = prefs.get_active_base_model(&scope, ctx, None);
+            let active = prefs.get_active_base_model(ctx, None);
             (active.id.clone(), active.provider)
         };
         if LLMPreferences::as_ref(ctx)
@@ -1330,10 +1320,8 @@ impl WarpAgentPageView {
     /// The display name of the user's current default Agent Mode model, used in
     /// the prompt copy (e.g. "auto (cost-efficient)").
     fn active_base_model_display_name(ctx: &ViewContext<Self>) -> String {
-        let scope =
-            ResolvedTeamScope::from_scope(&TeamContext::teamless());
         LLMPreferences::as_ref(ctx)
-            .get_active_base_model(&scope, ctx, None)
+            .get_active_base_model(ctx, None)
             .display_name
             .clone()
     }
@@ -1392,10 +1380,8 @@ impl WarpAgentPageView {
         if !Self::should_offer_default_model_switch(ctx) {
             return;
         }
-        let scope =
-            ResolvedTeamScope::from_scope(&TeamContext::teamless());
         let choices: Vec<(LLMId, String)> = LLMPreferences::as_ref(ctx)
-            .get_base_llm_choices_for_agent_mode(&scope, ctx)
+            .get_base_llm_choices_for_agent_mode(ctx)
             .filter(|llm| llm.provider == provider)
             .map(|llm| (llm.id.clone(), llm.menu_display_name()))
             .collect();
@@ -1511,7 +1497,6 @@ impl WarpAgentPageView {
         if !AISettings::as_ref(ctx).is_any_ai_enabled(ctx) {
             return false;
         }
-        let team_scope = TeamContext::teamless();
         policy::is_byo_endpoint_enabled(ctx) && policy::are_member_byo_endpoints_allowed()
     }
 
@@ -2329,9 +2314,8 @@ impl WarpAgentPageView {
         categories.push(Category::with_header(
             CategoryHeader::new("Custom Inference").with_trailing_element(
                 move |view: &Self, _appearance, app| {
-                    let team_scope = TeamContext::teamless();
                     let shows_custom_inference =
-                        CustomInferenceVisibility::compute(&team_scope, app).show_custom_inference;
+                        CustomInferenceVisibility::compute(app).show_custom_inference;
                     if shows_custom_inference {
                         view.custom_inference_add_button.as_ref(app).render(app)
                     } else {
@@ -3421,9 +3405,7 @@ fn refresh_command_prediction_model_menu(
         }
     }
 
-    let scope =
-        ResolvedTeamScope::from_scope(&TeamContext::teamless());
-    for llm in LLMPreferences::as_ref(ctx).get_base_llm_choices_for_agent_mode(&scope, ctx) {
+    for llm in LLMPreferences::as_ref(ctx).get_base_llm_choices_for_agent_mode(ctx) {
         if !ids.insert(llm.id.as_str().to_owned()) {
             continue;
         }
@@ -4520,8 +4502,6 @@ impl SettingsWidget for ConversationLayoutPreferenceWidget {
         appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
-        use crate::util::file::external_editor::settings::OpenConversationLayoutPreference;
-
         let is_any_ai_enabled = AISettings::as_ref(app).is_any_ai_enabled(app);
         render_dropdown_item(
             appearance,
@@ -4686,10 +4666,7 @@ impl SettingsWidget for CloudAgentComputerUseWidget {
         let CloudAgentComputerUseState {
             enabled: is_checked,
             is_forced_by_org,
-        } = {
-            let scope = TeamContext::teamless();
-            resolve_cloud_agent_computer_use_state(&scope, app)
-        };
+        } = { resolve_cloud_agent_computer_use_state(app) };
 
         // Toggle is disabled if forced by org settings OR if AI is globally disabled
         let is_disabled = is_forced_by_org || !is_any_ai_enabled;
@@ -5093,9 +5070,8 @@ impl ApiKeysWidget {
                                 },
                             );
                             // Pull a fresh model catalog from the new provider.
-                            let scope = ResolvedTeamScope::from_uid(None);
                             LLMPreferences::handle(ctx).update(ctx, |p, inner| {
-                                p.refresh_available_models(&scope, inner);
+                                p.refresh_available_models(inner);
                             });
                         }
                     }
@@ -5365,8 +5341,7 @@ impl ApiKeysWidget {
 
     /// The section's visibility for the team this page's window is on.
     fn visibility(&self, app: &AppContext) -> CustomInferenceVisibility {
-        let team_scope = TeamContext::teamless();
-        CustomInferenceVisibility::compute(&team_scope, app)
+        CustomInferenceVisibility::compute(app)
     }
 
     fn render_team_key_info_icon(
@@ -5971,7 +5946,7 @@ struct CustomInferenceVisibility {
 
 impl CustomInferenceVisibility {
     /// Resolves the section's visibility for `team_scope`'s team.
-    fn compute(team_scope: &TeamContext<'_>, app: &AppContext) -> Self {
+    fn compute(app: &AppContext) -> Self {
         let is_any_ai_enabled = AISettings::as_ref(app).is_any_ai_enabled(app);
         let is_byo_enabled = policy::is_byo_api_key_enabled(app);
         let is_custom_inference_enabled = policy::is_byo_endpoint_enabled(app);
@@ -6371,11 +6346,8 @@ fn make_base_url_editor(
             });
             // Endpoint changed → re-fetch the catalog from the new host so
             // the model picker reflects what's actually available there.
-            let scope = ResolvedTeamScope::from_scope(
-                &TeamContext::teamless(),
-            );
             LLMPreferences::handle(ctx).update(ctx, |p, inner| {
-                p.refresh_available_models(&scope, inner);
+                p.refresh_available_models(inner);
             });
         }
     });

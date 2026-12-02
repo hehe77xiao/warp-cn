@@ -506,7 +506,7 @@ use crate::workspace::view::orchestration_launch_modal::{
 };
 use crate::workspace::view::right_panel::{RightPanelEvent, RightPanelView};
 use crate::workspace::{ForkFromExchange, ForkedConversationDestination};
-use crate::workspaces::user_workspaces::{ResolvedTeamScope, TeamContext, TeamContextForOperation, UserWorkspaces};
+use crate::workspaces::user_workspaces::{TeamContextForOperation, UserWorkspaces};
 use crate::workspaces::workspace::AdminEnablementSetting;
 use crate::{
     AgentNotificationsModel, BlocklistAIHistoryModel, GlobalResourceHandles, TelemetryEvent,
@@ -8597,8 +8597,7 @@ impl Workspace {
         self.current_workspace_state.is_agent_management_view_open = is_open;
         let window_id = self.window_id;
         let view_id = self.agent_management_view.id();
-        let team_context_resolver =
-            UserWorkspaces::teamless_context_resolver();
+        let team_context_resolver = UserWorkspaces::teamless_context_resolver();
         AgentConversationsModel::handle(ctx).update(ctx, move |model, ctx| {
             if is_open {
                 model.register_view_open(window_id, view_id, team_context_resolver, ctx);
@@ -14847,12 +14846,8 @@ impl Workspace {
             ctx,
         );
         let handoff_terminal_view_id = model_handle.as_ref(ctx).terminal_view_id();
-        let scope = ResolvedTeamScope::from_scope(
-            &TeamContext::teamless(),
-        );
         LLMPreferences::handle(ctx).update(ctx, |preferences, ctx| {
             preferences.update_preferred_agent_mode_llm(
-                &scope,
                 &HandoffLLMId::from(presentation.model_id.as_str()),
                 handoff_terminal_view_id,
                 ctx,
@@ -17597,9 +17592,8 @@ impl Workspace {
                     return;
                 };
 
-                let scope = ResolvedTeamScope::from_uid(None);
                 let Some(codex_model_id) = LLMPreferences::as_ref(ctx)
-                    .get_preferred_codex_model(&scope, ctx)
+                    .get_preferred_codex_model(ctx)
                     .map(|info| info.id.clone())
                 else {
                     report_error!("No preferred codex model found");

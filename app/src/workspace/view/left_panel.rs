@@ -1174,8 +1174,7 @@ impl LeftPanelView {
             && self.active_view_availability(ctx) == ToolPanelAvailability::Available;
         let window_id = ctx.window_id();
         let view_id = self.conversation_list_view.id();
-        let team_context_resolver =
-            UserWorkspaces::teamless_context_resolver();
+        let team_context_resolver = UserWorkspaces::teamless_context_resolver();
         AgentConversationsModel::handle(ctx).update(ctx, move |model, ctx| {
             if is_now_open && is_available {
                 model.register_view_open(window_id, view_id, team_context_resolver, ctx);

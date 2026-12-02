@@ -43,9 +43,7 @@ impl TrialCredits {
     fn banner_text(self) -> String {
         match self.credits {
             1 => "You have 1 free credit to use on Oz cloud agents.".to_string(),
-            credits => format!(
-                "You have {credits} free credits to use on Oz cloud agents.",
-            ),
+            credits => format!("You have {credits} free credits to use on Oz cloud agents.",),
         }
     }
 }

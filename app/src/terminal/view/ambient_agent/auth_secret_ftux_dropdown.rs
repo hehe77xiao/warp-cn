@@ -9,14 +9,7 @@ use warpui::elements::{
     ParentAnchor, ParentElement as _, ParentOffsetBounds, Radius, Stack, Text,
 };
 use warpui::{
-    AppContext,
-    Element,
-    Entity,
-    SingletonEntity,
-    TypedActionView,
-    View,
-    ViewContext,
-    ViewHandle,
+    AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
 
 use crate::ai::auth_secret_types::auth_secret_types_for_harness;
@@ -29,7 +22,9 @@ use crate::editor::{
 };
 use crate::menu::{Event as MenuEvent, Menu, MenuItem, MenuItemFields, MenuVariant};
 use crate::ui_components::icons::Icon;
-use crate::workspaces::user_workspaces::{TeamContext, TeamContextForOperation, UserWorkspaces, UserWorkspacesEvent};
+use crate::workspaces::user_workspaces::{
+    TeamContext, TeamContextForOperation, UserWorkspaces, UserWorkspacesEvent,
+};
 
 const MENU_WIDTH: f32 = 720.;
 

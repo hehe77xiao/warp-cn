@@ -9,21 +9,10 @@ use std::path::PathBuf;
 
 use pathfinder_geometry::vector::Vector2F;
 use warp::tui_export::{
-    TeamContextForOperation,
-    AIConversation,
-    AIConversationAutoexecuteMode,
-    AIConversationId,
-    AmbientAgentTaskId,
-    BannerState,
-    BlocklistAIHistoryModel,
-    GlobalResourceHandlesProvider,
-    IsSharedSessionCreator,
-    LocalTtyTerminalManager,
-    PersistenceWriter,
-    ServerConversationToken,
-    TerminalManagerTrait,
-    TerminalSurfaceResult,
-    oz_run_url,
+    AIConversation, AIConversationAutoexecuteMode, AIConversationId, AmbientAgentTaskId,
+    BannerState, BlocklistAIHistoryModel, GlobalResourceHandlesProvider, IsSharedSessionCreator,
+    LocalTtyTerminalManager, PersistenceWriter, ServerConversationToken, TerminalManagerTrait,
+    TerminalSurfaceResult, oz_run_url,
 };
 use warpui::SingletonEntity;
 use warpui_core::runtime::TuiDriverHandle;
@@ -449,7 +438,6 @@ impl TuiSessions {
                     .expect("the dispatching parent session must remain registered")
                     .view()
                     .window_id(ctx);
-                let team_context = TeamContextForOperation::teamless();
                 let (session_id, session_view) = Self::create_local_terminal_session(
                     &sessions,
                     window_id,
@@ -469,7 +457,6 @@ impl TuiSessions {
                             task_id: *task_id,
                             conversation_name: conversation_name.clone(),
                         },
-                        &team_context,
                         ctx,
                     );
                 });

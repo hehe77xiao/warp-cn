@@ -17,13 +17,12 @@ use super::agent::conversation::AIConversation;
 use super::custom_model_routers::{self, CustomModelRouter, ModelConfigError};
 use super::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::auth::AuthStateProvider;
-use crate::server::ids::ServerId;
 use crate::server::server_api::ServerApiProvider;
 use crate::user_config::{WarpConfig, WarpConfigUpdateEvent};
 use crate::workspaces::update_manager::TeamUpdateManager;
 #[cfg(feature = "agent_mode_evals")]
 use crate::workspaces::user_workspaces::ResolvedTeamScope;
-use crate::workspaces::user_workspaces::{TeamScope, UserWorkspaces, UserWorkspacesEvent};
+use crate::workspaces::user_workspaces::{UserWorkspaces, UserWorkspacesEvent};
 
 /// Checks if a user's' API key is being used for the given provider.
 /// Returns `true` if BYO API key is enabled and a key exists for the provider.
@@ -127,7 +126,6 @@ impl ByoKeySource {
 pub fn first_party_key_source_for_provider(
     provider: &LLMProvider,
     conversation: Option<&AIConversation>,
-    scope: &dyn TeamScope,
     app: &AppContext,
 ) -> Option<ByoKeySource> {
     let workspaces = UserWorkspaces::as_ref(app);
@@ -152,7 +150,6 @@ pub fn first_party_key_source_for_provider(
 pub fn byo_key_source_for_model(
     llm: &LLMInfo,
     conversation: Option<&AIConversation>,
-    scope: &dyn TeamScope,
     app: &AppContext,
 ) -> Option<ByoKeySource> {
     let workspaces = UserWorkspaces::as_ref(app);
@@ -162,16 +159,15 @@ pub fn byo_key_source_for_model(
     if is_custom_endpoint && crate::plan::policy::are_member_byo_endpoints_allowed() {
         return Some(ByoKeySource::UserProvided);
     }
-    first_party_key_source_for_provider(&llm.provider, conversation, scope, app)
+    first_party_key_source_for_provider(&llm.provider, conversation, app)
 }
 
 pub fn should_show_key_icon_for_model(
     llm: &LLMInfo,
     conversation: Option<&AIConversation>,
-    scope: &dyn TeamScope,
     app: &AppContext,
 ) -> bool {
-    byo_key_source_for_model(llm, conversation, scope, app).is_some()
+    byo_key_source_for_model(llm, conversation, app).is_some()
 }
 
 /// Whether requests for `llm` in `conversation` are billed to the user's connected ChatGPT
@@ -179,30 +175,9 @@ pub fn should_show_key_icon_for_model(
 pub fn is_using_chatgpt_subscription_for_model(
     llm: &LLMInfo,
     conversation: Option<&AIConversation>,
-    scope: &dyn TeamScope,
     app: &AppContext,
 ) -> bool {
-    byo_key_source_for_model(llm, conversation, scope, app)
-        == Some(ByoKeySource::ChatGPTSubscription)
-}
-
-/// Whether `scope`'s team lets this member reach `llm` at all.
-///
-/// Only a member's *own* custom endpoints can be withheld this way. Everything else, including
-/// a team-managed endpoint, arrives in the workspace's server-provided catalog rather than in
-/// `custom_llms`, and no team narrows that catalog today.
-///
-/// Applied where a member picks or names a model, not inside the catalog. The catalog also
-/// answers team-neutral questions -- resolving a stored id, reconciling a stored preference --
-/// and those must not turn on the team a member happens to be in.
-pub fn is_model_allowed_for_scope(
-    prefs: &LLMPreferences,
-    llm: &LLMInfo,
-    scope: &dyn TeamScope,
-    app: &AppContext,
-) -> bool {
-    prefs.custom_llm_info_for_id(&llm.id).is_none()
-        || crate::plan::policy::are_member_byo_endpoints_allowed()
+    byo_key_source_for_model(llm, conversation, app) == Some(ByoKeySource::ChatGPTSubscription)
 }
 
 fn should_show_host_icon_for_model(
@@ -776,7 +751,7 @@ struct AvailableLLMsUpdate {
 /// use as well as the user's preferred LLM for Agent Mode.
 pub struct LLMPreferences {
     /// Whether the most recent authed agent-mode model-list fetch failed.
-    agent_mode_models_unavailable: HashMap<Option<ServerId>, bool>,
+    agent_mode_models_unavailable: bool,
     last_update: Option<AvailableLLMsUpdate>,
     // Stores model overrides for a given terminal view. User selections are
     // normalized against the GUI profile default, while explicit child-run
@@ -818,7 +793,7 @@ impl LLMPreferences {
             &ApiKeyManager::handle(ctx),
             |me, _, event: &ApiKeyManagerEvent, ctx| {
                 me.rebuild_custom_llms(ctx);
-                me.reconcile_disabled_model_preferences(None, ctx);
+                me.reconcile_disabled_model_preferences(ctx);
                 ctx.emit(LLMPreferencesEvent::UpdatedAvailableLLMs);
                 if matches!(event, ApiKeyManagerEvent::ChatGPTConnectionUpdated) {
                     me.refresh_models_if_chatgpt_subscription_changed(ctx);
@@ -841,7 +816,7 @@ impl LLMPreferences {
         let custom_llms = build_custom_llm_infos(ApiKeyManager::as_ref(ctx).custom_endpoints());
 
         let mut me = Self {
-            agent_mode_models_unavailable: HashMap::new(),
+            agent_mode_models_unavailable: false,
             last_update: None,
             base_llm_for_terminal_view,
             computer_use_llm_for_terminal_view: HashMap::new(),
@@ -867,19 +842,8 @@ impl LLMPreferences {
         me
     }
 
-    /// Returns the `LLMInfo` for the base LLM to be used for an Agent Mode request.
     pub fn get_active_base_model<'a>(
         &'a self,
-        scope: &(impl TeamScope + ?Sized),
-        app: &'a AppContext,
-        terminal_view_id: Option<EntityId>,
-    ) -> &'a LLMInfo {
-        self.get_preferred_base_model(scope, app, terminal_view_id)
-    }
-
-    pub fn get_active_base_model_for_team_uid<'a>(
-        &'a self,
-        team_uid: Option<ServerId>,
         app: &'a AppContext,
         terminal_view_id: Option<EntityId>,
     ) -> &'a LLMInfo {
@@ -902,41 +866,8 @@ impl LLMPreferences {
             .unwrap_or_else(|| self.fallback_llm_info(&models_by_feature.agent_mode, app))
     }
 
-    /// Returns `LLMInfo` for the currently selected LLM to be used for Agent Mode.
-    fn get_preferred_base_model<'a>(
-        &'a self,
-        scope: &(impl TeamScope + ?Sized),
-        app: &'a AppContext,
-        terminal_view_id: Option<EntityId>,
-    ) -> &'a LLMInfo {
-        let models_by_feature = &self.models_by_feature;
-        if let Some(terminal_view_id) = terminal_view_id {
-            let raw_override = self.base_llm_for_terminal_view.get(&terminal_view_id);
-            if let Some(llm_id) = raw_override
-                && let Some(llm_info) =
-                    self.usable_model_info_for_id(&models_by_feature.agent_mode, llm_id, app)
-            {
-                return llm_info;
-            }
-        }
-
-        self.get_active_profile_base_model(scope, app, terminal_view_id)
-    }
-
-    /// Returns the active execution profile's effective base model without applying a
-    /// terminal-view override.
     pub fn get_active_profile_base_model<'a>(
         &'a self,
-        scope: &(impl TeamScope + ?Sized),
-        app: &'a AppContext,
-        terminal_view_id: Option<EntityId>,
-    ) -> &'a LLMInfo {
-        self.get_active_profile_base_model_for_team_uid(scope.team_uid(), app, terminal_view_id)
-    }
-
-    pub fn get_active_profile_base_model_for_team_uid<'a>(
-        &'a self,
-        team_uid: Option<ServerId>,
         app: &'a AppContext,
         terminal_view_id: Option<EntityId>,
     ) -> &'a LLMInfo {
@@ -998,17 +929,15 @@ impl LLMPreferences {
 
     pub fn get_active_coding_model<'a>(
         &'a self,
-        scope: &(impl TeamScope + ?Sized),
         app: &'a AppContext,
         terminal_view_id: Option<EntityId>,
     ) -> &'a LLMInfo {
-        self.get_preferred_coding_model(scope, app, terminal_view_id)
+        self.get_preferred_coding_model(app, terminal_view_id)
     }
 
     /// Returns `LLMInfo` for user's preferred coding model.
     fn get_preferred_coding_model<'a>(
         &'a self,
-        scope: &(impl TeamScope + ?Sized),
         app: &'a AppContext,
         terminal_view_id: Option<EntityId>,
     ) -> &'a LLMInfo {
@@ -1041,18 +970,8 @@ impl LLMPreferences {
         Some(info)
     }
 
-    /// Returns the set of LLMs available for Agent Mode use.
-    pub fn get_base_llm_choices_for_agent_mode<'a, S: TeamScope + ?Sized>(
+    pub fn get_base_llm_choices_for_agent_mode<'a>(
         &'a self,
-        scope: &S,
-        app: &'a AppContext,
-    ) -> impl Iterator<Item = &'a LLMInfo> + use<'a, S> {
-        self.get_base_llm_choices_for_agent_mode_for_team_uid(scope.team_uid(), app)
-    }
-
-    pub fn get_base_llm_choices_for_agent_mode_for_team_uid<'a>(
-        &'a self,
-        team_uid: Option<ServerId>,
         app: &'a AppContext,
     ) -> impl Iterator<Item = &'a LLMInfo> + use<'a> {
         let routers_enabled = FeatureFlag::CustomModelRouters.is_enabled();
@@ -1080,11 +999,10 @@ impl LLMPreferences {
     }
 
     /// Returns the set of LLMs available for coding.
-    pub fn get_coding_llm_choices<'a, S: TeamScope + ?Sized>(
+    pub fn get_coding_llm_choices<'a>(
         &'a self,
-        scope: &S,
         app: &'a AppContext,
-    ) -> impl Iterator<Item = &'a LLMInfo> + use<'a, S> {
+    ) -> impl Iterator<Item = &'a LLMInfo> {
         // Don't show admin-disabled models in the dropdown
         let routers_enabled = FeatureFlag::CustomModelRouters.is_enabled();
         self.models_by_feature
@@ -1101,38 +1019,26 @@ impl LLMPreferences {
     }
 
     /// Returns the set of LLMs available for CLI agent.
-    pub fn get_cli_agent_llm_choices<'a, S: TeamScope + ?Sized>(
+    pub fn get_cli_agent_llm_choices<'a>(
         &'a self,
-        scope: &S,
         app: &'a AppContext,
-    ) -> impl Iterator<Item = &'a LLMInfo> + use<'a, S> {
+    ) -> impl Iterator<Item = &'a LLMInfo> {
         // Don't show admin-disabled models in the dropdown
-        self.get_cli_agent_available(scope.team_uid(), app)
+        self.get_cli_agent_available(app)
             .choices
             .iter()
             .filter(|llm| !matches!(llm.disable_reason, Some(DisableReason::AdminDisabled)))
             .chain(self.custom_llm_choices(app))
     }
 
-    /// Returns the `LLMInfo` for the CLI agent model.
     pub fn get_active_cli_agent_model<'a>(
         &'a self,
-        scope: &(impl TeamScope + ?Sized),
-        app: &'a AppContext,
-        terminal_view_id: Option<EntityId>,
-    ) -> &'a LLMInfo {
-        self.get_active_cli_agent_model_for_team_uid(scope.team_uid(), app, terminal_view_id)
-    }
-
-    pub fn get_active_cli_agent_model_for_team_uid<'a>(
-        &'a self,
-        team_uid: Option<ServerId>,
         app: &'a AppContext,
         terminal_view_id: Option<EntityId>,
     ) -> &'a LLMInfo {
         let profile = AIExecutionProfilesModel::as_ref(app).active_profile(terminal_view_id, app);
 
-        let available = self.get_cli_agent_available(team_uid, app);
+        let available = self.get_cli_agent_available(app);
         profile
             .data()
             .cli_agent_model
@@ -1145,30 +1051,12 @@ impl LLMPreferences {
             .unwrap_or_else(|| self.fallback_llm_info(available, app))
     }
 
-    /// Returns the effective default CLI agent model as a fallback
-    /// (disable-aware, see [`Self::fallback_llm_info`]).
-    pub fn get_default_cli_agent_model<'a>(
-        &'a self,
-        scope: &(impl TeamScope + ?Sized),
-        app: &'a AppContext,
-    ) -> &'a LLMInfo {
-        self.fallback_llm_info(self.get_cli_agent_available(scope.team_uid(), app), app)
-    }
-
-    pub fn get_default_cli_agent_model_for_team_uid<'a>(
-        &'a self,
-        team_uid: Option<ServerId>,
-        app: &'a AppContext,
-    ) -> &'a LLMInfo {
-        self.fallback_llm_info(self.get_cli_agent_available(team_uid, app), app)
+    pub fn get_default_cli_agent_model<'a>(&'a self, app: &'a AppContext) -> &'a LLMInfo {
+        self.fallback_llm_info(self.get_cli_agent_available(app), app)
     }
 
     /// Helper to get the AvailableLLMs for cli_agent, falling back to agent_mode.
-    fn get_cli_agent_available<'a>(
-        &'a self,
-        team_uid: Option<ServerId>,
-        app: &'a AppContext,
-    ) -> &'a AvailableLLMs {
+    fn get_cli_agent_available<'a>(&'a self, app: &'a AppContext) -> &'a AvailableLLMs {
         let models_by_feature = &self.models_by_feature;
         models_by_feature
             .cli_agent
@@ -1179,54 +1067,31 @@ impl LLMPreferences {
     /// Returns the set of LLMs available for computer use agent.
     pub fn get_computer_use_llm_choices<'a>(
         &'a self,
-        scope: &(impl TeamScope + ?Sized),
         app: &'a AppContext,
     ) -> impl Iterator<Item = &'a LLMInfo> {
-        self.get_computer_use_available(scope.team_uid(), app)
-            .choices
-            .iter()
+        self.get_computer_use_available(app).choices.iter()
     }
 
     /// Returns the `LLMInfo` for the computer use agent model.
     pub fn get_active_computer_use_model<'a>(
         &'a self,
-        scope: &(impl TeamScope + ?Sized),
         app: &'a AppContext,
         terminal_view_id: Option<EntityId>,
     ) -> &'a LLMInfo {
         let profile = AIExecutionProfilesModel::as_ref(app).active_profile(terminal_view_id, app);
 
-        let available = self.get_computer_use_available(scope.team_uid(), app);
+        let available = self.get_computer_use_available(app);
         let selected_model = terminal_view_id
             .and_then(|id| self.computer_use_llm_for_terminal_view.get(&id))
             .map(Option::as_ref)
             .unwrap_or_else(|| profile.data().computer_use_model.as_ref());
         selected_model
             .and_then(|id| available.info_for_id(id))
-            .unwrap_or_else(|| self.get_default_computer_use_model(scope, app))
+            .unwrap_or_else(|| self.get_default_computer_use_model(app))
     }
 
-    /// Returns the effective default computer use model as a fallback: the
-    /// server default when usable, else the first usable choice, else the
-    /// (possibly disabled) server default. No custom-endpoint fallback here:
-    /// custom models aren't offered for computer use.
-    pub fn get_default_computer_use_model<'a>(
-        &'a self,
-        scope: &(impl TeamScope + ?Sized),
-        app: &'a AppContext,
-    ) -> &'a LLMInfo {
-        let available = self.get_computer_use_available(scope.team_uid(), app);
-        available
-            .usable_default_llm_info(app)
-            .unwrap_or_else(|| available.default_llm_info())
-    }
-
-    pub fn get_default_computer_use_model_for_team_uid<'a>(
-        &'a self,
-        team_uid: Option<ServerId>,
-        app: &'a AppContext,
-    ) -> &'a LLMInfo {
-        let available = self.get_computer_use_available(team_uid, app);
+    pub fn get_default_computer_use_model<'a>(&'a self, app: &'a AppContext) -> &'a LLMInfo {
+        let available = self.get_computer_use_available(app);
         available
             .usable_default_llm_info(app)
             .unwrap_or_else(|| available.default_llm_info())
@@ -1250,11 +1115,7 @@ impl LLMPreferences {
 
     /// Helper to get the AvailableLLMs for computer_use.
     /// Falls back to a computer-use-specific default if None.
-    fn get_computer_use_available<'a>(
-        &'a self,
-        team_uid: Option<ServerId>,
-        app: &'a AppContext,
-    ) -> &'a AvailableLLMs {
+    fn get_computer_use_available<'a>(&'a self, app: &'a AppContext) -> &'a AvailableLLMs {
         static DEFAULT: OnceLock<AvailableLLMs> = OnceLock::new();
         self.models_by_feature
             .computer_use
@@ -1312,14 +1173,11 @@ impl LLMPreferences {
     /// (Oz) agent (see [`Self::is_cloud_runnable_oz_model_id`]).
     pub(crate) fn is_active_base_model_cloud_runnable(
         &self,
-        scope: &(impl TeamScope + ?Sized),
         terminal_view_id: EntityId,
         app: &AppContext,
     ) -> bool {
         self.is_cloud_runnable_oz_model_id(
-            &self
-                .get_active_base_model(scope, app, Some(terminal_view_id))
-                .id,
+            &self.get_active_base_model(app, Some(terminal_view_id)).id,
         )
     }
 
@@ -1592,40 +1450,18 @@ impl LLMPreferences {
         }
     }
 
-    /// Returns the effective default base model as a fallback
-    /// (disable-aware, see [`Self::fallback_llm_info`]).
-    pub fn get_default_base_model<'a>(
-        &'a self,
-        scope: &(impl TeamScope + ?Sized),
-        app: &'a AppContext,
-    ) -> &'a LLMInfo {
-        self.fallback_llm_info(&self.models_by_feature.agent_mode, app)
-    }
-
-    pub fn get_default_base_model_for_team_uid<'a>(
-        &'a self,
-        team_uid: Option<ServerId>,
-        app: &'a AppContext,
-    ) -> &'a LLMInfo {
+    pub fn get_default_base_model<'a>(&'a self, app: &'a AppContext) -> &'a LLMInfo {
         self.fallback_llm_info(&self.models_by_feature.agent_mode, app)
     }
 
     /// Returns the effective default coding model as a fallback
     /// (disable-aware, see [`Self::fallback_llm_info`]).
-    pub fn get_default_coding_model<'a>(
-        &'a self,
-        scope: &(impl TeamScope + ?Sized),
-        app: &'a AppContext,
-    ) -> &'a LLMInfo {
+    pub fn get_default_coding_model<'a>(&'a self, app: &'a AppContext) -> &'a LLMInfo {
         self.fallback_llm_info(&self.models_by_feature.coding, app)
     }
 
     /// Returns the preferred Codex model, if set by the server.
-    pub fn get_preferred_codex_model<'a>(
-        &'a self,
-        scope: &(impl TeamScope + ?Sized),
-        app: &'a AppContext,
-    ) -> Option<&'a LLMInfo> {
+    pub fn get_preferred_codex_model<'a>(&'a self, app: &'a AppContext) -> Option<&'a LLMInfo> {
         let agent_mode = &self.models_by_feature.agent_mode;
         agent_mode
             .preferred_codex_model_id
@@ -1635,65 +1471,31 @@ impl LLMPreferences {
 
     /// Returns `true` when the most recent authed agent-mode model-list fetch
     /// failed, so the server-provided model list is currently unavailable.
-    pub fn agent_mode_models_unavailable(&self, scope: &(impl TeamScope + ?Sized)) -> bool {
-        self.agent_mode_models_unavailable_for_team_uid(scope.team_uid())
-    }
-
-    pub fn agent_mode_models_unavailable_for_team_uid(&self, team_uid: Option<ServerId>) -> bool {
+    pub fn agent_mode_models_unavailable(&self) -> bool {
         self.agent_mode_models_unavailable
-            .get(&team_uid)
-            .copied()
-            .unwrap_or(false)
     }
 
     /// Sets whether the authed agent-mode model list is currently unavailable.
     /// Called from the authed fetch path on failure, from
     /// [`Self::on_server_update`] on any successful model-list update, and
     /// from tests.
-    pub(crate) fn set_agent_mode_models_unavailable_for_team_uid(
-        &mut self,
-        team_uid: Option<ServerId>,
-        unavailable: bool,
-    ) {
-        self.agent_mode_models_unavailable
-            .insert(team_uid, unavailable);
+    pub(crate) fn set_agent_mode_models_unavailable(&mut self, unavailable: bool) {
+        self.agent_mode_models_unavailable = unavailable;
     }
 
     #[cfg(feature = "integration_tests")]
-    pub fn is_available_agent_mode_llm(
-        &self,
-        scope: &(impl TeamScope + ?Sized),
-        id: &LLMId,
-        app: &AppContext,
-    ) -> bool {
+    pub fn is_available_agent_mode_llm(&self, id: &LLMId, app: &AppContext) -> bool {
         self.models_by_feature.agent_mode.info_for_id(id).is_some()
     }
 
-    /// Creates a pane-level override for the Agent Mode LLM.
     pub fn update_preferred_agent_mode_llm(
         &mut self,
-        scope: &(impl TeamScope + ?Sized),
-        preferred_llm_id: &LLMId,
-        terminal_view_id: EntityId,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        self.update_preferred_agent_mode_llm_for_team_uid(
-            scope.team_uid(),
-            preferred_llm_id,
-            terminal_view_id,
-            ctx,
-        )
-    }
-
-    pub fn update_preferred_agent_mode_llm_for_team_uid(
-        &mut self,
-        team_uid: Option<ServerId>,
         preferred_llm_id: &LLMId,
         terminal_view_id: EntityId,
         ctx: &mut ModelContext<Self>,
     ) {
         let profile_default_model_id = self
-            .get_active_profile_base_model_for_team_uid(team_uid, ctx, Some(terminal_view_id))
+            .get_active_profile_base_model(ctx, Some(terminal_view_id))
             .id
             .clone();
 
@@ -1757,13 +1559,12 @@ impl LLMPreferences {
     #[cfg(not(target_family = "wasm"))]
     pub(crate) fn set_agent_mode_llm_override(
         &mut self,
-        scope: &(impl TeamScope + ?Sized),
         terminal_view_id: EntityId,
         model_id: LLMId,
         ctx: &mut ModelContext<Self>,
     ) {
         let previous_effective_model_id = self
-            .get_active_base_model(scope, ctx, Some(terminal_view_id))
+            .get_active_base_model(ctx, Some(terminal_view_id))
             .id
             .clone();
         let stored_selection_changed = self
@@ -1772,9 +1573,7 @@ impl LLMPreferences {
             != Some(model_id);
         if stored_selection_changed {
             self.trigger_snapshot_save(ctx);
-            if self
-                .get_active_base_model(scope, ctx, Some(terminal_view_id))
-                .id
+            if self.get_active_base_model(ctx, Some(terminal_view_id)).id
                 != previous_effective_model_id
             {
                 ctx.emit(LLMPreferencesEvent::UpdatedActiveAgentModeLLM);
@@ -1824,7 +1623,6 @@ impl LLMPreferences {
 
     pub fn update_preferred_coding_llm(
         &self,
-        scope: &(impl TeamScope + ?Sized),
         preferred_llm_id: &LLMId,
         terminal_view_id: Option<EntityId>,
         ctx: &mut ModelContext<Self>,
@@ -1895,20 +1693,7 @@ impl LLMPreferences {
         *last_update.popup_visibility_state.lock() = UpdatePopupVisibilityState::Hidden;
     }
 
-    /// Fetches the latest set of models from the server for the currently logged in user, and updates the model.
-    pub fn refresh_authed_models(
-        &self,
-        scope: &(impl TeamScope + ?Sized),
-        ctx: &mut ModelContext<Self>,
-    ) {
-        self.refresh_authed_models_for_team_uid(scope.team_uid(), ctx);
-    }
-
-    fn refresh_authed_models_for_team_uid(
-        &self,
-        team_uid: Option<ServerId>,
-        ctx: &mut ModelContext<Self>,
-    ) {
+    fn refresh_authed_models(&self, ctx: &mut ModelContext<Self>) {
         // Don't try to fetch auth'd models if the user is not logged in yet.
         if !AuthStateProvider::as_ref(ctx).get().is_logged_in() {
             return;
@@ -1920,17 +1705,17 @@ impl LLMPreferences {
             move |me, result, ctx| match result {
                 Ok(update) => {
                     if update != me.models_by_feature {
-                        me.on_server_update(team_uid, update, ctx);
+                        me.on_server_update(update, ctx);
                     }
                     // Clear the flag; on_server_update also clears it but may be skipped
                     // when the list is unchanged.
-                    me.set_agent_mode_models_unavailable_for_team_uid(team_uid, false);
+                    me.set_agent_mode_models_unavailable(false);
                 }
                 Err(e) => {
                     report_error!(e.context("Failed to fetch LLMs from server"));
                     // Mark the model list unavailable so validators surface a server error
                     // instead of blaming the user's model id.
-                    me.set_agent_mode_models_unavailable_for_team_uid(team_uid, true);
+                    me.set_agent_mode_models_unavailable(true);
                 }
             },
         );
@@ -1944,7 +1729,7 @@ impl LLMPreferences {
             |me, result, ctx| match result {
                 Ok(update) => {
                     if update != me.models_by_feature {
-                        me.on_server_update(None, update, ctx);
+                        me.on_server_update(update, ctx);
                     }
                 }
                 Err(e) => {
@@ -1954,25 +1739,20 @@ impl LLMPreferences {
         );
     }
 
-    pub fn refresh_available_models(
-        &self,
-        scope: &(impl TeamScope + ?Sized),
-        ctx: &mut ModelContext<Self>,
-    ) {
+    pub fn refresh_available_models(&self, ctx: &mut ModelContext<Self>) {
         // warp-cn fork: if a Direct LLM provider is configured, fetch its
         // model list directly from the provider's `/v1/models` (or equivalent)
         // endpoint and bypass the upstream Warp catalog entirely. Falls back
         // to the original auth/public path on configuration miss or fetch error.
         #[cfg(feature = "direct_llm_backend")]
         {
-            let team_uid = scope.team_uid();
             ctx.spawn(
                 async move { crate::server::direct_backend::model_catalog::fetch_dynamic_catalog().await },
                 move |me, opt, ctx| match opt {
                     Some(Ok(update)) => {
                         let current = me.models_by_feature.clone();
                         if update != current {
-                            me.on_server_update(team_uid, update, ctx);
+                            me.on_server_update( update, ctx);
                         }
                     }
                     Some(Err(e)) => {
@@ -1980,7 +1760,7 @@ impl LLMPreferences {
                             "DirectBackend: dynamic catalog fetch failed, falling back to upstream: {e:#}"
                         );
                         if AuthStateProvider::as_ref(ctx).get().is_logged_in() {
-                            me.refresh_authed_models_for_team_uid(team_uid, ctx);
+                            me.refresh_authed_models( ctx);
                         } else {
                             me.refresh_public_models(ctx);
                         }
@@ -1988,7 +1768,7 @@ impl LLMPreferences {
                     None => {
                         // No direct provider configured — fall through to upstream.
                         if AuthStateProvider::as_ref(ctx).get().is_logged_in() {
-                            me.refresh_authed_models_for_team_uid(team_uid, ctx);
+                            me.refresh_authed_models( ctx);
                         } else {
                             me.refresh_public_models(ctx);
                         }
@@ -2000,7 +1780,7 @@ impl LLMPreferences {
         #[cfg(not(feature = "direct_llm_backend"))]
         {
             if AuthStateProvider::as_ref(ctx).get().is_logged_in() {
-                self.refresh_authed_models(scope, ctx);
+                self.refresh_authed_models(ctx);
             } else {
                 self.refresh_public_models(ctx);
             }
@@ -2032,7 +1812,7 @@ impl LLMPreferences {
             return;
         }
         // Team-scoped catalogs live on the workspace metadata, so refresh both.
-        self.refresh_authed_models_for_team_uid(None, ctx);
+        self.refresh_authed_models(ctx);
         TeamUpdateManager::handle(ctx).update(ctx, |manager, ctx| {
             drop(manager.refresh_workspace_metadata(ctx));
         });
@@ -2044,25 +1824,20 @@ impl LLMPreferences {
         ctx: &mut ModelContext<Self>,
     ) {
         if let Ok(choices) = choices_result {
-            self.on_server_update(None, choices, ctx);
+            self.on_server_update(choices, ctx);
         }
     }
 
-    fn on_server_update(
-        &mut self,
-        team_uid: Option<ServerId>,
-        update: ModelsByFeature,
-        ctx: &mut ModelContext<Self>,
-    ) {
+    fn on_server_update(&mut self, update: ModelsByFeature, ctx: &mut ModelContext<Self>) {
         // Clear the unavailable flag on every successful model-list update.
-        self.set_agent_mode_models_unavailable_for_team_uid(team_uid, false);
+        self.set_agent_mode_models_unavailable(false);
 
         let old = self.models_by_feature.clone();
         let has_existing_persisted_config = old != ModelsByFeature::default();
 
         self.models_by_feature = update;
 
-        self.reconcile_disabled_model_preferences(team_uid, ctx);
+        self.reconcile_disabled_model_preferences(ctx);
 
         // Re-evaluate custom model routers now that the server catalog is fresh.
         // A router that was excluded at startup (because its target wasn't in the
@@ -2106,11 +1881,7 @@ impl LLMPreferences {
     /// where a custom endpoint was configured on device A but not yet on device B —
     /// are not erroneously reset and synced back to cloud, which would destroy the
     /// user's settings on their primary device.
-    fn reconcile_disabled_model_preferences(
-        &self,
-        team_uid: Option<ServerId>,
-        ctx: &mut ModelContext<Self>,
-    ) {
+    fn reconcile_disabled_model_preferences(&self, ctx: &mut ModelContext<Self>) {
         let models_by_feature = self.models_by_feature.clone();
         let profiles_model = AIExecutionProfilesModel::handle(ctx);
         profiles_model.update(ctx, |profiles, ctx| {
@@ -2178,13 +1949,13 @@ impl LLMPreferences {
                     }
                     if let Some(preferred_llm_id) = &profile.data().cli_agent_model {
                         let is_recognized = self
-                            .get_cli_agent_available(team_uid, ctx)
+                            .get_cli_agent_available(ctx)
                             .info_for_id(preferred_llm_id)
                             .is_some()
                             || self.custom_llm_info_for_id(preferred_llm_id).is_some();
                         if is_recognized
                             && self
-                                .get_cli_agent_available(team_uid, ctx)
+                                .get_cli_agent_available(ctx)
                                 .usable_info_for_id(preferred_llm_id, ctx)
                                 .or_else(|| {
                                     self.custom_llm_info_for_id_if_enabled(preferred_llm_id, ctx)
@@ -2196,7 +1967,7 @@ impl LLMPreferences {
                     }
                     if let Some(preferred_llm_id) = &profile.data().computer_use_model
                         && self
-                            .get_computer_use_available(team_uid, ctx)
+                            .get_computer_use_available(ctx)
                             .usable_info_for_id(preferred_llm_id, ctx)
                             .is_none()
                     {
@@ -2207,22 +1978,8 @@ impl LLMPreferences {
         });
     }
 
-    pub fn vision_supported(
-        &self,
-        scope: &(impl TeamScope + ?Sized),
-        app: &AppContext,
-        terminal_view_id: Option<EntityId>,
-    ) -> bool {
-        self.vision_supported_for_team_uid(scope.team_uid(), app, terminal_view_id)
-    }
-
-    pub fn vision_supported_for_team_uid(
-        &self,
-        team_uid: Option<ServerId>,
-        app: &AppContext,
-        terminal_view_id: Option<EntityId>,
-    ) -> bool {
-        self.get_active_base_model_for_team_uid(team_uid, app, terminal_view_id)
+    pub fn vision_supported(&self, app: &AppContext, terminal_view_id: Option<EntityId>) -> bool {
+        self.get_active_base_model(app, terminal_view_id)
             .vision_supported
     }
 
@@ -2261,7 +2018,7 @@ impl LLMPreferences {
     #[cfg(test)]
     fn for_test(custom_llms: Vec<LLMInfo>) -> Self {
         Self {
-            agent_mode_models_unavailable: HashMap::new(),
+            agent_mode_models_unavailable: false,
             last_update: None,
             base_llm_for_terminal_view: HashMap::new(),
             computer_use_llm_for_terminal_view: HashMap::new(),

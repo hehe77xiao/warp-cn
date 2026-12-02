@@ -10,13 +10,7 @@ use warp_core::send_telemetry_from_ctx;
 use warp_errors::report_error;
 use warp_terminal::model::BlockId;
 use warpui::r#async::{SpawnedFutureHandle, Timer};
-use warpui::{
-    AppContext,
-    Entity,
-    EntityId,
-    ModelContext,
-    SingletonEntity,
-};
+use warpui::{AppContext, Entity, EntityId, ModelContext, SingletonEntity};
 
 use super::AmbientAgentProgressUIState;
 use crate::ai::active_agent_views_model::ActiveAgentViewsModel;
@@ -51,8 +45,8 @@ use crate::server::server_api::ai::{
     AgentConfigSnapshot, AmbientAgentTaskState, AttachmentInput, RunFollowupRequest,
     SpawnAgentRequest,
 };
-use crate::terminal::view::ambient_agent::{SetupCommandGroupId, SetupCommandState};
 use crate::terminal::CLIAgent;
+use crate::terminal::view::ambient_agent::{SetupCommandGroupId, SetupCommandState};
 use crate::workspaces::user_workspaces::TeamScope;
 
 /// Tracks progress timestamps for each step during ambient agent spawning.
@@ -142,7 +136,6 @@ pub struct AmbientAgentViewModel {
     /// The terminal view this model is part of.
     terminal_view_id: EntityId,
 
-
     /// Selected cloud environment to launch the ambient agent with.
     environment_id: Option<SyncId>,
     /// True when `environment_id` came from an existing run config rather than from local
@@ -202,10 +195,7 @@ pub struct AmbientAgentViewModel {
 }
 
 impl AmbientAgentViewModel {
-    pub fn new(
-        terminal_view_id: EntityId,
-        ctx: &mut ModelContext<Self>,
-    ) -> Self {
+    pub fn new(terminal_view_id: EntityId, ctx: &mut ModelContext<Self>) -> Self {
         ctx.subscribe_to_model(&CloudModel::handle(ctx), |me, _, event, ctx| {
             me.handle_cloud_model_event(event, ctx);
         });
@@ -276,7 +266,6 @@ impl AmbientAgentViewModel {
     pub fn request(&self) -> Option<&SpawnAgentRequest> {
         self.request.as_ref()
     }
-
 
     /// The terminal view this model belongs to. Used by the handoff open path
     /// to seed the source conversation's selected model onto this pane.
@@ -862,10 +851,8 @@ impl AmbientAgentViewModel {
         self.set_environment_id_from_viewed_task(environment_id, ctx);
 
         if let Some(model_id) = snapshot.and_then(|s| s.model_id.as_deref()) {
-            let team_uid = None;
             LLMPreferences::handle(ctx).update(ctx, |prefs, ctx| {
-                prefs.update_preferred_agent_mode_llm_for_team_uid(
-                    team_uid,
+                prefs.update_preferred_agent_mode_llm(
                     &LLMId::from(model_id),
                     self.terminal_view_id,
                     ctx,
@@ -1069,16 +1056,12 @@ impl AmbientAgentViewModel {
     /// host (`WARP_CLOUD_MODE_DEFAULT_HOST`), and the pane's currently-selected env
     /// and harness. Shared by `spawn_agent` and the local-to-cloud handoff path so
     /// both flows route to the same worker host and inherit the same defaults.
-    pub(crate) fn build_default_spawn_config(
-        &self,
-        scope: &impl TeamScope,
-        ctx: &AppContext,
-    ) -> AgentConfigSnapshot {
+    pub(crate) fn build_default_spawn_config(&self, ctx: &AppContext) -> AgentConfigSnapshot {
         let selected_harness = self.selected_harness();
         let computer_use_enabled = if selected_harness == Harness::Oz {
             // If the harness is Oz, determine computer use based on workspace AI autonomy settings.
             let CloudAgentComputerUseState { enabled, .. } =
-                resolve_cloud_agent_computer_use_state(scope, ctx);
+                resolve_cloud_agent_computer_use_state(ctx);
             Some(enabled)
         } else {
             None
@@ -1087,7 +1070,7 @@ impl AmbientAgentViewModel {
         let oz_model = (selected_harness == Harness::Oz).then(|| {
             let prefs = LLMPreferences::as_ref(ctx);
             let active_id = &prefs
-                .get_active_base_model(scope, ctx, Some(self.terminal_view_id))
+                .get_active_base_model(ctx, Some(self.terminal_view_id))
                 .id;
             prefs.cloud_runnable_oz_model_id_or_fallback(active_id)
         });
@@ -1131,7 +1114,7 @@ impl AmbientAgentViewModel {
         scope: &impl TeamScope,
         ctx: &mut ModelContext<Self>,
     ) {
-        let config = Some(self.build_default_spawn_config(scope, ctx));
+        let config = Some(self.build_default_spawn_config(ctx));
 
         let (prompt, mode) = extract_user_query_mode(prompt);
         let request = SpawnAgentRequest {
@@ -1172,10 +1155,8 @@ impl AmbientAgentViewModel {
             self.environment_id_from_viewed_task = false;
 
             if let Some(model_id) = config.model_id.as_deref() {
-                let team_uid = None;
                 LLMPreferences::handle(ctx).update(ctx, |prefs, ctx| {
-                    prefs.update_preferred_agent_mode_llm_for_team_uid(
-                        team_uid,
+                    prefs.update_preferred_agent_mode_llm(
                         &LLMId::from(model_id),
                         self.terminal_view_id,
                         ctx,
@@ -1193,11 +1174,7 @@ impl AmbientAgentViewModel {
     }
 
     /// Stores `request` and starts the combined spawn-and-monitor stream.
-    fn start_spawn_stream(
-        &mut self,
-        mut request: SpawnAgentRequest,
-        ctx: &mut ModelContext<Self>,
-    ) {
+    fn start_spawn_stream(&mut self, mut request: SpawnAgentRequest, ctx: &mut ModelContext<Self>) {
         request.interactive = Some(true);
         self.request = Some(request.clone());
         self.source = None;
@@ -1211,11 +1188,7 @@ impl AmbientAgentViewModel {
     }
 
     /// Spawn an ambient agent given `request`.
-    fn spawn_internal(
-        &mut self,
-        request: SpawnAgentRequest,
-        ctx: &mut ModelContext<Self>,
-    ) {
+    fn spawn_internal(&mut self, request: SpawnAgentRequest, ctx: &mut ModelContext<Self>) {
         self.start_spawn_stream(request, ctx);
         self.status = Status::WaitingForSession {
             progress: AgentProgress::new(),

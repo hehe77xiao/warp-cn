@@ -232,11 +232,7 @@ impl AgentConfigRunner {
         });
     }
 
-    fn fetch_and_display_agents(
-        &self,
-        repo: Option<String>,
-        ctx: &mut ModelContext<Self>,
-    ) {
+    fn fetch_and_display_agents(&self, repo: Option<String>, ctx: &mut ModelContext<Self>) {
         let ai_client = ServerApiProvider::handle(ctx).as_ref(ctx).get_ai_client();
 
         if repo.is_some() {

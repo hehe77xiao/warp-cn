@@ -26,17 +26,8 @@ use warpui::ui_components::segmented_control::{
     RenderableOptionConfig, SegmentedControl, SegmentedControlEvent, TooltipConfig,
 };
 use warpui::{
-    AppContext,
-    Element,
-    Entity,
-    EntityId,
-    ModelHandle,
-    SingletonEntity as _,
-    TypedActionView,
-    View,
-    ViewAsRef,
-    ViewContext,
-    ViewHandle,
+    AppContext, Element, Entity, EntityId, ModelHandle, SingletonEntity as _, TypedActionView,
+    View, ViewAsRef, ViewContext, ViewHandle,
 };
 
 use crate::BlocklistAIHistoryModel;
@@ -53,7 +44,6 @@ use crate::cloud_object::model::generic_string_model::StringModel;
 use crate::network::NetworkStatus;
 #[cfg(not(target_family = "wasm"))]
 use crate::search::ai_context_menu::view::AIContextMenu;
-use crate::server::ids::ServerId;
 #[cfg(not(target_family = "wasm"))]
 use crate::settings::InputSettings;
 use crate::settings::{AISettings, AISettingsChangedEvent};
@@ -201,7 +191,6 @@ const BLURRED_OPACITY: Opacity = 50;
 // This is used for determining whether the selector should be rendered as full or compact
 fn calculate_profile_model_selector_threshold(
     terminal_view_id: EntityId,
-    team_uid: Option<ServerId>,
     appearance: &Appearance,
     ctx: &AppContext,
 ) -> f32 {
@@ -220,8 +209,7 @@ fn calculate_profile_model_selector_threshold(
         .em_width(appearance.monospace_font_family(), scaled_font_size);
 
     let llm_preferences = LLMPreferences::as_ref(ctx);
-    let active_llm =
-        llm_preferences.get_active_base_model_for_team_uid(team_uid, ctx, Some(terminal_view_id));
+    let active_llm = llm_preferences.get_active_base_model(ctx, Some(terminal_view_id));
     let model_name_char_count = active_llm.menu_display_name().chars().count() as f32;
     let model_text_width = model_name_char_count * em_width;
 
@@ -786,7 +774,6 @@ impl UniversalDeveloperInputButtonBar {
         self.profile_model_selector_full.as_ref(ctx).is_open()
             || self.profile_model_selector_compact.as_ref(ctx).is_open()
     }
-
 }
 
 // Implement Entity trait for UniversalDeveloperInputButtonBar
@@ -874,12 +861,8 @@ impl View for UniversalDeveloperInputButtonBar {
             buttons.finish()
         };
 
-        let compact_threshold = calculate_profile_model_selector_threshold(
-            self.terminal_view_id,
-            None,
-            appearance,
-            app,
-        );
+        let compact_threshold =
+            calculate_profile_model_selector_threshold(self.terminal_view_id, appearance, app);
         let content = SizeConstraintSwitch::new(
             // We only need to add left padding to the full profile model selector because the
             // compact selector icons follow the UDI button styling with ~4px margin horizontally.

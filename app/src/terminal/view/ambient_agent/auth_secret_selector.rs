@@ -35,10 +35,7 @@ use crate::view_components::DismissibleToast;
 use crate::view_components::action_button::{ActionButton, ButtonSize};
 use crate::workspace::ToastStack;
 use crate::workspaces::user_workspaces::{
-    TeamContext,
-    TeamContextForOperation,
-    UserWorkspaces,
-    UserWorkspacesEvent,
+    TeamContext, TeamContextForOperation, UserWorkspaces, UserWorkspacesEvent,
 };
 
 const HEADER_FONT_SIZE: f32 = 12.;
@@ -778,9 +775,7 @@ impl TypedActionView for AuthSecretSelector {
             }
             AuthSecretSelectorAction::DeleteSecret { name, owner } => {
                 let pending_deletion = PendingAuthSecretDeletion {
-                    team_scope: Rc::new(
-                        TeamContextForOperation::teamless(),
-                    ),
+                    team_scope: Rc::new(TeamContextForOperation::teamless()),
                     harness: self.ambient_agent_model.as_ref(ctx).selected_harness(),
                     name: name.clone(),
                     owner: owner.clone(),

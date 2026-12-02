@@ -1,4 +1,3 @@
-use crate::workspaces::user_workspaces::TeamContext;
 use pathfinder_geometry::vector::vec2f;
 use thousands::Separable;
 use uuid::Uuid;
@@ -26,6 +25,7 @@ use crate::view_components::{
     Dropdown, DropdownItemAction, FilterableDropdown, SubmittableTextInput, WarningBoxConfig,
     render_warning_box,
 };
+use crate::workspaces::user_workspaces::TeamContext;
 use crate::{Appearance, TemplatableMCPServerManager};
 
 const CONTEXT_WINDOW_SLIDER_WIDTH: f32 = 220.;

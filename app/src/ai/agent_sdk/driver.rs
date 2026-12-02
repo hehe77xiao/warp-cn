@@ -103,7 +103,7 @@ use crate::terminal::cli_agent_sessions::{
 use crate::terminal::model::BlockId;
 use crate::terminal::shell::ShellType;
 use crate::terminal::view::ConversationRestorationInNewPaneType;
-use crate::workspaces::user_workspaces::{HeadlessTeamScope, ResolvedTeamScope, TeamContext, UserWorkspaces};
+use crate::workspaces::user_workspaces::{HeadlessTeamScope, UserWorkspaces};
 use crate::workspaces::workspace::BillingMetadata;
 
 pub(crate) mod attachments;
@@ -3738,13 +3738,10 @@ impl AgentDriver {
     ) -> Result<(), AgentDriverError> {
         let terminal_view = self.terminal_driver.as_ref(ctx).terminal_view();
         let terminal_view_id = terminal_view.id();
-        let scope = ResolvedTeamScope::from_scope(
-            &TeamContext::teamless(),
-        );
         log::info!("Selecting base agent model {model_id} (from agent driver)");
 
         LLMPreferences::handle(ctx).update(ctx, |preferences, ctx| {
-            preferences.update_preferred_agent_mode_llm(&scope, &model_id, terminal_view_id, ctx);
+            preferences.update_preferred_agent_mode_llm(&model_id, terminal_view_id, ctx);
         });
         Ok(())
     }

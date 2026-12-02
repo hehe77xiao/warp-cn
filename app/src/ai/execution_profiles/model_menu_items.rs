@@ -7,16 +7,15 @@ use warpui::elements::{
     Text,
 };
 use warpui::fonts::{Properties, Style};
-use warpui::{Action, AppContext, Element, SingletonEntity as _};
+use warpui::{Action, AppContext, Element};
 
 use crate::ai::agent::conversation::AIConversation;
 use crate::ai::custom_model_routers::is_custom_router_id;
 use crate::ai::llms::{
-    DisableReason, LLMId, LLMInfo, LLMPreferences, ModelIconFlags, is_model_allowed_for_scope,
-    model_leading_icon, should_show_key_icon_for_model,
+    DisableReason, LLMId, LLMInfo, ModelIconFlags, model_leading_icon,
+    should_show_key_icon_for_model,
 };
 use crate::menu::{MenuItem, MenuItemFields, MenuTooltipPosition};
-use crate::workspaces::user_workspaces::TeamScope;
 
 pub fn is_auto(llm: &LLMInfo) -> bool {
     llm.display_name.to_lowercase().contains("auto")
@@ -94,7 +93,6 @@ fn make_item_fields<A: Action + Clone>(
     model_id_to_add_profile_default_label_to: Option<&LLMId>,
     collapse: CollapsedModelVariants,
     conversation: Option<&AIConversation>,
-    scope: &dyn TeamScope,
     app: &AppContext,
 ) -> MenuItem<A> {
     let is_auto_model = is_auto(llm);
@@ -105,7 +103,7 @@ fn make_item_fields<A: Action + Clone>(
     } else {
         llm.menu_display_name()
     };
-    let is_using_api_key = should_show_key_icon_for_model(llm, conversation, scope, app);
+    let is_using_api_key = should_show_key_icon_for_model(llm, conversation, app);
     let is_custom_router = is_custom_router_id(llm.id.as_str());
     let leading_icon = model_leading_icon(
         llm,
@@ -200,13 +198,10 @@ pub fn available_model_menu_items<A: Action + Clone>(
     position_id_fn: Option<&dyn Fn(&LLMId) -> String>,
     collapse: CollapsedModelVariants,
     conversation: Option<&AIConversation>,
-    scope: &dyn TeamScope,
     app: &AppContext,
 ) -> Vec<MenuItem<A>> {
-    let prefs = LLMPreferences::as_ref(app);
     choices
         .into_iter()
-        .filter(|llm| is_model_allowed_for_scope(prefs, llm, scope, app))
         .map(|llm| {
             make_item_fields(
                 llm,
@@ -215,7 +210,6 @@ pub fn available_model_menu_items<A: Action + Clone>(
                 model_id_to_add_profile_default_label_to,
                 collapse,
                 conversation,
-                scope,
                 app,
             )
         })

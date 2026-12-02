@@ -6,12 +6,7 @@ use chrono::{Local, NaiveDateTime};
 use vim::vim::{MotionType, VimMode};
 use warp::settings::{AISettings, TuiStatuslineConfig, TuiStatuslineItem};
 use warp::tui_export::{
-    ConversationUsageTotals,
-    GitRepoModels,
-    GitStatusMetadata,
-    LLMPreferences,
-    ResolvedTeamScope,
-    format_credits,
+    ConversationUsageTotals, GitRepoModels, GitStatusMetadata, LLMPreferences, format_credits,
 };
 use warp_util::local_or_remote_path::LocalOrRemotePath;
 use warpui::SingletonEntity;
@@ -403,7 +398,6 @@ impl TuiTerminalSessionView {
         None
     }
 
-
     /// Builds the configured statusline under the input box. Normal mode uses
     /// the persisted item order and visibility; shell mode always leads with
     /// its mode label and resolves configured shell-relevant metadata. A
@@ -455,9 +449,8 @@ impl TuiTerminalSessionView {
                     .vim_mode_indicator(ctx)
                     .map(FooterSegment::VimIndicator),
                 TuiStatuslineItem::Model => (!shell_mode).then(|| {
-                    let scope = ResolvedTeamScope::from_uid(None);
                     let model_name = LLMPreferences::as_ref(ctx)
-                        .get_active_base_model(&scope, ctx, Some(self.terminal_surface_id))
+                        .get_active_base_model(ctx, Some(self.terminal_surface_id))
                         .display_name
                         .clone();
                     let model_label_hovered = self

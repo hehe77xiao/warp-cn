@@ -76,6 +76,9 @@ use crate::app_state::{
 use crate::appearance::Appearance;
 use crate::banner::{Banner, BannerEvent, BannerState, BannerTextContent, DismissalType};
 use crate::channel::{Channel, ChannelState};
+use crate::cloud_object::workflow_content::{
+    WorkflowSelectionSource, WorkflowSource, WorkflowType,
+};
 use crate::code::active_file::ActiveFileModel;
 use crate::code::buffer_location::LocalOrRemotePath;
 #[cfg(feature = "local_fs")]
@@ -144,10 +147,6 @@ use crate::terminal::{
     MockTerminalManager, ShellLaunchData, ShellLaunchState, TerminalManager, TerminalModel,
     TerminalView,
 };
-
-use crate::cloud_object::workflow_content::{
-    WorkflowSelectionSource, WorkflowSource, WorkflowType,
-};
 use crate::undo_close::{UndoCloseStack, UndoCloseStackEvent};
 #[cfg(target_family = "wasm")]
 use crate::uri::browser_url_handler::update_browser_url;
@@ -158,10 +157,6 @@ use crate::view_components::ToastFlavor;
 use crate::workspace::tab_group::TabGroupId;
 use crate::workspace::{
     self, CommandSearchOptions, PaneViewLocator, TabBarLocation, WorkspaceAction,
-};
-use crate::workspaces::user_workspaces::{
-    ResolvedTeamScope,
-    TeamContext,
 };
 use crate::{cmd_or_ctrl_shift, send_telemetry_from_ctx};
 
@@ -1670,16 +1665,8 @@ impl PaneGroup {
                     && let Ok(llm_id) = serde_json::from_str::<LLMId>(llm_override)
                 {
                     log::info!("Selecting base agent model {llm_id} (from terminal snapshot)");
-                    let scope = ResolvedTeamScope::from_scope(
-                        &TeamContext::teamless(),
-                    );
                     LLMPreferences::handle(ctx).update(ctx, |llm_prefs, ctx| {
-                        llm_prefs.update_preferred_agent_mode_llm(
-                            &scope,
-                            &llm_id,
-                            terminal_view_id,
-                            ctx,
-                        );
+                        llm_prefs.update_preferred_agent_mode_llm(&llm_id, terminal_view_id, ctx);
                     });
                 }
 

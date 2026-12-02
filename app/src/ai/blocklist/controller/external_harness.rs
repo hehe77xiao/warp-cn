@@ -12,7 +12,6 @@ use super::response_stream::ResponseStreamId;
 use super::{BlocklistAIController, RequestInput};
 use crate::ai::agent::conversation::{AIConversationId, ConversationDriver, ConversationStatus};
 use crate::ai::blocklist::history_model::{BlocklistAIHistoryModel, UpdateHistoryError};
-use crate::workspaces::user_workspaces::ResolvedTeamScope;
 
 /// Identifiers for one harness-driven turn.
 #[derive(Clone, Debug)]
@@ -71,7 +70,6 @@ impl BlocklistAIController {
         };
         let stream_id = ResponseStreamId::for_shared_session(&init);
 
-        let scope = ResolvedTeamScope::from_scope(&self.team_context(ctx));
         let request_input = RequestInput::for_task(
             vec![],
             root_task_id,
@@ -79,7 +77,6 @@ impl BlocklistAIController {
             self.get_current_response_initiator(),
             conversation_id,
             self.terminal_surface_id,
-            &scope,
             ctx,
         );
         let terminal_surface_id = self.terminal_surface_id;

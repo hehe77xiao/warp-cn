@@ -18,7 +18,7 @@ use warp::settings::{
 };
 #[cfg(feature = "voice_input")]
 use warp::tui_export::slash_commands;
-use warp::tui_export::{TeamContext, 
+use warp::tui_export::{
     AIAgentActionId, AIAgentContext, AIAgentExchangeId, AIAgentPtyWriteMode, AIConversation,
     AIConversationAutoexecuteMode, AIConversationId, AcceptSlashCommandOrSavedPrompt,
     ActiveSession, ActiveSessionEvent, AfterBlockCompletedEvent, AgentConversationEntryId,
@@ -34,16 +34,15 @@ use warp::tui_export::{TeamContext,
     LLMPreferencesEvent, LOCAL_SKILLS_REMOTE_EXECUTION_ERROR_MESSAGE, ModelEvent,
     ParsedSlashCommandInput, PersistenceWriter, PillBarActionKind, PillBarInteractionEvent,
     PillBarPillKind, PillSwitchOutcome, PtyIntent, PtyIntentEvent, QueuedQueryEvent,
-    QueuedQueryModel, RepoDetectionSessionType, RepoDetectionSource, ResolvedTeamScope,
-    ServerConversationToken, ServerId, SessionSettings, Sessions, SessionsEvent,
-    ShellCommandExecutorEvent, SizeInfo, SizeUpdate, SkillReference, SlashCommandDataSource as _,
-    SlashCommandKind, SlashCommandSelectionBehavior, StartAgentExecutorEvent, StartAgentRequest,
-    StaticCommand, TelemetryEvent, TerminalModel, TerminalSurface, TerminalSurfaceInit,
-    TranscriptScope, TuiMcpAction, TuiMcpManager, TuiMcpServerId, TuiMcpVariableValue,
-    TuiOnboardingMarker, TuiOnboardingMarkers, TuiOnboardingMarkersEvent,
-    TuiSlashCommandDataSource, TuiSlashCommandDataSourceArgs, TuiUpArrowHistoryItemKind,
-    TuiUserInfoManager, TuiUserInfoManagerEvent, TuiZeroStateDataSource, UserTakeOverReason,
-    UserWorkspaces, WAKEUP_THROTTLE_PERIOD, WarpConfig, WarpConfigUpdateEvent,
+    QueuedQueryModel, RepoDetectionSessionType, RepoDetectionSource, ServerConversationToken,
+    SessionSettings, Sessions, SessionsEvent, ShellCommandExecutorEvent, SizeInfo, SizeUpdate,
+    SkillReference, SlashCommandDataSource as _, SlashCommandKind, SlashCommandSelectionBehavior,
+    StartAgentExecutorEvent, StartAgentRequest, StaticCommand, TelemetryEvent, TerminalModel,
+    TerminalSurface, TerminalSurfaceInit, TranscriptScope, TuiMcpAction, TuiMcpManager,
+    TuiMcpServerId, TuiMcpVariableValue, TuiOnboardingMarker, TuiOnboardingMarkers,
+    TuiOnboardingMarkersEvent, TuiSlashCommandDataSource, TuiSlashCommandDataSourceArgs,
+    TuiUpArrowHistoryItemKind, TuiUserInfoManager, TuiUserInfoManagerEvent, TuiZeroStateDataSource,
+    UserTakeOverReason, UserWorkspaces, WAKEUP_THROTTLE_PERIOD, WarpConfig, WarpConfigUpdateEvent,
     block_context_from_terminal_model, build_slash_command_mixer, detect_possible_git_repo,
     export_conversation_markdown, loaded_subtree_rollup, log_out_tui,
     maybe_build_ai_query_upsert_event, prepare_conversation_block_restoration,
@@ -1530,7 +1529,6 @@ impl TuiTerminalSessionView {
                 &model_events,
                 model.clone(),
                 terminal_surface_id,
-                UserWorkspaces::teamless_context_resolver(),
                 conversation_selection.clone(),
                 ctx,
             )
@@ -1697,13 +1695,11 @@ impl TuiTerminalSessionView {
                 );
             }
         });
-        let model_menu_team_context = UserWorkspaces::teamless_context_resolver();
         let model_menu = ctx.add_model(|ctx| {
             TuiModelMenuModel::new(
                 input_editor_model.clone(),
                 suggestions_mode.clone(),
                 terminal_surface_id,
-                model_menu_team_context,
                 ctx,
             )
         });
@@ -1897,7 +1893,6 @@ impl TuiTerminalSessionView {
                 input_editor_model,
                 active_session.clone(),
                 terminal_surface_id,
-                UserWorkspaces::teamless_context_resolver(),
                 ctx,
             )
         });
@@ -3859,7 +3854,6 @@ impl TuiTerminalSessionView {
         });
     }
 
-
     /// The session's working directory. The cwd only arrives once shell
     /// metadata flows (warpified sessions); until then fall back to the
     /// process cwd the TUI's shell was spawned with.
@@ -4289,11 +4283,8 @@ impl TuiTerminalSessionView {
     }
 
     fn handle_accepted_model(&mut self, id: &LLMId, ctx: &mut ViewContext<Self>) {
-        let scope = ResolvedTeamScope::from_scope(
-            &TeamContext::teamless(),
-        );
         LLMPreferences::handle(ctx).update(ctx, |preferences, ctx| {
-            preferences.update_preferred_agent_mode_llm(&scope, id, self.terminal_surface_id, ctx);
+            preferences.update_preferred_agent_mode_llm(id, self.terminal_surface_id, ctx);
         });
         self.model_menu.update(ctx, |menu, ctx| menu.dismiss(ctx));
     }
@@ -5087,9 +5078,7 @@ impl TuiTerminalSessionView {
                 }
             }
             ShellCommandExecutorEvent::AgentSessionLost { conversation_id } => {
-                log::info!(
-                    "agent drift guard: failing conversation {conversation_id} in the TUI"
-                );
+                log::info!("agent drift guard: failing conversation {conversation_id} in the TUI");
                 self.ai_controller.update(ctx, |controller, ctx| {
                     controller.fail_conversation_due_to_session_loss(*conversation_id, ctx);
                 });

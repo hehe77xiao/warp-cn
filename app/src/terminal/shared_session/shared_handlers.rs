@@ -17,7 +17,6 @@ use crate::terminal::cli_agent_sessions::{
     CLIAgentSessionContext, CLIAgentSessionStatus, CLIAgentSessionsModel,
 };
 use crate::terminal::{CLIAgent, TerminalView};
-use crate::workspaces::user_workspaces::ResolvedTeamScope;
 
 /// Handles updating the local LLM preferences when a selected agent model update is received.
 /// This function is shared between the viewer and sharer to ensure consistent behavior.
@@ -33,12 +32,11 @@ pub(crate) fn apply_selected_agent_model_update(
     if weak_view_handle.upgrade(ctx).is_none() {
         return;
     }
-    let scope = ResolvedTeamScope::from_uid(None);
 
     // Check if this is already our current model - if so, skip the update to avoid loops
     let llm_prefs = LLMPreferences::as_ref(ctx);
     let current_model_id = llm_prefs
-        .get_active_base_model(&scope, ctx, Some(terminal_view_id))
+        .get_active_base_model(ctx, Some(terminal_view_id))
         .id
         .clone();
     if current_model_id == model_id {
@@ -48,7 +46,7 @@ pub(crate) fn apply_selected_agent_model_update(
     // Check if the model is available to the viewer. If not, skip the update.
     // This handles cases where the viewer and sharer have different model permissions.
     let model_is_available = llm_prefs
-        .get_base_llm_choices_for_agent_mode(&scope, ctx)
+        .get_base_llm_choices_for_agent_mode(ctx)
         .any(|info| info.id == model_id);
     if !model_is_available {
         log::warn!("Skipping shared-session model update - {model_id} is unknown");
@@ -59,7 +57,7 @@ pub(crate) fn apply_selected_agent_model_update(
 
     // Update the local LLMPreferences to match the selected model
     LLMPreferences::handle(ctx).update(ctx, |prefs, ctx| {
-        prefs.update_preferred_agent_mode_llm(&scope, &model_id, terminal_view_id, ctx);
+        prefs.update_preferred_agent_mode_llm(&model_id, terminal_view_id, ctx);
     });
 }
 

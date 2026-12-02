@@ -43,10 +43,7 @@ impl PromptsMenuDataSource {
 
     /// The short-query paths read the cloud model directly instead of going through
     /// `warp_drive_data_source`, so they restrict it to the user's spaces themselves.
-    fn visible_prompts<'a>(
-        &self,
-        app: &'a AppContext,
-    ) -> impl Iterator<Item = &'a CloudWorkflow> {
+    fn visible_prompts<'a>(&self, app: &'a AppContext) -> impl Iterator<Item = &'a CloudWorkflow> {
         let spaces = UserWorkspaces::as_ref(app).spaces(app);
         CloudModel::as_ref(app)
             .get_all_active_workflows()

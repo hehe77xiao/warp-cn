@@ -519,46 +519,41 @@ fn list_secrets(
             }
             let include_user_secrets = true;
             let include_team_secrets = false;
-            ctx.spawn(
-                manager.list_secrets(),
-                move |_, result, ctx| match result {
-                    Ok(secrets) => {
-                        let secret_infos = secrets
-                            .into_iter()
-                            .filter(|secret| match secret.owner.type_ {
-                                SpaceType::User => include_user_secrets,
-                                SpaceType::Team => include_team_secrets,
-                            })
-                            .map(|secret| {
-                                let owner = match secret.owner.type_ {
-                                    SpaceType::User => Owner::User {
-                                        user_uid: UserUid::new(secret.owner.uid.inner()),
-                                    },
-                                    SpaceType::Team => Owner::Team {
-                                        team_uid: ServerId::from_string_lossy(
-                                            secret.owner.uid.inner(),
-                                        ),
-                                    },
-                                };
+            ctx.spawn(manager.list_secrets(), move |_, result, ctx| match result {
+                Ok(secrets) => {
+                    let secret_infos = secrets
+                        .into_iter()
+                        .filter(|secret| match secret.owner.type_ {
+                            SpaceType::User => include_user_secrets,
+                            SpaceType::Team => include_team_secrets,
+                        })
+                        .map(|secret| {
+                            let owner = match secret.owner.type_ {
+                                SpaceType::User => Owner::User {
+                                    user_uid: UserUid::new(secret.owner.uid.inner()),
+                                },
+                                SpaceType::Team => Owner::Team {
+                                    team_uid: ServerId::from_string_lossy(secret.owner.uid.inner()),
+                                },
+                            };
 
-                                SecretInfo {
-                                    name: secret.name,
-                                    scope: super::common::format_owner(&owner).to_string(),
-                                    secret_type: secret.type_,
-                                    created_at: secret.created_at.utc(),
-                                    updated_at: secret.updated_at.utc(),
-                                }
-                            });
+                            SecretInfo {
+                                name: secret.name,
+                                scope: super::common::format_owner(&owner).to_string(),
+                                secret_type: secret.type_,
+                                created_at: secret.created_at.utc(),
+                                updated_at: secret.updated_at.utc(),
+                            }
+                        });
 
-                        output::print_list(secret_infos, output_format);
+                    output::print_list(secret_infos, output_format);
 
-                        ctx.terminate_app(TerminationMode::ForceTerminate, None);
-                    }
-                    Err(err) => {
-                        super::report_fatal_error(err, ctx);
-                    }
-                },
-            );
+                    ctx.terminate_app(TerminationMode::ForceTerminate, None);
+                }
+                Err(err) => {
+                    super::report_fatal_error(err, ctx);
+                }
+            });
         });
     });
     Ok(())

@@ -68,7 +68,6 @@ use crate::terminal::{
     Event as TerminalViewEvent, PTY_READS_BROADCAST_CHANNEL_SIZE, TerminalModel, TerminalView,
 };
 use crate::view_components::ToastFlavor;
-use crate::workspaces::user_workspaces::ResolvedTeamScope;
 
 enum NetworkState {
     /// No viewer network is attached yet; deferred cloud-mode viewers start here until the
@@ -597,10 +596,9 @@ impl TerminalManager {
                 if weak_view_for_models.window_id(ctx).is_none() {
                     return;
                 }
-                let scope = ResolvedTeamScope::from_uid(None);
                 let llm_prefs = &LLMPreferences::as_ref(ctx);
                 let selected_model_id: String = llm_prefs
-                    .get_active_base_model(&scope, ctx, Some(terminal_view_id))
+                    .get_active_base_model(ctx, Some(terminal_view_id))
                     .id
                     .clone()
                     .into();

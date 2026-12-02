@@ -15,14 +15,7 @@ use warpui::platform::Cursor;
 use warpui::ui_components::slider::SliderStateHandle;
 use warpui::ui_components::switch::SwitchStateHandle;
 use warpui::{
-    AppContext,
-    Element,
-    Entity,
-    ModelHandle,
-    SingletonEntity,
-    TypedActionView,
-    View,
-    ViewContext,
+    AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
     ViewHandle,
 };
 
@@ -56,9 +49,7 @@ use crate::view_components::{
     Dropdown, DropdownItem, FilterableDropdown, SubmittableTextInput, SubmittableTextInputEvent,
 };
 use crate::workspace::WorkspaceAction;
-use crate::workspaces::user_workspaces::{
-    ResolvedTeamScope, TeamContext, TeamScope, UserWorkspacesEvent,
-};
+use crate::workspaces::user_workspaces::{TeamContext, UserWorkspacesEvent};
 use crate::{Appearance, TemplatableMCPServerManager, UserWorkspaces};
 
 const MODEL_MENU_WIDTH: f32 = 250.;
@@ -770,13 +761,9 @@ impl ExecutionProfileEditorView {
                     Self::refresh_filterable_model_dropdown(
                         &me.base_model_dropdown,
                         current_permissions.base_model.clone(),
-                        |prefs, scope, app| {
-                            prefs
-                                .get_base_llm_choices_for_agent_mode(scope, app)
-                                .collect_vec()
-                        },
+                        |prefs, app| prefs.get_base_llm_choices_for_agent_mode(app).collect_vec(),
                         |id| ExecutionProfileEditorViewAction::SetBaseModel { id },
-                        |prefs, scope, app| prefs.get_default_base_model(scope, app).id.clone(),
+                        |prefs, app| prefs.get_default_base_model(app).id.clone(),
                         &me.upgrade_footer_mouse_state,
                         ctx,
                     );
@@ -788,26 +775,18 @@ impl ExecutionProfileEditorView {
                     Self::refresh_filterable_model_dropdown(
                         &me.full_terminal_use_model_dropdown,
                         current_permissions.cli_agent_model.clone(),
-                        |prefs, scope, app| {
-                            prefs.get_cli_agent_llm_choices(scope, app).collect_vec()
-                        },
+                        |prefs, app| prefs.get_cli_agent_llm_choices(app).collect_vec(),
                         |id| ExecutionProfileEditorViewAction::SetFullTerminalUseModel { id },
-                        |prefs, scope, app| {
-                            prefs.get_default_cli_agent_model(scope, app).id.clone()
-                        },
+                        |prefs, app| prefs.get_default_cli_agent_model(app).id.clone(),
                         &me.upgrade_footer_mouse_state,
                         ctx,
                     );
                     Self::refresh_filterable_model_dropdown(
                         &me.computer_use_model_dropdown,
                         current_permissions.computer_use_model.clone(),
-                        |prefs, scope, app| {
-                            prefs.get_computer_use_llm_choices(scope, app).collect_vec()
-                        },
+                        |prefs, app| prefs.get_computer_use_llm_choices(app).collect_vec(),
                         |id| ExecutionProfileEditorViewAction::SetComputerUseModel { id },
-                        |prefs, scope, app| {
-                            prefs.get_default_computer_use_model(scope, app).id.clone()
-                        },
+                        |prefs, app| prefs.get_default_computer_use_model(app).id.clone(),
                         &me.upgrade_footer_mouse_state,
                         ctx,
                     );
@@ -817,13 +796,9 @@ impl ExecutionProfileEditorView {
                     Self::refresh_filterable_model_dropdown(
                         &me.base_model_dropdown,
                         current_permissions.base_model.clone(),
-                        |prefs, scope, app| {
-                            prefs
-                                .get_base_llm_choices_for_agent_mode(scope, app)
-                                .collect_vec()
-                        },
+                        |prefs, app| prefs.get_base_llm_choices_for_agent_mode(app).collect_vec(),
                         |id| ExecutionProfileEditorViewAction::SetBaseModel { id },
-                        |prefs, scope, app| prefs.get_default_base_model(scope, app).id.clone(),
+                        |prefs, app| prefs.get_default_base_model(app).id.clone(),
                         &me.upgrade_footer_mouse_state,
                         ctx,
                     );
@@ -850,13 +825,9 @@ impl ExecutionProfileEditorView {
                 Self::refresh_filterable_model_dropdown(
                     &me.base_model_dropdown,
                     current_permissions.base_model.clone(),
-                    |prefs, scope, app| {
-                        prefs
-                            .get_base_llm_choices_for_agent_mode(scope, app)
-                            .collect_vec()
-                    },
+                    |prefs, app| prefs.get_base_llm_choices_for_agent_mode(app).collect_vec(),
                     |id| ExecutionProfileEditorViewAction::SetBaseModel { id },
-                    |prefs, scope, app| prefs.get_default_base_model(scope, app).id.clone(),
+                    |prefs, app| prefs.get_default_base_model(app).id.clone(),
                     &me.upgrade_footer_mouse_state,
                     ctx,
                 );
@@ -908,7 +879,6 @@ impl ExecutionProfileEditorView {
     pub fn profile_id(&self) -> &ExecutionProfileId {
         &self.profile_id
     }
-
 
     fn update_mouse_state_handles(&mut self, ctx: &mut ViewContext<Self>) {
         let permissions = BlocklistAIPermissions::as_ref(ctx);
@@ -975,13 +945,9 @@ impl ExecutionProfileEditorView {
         Self::refresh_filterable_model_dropdown(
             &self.base_model_dropdown,
             current_permissions.base_model.clone(),
-            |prefs, scope, app| {
-                prefs
-                    .get_base_llm_choices_for_agent_mode(scope, app)
-                    .collect_vec()
-            },
+            |prefs, app| prefs.get_base_llm_choices_for_agent_mode(app).collect_vec(),
             |id| ExecutionProfileEditorViewAction::SetBaseModel { id },
-            |prefs, scope, app| prefs.get_default_base_model(scope, app).id.clone(),
+            |prefs, app| prefs.get_default_base_model(app).id.clone(),
             &self.upgrade_footer_mouse_state,
             ctx,
         );
@@ -993,18 +959,18 @@ impl ExecutionProfileEditorView {
         Self::refresh_filterable_model_dropdown(
             &self.full_terminal_use_model_dropdown,
             current_permissions.cli_agent_model.clone(),
-            |prefs, scope, app| prefs.get_cli_agent_llm_choices(scope, app).collect_vec(),
+            |prefs, app| prefs.get_cli_agent_llm_choices(app).collect_vec(),
             |id| ExecutionProfileEditorViewAction::SetFullTerminalUseModel { id },
-            |prefs, scope, app| prefs.get_default_cli_agent_model(scope, app).id.clone(),
+            |prefs, app| prefs.get_default_cli_agent_model(app).id.clone(),
             &self.upgrade_footer_mouse_state,
             ctx,
         );
         Self::refresh_filterable_model_dropdown(
             &self.computer_use_model_dropdown,
             current_permissions.computer_use_model.clone(),
-            |prefs, scope, app| prefs.get_computer_use_llm_choices(scope, app).collect_vec(),
+            |prefs, app| prefs.get_computer_use_llm_choices(app).collect_vec(),
             |id| ExecutionProfileEditorViewAction::SetComputerUseModel { id },
-            |prefs, scope, app| prefs.get_default_computer_use_model(scope, app).id.clone(),
+            |prefs, app| prefs.get_default_computer_use_model(app).id.clone(),
             &self.upgrade_footer_mouse_state,
             ctx,
         );
@@ -1211,9 +1177,9 @@ impl ExecutionProfileEditorView {
         upgrade_mouse_state: &MouseStateHandle,
         ctx: &mut ViewContext<Self>,
     ) where
-        G: for<'a> FnOnce(&'a LLMPreferences, &dyn TeamScope, &'a AppContext) -> Vec<&'a LLMInfo>,
+        G: for<'a> FnOnce(&'a LLMPreferences, &'a AppContext) -> Vec<&'a LLMInfo>,
         A: Fn(LLMId) -> ExecutionProfileEditorViewAction,
-        D: FnOnce(&LLMPreferences, &dyn TeamScope, &AppContext) -> LLMId,
+        D: FnOnce(&LLMPreferences, &AppContext) -> LLMId,
     {
         menu.update(ctx, |dropdown, ctx| {
             let disabled_by_ai_toggle = !AISettings::as_ref(ctx).is_any_ai_enabled(ctx);
@@ -1224,12 +1190,9 @@ impl ExecutionProfileEditorView {
                 dropdown.set_enabled(ctx);
             }
 
-            let scope = ResolvedTeamScope::from_scope(
-                &TeamContext::teamless(),
-            );
             let llm_prefs = LLMPreferences::handle(ctx);
             let llm_prefs = llm_prefs.as_ref(ctx);
-            let choices = get_choices(llm_prefs, &scope, ctx);
+            let choices = get_choices(llm_prefs, ctx);
 
             let has_upgrade_gated_models = choices
                 .iter()
@@ -1242,7 +1205,6 @@ impl ExecutionProfileEditorView {
                 None,
                 CollapsedModelVariants::default(),
                 None,
-                &scope,
                 ctx,
             );
             dropdown.set_rich_items(items, ctx);
@@ -1259,8 +1221,7 @@ impl ExecutionProfileEditorView {
 
             let llm_prefs = LLMPreferences::handle(ctx);
             let llm_prefs = llm_prefs.as_ref(ctx);
-            let model_to_select =
-                profile_model.unwrap_or_else(|| get_default_id(llm_prefs, &scope, ctx));
+            let model_to_select = profile_model.unwrap_or_else(|| get_default_id(llm_prefs, ctx));
             dropdown.set_selected_by_action(create_action(model_to_select), ctx);
             ctx.notify();
         });
@@ -1281,11 +1242,8 @@ impl ExecutionProfileEditorView {
                 dropdown.set_enabled(ctx);
             }
 
-            let scope = ResolvedTeamScope::from_scope(
-                &TeamContext::teamless(),
-            );
             let choices = LLMPreferences::as_ref(ctx)
-                .get_coding_llm_choices(&scope, ctx)
+                .get_coding_llm_choices(ctx)
                 .collect_vec();
 
             let items = available_model_menu_items(
@@ -1299,14 +1257,13 @@ impl ExecutionProfileEditorView {
                 None,
                 CollapsedModelVariants::default(),
                 None,
-                &scope,
                 ctx,
             );
             dropdown.set_rich_items(items, ctx);
 
             let model_to_select = profile_coding_model.unwrap_or_else(|| {
                 LLMPreferences::as_ref(ctx)
-                    .get_default_coding_model(&scope, ctx)
+                    .get_default_coding_model(ctx)
                     .id
                     .clone()
             });
@@ -1546,7 +1503,7 @@ fn initial_context_window_display_value(
         .context_window_display_value(app)
         .unwrap_or_else(|| {
             LLMPreferences::as_ref(app)
-                .get_default_base_model_for_team_uid(None, app)
+                .get_default_base_model(app)
                 .context_window
                 .default_max
         })

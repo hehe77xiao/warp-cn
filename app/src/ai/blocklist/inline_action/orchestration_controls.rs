@@ -6,12 +6,9 @@
 //! consumers impl [`OrchestrationControlAction`] to provide the mapping
 //! from field-change events to their own action enum.
 
-use std::fmt::Debug;
-
 use ai::agent::action::RunAgentsExecutionMode;
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::{Vector2F, vec2f};
-use settings::Setting;
 use warp_cli::agent::Harness;
 use warp_core::features::FeatureFlag;
 use warp_core::ui::theme::Fill;
@@ -59,10 +56,7 @@ use crate::view_components::FilterableDropdown;
 use crate::view_components::dropdown::{
     Dropdown, DropdownAction, DropdownItemAction, DropdownStyle,
 };
-use crate::workspaces::user_workspaces::{
-    TeamContext,
-    TeamContextForOperation,
-};
+use crate::workspaces::user_workspaces::{TeamContext, TeamContextForOperation};
 
 // ── Shared constants ────────────────────────────────────────────────
 
@@ -290,10 +284,7 @@ fn oz_model_menu_items<A: OrchestrationControlAction, V: View>(
     ctx: &mut ViewContext<V>,
 ) -> Vec<MenuItem<DropdownAction>> {
     let llm_prefs = LLMPreferences::as_ref(ctx);
-    let scope = TeamContext::teamless();
-    let all_choices: Vec<_> = llm_prefs
-        .get_base_llm_choices_for_agent_mode(&scope, ctx)
-        .collect();
+    let all_choices: Vec<_> = llm_prefs.get_base_llm_choices_for_agent_mode(ctx).collect();
     let ordered_choices: Vec<_> = rows
         .iter()
         .filter_map(|row| {
@@ -303,7 +294,6 @@ fn oz_model_menu_items<A: OrchestrationControlAction, V: View>(
                 .find(|llm| llm.id.to_string() == row.id)
         })
         .collect();
-    let scope = TeamContext::teamless();
     available_model_menu_items(
         ordered_choices,
         move |llm| DropdownAction::select_action_and_close(A::model_changed(llm.id.to_string())),
@@ -311,7 +301,6 @@ fn oz_model_menu_items<A: OrchestrationControlAction, V: View>(
         None,
         CollapsedModelVariants::default(),
         None,
-        &scope,
         ctx,
     )
 }

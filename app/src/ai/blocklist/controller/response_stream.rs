@@ -656,9 +656,7 @@ impl ResponseStream {
     ) {
         let server_api = ServerApiProvider::as_ref(ctx).get();
         let _ = ctx.spawn(
-            async move {
-                generate_multi_agent_output(server_api, params, cancellation_rx).await
-            },
+            async move { generate_multi_agent_output(server_api, params, cancellation_rx).await },
             move |me, stream, ctx| {
                 me.handle_response_stream_result(request_id, stream, ctx);
             },
