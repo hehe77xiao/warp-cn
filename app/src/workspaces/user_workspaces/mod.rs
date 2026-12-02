@@ -4,16 +4,14 @@ use anyhow::Result;
 use warp_core::features::FeatureFlag;
 use warp_core::settings::{ChangeEventReason, Setting};
 use warp_errors::report_error;
-use warpui::{
-    AppContext, Entity, ModelContext, SingletonEntity, Tracked, WindowId,
-};
+use warpui::{AppContext, Entity, ModelContext, SingletonEntity, Tracked, WindowId};
 
-#[cfg(test)]
-use super::workspace::{MembershipRole, WorkspaceMemberUsageInfo};
 use super::workspace::{
     AdminEnablementSetting, EnterpriseSecretRegex, UgcCollectionEnablementSetting, Workspace,
     WorkspaceUid,
 };
+#[cfg(test)]
+use super::workspace::{MembershipRole, WorkspaceMemberUsageInfo};
 use crate::ai::credit_availability::AICreditAvailability;
 use crate::ai::request_usage_model::AIRequestUsageModel;
 use crate::auth::{AuthStateProvider, UserUid};
@@ -32,15 +30,13 @@ use crate::settings::{
 };
 #[cfg(test)]
 use crate::workspaces::workspace::{
-    AiAutonomySettings, BillingMetadata, CustomerType, WorkspaceMember,
-    WorkspaceSettings,
+    AiAutonomySettings, BillingMetadata, CustomerType, WorkspaceMember, WorkspaceSettings,
 };
 use crate::workspaces::workspace::{AiOverages, UsageBasedPricingSettings, UserTier};
 pub(crate) mod billing_workspace_settings;
 pub(crate) mod team_workspace_settings;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) use team_workspace_settings::HeadlessTeamScope;
-pub(crate) use team_workspace_settings::TeamContextForOperationResolver;
 #[cfg(test)]
 pub(crate) use team_workspace_settings::TeamlessScopeForTest;
 pub use team_workspace_settings::{

@@ -71,7 +71,10 @@ use crate::view_components::compactible_action_button::{
 use crate::view_components::compactible_split_action_button::CompactibleSplitActionButton;
 use crate::view_components::dropdown::DropdownEvent;
 use crate::view_components::{FilterableDropdownEvent, FilterableDropdownOrientation};
-use crate::workspaces::user_workspaces::{TeamContext, TeamContextForOperation, TeamContextResolver, TeamScope, UserWorkspaces, UserWorkspacesEvent};
+use crate::workspaces::user_workspaces::{
+    TeamContext, TeamContextForOperation, TeamContextResolver, TeamScope, UserWorkspaces,
+    UserWorkspacesEvent,
+};
 
 const RUN_AGENTS_CARD_TITLE: &str = "Can I start additional agents for this task?";
 const SPAWN_AGENTS_CANCELLED_LABEL: &str = "Spawn agents cancelled";
@@ -646,10 +649,8 @@ impl RunAgentsCardView {
             new_state.orchestration_config_state.auth_secret_selection,
             AuthSecretSelection::Unset
         ) {
-            let team_scope = TeamContextForOperation::teamless();
             new_state.orchestration_config_state.auth_secret_selection =
                 oc::resolve_auth_secret_selection_for_harness(
-                    &team_scope,
                     &new_state.orchestration_config_state.harness_type,
                     ctx,
                 );
@@ -841,9 +842,8 @@ impl RunAgentsCardView {
         };
         // Only auto-open on `Loaded([])`. Other fetch states are
         // ambiguous; the `AuthSecretsChanged` subscription will retry.
-        let team_scope = TeamContextForOperation::teamless();
         let has_zero_loaded = matches!(
-            HarnessAvailabilityModel::as_ref(ctx).auth_secrets_for(&team_scope, harness),
+            HarnessAvailabilityModel::as_ref(ctx).auth_secrets_for(harness),
             AuthSecretFetchState::Loaded(secrets) if secrets.is_empty()
         );
         if !has_zero_loaded {
@@ -988,11 +988,9 @@ impl RunAgentsCardView {
                     .auth_secret_selection,
                 AuthSecretSelection::Unset
             ) {
-                let team_scope = TeamContextForOperation::teamless();
                 self.orchestration_edit_state
                     .orchestration_config_state
                     .auth_secret_selection = oc::resolve_auth_secret_selection_for_harness(
-                    &team_scope,
                     &self
                         .orchestration_edit_state
                         .orchestration_config_state
@@ -1082,11 +1080,7 @@ impl RunAgentsCardView {
         self.runners_loading = true;
         let client = ServerApiProvider::as_ref(ctx).get_factory_client();
         ctx.spawn(
-            async move {
-                client
-                    .get_runners(Some(RunnerSortBy::Name))
-                    .await
-            },
+            async move { client.get_runners(Some(RunnerSortBy::Name)).await },
             |me, result, ctx| {
                 me.runners_loading = false;
                 match result {
@@ -1449,10 +1443,9 @@ impl TypedActionView for RunAgentsCardView {
                 ctx.notify();
             }
             RunAgentsCardViewAction::AuthSecretChanged { auth_secret_name } => {
-                let team_scope = TeamContextForOperation::teamless();
                 self.orchestration_edit_state
                     .orchestration_config_state
-                    .apply_auth_secret_change(&team_scope, auth_secret_name.clone(), ctx);
+                    .apply_auth_secret_change(auth_secret_name.clone(), ctx);
                 self.refresh_accept_button_state(ctx);
                 ctx.notify();
             }

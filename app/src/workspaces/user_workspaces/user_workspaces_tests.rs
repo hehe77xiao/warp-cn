@@ -12,22 +12,19 @@ use warp_graphql::queries::get_workspaces_metadata_for_user::{
     User as GqlUser, UserProfile as GqlUserProfile, UserPurchasePolicyBillingMetadata,
     UserPurchasePolicyTier,
 };
-use warp_graphql::workspace::{    AddonCreditsSettings as GqlAddonCreditsSettings,
+use warp_graphql::workspace::{
+    AddonCreditsSettings as GqlAddonCreditsSettings,
     AdminEnablementSetting as GqlAdminEnablementSetting,
-    AiAutonomySettings as GqlAiAutonomySettings,
-    AiPermissionsSettings as GqlAiPermissionsSettings,
+    AiAutonomySettings as GqlAiAutonomySettings, AiPermissionsSettings as GqlAiPermissionsSettings,
     AvailableLlms as GqlAvailableLlms,
     CloudConversationStorageSettings as GqlCloudConversationStorageSettings,
     CodebaseContextSettings as GqlCodebaseContextSettings,
-    FeatureModelChoice as GqlFeatureModelChoice,
-    LinkSharingSettings as GqlLinkSharingSettings,
-    LlmSettings as GqlLlmSettings,
-    SecretRedactionSettings as GqlSecretRedactionSettings,
+    FeatureModelChoice as GqlFeatureModelChoice, LinkSharingSettings as GqlLinkSharingSettings,
+    LlmSettings as GqlLlmSettings, SecretRedactionSettings as GqlSecretRedactionSettings,
     TelemetrySettings as GqlTelemetrySettings,
     UgcCollectionEnablementSetting as GqlUgcCollectionEnablementSetting,
     UgcCollectionSettings as GqlUgcCollectionSettings,
-    UsageBasedPricingSettings as GqlUsageBasedPricingSettings,
-    Workspace as GqlWorkspace,
+    UsageBasedPricingSettings as GqlUsageBasedPricingSettings, Workspace as GqlWorkspace,
     WorkspaceSettings as GqlWorkspaceSettings,
 };
 use warpui::elements::Empty;
@@ -52,13 +49,10 @@ use crate::workspaces::gql_convert::{
 };
 use crate::workspaces::team_tester::TeamTesterStatus;
 use crate::workspaces::update_manager::TeamUpdateManager;
-use crate::workspaces::user_workspaces::{
-    TeamContext,
-    UserWorkspaces,
-};
+use crate::workspaces::user_workspaces::{TeamContext, UserWorkspaces};
 use crate::workspaces::workspace::{
-    AdminEnablementSetting, MembershipRole, PurchaseAddOnCreditsPolicy, Workspace,
-    WorkspaceMember, WorkspaceMemberUsageInfo,
+    AdminEnablementSetting, MembershipRole, PurchaseAddOnCreditsPolicy, Workspace, WorkspaceMember,
+    WorkspaceMemberUsageInfo,
 };
 
 #[derive(Default)]
@@ -152,7 +146,6 @@ fn register_ai_usage_model(app: &mut App) {
 #[test]
 fn test_loading_all_spaces_after_switching_from_offline() {
     let _flag = FeatureFlag::KnowledgeSidebar.override_enabled(true);
-
 
     let workspace = Workspace {
         uid: "workspace_uid123456789".to_string().into(),
@@ -801,11 +794,10 @@ fn test_user_level_policy_survives_placeholder_filtering_for_teamless_users() {
         // The real conversion path: a teamless user's ONLY workspace is the
         // placeholder, which must stay filtered out of `workspaces`, while
         // the user-level purchase policy is captured separately.
-        let response: WorkspacesMetadataResponse = workspaces_metadata_response_from_gql(
-            gql_user(
-                Some(gql_premium_purchase_policy()),
-                vec![gql_workspace(PLACEHOLDER_WORKSPACE_UID, None)],
-            ));
+        let response: WorkspacesMetadataResponse = workspaces_metadata_response_from_gql(gql_user(
+            Some(gql_premium_purchase_policy()),
+            vec![gql_workspace(PLACEHOLDER_WORKSPACE_UID, None)],
+        ));
         assert!(
             response.workspaces.is_empty(),
             "the placeholder workspace must stay filtered out"
@@ -859,14 +851,13 @@ fn test_workspace_policy_wins_over_user_level_policy() {
             premium_enabled: false,
             price_premium_bps: 0,
         };
-        let response: WorkspacesMetadataResponse = workspaces_metadata_response_from_gql(
-            gql_user(
-                Some(gql_premium_purchase_policy()),
-                vec![
-                    gql_workspace(PLACEHOLDER_WORKSPACE_UID, None),
-                    gql_workspace("workspace_uid123456789", Some(standard_policy)),
-                ],
-            ));
+        let response: WorkspacesMetadataResponse = workspaces_metadata_response_from_gql(gql_user(
+            Some(gql_premium_purchase_policy()),
+            vec![
+                gql_workspace(PLACEHOLDER_WORKSPACE_UID, None),
+                gql_workspace("workspace_uid123456789", Some(standard_policy)),
+            ],
+        ));
         assert_eq!(response.workspaces.len(), 1);
 
         UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {

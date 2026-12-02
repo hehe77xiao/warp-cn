@@ -22,9 +22,7 @@ use crate::editor::{
 };
 use crate::menu::{Event as MenuEvent, Menu, MenuItem, MenuItemFields, MenuVariant};
 use crate::ui_components::icons::Icon;
-use crate::workspaces::user_workspaces::{
-    TeamContext, TeamContextForOperation, UserWorkspaces, UserWorkspacesEvent,
-};
+use crate::workspaces::user_workspaces::{UserWorkspaces, UserWorkspacesEvent};
 
 const MENU_WIDTH: f32 = 720.;
 
@@ -164,10 +162,9 @@ impl AuthSecretFtuxDropdown {
     fn refresh_for_team_scope_change(&mut self, ctx: &mut ViewContext<Self>) {
         self.refresh_menu(ctx);
         if self.is_menu_open {
-            let team_scope = TeamContextForOperation::teamless();
             let harness = self.harness;
             HarnessAvailabilityModel::handle(ctx).update(ctx, |model, ctx| {
-                model.ensure_auth_secrets_fetched(&team_scope, harness, ctx);
+                model.ensure_auth_secrets_fetched(harness, ctx);
             });
         }
         ctx.notify();
@@ -293,9 +290,8 @@ impl AuthSecretFtuxDropdown {
             editor.system_clear_buffer(true, ctx);
         });
         if self.is_menu_open {
-            let team_scope = TeamContextForOperation::teamless();
             HarnessAvailabilityModel::handle(ctx).update(ctx, |model, ctx| {
-                model.ensure_auth_secrets_fetched(&team_scope, harness, ctx);
+                model.ensure_auth_secrets_fetched(harness, ctx);
             });
         }
         self.refresh_menu(ctx);
@@ -304,10 +300,9 @@ impl AuthSecretFtuxDropdown {
 
     fn matching_secret_count(&self, app: &AppContext) -> usize {
         let harness = self.harness;
-        let team_scope = TeamContext::teamless();
         let availability = HarnessAvailabilityModel::as_ref(app);
         let query = self.search_query.trim().to_lowercase();
-        match availability.auth_secrets_for(&team_scope, harness) {
+        match availability.auth_secrets_for(harness) {
             AuthSecretFetchState::Loaded(secrets) => {
                 if query.is_empty() {
                     secrets.len()
@@ -330,7 +325,6 @@ impl AuthSecretFtuxDropdown {
         let border = Border::all(1.).with_border_color(internal_colors::neutral_4(theme));
 
         let harness = self.harness;
-        let team_scope = TeamContext::teamless();
         let availability = HarnessAvailabilityModel::as_ref(ctx);
         let query = self.search_query.trim().to_lowercase();
         let compact = self.compact_mode;
@@ -358,7 +352,7 @@ impl AuthSecretFtuxDropdown {
             return;
         }
 
-        match availability.auth_secrets_for(&team_scope, harness) {
+        match availability.auth_secrets_for(harness) {
             AuthSecretFetchState::Loaded(secrets) => {
                 let mut matched = false;
                 for secret in secrets {

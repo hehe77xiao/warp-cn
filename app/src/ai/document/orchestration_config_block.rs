@@ -50,7 +50,9 @@ use crate::server::experiments::{ServerExperiments, ServerExperimentsEvent};
 use crate::server::server_api::ServerApiProvider;
 use crate::ui_components::blended_colors;
 use crate::workspace::WorkspaceAction;
-use crate::workspaces::user_workspaces::{TeamContext, TeamContextForOperation, TeamContextResolver, UserWorkspaces, UserWorkspacesEvent};
+use crate::workspaces::user_workspaces::{
+    TeamContext, TeamContextForOperation, TeamContextResolver, UserWorkspaces, UserWorkspacesEvent,
+};
 
 /// True when the mode is remote and `environment_id` is non-empty.
 fn env_presence(execution_mode: &RunAgentsExecutionMode) -> bool {
@@ -414,9 +416,8 @@ impl OrchestrationConfigBlockView {
         };
         // Only auto-open on `Loaded([])`. Other fetch states are
         // ambiguous; the `AuthSecretsChanged` subscription will retry.
-        let team_scope = TeamContextForOperation::teamless();
         let has_zero_loaded = matches!(
-            HarnessAvailabilityModel::as_ref(ctx).auth_secrets_for(&team_scope, harness),
+            HarnessAvailabilityModel::as_ref(ctx).auth_secrets_for(harness),
             AuthSecretFetchState::Loaded(secrets) if secrets.is_empty()
         );
         if !has_zero_loaded {
@@ -619,7 +620,6 @@ impl OrchestrationConfigBlockView {
             self.orchestration_edit_state
                 .orchestration_config_state
                 .auth_secret_selection = oc::resolve_auth_secret_selection_for_harness(
-                &scope,
                 &self
                     .orchestration_edit_state
                     .orchestration_config_state
@@ -742,11 +742,7 @@ impl OrchestrationConfigBlockView {
         self.runners_loading = true;
         let client = ServerApiProvider::as_ref(ctx).get_factory_client();
         ctx.spawn(
-            async move {
-                client
-                    .get_runners(Some(RunnerSortBy::Name))
-                    .await
-            },
+            async move { client.get_runners(Some(RunnerSortBy::Name)).await },
             |me, result, ctx| {
                 me.runners_loading = false;
                 match result {
@@ -1115,10 +1111,9 @@ impl TypedActionView for OrchestrationConfigBlockView {
             OrchestrationConfigBlockAction::AuthSecretChanged { auth_secret_name } => {
                 // No `apply_field_change`: secrets are user-scoped and
                 // persisted side-channel, not baked into `OrchestrationConfig`.
-                let team_scope = TeamContextForOperation::teamless();
                 self.orchestration_edit_state
                     .orchestration_config_state
-                    .apply_auth_secret_change(&team_scope, auth_secret_name.clone(), ctx);
+                    .apply_auth_secret_change(auth_secret_name.clone(), ctx);
                 ctx.notify();
             }
             OrchestrationConfigBlockAction::CreateNewAuthSecretRequested => {

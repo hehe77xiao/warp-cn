@@ -182,8 +182,7 @@ pub fn persist_environment_selection(environment_id: &str, ctx: &mut AppContext)
 /// `None`. Only promotes a persisted name; never auto-picks the first
 /// loaded secret. Validates against the loaded secrets list when present,
 /// returning `None` if the persisted name has been deleted server-side.
-pub fn resolve_default_auth_secret_for_harness<S: TeamScope + ?Sized>(
-    team_scope: &S,
+pub fn resolve_default_auth_secret_for_harness(
     harness_type: &str,
     ctx: &AppContext,
 ) -> Option<String> {
@@ -191,15 +190,13 @@ pub fn resolve_default_auth_secret_for_harness<S: TeamScope + ?Sized>(
     if harness == Harness::Oz {
         return None;
     }
-    let persisted = match CloudAgentSettings::as_ref(ctx)
-        .auth_secret_preference(team_scope, harness)
-    {
+    let persisted = match CloudAgentSettings::as_ref(ctx).auth_secret_preference(harness) {
         Some(AuthSecretPreference::Named(name)) if !name.trim().is_empty() => Some(name),
         Some(AuthSecretPreference::Named(_)) | Some(AuthSecretPreference::Inherit) | None => None,
     };
 
     let availability = HarnessAvailabilityModel::as_ref(ctx);
-    match availability.auth_secrets_for(team_scope, harness) {
+    match availability.auth_secrets_for(harness) {
         AuthSecretFetchState::Loaded(secrets) => {
             // Drop the persisted name if the secret was deleted server-side.
             persisted.filter(|name| secrets.iter().any(|s| s.name == *name))
@@ -216,8 +213,7 @@ pub fn resolve_default_auth_secret_for_harness<S: TeamScope + ?Sized>(
 /// this harness. Prefers an explicit `Inherit` choice over a `Named`
 /// fallback so the plan card's "Inherit" survives across the RunAgents
 /// handoff (the `OrchestrationConfig` proto doesn't carry auth state).
-pub fn resolve_auth_secret_selection_for_harness<S: TeamScope + ?Sized>(
-    team_scope: &S,
+pub fn resolve_auth_secret_selection_for_harness(
     harness_type: &str,
     ctx: &AppContext,
 ) -> AuthSecretSelection {
@@ -229,21 +225,20 @@ pub fn resolve_auth_secret_selection_for_harness<S: TeamScope + ?Sized>(
     }
     // Explicit Inherit wins over a stale Named fallback.
     let inherit_chosen = matches!(
-        CloudAgentSettings::as_ref(ctx).auth_secret_preference(team_scope, harness),
+        CloudAgentSettings::as_ref(ctx).auth_secret_preference(harness),
         Some(AuthSecretPreference::Inherit)
     );
     if inherit_chosen {
         return AuthSecretSelection::Inherit;
     }
-    match resolve_default_auth_secret_for_harness(team_scope, harness_type, ctx) {
+    match resolve_default_auth_secret_for_harness(harness_type, ctx) {
         Some(name) => AuthSecretSelection::Named(name),
         None => AuthSecretSelection::Unset,
     }
 }
 
 /// Persists the user's auth-secret choice for the active scope and harness.
-pub(crate) fn persist_auth_secret_selection<S: TeamScope + ?Sized>(
-    team_scope: &S,
+pub(crate) fn persist_auth_secret_selection(
     harness_type: &str,
     selection: &AuthSecretSelection,
     ctx: &mut AppContext,
@@ -260,7 +255,7 @@ pub(crate) fn persist_auth_secret_selection<S: TeamScope + ?Sized>(
         AuthSecretSelection::Unset | AuthSecretSelection::CreatingNew => None,
     };
     CloudAgentSettings::handle(ctx).update(ctx, |settings, ctx| {
-        settings.persist_auth_secret_preference(team_scope, harness, preference, ctx);
+        settings.persist_auth_secret_preference(harness, preference, ctx);
     });
 }
 
@@ -279,11 +274,7 @@ fn requires_default_auth_secret_for_execution(request: &RunAgentsRequest) -> boo
 /// Whether the request can execute as-is: either it doesn't need a
 /// managed auth secret, already carries one, or a persisted default
 /// exists for the harness.
-pub(crate) fn can_execute_with_auth_secret<S: TeamScope + ?Sized>(
-    request: &RunAgentsRequest,
-    team_scope: &S,
-    ctx: &AppContext,
-) -> bool {
+pub(crate) fn can_execute_with_auth_secret(request: &RunAgentsRequest, ctx: &AppContext) -> bool {
     if !requires_default_auth_secret_for_execution(request) {
         return true;
     }
@@ -294,12 +285,11 @@ pub(crate) fn can_execute_with_auth_secret<S: TeamScope + ?Sized>(
     {
         return true;
     }
-    default_auth_secret_name_for_harness(team_scope, &request.harness_type, ctx).is_some()
+    default_auth_secret_name_for_harness(&request.harness_type, ctx).is_some()
 }
 
 /// Returns the persisted default managed-secret name for a harness, if any.
-pub(crate) fn default_auth_secret_name_for_harness<S: TeamScope + ?Sized>(
-    team_scope: &S,
+pub(crate) fn default_auth_secret_name_for_harness(
     harness_type: &str,
     ctx: &AppContext,
 ) -> Option<String> {
@@ -307,7 +297,7 @@ pub(crate) fn default_auth_secret_name_for_harness<S: TeamScope + ?Sized>(
     if harness == Harness::Oz {
         return None;
     }
-    match CloudAgentSettings::as_ref(ctx).auth_secret_preference(team_scope, harness) {
+    match CloudAgentSettings::as_ref(ctx).auth_secret_preference(harness) {
         Some(AuthSecretPreference::Named(name)) if !name.trim().is_empty() => Some(name),
         Some(AuthSecretPreference::Named(_)) | Some(AuthSecretPreference::Inherit) | None => None,
     }
@@ -315,9 +305,8 @@ pub(crate) fn default_auth_secret_name_for_harness<S: TeamScope + ?Sized>(
 
 /// Fills `harness_auth_secret_name` from the persisted scoped harness default
 /// when the request needs one and doesn't already carry a name.
-pub(crate) fn populate_default_auth_secret_for_execution<S: TeamScope + ?Sized>(
+pub(crate) fn populate_default_auth_secret_for_execution(
     request: &mut RunAgentsRequest,
-    team_scope: &S,
     ctx: &AppContext,
 ) {
     if !requires_default_auth_secret_for_execution(request)
@@ -329,5 +318,5 @@ pub(crate) fn populate_default_auth_secret_for_execution<S: TeamScope + ?Sized>(
         return;
     }
     request.harness_auth_secret_name =
-        default_auth_secret_name_for_harness(team_scope, &request.harness_type, ctx);
+        default_auth_secret_name_for_harness(&request.harness_type, ctx);
 }

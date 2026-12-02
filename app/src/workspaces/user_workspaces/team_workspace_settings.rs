@@ -142,18 +142,12 @@ impl TeamScope for TeamlessScopeForTest {
 /// Supplies a [`TeamContext`] at the points of use, for models that cannot name a view
 /// there. See [`UserWorkspaces::teamless_context_resolver`].
 pub type TeamContextResolver = Rc<dyn for<'a> Fn(&'a AppContext) -> TeamContext<'a>>;
-pub(crate) type TeamContextForOperationResolver =
-    Rc<dyn Fn(&AppContext) -> TeamContextForOperation>;
 
 impl UserWorkspaces {
     /// A [`TeamContextResolver`] for models that cannot name a view at the boundary where
     /// they need a scope. Always teamless.
     pub fn teamless_context_resolver() -> TeamContextResolver {
         Rc::new(|_| TeamContext::teamless())
-    }
-
-    pub(crate) fn teamless_context_for_operation_resolver() -> TeamContextForOperationResolver {
-        Rc::new(|_| TeamContextForOperation::teamless())
     }
 
     /// The self-hosted worker host slug configured for the current workspace. The scope is

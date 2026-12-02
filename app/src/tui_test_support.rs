@@ -268,14 +268,12 @@ pub fn register_tui_input_mode_test_settings(ctx: &mut AppContext) {
     });
 }
 pub fn set_tui_auth_secret_preference_for_test<S: TeamScope + ?Sized>(
-    team_scope: &S,
     harness: Harness,
     name: String,
     ctx: &mut AppContext,
 ) {
     CloudAgentSettings::handle(ctx).update(ctx, |settings, ctx| {
         settings.persist_auth_secret_preference(
-            team_scope,
             harness,
             Some(AuthSecretPreference::Named(name)),
             ctx,

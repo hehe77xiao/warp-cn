@@ -11,7 +11,6 @@ use warp_cli::agent::Harness;
 use warp_errors::report_if_error;
 
 use crate::server::ids::SyncId;
-use crate::workspaces::user_workspaces::TeamScope;
 
 #[derive(
     Clone,
@@ -49,36 +48,12 @@ pub enum AuthSecretPreference {
     Debug,
     PartialEq,
     Eq,
-    Hash,
-    serde::Serialize,
-    serde::Deserialize,
-    schemars::JsonSchema,
-    settings_value::SettingsValue,
-)]
-struct AuthSecretPreferenceScope {
-    team_uid: Option<String>,
-}
-
-impl AuthSecretPreferenceScope {
-    fn from_scope(scope: &(impl TeamScope + ?Sized)) -> Self {
-        Self {
-            team_uid: scope.team_uid().map(|team_uid| team_uid.uid()),
-        }
-    }
-}
-
-#[derive(
-    Clone,
-    Debug,
-    PartialEq,
-    Eq,
     serde::Serialize,
     serde::Deserialize,
     schemars::JsonSchema,
     settings_value::SettingsValue,
 )]
 pub struct ScopedAuthSecretPreference {
-    team_scope: AuthSecretPreferenceScope,
     harness: String,
     preference: AuthSecretPreference,
 }
@@ -155,18 +130,11 @@ define_settings_group!(CloudAgentSettings, settings: [
 ]);
 
 impl CloudAgentSettings {
-    pub fn auth_secret_preference<S: TeamScope + ?Sized>(
-        &self,
-        team_scope: &S,
-        harness: Harness,
-    ) -> Option<AuthSecretPreference> {
-        let persisted_scope = AuthSecretPreferenceScope::from_scope(team_scope);
+    pub fn auth_secret_preference(&self, harness: Harness) -> Option<AuthSecretPreference> {
         self.scoped_auth_secret_preferences
             .value()
             .iter()
-            .find(|entry| {
-                entry.team_scope == persisted_scope && entry.harness == harness.config_name()
-            })
+            .find(|entry| entry.harness == harness.config_name())
             .map(|entry| entry.preference.clone())
             .or_else(|| {
                 if self
@@ -187,22 +155,17 @@ impl CloudAgentSettings {
             })
     }
 
-    pub fn persist_auth_secret_preference<S: TeamScope + ?Sized>(
+    pub fn persist_auth_secret_preference(
         &mut self,
-        team_scope: &S,
         harness: Harness,
         preference: Option<AuthSecretPreference>,
         ctx: &mut warpui::ModelContext<Self>,
     ) {
-        let persisted_scope = AuthSecretPreferenceScope::from_scope(team_scope);
         let harness_key = harness.config_name().to_string();
         let mut preferences = self.scoped_auth_secret_preferences.value().clone();
-        preferences.retain(|entry| {
-            entry.team_scope != persisted_scope || entry.harness.as_str() != harness_key
-        });
+        preferences.retain(|entry| entry.harness.as_str() != harness_key);
         if let Some(preference) = preference {
             preferences.push(ScopedAuthSecretPreference {
-                team_scope: persisted_scope,
                 harness: harness_key,
                 preference,
             });

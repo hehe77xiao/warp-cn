@@ -15,13 +15,12 @@ use crate::ai::harness_display;
 use crate::auth::AuthStateProvider;
 use crate::auth::auth_manager::{AuthManager, AuthManagerEvent};
 use crate::network::{NetworkStatus, NetworkStatusEvent, NetworkStatusKind};
-use crate::server::ids::ServerId;
 use crate::server::retry_strategies::{
     OUT_OF_BAND_REQUEST_RETRY_STRATEGY, is_transient_graphql_or_http_error,
 };
 use crate::server::server_api::ServerApiProvider;
 use crate::server::server_api::managed_secrets::AppManagedSecretManager as ManagedSecretManager;
-use crate::workspaces::user_workspaces::{TeamScope, UserWorkspaces, UserWorkspacesEvent};
+use crate::workspaces::user_workspaces::{UserWorkspaces, UserWorkspacesEvent};
 
 const CACHE_KEY: &str = "AvailableHarnesses";
 const AUTH_SECRET_FETCH_FAILURE_COOLDOWN: Duration = Duration::from_secs(60);
@@ -82,21 +81,6 @@ pub struct AuthSecretEntry {
     pub name: String,
     pub owner: SecretOwner,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-struct AuthSecretCacheKey {
-    team_uid: Option<ServerId>,
-    harness: Harness,
-}
-
-impl AuthSecretCacheKey {
-    fn new(team_scope: &(impl TeamScope + ?Sized), harness: Harness) -> Self {
-        Self {
-            team_uid: team_scope.team_uid(),
-            harness,
-        }
-    }
-}
-
 pub enum HarnessAvailabilityEvent {
     Changed,
     AuthSecretsChanged,
@@ -122,8 +106,8 @@ pub enum HarnessAvailabilityEvent {
 
 pub struct HarnessAvailabilityModel {
     harnesses: Vec<HarnessAvailability>,
-    auth_secrets: HashMap<AuthSecretCacheKey, AuthSecretFetchState>,
-    auth_secret_retry_after: HashMap<AuthSecretCacheKey, Instant>,
+    auth_secrets: HashMap<Harness, AuthSecretFetchState>,
+    auth_secret_retry_after: HashMap<Harness, Instant>,
 }
 
 impl HarnessAvailabilityModel {
@@ -199,27 +183,16 @@ impl HarnessAvailabilityModel {
             .filter(|m| !m.is_empty())
     }
 
-    pub fn auth_secrets_for<S: TeamScope + ?Sized>(
-        &self,
-        team_scope: &S,
-        harness: Harness,
-    ) -> &AuthSecretFetchState {
+    pub fn auth_secrets_for(&self, harness: Harness) -> &AuthSecretFetchState {
         self.auth_secrets
-            .get(&AuthSecretCacheKey::new(team_scope, harness))
+            .get(&harness)
             .unwrap_or(&AuthSecretFetchState::NotFetched)
     }
-    pub fn ensure_auth_secrets_fetched<S: TeamScope + ?Sized>(
-        &mut self,
-        team_scope: &S,
-        harness: Harness,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        match self.auth_secrets_for(team_scope, harness) {
-            AuthSecretFetchState::NotFetched => self.fetch_auth_secrets(team_scope, harness, ctx),
-            AuthSecretFetchState::Failed(_)
-                if self.can_retry_auth_secret_fetch(team_scope, harness) =>
-            {
-                self.fetch_auth_secrets(team_scope, harness, ctx);
+    pub fn ensure_auth_secrets_fetched(&mut self, harness: Harness, ctx: &mut ModelContext<Self>) {
+        match self.auth_secrets_for(harness) {
+            AuthSecretFetchState::NotFetched => self.fetch_auth_secrets(harness, ctx),
+            AuthSecretFetchState::Failed(_) if self.can_retry_auth_secret_fetch(harness) => {
+                self.fetch_auth_secrets(harness, ctx);
             }
             AuthSecretFetchState::Failed(_)
             | AuthSecretFetchState::Loading
@@ -227,12 +200,7 @@ impl HarnessAvailabilityModel {
         }
     }
 
-    fn fetch_auth_secrets<S: TeamScope + ?Sized>(
-        &mut self,
-        team_scope: &S,
-        harness: Harness,
-        ctx: &mut ModelContext<Self>,
-    ) {
+    fn fetch_auth_secrets(&mut self, harness: Harness, ctx: &mut ModelContext<Self>) {
         let Some(agent_harness) = harness_to_graphql_harness(harness) else {
             return;
         };
@@ -241,20 +209,16 @@ impl HarnessAvailabilityModel {
             return;
         }
 
-        let cache_key = AuthSecretCacheKey::new(team_scope, harness);
         self.auth_secrets
-            .insert(cache_key, AuthSecretFetchState::Loading);
-        self.auth_secret_retry_after.remove(&cache_key);
+            .insert(harness, AuthSecretFetchState::Loading);
+        self.auth_secret_retry_after.remove(&harness);
 
         let api = ServerApiProvider::as_ref(ctx).get_managed_secrets_client();
         ctx.spawn_with_retry_on_error_when(
             move || {
                 let api = api.clone();
                 let agent_harness = agent_harness.clone();
-                async move {
-                    api.list_harness_auth_secrets(agent_harness)
-                        .await
-                }
+                async move { api.list_harness_auth_secrets(agent_harness).await }
             },
             OUT_OF_BAND_REQUEST_RETRY_STRATEGY,
             is_transient_graphql_or_http_error,
@@ -271,8 +235,8 @@ impl HarnessAvailabilityModel {
                             })
                             .collect();
                         me.auth_secrets
-                            .insert(cache_key, AuthSecretFetchState::Loaded(entries));
-                        me.auth_secret_retry_after.remove(&cache_key);
+                            .insert(harness, AuthSecretFetchState::Loaded(entries));
+                        me.auth_secret_retry_after.remove(&harness);
                         ctx.emit(HarnessAvailabilityEvent::AuthSecretsChanged);
                     }
                     RequestState::RequestFailedRetryPending(e) => {
@@ -282,11 +246,9 @@ impl HarnessAvailabilityModel {
                         let msg = e.to_string();
                         report_error!(e.context("Failed to fetch harness auth secrets"));
                         me.auth_secrets
-                            .insert(cache_key, AuthSecretFetchState::Failed(msg));
-                        me.auth_secret_retry_after.insert(
-                            cache_key,
-                            Instant::now() + AUTH_SECRET_FETCH_FAILURE_COOLDOWN,
-                        );
+                            .insert(harness, AuthSecretFetchState::Failed(msg));
+                        me.auth_secret_retry_after
+                            .insert(harness, Instant::now() + AUTH_SECRET_FETCH_FAILURE_COOLDOWN);
                         ctx.emit(HarnessAvailabilityEvent::AuthSecretsChanged);
                     }
                 }
@@ -299,39 +261,30 @@ impl HarnessAvailabilityModel {
         self.auth_secret_retry_after.clear();
     }
 
-    fn can_retry_auth_secret_fetch(
-        &self,
-        team_scope: &(impl TeamScope + ?Sized),
-        harness: Harness,
-    ) -> bool {
+    fn can_retry_auth_secret_fetch(&self, harness: Harness) -> bool {
         self.auth_secret_retry_after
-            .get(&AuthSecretCacheKey::new(team_scope, harness))
+            .get(&harness)
             .map(|retry_after| Instant::now() >= *retry_after)
             .unwrap_or(true)
     }
 
-    pub fn create_auth_secret<S: TeamScope + ?Sized>(
+    pub fn create_auth_secret(
         &mut self,
-        team_scope: &S,
         harness: Harness,
         name: String,
         value: ManagedSecretValue,
         owner: SecretOwner,
         ctx: &mut ModelContext<Self>,
     ) {
-        let cache_key = AuthSecretCacheKey::new(team_scope, harness);
         let manager = ManagedSecretManager::handle(ctx);
-        let create_future =
-            manager
-                .as_ref(ctx)
-                .create_secret(owner, name, value, None);
+        let create_future = manager.as_ref(ctx).create_secret(owner, name, value, None);
         ctx.spawn(create_future, move |me, result, ctx| match result {
             Ok(secret) => {
                 let entry = AuthSecretEntry {
                     name: secret.name.clone(),
                     owner: secret_owner_from_space(&secret.owner),
                 };
-                me.insert_created_auth_secret_entry(cache_key, entry);
+                me.insert_created_auth_secret_entry(harness, entry);
                 ctx.emit(HarnessAvailabilityEvent::AuthSecretsChanged);
                 ctx.emit(HarnessAvailabilityEvent::AuthSecretCreated {
                     harness,
@@ -346,23 +299,20 @@ impl HarnessAvailabilityModel {
         });
     }
 
-    pub fn delete_auth_secret<S: TeamScope + ?Sized>(
+    pub fn delete_auth_secret(
         &mut self,
-        team_scope: &S,
         harness: Harness,
         name: String,
         owner: SecretOwner,
         ctx: &mut ModelContext<Self>,
     ) {
-        let cache_key = AuthSecretCacheKey::new(team_scope, harness);
         let manager = ManagedSecretManager::handle(ctx);
-        let delete_future =
-            manager
-                .as_ref(ctx)
-                .delete_secret(owner.clone(), name.clone());
+        let delete_future = manager
+            .as_ref(ctx)
+            .delete_secret(owner.clone(), name.clone());
         ctx.spawn(delete_future, move |me, result, ctx| match result {
             Ok(()) => {
-                me.remove_deleted_auth_secret_entries(cache_key, &name, &owner);
+                me.remove_deleted_auth_secret_entries(harness, &name, &owner);
                 ctx.emit(HarnessAvailabilityEvent::AuthSecretsChanged);
                 ctx.emit(HarnessAvailabilityEvent::AuthSecretDeleted {
                     harness,
@@ -383,23 +333,8 @@ impl HarnessAvailabilityModel {
         });
     }
 
-    fn insert_created_auth_secret_entry(
-        &mut self,
-        request_cache_key: AuthSecretCacheKey,
-        entry: AuthSecretEntry,
-    ) {
-        for (cache_key, state) in &mut self.auth_secrets {
-            if cache_key.harness == request_cache_key.harness
-                && cache_key_matches_owner(cache_key, &entry.owner)
-                && let AuthSecretFetchState::Loaded(entries) = state
-                && !entries
-                    .iter()
-                    .any(|existing| existing.name == entry.name && existing.owner == entry.owner)
-            {
-                entries.push(entry.clone());
-            }
-        }
-        match self.auth_secrets.get_mut(&request_cache_key) {
+    fn insert_created_auth_secret_entry(&mut self, harness: Harness, entry: AuthSecretEntry) {
+        match self.auth_secrets.get_mut(&harness) {
             Some(AuthSecretFetchState::Loaded(entries))
                 if entries.iter().any(|existing| {
                     existing.name == entry.name && existing.owner == entry.owner
@@ -407,24 +342,24 @@ impl HarnessAvailabilityModel {
             Some(AuthSecretFetchState::Loaded(entries)) => entries.push(entry),
             _ => {
                 self.auth_secrets
-                    .insert(request_cache_key, AuthSecretFetchState::Loaded(vec![entry]));
+                    .insert(harness, AuthSecretFetchState::Loaded(vec![entry]));
             }
         }
     }
 
     fn remove_deleted_auth_secret_entries(
         &mut self,
-        request_cache_key: AuthSecretCacheKey,
+        harness: Harness,
         name: &str,
         owner: &SecretOwner,
     ) {
-        for (cache_key, state) in &mut self.auth_secrets {
-            if cache_key.harness == request_cache_key.harness
-                && cache_key_matches_owner(cache_key, owner)
-                && let AuthSecretFetchState::Loaded(entries) = state
-            {
-                remove_deleted_auth_secret_entry(entries, name, owner);
-            }
+        // Team-owned secrets were never reachable from a teamless cache entry, so only the
+        // caller's own secrets are dropped from the cached list.
+        if !matches!(owner, SecretOwner::CurrentUser) {
+            return;
+        }
+        if let Some(AuthSecretFetchState::Loaded(entries)) = self.auth_secrets.get_mut(&harness) {
+            remove_deleted_auth_secret_entry(entries, name, owner);
         }
     }
     pub fn refresh(&self, ctx: &mut ModelContext<Self>) {
@@ -506,14 +441,6 @@ fn remove_deleted_auth_secret_entry(
     entries.retain(|entry| entry.name.as_str() != name || &entry.owner != owner);
 }
 
-fn cache_key_matches_owner(cache_key: &AuthSecretCacheKey, owner: &SecretOwner) -> bool {
-    match owner {
-        SecretOwner::CurrentUser => true,
-        SecretOwner::Team { team_uid } => cache_key
-            .team_uid
-            .is_some_and(|cached_team_uid| cached_team_uid.uid() == *team_uid),
-    }
-}
 fn harness_to_graphql_harness(harness: Harness) -> Option<warp_graphql::ai::AgentHarness> {
     match harness {
         Harness::Oz => Some(warp_graphql::ai::AgentHarness::Oz),

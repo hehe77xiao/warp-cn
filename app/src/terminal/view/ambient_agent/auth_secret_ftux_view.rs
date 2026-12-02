@@ -32,9 +32,7 @@ use crate::terminal::view::ambient_agent::auth_secret_ftux_dropdown::{
 use crate::ui_components::icons::Icon as UiIcon;
 use crate::view_components::DismissibleToast;
 use crate::workspace::ToastStack;
-use crate::workspaces::user_workspaces::{
-    TeamContextForOperation, UserWorkspaces, UserWorkspacesEvent,
-};
+use crate::workspaces::user_workspaces::{UserWorkspaces, UserWorkspacesEvent};
 
 const DESCRIPTION_FONT_SIZE: f32 = 14.;
 
@@ -151,9 +149,8 @@ impl AuthSecretFtuxView {
         ctx.subscribe_to_view(&ftux_dropdown, |me, _, event, ctx| {
             if matches!(event, FtuxDropdownEvent::Opened) {
                 let harness = me.harness;
-                let team_scope = TeamContextForOperation::teamless();
                 HarnessAvailabilityModel::handle(ctx).update(ctx, |model, ctx| {
-                    model.ensure_auth_secrets_fetched(&team_scope, harness, ctx);
+                    model.ensure_auth_secrets_fetched(harness, ctx);
                 });
             }
         });
@@ -676,10 +673,9 @@ impl AuthSecretFtuxView {
         }
         ctx.notify();
 
-        let team_scope = TeamContextForOperation::teamless();
         let owner = SecretOwner::CurrentUser;
         HarnessAvailabilityModel::handle(ctx).update(ctx, |model, ctx| {
-            model.create_auth_secret(&team_scope, harness, name, value, owner, ctx);
+            model.create_auth_secret(harness, name, value, owner, ctx);
         });
     }
     fn clear_creation_state(&mut self, ctx: &mut ViewContext<Self>) {

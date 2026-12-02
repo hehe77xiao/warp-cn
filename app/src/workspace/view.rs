@@ -14381,11 +14381,9 @@ impl Workspace {
             | AuthSecretFtuxViewEvent::Created { harness, name } => {
                 let harness = *harness;
                 let name = name.clone();
-                let team_scope = TeamContextForOperation::teamless();
                 CloudAgentSettings::handle(ctx).update(ctx, |settings, ctx| {
                     settings.mark_harness_auth_ftux_completed(harness, ctx);
                     settings.persist_auth_secret_preference(
-                        &team_scope,
                         harness,
                         Some(AuthSecretPreference::Named(name)),
                         ctx,
