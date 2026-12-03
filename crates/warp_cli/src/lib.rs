@@ -24,12 +24,10 @@ pub mod config_file;
 mod date_time;
 pub mod environment_checkout;
 pub mod harness_support;
-pub mod integration;
 pub mod json_filter;
 pub mod local_control;
 pub mod mcp;
 pub mod model;
-pub mod provider;
 pub mod share;
 pub mod task;
 // Each of these variables is injected under both its `OZ_` and its `WARP_` name, carrying the
@@ -203,24 +201,6 @@ impl Args {
             } else {
                 use clap::FromArgMatches as _;
 
-                if !FeatureFlag::ProviderCommand.is_enabled() {
-                    let args: Vec<String> = env::args().collect();
-                    if args.len() > 1 && args[1] == "provider" {
-                        eprintln!("error: unrecognized subcommand 'provider'\n");
-                        eprintln!("For more information, try '--help'");
-                        std::process::exit(2);
-                    }
-                }
-
-                if !FeatureFlag::IntegrationCommand.is_enabled() {
-                    let args: Vec<String> = env::args().collect();
-                    if args.len() > 1 && args[1] == "integration" {
-                        eprintln!("error: unrecognized subcommand 'integration'\n");
-                        eprintln!("For more information, try '--help'");
-                        std::process::exit(2);
-                    }
-                }
-
                 if !FeatureFlag::ScheduledAmbientAgents.is_enabled() {
                     let args: Vec<String> = env::args().collect();
                     if args.len() > 1 && args[1] == "schedule" {
@@ -291,16 +271,6 @@ impl Args {
                         .mut_arg("codex_auth_secret", |arg| arg.hide(true))
                 })
             });
-        }
-
-        // Hide the provider subcommand from help text
-        if !FeatureFlag::ProviderCommand.is_enabled() {
-            command = command.mut_subcommand("provider", |c| c.hide(true));
-        }
-
-        // Hide the integration subcommand from help text
-        if !FeatureFlag::IntegrationCommand.is_enabled() {
-            command = command.mut_subcommand("integration", |c| c.hide(true));
         }
 
         // Hide the harness-support subcommand from help text.
@@ -485,14 +455,6 @@ pub enum CliCommand {
     /// Print information about the logged-in user.
     Whoami,
 
-    /// Manage providers.
-    #[command(subcommand)]
-    Provider(crate::provider::ProviderCommand),
-
-    /// Manage integrations.
-    #[command(subcommand)]
-    Integration(crate::integration::IntegrationCommand),
-
     /// Support commands for agent harnesses to integrate with Oz.
     #[command(hide = true)]
     HarnessSupport(crate::harness_support::HarnessSupportArgs),
@@ -514,8 +476,6 @@ impl CliCommand {
             CliCommand::Login => "login",
             CliCommand::Logout => "logout",
             CliCommand::Whoami => "whoami",
-            CliCommand::Provider(command) => command.as_str_for_tracing(),
-            CliCommand::Integration(command) => command.as_str_for_tracing(),
             CliCommand::HarnessSupport(args) => args.command.as_str_for_tracing(),
             CliCommand::Artifact(command) => command.as_str_for_tracing(),
         }

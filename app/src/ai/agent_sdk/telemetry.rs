@@ -72,16 +72,6 @@ pub(super) enum CliTelemetryEvent {
     Logout,
     /// Executing `warp whoami`
     Whoami,
-    /// Executing `warp provider setup`
-    ProviderSetup,
-    /// Executing `warp provider list`
-    ProviderList,
-    /// Executing `warp integration create`
-    IntegrationCreate,
-    /// Executing `warp integration update`
-    IntegrationUpdate,
-    /// Executing `warp integration list`
-    IntegrationList,
     /// Executing `warp artifact upload`
     ArtifactUpload,
     /// Executing `warp artifact get`
@@ -149,11 +139,6 @@ impl TelemetryEvent for CliTelemetryEvent {
             CliTelemetryEvent::Login => None,
             CliTelemetryEvent::Logout => None,
             CliTelemetryEvent::Whoami => None,
-            CliTelemetryEvent::ProviderSetup => None,
-            CliTelemetryEvent::ProviderList => None,
-            CliTelemetryEvent::IntegrationCreate => None,
-            CliTelemetryEvent::IntegrationUpdate => None,
-            CliTelemetryEvent::IntegrationList => None,
             CliTelemetryEvent::ArtifactUpload => None,
             CliTelemetryEvent::ArtifactGet => None,
             CliTelemetryEvent::ArtifactDownload => None,
@@ -219,11 +204,6 @@ impl TelemetryEventDesc for CliTelemetryEventDiscriminants {
             CliTelemetryEventDiscriminants::Login => "CLI.Execute.Login",
             CliTelemetryEventDiscriminants::Logout => "CLI.Execute.Logout",
             CliTelemetryEventDiscriminants::Whoami => "CLI.Execute.Whoami",
-            CliTelemetryEventDiscriminants::ProviderSetup => "CLI.Execute.Provider.Setup",
-            CliTelemetryEventDiscriminants::ProviderList => "CLI.Execute.Provider.List",
-            CliTelemetryEventDiscriminants::IntegrationCreate => "CLI.Execute.Integration.Create",
-            CliTelemetryEventDiscriminants::IntegrationUpdate => "CLI.Execute.Integration.Update",
-            CliTelemetryEventDiscriminants::IntegrationList => "CLI.Execute.Integration.List",
             CliTelemetryEventDiscriminants::ArtifactUpload => "CLI.Execute.Artifact.Upload",
             CliTelemetryEventDiscriminants::ArtifactGet => "CLI.Execute.Artifact.Get",
             CliTelemetryEventDiscriminants::ArtifactDownload => "CLI.Execute.Artifact.Download",
@@ -289,17 +269,6 @@ impl TelemetryEventDesc for CliTelemetryEventDiscriminants {
             CliTelemetryEventDiscriminants::Login => "Logged in via the Warp CLI",
             CliTelemetryEventDiscriminants::Logout => "Logged out via the Warp CLI",
             CliTelemetryEventDiscriminants::Whoami => "Printed current user info from the Warp CLI",
-            CliTelemetryEventDiscriminants::ProviderSetup => "Set up a provider via the Warp CLI",
-            CliTelemetryEventDiscriminants::ProviderList => "Listed providers from the Warp CLI",
-            CliTelemetryEventDiscriminants::IntegrationCreate => {
-                "Created an integration from the Warp CLI"
-            }
-            CliTelemetryEventDiscriminants::IntegrationUpdate => {
-                "Updated an integration from the Warp CLI"
-            }
-            CliTelemetryEventDiscriminants::IntegrationList => {
-                "Listed integrations from the Warp CLI"
-            }
             CliTelemetryEventDiscriminants::ArtifactUpload => {
                 "Uploaded an artifact from the Warp CLI"
             }
