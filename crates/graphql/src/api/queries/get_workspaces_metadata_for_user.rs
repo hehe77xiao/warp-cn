@@ -37,25 +37,6 @@ query GetWorkspacesMetadataForUser($requestContext: RequestContext!) {
             role
             isDisabled
           }
-          teams {
-            uid
-            name
-            inviteLink
-            members {
-              uid
-              email
-              role
-              isDisabled
-            }
-            visibility
-            featureModelChoice { ... }
-          }
-          openTeams {
-            teamUid
-            numMembers
-            name
-            teamAcceptingInvites
-          }
           billingMetadata {
             customerType
             delinquencyStatus
@@ -191,12 +172,6 @@ query GetWorkspacesMetadataForUser($requestContext: RequestContext!) {
           isEligibleForDiscovery
         }
         experiments
-        discoverableTeams {
-          teamUid
-          numMembers
-          name
-          teamAcceptingInvites
-        }
       }
     }
   }

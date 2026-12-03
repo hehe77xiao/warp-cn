@@ -1327,7 +1327,6 @@ impl ObjectClient for ServerApi {
             input: RemoveObjectGuestInput {
                 email: Some(email),
                 object_uid: cynic::Id::new(object_id),
-                team_uid: None,
             },
             request_context: get_request_context(),
         };

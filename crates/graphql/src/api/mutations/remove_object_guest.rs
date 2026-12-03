@@ -39,9 +39,7 @@ pub enum RemoveObjectGuestResult {
 
 #[derive(cynic::InputObject, Debug)]
 pub struct RemoveObjectGuestInput {
-    /// Email of the user or pending user to remove. One of email or team_uid must be provided.
+    /// Email of the user or pending user to remove.
     pub email: Option<String>,
     pub object_uid: cynic::Id,
-    /// UID of the team to remove. One of email or team_uid must be provided.
-    pub team_uid: Option<cynic::Id>,
 }
