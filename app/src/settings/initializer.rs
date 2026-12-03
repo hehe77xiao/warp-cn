@@ -177,6 +177,17 @@ impl SettingsInitializer {
                     .remove_value("KeepThinkingExpanded");
             });
         }
+
+        // A stored `Unknown` theme kind means the user's setting points at a theme this
+        // build no longer ships (the retired referral reward themes). Resolving it to the
+        // default keeps the setting valid and stops re-parsing the dead value on every
+        // startup.
+        ThemeSettings::handle(ctx).update(ctx, |settings, ctx| {
+            if *settings.theme_kind.value() == ThemeKind::Unknown {
+                log::debug!("Resetting retired theme kind to the default theme");
+                report_if_error!(settings.theme_kind.set_value(ThemeKind::default(), ctx));
+            }
+        });
     }
 }
 

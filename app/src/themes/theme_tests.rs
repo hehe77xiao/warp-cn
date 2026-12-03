@@ -485,3 +485,49 @@ fn in_memory_theme_generation_test() {
         )
     );
 }
+
+/// Mirrors `crates/settings/src/registration.rs::parse_value`, which tries the settings-file
+/// representation first and falls back to plain serde for cloud-synced values.
+fn parse_theme_value(serialized: &str) -> Option<ThemeKind> {
+    serde_json::from_str::<serde_json::Value>(serialized)
+        .ok()
+        .and_then(|json_val| ThemeKind::from_file_value(&json_val))
+        .or_else(|| serde_json::from_str(serialized).ok())
+}
+
+#[test]
+fn retired_referral_theme_values_parse_as_unknown() {
+    // Both storage encodings are in the wild: the native/cloud form is PascalCase via serde
+    // and the settings-file form is snake_case via `SettingsValue`.
+    assert_eq!(parse_theme_value(r#""Dark""#), Some(ThemeKind::Dark));
+    for stored in [
+        r#""SentReferralReward""#,
+        r#""ReceivedReferralReward""#,
+        r#""ReferralReward""#,
+        r#""sent_referral_reward""#,
+        r#""received_referral_reward""#,
+        r#""referral_reward""#,
+    ] {
+        assert_eq!(
+            parse_theme_value(stored),
+            Some(ThemeKind::Unknown),
+            "{stored} must not fail to parse"
+        );
+    }
+}
+
+#[test]
+fn unknown_theme_kind_resolves_to_the_default_theme() {
+    let config = WarpThemeConfig::new();
+
+    assert_eq!(
+        config.theme(&ThemeKind::Unknown),
+        config.theme(&ThemeKind::Dark)
+    );
+    assert!(
+        !config
+            .theme_items()
+            .any(|(kind, _)| *kind == ThemeKind::Unknown),
+        "a retired theme value must never be offered as a selectable theme"
+    );
+}
