@@ -33,18 +33,6 @@ pub(super) enum CliTelemetryEvent {
     AgentDelete,
     /// Executing `warp agent skills`
     AgentSkills,
-    /// Executing `warp environment list`
-    EnvironmentList,
-    /// Executing `warp environment create`
-    EnvironmentCreate,
-    /// Executing `warp environment delete`
-    EnvironmentDelete,
-    /// Executing `warp environment update`
-    EnvironmentUpdate,
-    /// Executing `warp environment get`
-    EnvironmentGet,
-    /// Executing `warp environment image list`
-    EnvironmentImageList,
     EnvironmentCheckout,
     /// Executing `warp mcp list`
     MCPList,
@@ -100,14 +88,6 @@ pub(super) enum CliTelemetryEvent {
     ArtifactGet,
     /// Executing `warp artifact download`
     ArtifactDownload,
-    /// Executing `warp secret create`
-    SecretCreate,
-    /// Executing `warp secret delete`
-    SecretDelete,
-    /// Executing `warp secret update`
-    SecretUpdate,
-    /// Executing `warp secret list`
-    SecretList,
     /// Executing `warp harness-support ping`
     HarnessSupportPing,
     /// Executing `warp harness-support report-artifact`
@@ -122,14 +102,6 @@ pub(super) enum CliTelemetryEvent {
     },
     /// Executing `warp harness-support report-shutdown`
     HarnessSupportReportShutdown,
-    /// Executing `warp runner list`
-    RunnerList,
-    /// Executing `warp runner create`
-    RunnerCreate,
-    /// Executing `warp runner update`
-    RunnerUpdate,
-    /// Executing `warp runner delete`
-    RunnerDelete,
 }
 
 impl TelemetryEvent for CliTelemetryEvent {
@@ -160,12 +132,6 @@ impl TelemetryEvent for CliTelemetryEvent {
             CliTelemetryEvent::AgentUpdate => None,
             CliTelemetryEvent::AgentDelete => None,
             CliTelemetryEvent::AgentSkills => None,
-            CliTelemetryEvent::EnvironmentList => None,
-            CliTelemetryEvent::EnvironmentCreate => None,
-            CliTelemetryEvent::EnvironmentDelete => None,
-            CliTelemetryEvent::EnvironmentUpdate => None,
-            CliTelemetryEvent::EnvironmentGet => None,
-            CliTelemetryEvent::EnvironmentImageList => None,
             CliTelemetryEvent::EnvironmentCheckout => None,
             CliTelemetryEvent::MCPList => None,
             CliTelemetryEvent::ModelList => None,
@@ -191,10 +157,6 @@ impl TelemetryEvent for CliTelemetryEvent {
             CliTelemetryEvent::ArtifactUpload => None,
             CliTelemetryEvent::ArtifactGet => None,
             CliTelemetryEvent::ArtifactDownload => None,
-            CliTelemetryEvent::SecretCreate => None,
-            CliTelemetryEvent::SecretDelete => None,
-            CliTelemetryEvent::SecretUpdate => None,
-            CliTelemetryEvent::SecretList => None,
             CliTelemetryEvent::HarnessSupportPing => None,
             CliTelemetryEvent::HarnessSupportReportArtifact { artifact_type } => {
                 Some(json!({ "artifact_type": artifact_type }))
@@ -204,10 +166,6 @@ impl TelemetryEvent for CliTelemetryEvent {
                 Some(json!({ "success": success }))
             }
             CliTelemetryEvent::HarnessSupportReportShutdown => None,
-            CliTelemetryEvent::RunnerList => None,
-            CliTelemetryEvent::RunnerCreate => None,
-            CliTelemetryEvent::RunnerUpdate => None,
-            CliTelemetryEvent::RunnerDelete => None,
         }
     }
 
@@ -240,14 +198,6 @@ impl TelemetryEventDesc for CliTelemetryEventDiscriminants {
             CliTelemetryEventDiscriminants::AgentUpdate => "CLI.Execute.Agent.Update",
             CliTelemetryEventDiscriminants::AgentDelete => "CLI.Execute.Agent.Delete",
             CliTelemetryEventDiscriminants::AgentSkills => "CLI.Execute.Agent.Skills",
-            CliTelemetryEventDiscriminants::EnvironmentList => "CLI.Execute.Environment.List",
-            CliTelemetryEventDiscriminants::EnvironmentCreate => "CLI.Execute.Environment.Create",
-            CliTelemetryEventDiscriminants::EnvironmentDelete => "CLI.Execute.Environment.Delete",
-            CliTelemetryEventDiscriminants::EnvironmentUpdate => "CLI.Execute.Environment.Update",
-            CliTelemetryEventDiscriminants::EnvironmentGet => "CLI.Execute.Environment.Get",
-            CliTelemetryEventDiscriminants::EnvironmentImageList => {
-                "CLI.Execute.Environment.Image.List"
-            }
             CliTelemetryEventDiscriminants::EnvironmentCheckout => {
                 "CLI.Execute.EnvironmentCheckout"
             }
@@ -277,10 +227,6 @@ impl TelemetryEventDesc for CliTelemetryEventDiscriminants {
             CliTelemetryEventDiscriminants::ArtifactUpload => "CLI.Execute.Artifact.Upload",
             CliTelemetryEventDiscriminants::ArtifactGet => "CLI.Execute.Artifact.Get",
             CliTelemetryEventDiscriminants::ArtifactDownload => "CLI.Execute.Artifact.Download",
-            CliTelemetryEventDiscriminants::SecretCreate => "CLI.Execute.Secret.Create",
-            CliTelemetryEventDiscriminants::SecretDelete => "CLI.Execute.Secret.Delete",
-            CliTelemetryEventDiscriminants::SecretUpdate => "CLI.Execute.Secret.Update",
-            CliTelemetryEventDiscriminants::SecretList => "CLI.Execute.Secret.List",
             CliTelemetryEventDiscriminants::HarnessSupportPing => "CLI.Execute.HarnessSupport.Ping",
             CliTelemetryEventDiscriminants::HarnessSupportReportArtifact => {
                 "CLI.Execute.HarnessSupport.ReportArtifact"
@@ -294,10 +240,6 @@ impl TelemetryEventDesc for CliTelemetryEventDiscriminants {
             CliTelemetryEventDiscriminants::HarnessSupportReportShutdown => {
                 "CLI.Execute.HarnessSupport.ReportShutdown"
             }
-            CliTelemetryEventDiscriminants::RunnerList => "CLI.Execute.Runner.List",
-            CliTelemetryEventDiscriminants::RunnerCreate => "CLI.Execute.Runner.Create",
-            CliTelemetryEventDiscriminants::RunnerUpdate => "CLI.Execute.Runner.Update",
-            CliTelemetryEventDiscriminants::RunnerDelete => "CLI.Execute.Runner.Delete",
         }
     }
 
@@ -316,24 +258,6 @@ impl TelemetryEventDesc for CliTelemetryEventDiscriminants {
             CliTelemetryEventDiscriminants::AgentUpdate => "Updated an agent from the Warp CLI",
             CliTelemetryEventDiscriminants::AgentDelete => "Deleted an agent from the Warp CLI",
             CliTelemetryEventDiscriminants::AgentSkills => "Listed agent skills from the Warp CLI",
-            CliTelemetryEventDiscriminants::EnvironmentList => {
-                "Listed cloud environments from the Warp CLI"
-            }
-            CliTelemetryEventDiscriminants::EnvironmentCreate => {
-                "Created a cloud environment from the Warp CLI"
-            }
-            CliTelemetryEventDiscriminants::EnvironmentDelete => {
-                "Deleted a cloud environment from the Warp CLI"
-            }
-            CliTelemetryEventDiscriminants::EnvironmentUpdate => {
-                "Updated a cloud environment from the Warp CLI"
-            }
-            CliTelemetryEventDiscriminants::EnvironmentGet => {
-                "Got cloud environment details from the Warp CLI"
-            }
-            CliTelemetryEventDiscriminants::EnvironmentImageList => {
-                "Listed available base images from the Warp CLI"
-            }
             CliTelemetryEventDiscriminants::EnvironmentCheckout => {
                 "Prepared structured environment checkouts"
             }
@@ -385,10 +309,6 @@ impl TelemetryEventDesc for CliTelemetryEventDiscriminants {
             CliTelemetryEventDiscriminants::ArtifactDownload => {
                 "Downloaded an artifact from the Warp CLI"
             }
-            CliTelemetryEventDiscriminants::SecretCreate => "Created a secret from the Warp CLI",
-            CliTelemetryEventDiscriminants::SecretDelete => "Deleted a secret from the Warp CLI",
-            CliTelemetryEventDiscriminants::SecretUpdate => "Updated a secret from the Warp CLI",
-            CliTelemetryEventDiscriminants::SecretList => "Listed secrets from the Warp CLI",
             CliTelemetryEventDiscriminants::HarnessSupportPing => {
                 "Pinged harness-support from the Warp CLI"
             }
@@ -404,10 +324,6 @@ impl TelemetryEventDesc for CliTelemetryEventDiscriminants {
             CliTelemetryEventDiscriminants::HarnessSupportReportShutdown => {
                 "Reported agent shutdown via harness-support from the Warp CLI"
             }
-            CliTelemetryEventDiscriminants::RunnerList => "Listed runners from the Warp CLI",
-            CliTelemetryEventDiscriminants::RunnerCreate => "Created a runner from the Warp CLI",
-            CliTelemetryEventDiscriminants::RunnerUpdate => "Updated a runner from the Warp CLI",
-            CliTelemetryEventDiscriminants::RunnerDelete => "Deleted a runner from the Warp CLI",
         }
     }
 
@@ -419,9 +335,6 @@ impl TelemetryEventDesc for CliTelemetryEventDiscriminants {
             | Self::HarnessSupportFinishTask => EnablementState::Flag(FeatureFlag::AgentHarness),
             Self::ArtifactUpload | Self::ArtifactGet | Self::ArtifactDownload => {
                 EnablementState::Flag(FeatureFlag::ArtifactCommand)
-            }
-            Self::RunnerList | Self::RunnerCreate | Self::RunnerUpdate | Self::RunnerDelete => {
-                EnablementState::Flag(FeatureFlag::CloudAgentRunners)
             }
             Self::RunMessageWatch
             | Self::RunMessageSend

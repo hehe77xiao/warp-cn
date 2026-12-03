@@ -21,14 +21,11 @@ use warp_cli::agent::{
     RunAgentArgs,
 };
 use warp_cli::artifact::ArtifactCommand;
-use warp_cli::environment::{EnvironmentCommand, ImageCommand};
 use warp_cli::harness_support::{HarnessSupportCommand, ReportArtifactCommand, TaskStatus};
 use warp_cli::integration::IntegrationCommand;
 use warp_cli::mcp::MCPCommand;
 use warp_cli::model::ModelCommand;
 use warp_cli::provider::ProviderCommand;
-use warp_cli::runner::RunnerCommand;
-use warp_cli::secret::SecretCommand;
 use warp_cli::skill::SkillSpec;
 use warp_cli::task::{MessageCommand, TaskCommand};
 use warp_cli::{CliCommand, GlobalOptions, OZ_HARNESS_ENV};
@@ -88,7 +85,6 @@ pub(crate) mod artifact_upload;
 mod common;
 mod config_file;
 pub(crate) mod driver;
-mod environment;
 pub(crate) mod environment_snapshot;
 mod execution_config;
 mod harness_support;
@@ -104,8 +100,6 @@ pub mod output;
 mod profiles;
 mod provider;
 pub(crate) mod retry;
-mod runner;
-mod secret;
 pub(crate) mod setup_observability;
 mod telemetry;
 #[cfg(test)]
@@ -149,12 +143,6 @@ fn dispatch_command(
 ) -> anyhow::Result<()> {
     match command {
         CliCommand::Agent(agent_cmd) => run_agent(ctx, global_options, agent_cmd),
-        CliCommand::Environment(environment_cmd) => {
-            if !FeatureFlag::CloudEnvironments.is_enabled() {
-                return Err(anyhow::anyhow!("invalid value 'environment'"));
-            }
-            environment::run(ctx, global_options, environment_cmd)
-        }
         CliCommand::EnvironmentCheckout(args) => run_environment_checkout(&args),
         CliCommand::MCP(mcp_cmd) => mcp::run(ctx, global_options, mcp_cmd),
         CliCommand::Run(task_cmd) => run_task(ctx, global_options, task_cmd),
@@ -179,12 +167,6 @@ fn dispatch_command(
         CliCommand::Integration(_) => {
             return Err(anyhow::anyhow!("invalid value 'integration'"));
         }
-        CliCommand::Secret(secret_cmd) => {
-            if !FeatureFlag::WarpManagedSecrets.is_enabled() {
-                return Err(anyhow::anyhow!("invalid value 'secret'"));
-            }
-            secret::run(ctx, global_options, secret_cmd)
-        }
         CliCommand::HarnessSupport(args) => {
             if !FeatureFlag::AgentHarness.is_enabled() {
                 return Err(anyhow::anyhow!("invalid value 'harness-support'"));
@@ -196,12 +178,6 @@ fn dispatch_command(
                 return Err(anyhow::anyhow!("invalid value 'artifact'"));
             }
             artifact::run(ctx, global_options, artifact_cmd)
-        }
-        CliCommand::Runner(runner_cmd) => {
-            if !FeatureFlag::CloudAgentRunners.is_enabled() {
-                return Err(anyhow::anyhow!("invalid value 'runner'"));
-            }
-            runner::run(ctx, global_options, runner_cmd)
         }
     }
 }
@@ -297,11 +273,6 @@ fn run_agent(
             Ok(())
         }
         AgentCommand::RunCloud(args) => {
-            if args.environment.environment.is_some()
-                && !FeatureFlag::CloudEnvironments.is_enabled()
-            {
-                return Err(anyhow::anyhow!("unexpected argument '--environment' found"));
-            }
             if args.conversation.is_some() && !FeatureFlag::CloudConversations.is_enabled() {
                 return Err(anyhow::anyhow!(
                     "unexpected argument '--conversation' found"
@@ -1961,14 +1932,6 @@ fn command_requires_auth(command: &CliCommand) -> bool {
             AgentCommand::Delete(_) => true,
             AgentCommand::Skills(_) => true,
         },
-        CliCommand::Environment(environment_cmd) => match environment_cmd {
-            EnvironmentCommand::List { .. } => true,
-            EnvironmentCommand::Create { .. } => true,
-            EnvironmentCommand::Delete { .. } => true,
-            EnvironmentCommand::Update { .. } => true,
-            EnvironmentCommand::Get { .. } => true,
-            EnvironmentCommand::Image(ImageCommand::List) => true,
-        },
         CliCommand::MCP(mcp_cmd) => match mcp_cmd {
             MCPCommand::List => true,
         },
@@ -1987,10 +1950,8 @@ fn command_requires_auth(command: &CliCommand) -> bool {
         CliCommand::Whoami => true,
         CliCommand::Provider(_) => true,
         CliCommand::Integration(_) => true,
-        CliCommand::Secret(_) => true,
         CliCommand::HarnessSupport(_) => true,
         CliCommand::Artifact(_) => true,
-        CliCommand::Runner(_) => true,
     }
 }
 
@@ -2184,24 +2145,6 @@ fn command_to_telemetry_event(command: &CliCommand) -> CliTelemetryEvent {
         CliCommand::Agent(AgentCommand::Update(_)) => CliTelemetryEvent::AgentUpdate,
         CliCommand::Agent(AgentCommand::Delete(_)) => CliTelemetryEvent::AgentDelete,
         CliCommand::Agent(AgentCommand::Skills(_)) => CliTelemetryEvent::AgentSkills,
-        CliCommand::Environment(EnvironmentCommand::List { .. }) => {
-            CliTelemetryEvent::EnvironmentList
-        }
-        CliCommand::Environment(EnvironmentCommand::Create { .. }) => {
-            CliTelemetryEvent::EnvironmentCreate
-        }
-        CliCommand::Environment(EnvironmentCommand::Delete { .. }) => {
-            CliTelemetryEvent::EnvironmentDelete
-        }
-        CliCommand::Environment(EnvironmentCommand::Update { .. }) => {
-            CliTelemetryEvent::EnvironmentUpdate
-        }
-        CliCommand::Environment(EnvironmentCommand::Get { .. }) => {
-            CliTelemetryEvent::EnvironmentGet
-        }
-        CliCommand::Environment(EnvironmentCommand::Image(ImageCommand::List)) => {
-            CliTelemetryEvent::EnvironmentImageList
-        }
         CliCommand::MCP(MCPCommand::List) => CliTelemetryEvent::MCPList,
         CliCommand::EnvironmentCheckout(_) => CliTelemetryEvent::EnvironmentCheckout,
         CliCommand::Run(TaskCommand::List(_)) => CliTelemetryEvent::TaskList,
@@ -2241,12 +2184,6 @@ fn command_to_telemetry_event(command: &CliCommand) -> CliTelemetryEvent {
             IntegrationCommand::Update(_) => CliTelemetryEvent::IntegrationUpdate,
             IntegrationCommand::List => CliTelemetryEvent::IntegrationList,
         },
-        CliCommand::Secret(secret_cmd) => match secret_cmd {
-            SecretCommand::Create(_) => CliTelemetryEvent::SecretCreate,
-            SecretCommand::Delete(_) => CliTelemetryEvent::SecretDelete,
-            SecretCommand::Update(_) => CliTelemetryEvent::SecretUpdate,
-            SecretCommand::List(_) => CliTelemetryEvent::SecretList,
-        },
         CliCommand::HarnessSupport(args) => match &args.command {
             HarnessSupportCommand::Ping => CliTelemetryEvent::HarnessSupportPing,
             HarnessSupportCommand::ReportArtifact(report_args) => match &report_args.command {
@@ -2275,12 +2212,6 @@ fn command_to_telemetry_event(command: &CliCommand) -> CliTelemetryEvent {
             ArtifactCommand::Upload(_) => CliTelemetryEvent::ArtifactUpload,
             ArtifactCommand::Get(_) => CliTelemetryEvent::ArtifactGet,
             ArtifactCommand::Download(_) => CliTelemetryEvent::ArtifactDownload,
-        },
-        CliCommand::Runner(runner_cmd) => match runner_cmd {
-            RunnerCommand::List(_) => CliTelemetryEvent::RunnerList,
-            RunnerCommand::Create(_) => CliTelemetryEvent::RunnerCreate,
-            RunnerCommand::Update(_) => CliTelemetryEvent::RunnerUpdate,
-            RunnerCommand::Delete(_) => CliTelemetryEvent::RunnerDelete,
         },
     }
 }

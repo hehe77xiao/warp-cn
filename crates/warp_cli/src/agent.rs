@@ -8,7 +8,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::SortOrderArg;
 use crate::config_file::ConfigFileArgs;
-use crate::environment::EnvironmentCreateArgs;
 use crate::json_filter::JsonOutput;
 use crate::mcp::MCPSpec;
 use crate::model::ModelArgs;
@@ -751,10 +750,6 @@ pub struct RunCloudArgs {
     /// Can be specified multiple times to include multiple servers.
     #[arg(long = "mcp", value_name = "SPEC")]
     pub mcp_specs: Vec<MCPSpec>,
-
-    /// The environment to run this ambient agent in.
-    #[command(flatten)]
-    pub environment: EnvironmentCreateArgs,
 
     /// Runner to use for this agent's compute (docker image, instance size,
     /// setup commands), identified by ID. Overrides the environment's default runner.

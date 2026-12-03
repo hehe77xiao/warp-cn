@@ -8,7 +8,6 @@ use warp_graphql::queries::get_simple_integrations::SimpleIntegrationsOutput;
 use warpui::platform::TerminationMode;
 use warpui::{AppContext, ModelContext, SingletonEntity};
 
-use super::common::{EnvironmentChoice, ResolveConfigurationError};
 use super::integration_output;
 use super::oauth_flow::poll_oauth_until_terminal;
 use crate::server::server_api::ServerApiProvider;
@@ -103,7 +102,7 @@ impl IntegrationCommandRunner {
                 crate::ai::ambient_agents::AgentConfigSnapshot {
                     experimental: None,
                     name: None,
-                    environment_id: args.environment.environment.clone(),
+                    environment_id: None,
                     // TODO(REMOTE-1936): support a runner for integrations.
                     runner_id: None,
                     model_id: args.model.model.clone(),
@@ -149,32 +148,7 @@ impl IntegrationCommandRunner {
                 None => None,
             };
 
-            //If the user didn't explicitly request no environment, load environment from the config
-            let mut environment_args = args.environment;
-            if environment_args.environment.is_none() && !environment_args.no_environment {
-                environment_args.environment = merged_config.environment_id.take();
-            }
-
-            let environment_uid = match EnvironmentChoice::resolve_for_create(environment_args, ctx)
-            {
-                Ok(EnvironmentChoice::None) => {
-                    eprintln!("Creating integration without an environment.");
-                    None
-                }
-                Ok(EnvironmentChoice::Environment { id, .. }) => {
-                    eprintln!("Creating integration with environment {id}.");
-                    Some(id)
-                }
-                Err(ResolveConfigurationError::Canceled) => {
-                    eprintln!("Integration creation canceled.");
-                    ctx.terminate_app(TerminationMode::ForceTerminate, None);
-                    return;
-                }
-                Err(err) => {
-                    super::report_fatal_error(anyhow::anyhow!(err), ctx);
-                    return;
-                }
-            };
+            let environment_uid: Option<String> = merged_config.environment_id.take();
 
             runner.start_create_or_update_flow(
                 ctx,
@@ -419,7 +393,7 @@ impl IntegrationCommandRunner {
                 crate::ai::ambient_agents::AgentConfigSnapshot {
                     experimental: None,
                     name: None,
-                    environment_id: args.environment.environment.clone(),
+                    environment_id: None,
                     // TODO(REMOTE-1936): support a runner for integrations.
                     runner_id: None,
                     model_id: args.model.model.clone(),
@@ -487,24 +461,6 @@ impl IntegrationCommandRunner {
             } else {
                 Some(args.remove_mcp)
             };
-
-            if args.environment.remove_environment {
-                // Explicitly requested to update without an environment.
-                runner.start_create_or_update_flow(
-                    ctx,
-                    integration_type,
-                    Some(String::new()),
-                    base_prompt,
-                    model_id,
-                    mcp_servers_json,
-                    remove_mcp_server_names,
-                    worker_host,
-                    enabled,
-                    is_update,
-                    1,
-                );
-                return;
-            }
 
             let environment_uid = merged_config.environment_id.take();
 

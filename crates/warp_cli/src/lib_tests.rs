@@ -8,11 +8,8 @@ use crate::agent::{
     RepositoryPreparationOverride,
 };
 use crate::artifact::ArtifactCommand;
-use crate::environment::{EnvironmentCommand, ImageCommand};
 use crate::harness_support::{HarnessSupportCommand, TaskStatus};
 use crate::integration::IntegrationCommand;
-use crate::runner::RunnerCommand;
-use crate::secret::{CodexMethod, CreateProvider, SecretCommand};
 use crate::task::{MessageCommand, TaskCommand};
 
 #[test]
@@ -471,16 +468,16 @@ fn help_hides_api_key_env_value() {
 
     let mut command = <Args as clap::CommandFactory>::command();
     let top_level_help = command.render_long_help().to_string();
-    let runner_help = command
-        .find_subcommand_mut("runner")
-        .expect("runner subcommand exists")
+    let subcommand_help = command
+        .find_subcommand_mut("agent")
+        .expect("agent subcommand exists")
         .render_long_help()
         .to_string();
     let args = Args::try_parse_from(["warp", "whoami"]).expect("API key env var should parse");
 
     restore_env_var("WARP_API_KEY", previous_api_key);
 
-    for help in [&top_level_help, &runner_help] {
+    for help in [&top_level_help, &subcommand_help] {
         assert!(
             help.contains("WARP_API_KEY"),
             "help should identify the API key environment variable:\n{help}"
@@ -1913,213 +1910,6 @@ fn integration_update_accepts_mcp_json_and_remove_mcp() {
 }
 
 #[test]
-fn environment_image_list_parses() {
-    let args = Args::try_parse_from(["warp", "environment", "image", "list"]).unwrap();
-
-    let Some(Command::CommandLine(boxed_cmd)) = args.command else {
-        panic!("Expected `warp environment image list` command");
-    };
-    let CliCommand::Environment(EnvironmentCommand::Image(image_cmd)) = boxed_cmd.as_ref() else {
-        panic!("Expected `warp environment image` command");
-    };
-
-    assert!(matches!(image_cmd, ImageCommand::List));
-}
-#[test]
-fn environment_create_accepts_description() {
-    let args = Args::try_parse_from([
-        "warp",
-        "environment",
-        "create",
-        "--name",
-        "test-env",
-        "--description",
-        "A test environment",
-        "--docker-image",
-        "ubuntu:latest",
-    ])
-    .unwrap();
-
-    let Some(Command::CommandLine(boxed_cmd)) = args.command else {
-        panic!("Expected `warp environment create` command");
-    };
-    let CliCommand::Environment(EnvironmentCommand::Create {
-        name,
-        description,
-        docker_image,
-        ..
-    }) = boxed_cmd.as_ref()
-    else {
-        panic!("Expected `warp environment create` command");
-    };
-
-    assert_eq!(name, "test-env");
-    assert_eq!(description.as_deref(), Some("A test environment"));
-    assert_eq!(docker_image.as_deref(), Some("ubuntu:latest"));
-}
-
-#[test]
-fn environment_create_description_max_length() {
-    // 240 characters should be accepted
-    let valid_description = "a".repeat(240);
-    let args = Args::try_parse_from([
-        "warp",
-        "environment",
-        "create",
-        "--name",
-        "test-env",
-        "--description",
-        &valid_description,
-        "--docker-image",
-        "ubuntu:latest",
-    ])
-    .unwrap();
-
-    let Some(Command::CommandLine(boxed_cmd)) = args.command else {
-        panic!("Expected `warp environment create` command");
-    };
-    let CliCommand::Environment(EnvironmentCommand::Create { description, .. }) =
-        boxed_cmd.as_ref()
-    else {
-        panic!("Expected `warp environment create` command");
-    };
-
-    assert_eq!(description.as_deref(), Some(valid_description.as_str()));
-
-    // 241 characters should be rejected
-    let invalid_description = "a".repeat(241);
-    assert!(
-        Args::try_parse_from([
-            "warp",
-            "environment",
-            "create",
-            "--name",
-            "test-env",
-            "--description",
-            &invalid_description,
-            "--docker-image",
-            "ubuntu:latest",
-        ])
-        .is_err()
-    );
-}
-
-#[test]
-fn environment_update_accepts_description() {
-    let args = Args::try_parse_from([
-        "warp",
-        "environment",
-        "update",
-        "env-id",
-        "--description",
-        "Updated description",
-    ])
-    .unwrap();
-
-    let Some(Command::CommandLine(boxed_cmd)) = args.command else {
-        panic!("Expected `warp environment update` command");
-    };
-    let CliCommand::Environment(EnvironmentCommand::Update {
-        id,
-        description,
-        remove_description,
-        default_runner,
-        ..
-    }) = boxed_cmd.as_ref()
-    else {
-        panic!("Expected `warp environment update` command");
-    };
-
-    assert_eq!(id, "env-id");
-    assert_eq!(description.as_deref(), Some("Updated description"));
-    assert!(!remove_description);
-    assert!(default_runner.is_none());
-}
-
-#[test]
-fn environment_update_accepts_default_runner_uid() {
-    let args = Args::try_parse_from([
-        "warp",
-        "environment",
-        "update",
-        "env-id",
-        "--default-runner",
-        "runner-uid",
-        "--force",
-    ])
-    .unwrap();
-
-    let Some(Command::CommandLine(boxed_cmd)) = args.command else {
-        panic!("Expected `warp environment update` command");
-    };
-    let CliCommand::Environment(EnvironmentCommand::Update {
-        default_runner,
-        repo,
-        setup_command,
-        remove_repo,
-        remove_setup_command,
-        force,
-        ..
-    }) = boxed_cmd.as_ref()
-    else {
-        panic!("Expected `warp environment update` command");
-    };
-
-    assert_eq!(default_runner.as_deref(), Some("runner-uid"));
-    assert!(repo.is_empty());
-    assert!(setup_command.is_empty());
-    assert!(remove_repo.is_empty());
-    assert!(remove_setup_command.is_empty());
-    assert!(force);
-}
-
-#[test]
-fn environment_update_rejects_blank_default_runner() {
-    for uid in ["", " \t"] {
-        assert!(
-            Args::try_parse_from([
-                "warp",
-                "environment",
-                "update",
-                "env-id",
-                "--default-runner",
-                uid,
-            ])
-            .is_err()
-        );
-    }
-}
-
-#[test]
-fn environment_update_accepts_remove_description() {
-    let args = Args::try_parse_from([
-        "warp",
-        "environment",
-        "update",
-        "env-id",
-        "--remove-description",
-    ])
-    .unwrap();
-
-    let Some(Command::CommandLine(boxed_cmd)) = args.command else {
-        panic!("Expected `warp environment update` command");
-    };
-    let CliCommand::Environment(EnvironmentCommand::Update {
-        id,
-        description,
-        remove_description,
-        ..
-    }) = boxed_cmd.as_ref()
-    else {
-        panic!("Expected `warp environment update` command");
-    };
-
-    assert_eq!(id, "env-id");
-    assert!(description.is_none());
-    assert!(remove_description);
-}
-
-#[test]
 fn agent_run_accepts_computer_use_flag() {
     let args = Args::try_parse_from([
         "warp",
@@ -2754,45 +2544,6 @@ fn report_shutdown_clean_parses() {
     assert!(shutdown_args.error_message.is_none());
     assert!(shutdown_args.pid.is_none());
     assert!(shutdown_args.exit_code.is_none());
-}
-
-#[test]
-fn secret_create_codex_api_key_parses_minimal() {
-    warp_core::features::mark_initialized();
-
-    let args = Args::try_parse_from([
-        "warp",
-        "secret",
-        "create",
-        "codex",
-        "api-key",
-        "my-openai-key",
-    ])
-    .unwrap();
-
-    let Some(Command::CommandLine(boxed_cmd)) = args.command else {
-        panic!("Expected `warp secret create codex api-key` command");
-    };
-    let CliCommand::Secret(SecretCommand::Create(create_args)) = boxed_cmd.as_ref() else {
-        panic!("Expected `warp secret create` command");
-    };
-    let Some(CreateProvider::Codex(codex)) = &create_args.provider else {
-        panic!("Expected `codex` provider subcommand");
-    };
-    let CodexMethod::ApiKey(api_key_args) = &codex.method;
-
-    assert_eq!(api_key_args.common.name, "my-openai-key");
-    assert!(api_key_args.common.description.is_none());
-    assert!(api_key_args.value.value_file.is_none());
-    assert!(api_key_args.base_url.is_none());
-}
-
-#[test]
-fn secret_create_codex_api_key_requires_name() {
-    warp_core::features::mark_initialized();
-
-    let result = Args::try_parse_from(["warp", "secret", "create", "codex", "api-key"]);
-    assert!(result.is_err());
 }
 
 #[test]

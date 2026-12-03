@@ -23,7 +23,7 @@ use warpui::r#async::{Spawnable, Timer};
 use warpui::platform::TerminationMode;
 use warpui::{AppContext, ModelContext, SingletonEntity};
 
-use super::common::{EnvironmentChoice, ResolveConfigurationError, parse_ambient_task_id};
+use super::common::parse_ambient_task_id;
 use crate::ServerApiProvider;
 use crate::ai::agent::{UserQueryMode, extract_user_query_mode};
 use crate::ai::agent_sdk::driver::attachments::{
@@ -407,32 +407,9 @@ impl AmbientAgentRunner {
             };
 
 
-            let mut environment_args = args.environment;
-            if environment_args.environment.is_none() && !environment_args.no_environment
-                && let Some(environment_id) = loaded_file
-                    .as_ref()
-                    .and_then(|f| f.file.environment_id.clone())
-                {
-                    environment_args.environment = Some(environment_id);
-                }
-
-            let environment_id = match EnvironmentChoice::resolve_for_create(
-                environment_args,                ctx,
-            ) {
-                Ok(EnvironmentChoice::None) => {
-                    eprintln!("Agent will run without an environment.");
-                    None
-                },
-                Ok(EnvironmentChoice::Environment { id, .. }) => Some(id),
-                Err(ResolveConfigurationError::Canceled) => {
-                    ctx.terminate_app(TerminationMode::ForceTerminate, None);
-                    return;
-                }
-                Err(err) => {
-                    super::report_fatal_error(anyhow::anyhow!(err), ctx);
-                    return;
-                }
-            };
+            let environment_id: Option<String> = loaded_file
+                .as_ref()
+                .and_then(|f| f.file.environment_id.clone());
 
             let ai_client = ServerApiProvider::as_ref(ctx).get_ai_client();
 

@@ -1,92 +1,27 @@
 use std::collections::HashMap;
 
-use warp_cli::environment::EnvironmentCreateArgs;
 use warpui::App;
 
 use super::{
-    EnvironmentChoice, classify_agent_mode_base_model_id, parse_ambient_task_id,
-    validate_agent_mode_base_model_id,
+    classify_agent_mode_base_model_id, parse_ambient_task_id, validate_agent_mode_base_model_id,
 };
 use crate::LaunchMode;
-use crate::ai::cloud_environments::{
-    AmbientAgentEnvironment, CloudAmbientAgentEnvironment, CloudAmbientAgentEnvironmentModel,
-};
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::ai::llms::{
     AvailableLLMs, LLMContextWindow, LLMId, LLMInfo, LLMPreferences, LLMProvider, LLMUsageMetadata,
     ModelsByFeature,
 };
 use crate::ai::mcp::TemplatableMCPServerManager;
+use crate::auth::AuthStateProvider;
 use crate::auth::auth_manager::AuthManager;
-use crate::auth::{AuthStateProvider, UserUid};
 use crate::cloud_object::model::persistence::CloudModel;
-use crate::cloud_object::{CloudObjectMetadata, CloudObjectPermissions, Owner};
 use crate::network::NetworkStatus;
 use crate::server::cloud_objects::update_manager::UpdateManager;
-use crate::server::ids::{ServerId, SyncId};
 use crate::server::server_api::ServerApiProvider;
 use crate::server::sync_queue::SyncQueue;
 use crate::test_util::settings::initialize_settings_for_tests;
 use crate::workspaces::data_poller_signal::DataPollerSignal;
 use crate::workspaces::user_workspaces::UserWorkspaces;
-fn environment_with_owner(
-    sync_id: SyncId,
-    name: &str,
-    owner: Owner,
-) -> CloudAmbientAgentEnvironment {
-    let environment = AmbientAgentEnvironment::new(
-        name.to_string(),
-        None,
-        Vec::new(),
-        "ubuntu:latest".to_string(),
-        Vec::new(),
-    );
-    let mut permissions = CloudObjectPermissions::mock_personal();
-    permissions.owner = owner;
-    CloudAmbientAgentEnvironment::new(
-        sync_id,
-        CloudAmbientAgentEnvironmentModel::new(environment),
-        CloudObjectMetadata::mock(),
-        permissions,
-    )
-}
-
-#[test]
-fn explicit_environment_id_remains_resource_authoritative() {
-    App::test((), |mut app| async move {
-        let cloud_model = app.add_singleton_model(CloudModel::mock);
-        let server_id = ServerId::from(123);
-        let sync_id = SyncId::ServerId(server_id);
-        let other_environment = environment_with_owner(
-            sync_id,
-            "Other user",
-            Owner::User {
-                user_uid: UserUid::new("other-user"),
-            },
-        );
-        cloud_model.update(&mut app, |model, ctx| {
-            model.create_object(sync_id, other_environment, ctx);
-        });
-
-        let choice = app.update(|ctx| {
-            EnvironmentChoice::resolve_for_create(
-                EnvironmentCreateArgs {
-                    environment: Some(server_id.to_string()),
-                    no_environment: false,
-                },
-                ctx,
-            )
-        });
-
-        assert_eq!(
-            choice.unwrap(),
-            EnvironmentChoice::Environment {
-                id: server_id.to_string(),
-                name: "Other user".to_string(),
-            }
-        );
-    });
-}
 
 #[test]
 fn parse_ambient_task_id_accepts_valid_ids() {

@@ -1,7 +1,6 @@
 use clap::{Args, Subcommand};
 
 use crate::config_file::ConfigFileArgs;
-use crate::environment::{EnvironmentCreateArgs, EnvironmentUpdateArgs};
 use crate::mcp::MCPSpec;
 use crate::model::ModelArgs;
 use crate::provider::ProviderType;
@@ -37,9 +36,6 @@ pub struct CreateIntegrationArgs {
     #[command(flatten)]
     pub model: ModelArgs,
 
-    #[clap(flatten)]
-    pub environment: EnvironmentCreateArgs,
-
     #[command(flatten)]
     pub config_file: ConfigFileArgs,
 
@@ -71,9 +67,6 @@ pub struct UpdateIntegrationArgs {
 
     #[command(flatten)]
     pub model: ModelArgs,
-
-    #[command(flatten)]
-    pub environment: EnvironmentUpdateArgs,
 
     #[command(flatten)]
     pub config_file: ConfigFileArgs,

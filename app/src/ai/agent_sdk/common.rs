@@ -1,27 +1,19 @@
 //! Common utilities for agent SDK commands.
 
-use std::fmt;
 use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
 use futures::TryFutureExt;
-use inquire::{InquireError, Select};
 use warp_cli::agent::Harness;
-use warp_cli::environment::{EnvironmentCreateArgs, EnvironmentUpdateArgs};
 use warpui::r#async::FutureExt;
 use warpui::{AppContext, GetSingletonModelHandle, SingletonEntity as _, UpdateModel};
 
 use crate::ai::agent::conversation::ServerAIConversationMetadata;
 use crate::ai::agent_sdk::driver::{AgentDriverError, WARP_DRIVE_SYNC_TIMEOUT};
 use crate::ai::ambient_agents::AmbientAgentTaskId;
-use crate::ai::cloud_environments::{CloudAmbientAgentEnvironment, environment_is_personal};
 use crate::ai::llms::{LLMId, LLMPreferences};
-use crate::auth::UserUid;
-use crate::auth::auth_state::AuthStateProvider;
-use crate::cloud_object::{CloudObject, CloudObjectLookup as _, Owner};
 use crate::server::cloud_objects::update_manager::UpdateManager;
-use crate::server::ids::{ServerId, SyncId};
 use crate::server::server_api::ServerApiProvider;
 use crate::server::server_api::ai::AIClient;
 use crate::workspaces::update_manager::WorkspaceUpdateManager;
@@ -105,19 +97,6 @@ pub(super) fn set_ambient_task_context_from_run_id(
     Ok(task_id)
 }
 
-pub fn resolve_owner(ctx: &AppContext) -> anyhow::Result<Owner> {
-    Ok(Owner::User {
-        user_uid: current_user_uid(ctx)?,
-    })
-}
-
-fn current_user_uid(ctx: &AppContext) -> anyhow::Result<UserUid> {
-    AuthStateProvider::as_ref(ctx)
-        .get()
-        .user_id()
-        .ok_or_else(|| anyhow::anyhow!("User should be logged in"))
-}
-
 /// Resolve the owner of a new cloud object, based on the CLI `--team` and `--personal` flags.
 ///
 /// With neither flag, a user on exactly one team gets a team object and a user on no team gets
@@ -192,154 +171,6 @@ pub(super) async fn fetch_and_validate_conversation_harness(
     }
 
     Ok(metadata)
-}
-
-/// Format an object owner for display in the CLI.
-pub fn format_owner(owner: &Owner) -> &'static str {
-    // TODO: For potentially-shared objects, consider looking up the particular user's name.
-    match owner {
-        Owner::User { .. } => "Personal",
-    }
-}
-
-/// An error resolving an agent option, which we may have prompted the user for.
-#[derive(Debug, thiserror::Error)]
-pub enum ResolveConfigurationError {
-    /// The user canceled the operation, and we should exit.
-    #[error("Operation canceled")]
-    Canceled,
-    #[error("{id} is not a valid {kind} identifier")]
-    InvalidId { id: String, kind: &'static str },
-    #[error("{kind} {id} not found")]
-    ObjectNotFound { id: String, kind: &'static str },
-    #[error(transparent)]
-    Other(anyhow::Error),
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum EnvironmentChoice {
-    /// The user explicitly chose not to use an environment.
-    None,
-    /// The user chose a specific environment.
-    Environment { id: String, name: String },
-}
-
-impl EnvironmentChoice {
-    /// Resolve the environment to use when creating an agent operation.
-    /// Warp Drive *must* have been synced first.
-    pub fn resolve_for_create(
-        args: EnvironmentCreateArgs,
-        ctx: &AppContext,
-    ) -> Result<Self, ResolveConfigurationError> {
-        if args.no_environment {
-            Ok(EnvironmentChoice::None)
-        } else if let Some(id) = args.environment {
-            Self::get_by_id(id, ctx)
-        } else {
-            let all_environments = CloudAmbientAgentEnvironment::get_all(ctx);
-            let mut synced_environments: Vec<(ServerId, &CloudAmbientAgentEnvironment)> =
-                all_environments
-                    .iter()
-                    .filter(|env| environment_is_personal(env))
-                    .filter_map(|env| {
-                        if let SyncId::ServerId(server_id) = env.sync_id() {
-                            Some((server_id, env))
-                        } else {
-                            None
-                        }
-                    })
-                    .collect();
-
-            synced_environments
-                .sort_by_key(|(_, env)| env.model().string_model.name.to_lowercase());
-
-            let environments: Vec<EnvironmentChoice> = synced_environments
-                .into_iter()
-                .map(|(server_id, env)| EnvironmentChoice::Environment {
-                    id: server_id.to_string(),
-                    name: env.model().string_model.name.clone(),
-                })
-                .collect();
-
-            let mut options = vec![EnvironmentChoice::None];
-            options.extend(environments);
-
-            // If there are no synced environments, require the user to create one or use --no-environment.
-            if options.len() == 1 {
-                let cli_name = warp_cli::binary_name().unwrap_or_else(|| "warp".to_string());
-                return Err(ResolveConfigurationError::Other(anyhow::anyhow!(
-                    "No environments are configured for this account.\n\
-You can create an environment with `{cli_name} environment create`.\n\
-Or, re-run this command with `--no-environment` to not use an environment.\n\
-Without an environment, the agent will not be able to access private repositories or create pull requests.",
-                )));
-            }
-
-            let prompt = "Select an environment to run the agent in (or 'No environment'):";
-
-            let choice = Select::new(prompt, options).prompt();
-
-            match choice {
-                Ok(choice) => Ok(choice),
-                Err(InquireError::OperationCanceled | InquireError::OperationInterrupted) => {
-                    Err(ResolveConfigurationError::Canceled)
-                }
-                Err(err) => Err(ResolveConfigurationError::Other(anyhow::anyhow!(
-                    "Error selecting environment: {err}"
-                ))),
-            }
-        }
-    }
-
-    /// Resolve the environment to use when updating an agent integration. If the user did not
-    /// request any changes to the environment, this returns `Ok(None)`.
-    /// Warp Drive *must* have been synced first.
-    pub fn resolve_for_update(
-        args: EnvironmentUpdateArgs,
-        ctx: &AppContext,
-    ) -> Result<Option<Self>, ResolveConfigurationError> {
-        if args.remove_environment {
-            Ok(Some(EnvironmentChoice::None))
-        } else if let Some(id) = args.environment {
-            Self::get_by_id(id, ctx).map(Some)
-        } else {
-            Ok(None)
-        }
-    }
-
-    fn get_by_id(id: String, ctx: &AppContext) -> Result<Self, ResolveConfigurationError> {
-        let sync_id = SyncId::ServerId(ServerId::try_from(id.as_str()).map_err(|_| {
-            ResolveConfigurationError::InvalidId {
-                id: id.clone(),
-                kind: "environment",
-            }
-        })?);
-
-        let environment =
-            CloudAmbientAgentEnvironment::get_by_id(&sync_id, ctx).ok_or_else(|| {
-                ResolveConfigurationError::ObjectNotFound {
-                    id: id.clone(),
-                    kind: "environment",
-                }
-            })?;
-
-        Ok(EnvironmentChoice::Environment {
-            id,
-            name: environment.model().string_model.name.clone(),
-        })
-    }
-}
-
-impl fmt::Display for EnvironmentChoice {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            EnvironmentChoice::None => write!(
-                f,
-                "No environment (agent will not be able to access private repositories or create pull requests)",
-            ),
-            EnvironmentChoice::Environment { id, name } => write!(f, "{name} ({id})"),
-        }
-    }
 }
 
 #[cfg(test)]

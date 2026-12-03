@@ -22,7 +22,6 @@ pub mod agent;
 pub mod completions;
 pub mod config_file;
 mod date_time;
-pub mod environment;
 pub mod environment_checkout;
 pub mod harness_support;
 pub mod integration;
@@ -31,8 +30,6 @@ pub mod local_control;
 pub mod mcp;
 pub mod model;
 pub mod provider;
-pub mod runner;
-pub mod secret;
 pub mod share;
 pub mod task;
 // Each of these variables is injected under both its `OZ_` and its `WARP_` name, carrying the
@@ -128,8 +125,7 @@ The Oz CLI is a tool for running, managing, and orchestrating coding agents at s
 Use the CLI to:
 * Launch and inspect cloud agents
 * Schedule cloud agents to run in the future
-* Manage the environments that cloud agents run in
-* Upload secrets to Oz's secure storage"#
+# Launch and inspect local agents"#
 )]
 #[clap(subcommand_precedence_over_arg = true)]
 pub struct Args {
@@ -207,17 +203,6 @@ impl Args {
             } else {
                 use clap::FromArgMatches as _;
 
-                // Check for disabled commands before parsing to prevent help from showing (e.g.
-                // `warp environment` should not return help text)
-                if !FeatureFlag::CloudEnvironments.is_enabled() {
-                    let args: Vec<String> = env::args().collect();
-                    if args.len() > 1 && args[1] == "environment" {
-                        eprintln!("error: unrecognized subcommand 'environment'\n");
-                        eprintln!("For more information, try '--help'");
-                        std::process::exit(2);
-                    }
-                }
-
                 if !FeatureFlag::ProviderCommand.is_enabled() {
                     let args: Vec<String> = env::args().collect();
                     if args.len() > 1 && args[1] == "provider" {
@@ -245,28 +230,10 @@ impl Args {
                     }
                 }
 
-                if !FeatureFlag::WarpManagedSecrets.is_enabled() {
-                    let args: Vec<String> = env::args().collect();
-                    if args.len() > 1 && args[1] == "secret" {
-                        eprintln!("error: unrecognized subcommand 'secret'\n");
-                        eprintln!("For more information, try '--help'");
-                        std::process::exit(2);
-                    }
-                }
-
                 if !FeatureFlag::ArtifactCommand.is_enabled() {
                     let args: Vec<String> = env::args().collect();
                     if args.len() > 1 && args[1] == "artifact" {
                         eprintln!("error: unrecognized subcommand 'artifact'\n");
-                        eprintln!("For more information, try '--help'");
-                        std::process::exit(2);
-                    }
-                }
-
-                if !FeatureFlag::CloudAgentRunners.is_enabled() {
-                    let args: Vec<String> = env::args().collect();
-                    if args.len() > 1 && args[1] == "runner" {
-                        eprintln!("error: unrecognized subcommand 'runner'\n");
                         eprintln!("For more information, try '--help'");
                         std::process::exit(2);
                     }
@@ -292,20 +259,6 @@ impl Args {
     /// IMPORTANT: use this instead of [`CommandFactory::command`], since we customize the command at runtime.
     pub fn clap_command() -> clap::Command {
         let mut command = <Args as CommandFactory>::command();
-
-        // Hide the environment subcommands and --environment flags from help text
-        if !FeatureFlag::CloudEnvironments.is_enabled() {
-            command = command.mut_subcommand("environment", |c| c.hide(true));
-            command = command.mut_subcommand("agent", |agent_cmd| {
-                agent_cmd
-                    .mut_subcommand("run", |run_cmd| {
-                        run_cmd.mut_arg("environment", |arg| arg.hide(true))
-                    })
-                    .mut_subcommand("run-cloud", |cloud_cmd| {
-                        cloud_cmd.mut_arg("environment", |arg| arg.hide(true))
-                    })
-            });
-        }
 
         // Hide the --conversation flag from help text
         if !FeatureFlag::CloudConversations.is_enabled() {
@@ -350,11 +303,6 @@ impl Args {
             command = command.mut_subcommand("integration", |c| c.hide(true));
         }
 
-        // Hide the secret subcommand from help text.
-        if !FeatureFlag::WarpManagedSecrets.is_enabled() {
-            command = command.mut_subcommand("secret", |c| c.hide(true));
-        }
-
         // Hide the harness-support subcommand from help text.
         if !FeatureFlag::AgentHarness.is_enabled() {
             command = command.mut_subcommand("harness-support", |c| c.hide(true));
@@ -374,11 +322,6 @@ impl Args {
         // Hide the artifact subcommand from help text.
         if !FeatureFlag::ArtifactCommand.is_enabled() {
             command = command.mut_subcommand("artifact", |c| c.hide(true));
-        }
-
-        // Hide the runner subcommand from help text.
-        if !FeatureFlag::CloudAgentRunners.is_enabled() {
-            command = command.mut_subcommand("runner", |c| c.hide(true));
         }
 
         // Wire up `--version` / `-V` using the same version metadata used elsewhere in the
@@ -520,10 +463,6 @@ pub enum CliCommand {
     #[command(subcommand)]
     Agent(crate::agent::AgentCommand),
 
-    /// Manage cloud environments.
-    #[command(subcommand)]
-    Environment(crate::environment::EnvironmentCommand),
-
     #[command(hide = true)]
     EnvironmentCheckout(crate::environment_checkout::EnvironmentCheckoutArgs),
 
@@ -554,10 +493,6 @@ pub enum CliCommand {
     #[command(subcommand)]
     Integration(crate::integration::IntegrationCommand),
 
-    /// Manage secrets.
-    #[command(subcommand)]
-    Secret(crate::secret::SecretCommand),
-
     /// Support commands for agent harnesses to integrate with Oz.
     #[command(hide = true)]
     HarnessSupport(crate::harness_support::HarnessSupportArgs),
@@ -565,10 +500,6 @@ pub enum CliCommand {
     /// Manage artifacts.
     #[command(subcommand)]
     Artifact(crate::artifact::ArtifactCommand),
-
-    /// Manage cloud agent runners.
-    #[command(subcommand)]
-    Runner(crate::runner::RunnerCommand),
 }
 
 impl CliCommand {
@@ -576,7 +507,6 @@ impl CliCommand {
     pub fn as_str_for_tracing(&self) -> &'static str {
         match self {
             CliCommand::Agent(command) => command.as_str_for_tracing(),
-            CliCommand::Environment(command) => command.as_str_for_tracing(),
             CliCommand::EnvironmentCheckout(_) => "environment_checkout",
             CliCommand::MCP(command) => command.as_str_for_tracing(),
             CliCommand::Run(command) => command.as_str_for_tracing(),
@@ -586,10 +516,8 @@ impl CliCommand {
             CliCommand::Whoami => "whoami",
             CliCommand::Provider(command) => command.as_str_for_tracing(),
             CliCommand::Integration(command) => command.as_str_for_tracing(),
-            CliCommand::Secret(command) => command.as_str_for_tracing(),
             CliCommand::HarnessSupport(args) => args.command.as_str_for_tracing(),
             CliCommand::Artifact(command) => command.as_str_for_tracing(),
-            CliCommand::Runner(command) => command.as_str_for_tracing(),
         }
     }
 }
