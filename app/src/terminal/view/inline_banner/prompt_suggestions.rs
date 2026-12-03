@@ -139,7 +139,6 @@ fn render_button(
             | PromptAlertState::DelinquentDueToPaymentIssue
             | PromptAlertState::OveragesToggleableButNotEnabled
             | PromptAlertState::MonthlyOveragesSpendLimitReached
-            | PromptAlertState::EnterpriseTeamSpendLimitReached
             | PromptAlertState::EnterpriseIndividualSpendLimitReached
             | PromptAlertState::EnterpriseWorkspaceSpendLimitReached
             | PromptAlertState::RequestLimitReached

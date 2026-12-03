@@ -276,7 +276,6 @@ pub enum DelinquencyStatus {
     NoDelinquency,
     PastDue,
     Unpaid,
-    TeamLimitExceeded,
     Unknown,
 }
 
@@ -393,13 +392,12 @@ pub struct InstanceShape {
     pub memory_gb: i32,
 }
 
-/// Granularity at which a viewer can see AI usage across their team.
+/// Granularity at which a viewer can see AI usage across their workspace.
 /// Non-admins always collapse to `OwnOnly` regardless of tier.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum UsageVisibilityGranularity {
     #[default]
     OwnOnly,
-    TeamAggregate,
     PerUserTotals,
     FullBreakdown,
 }
@@ -521,14 +519,13 @@ pub struct AiOverages {
 /// The shape of this entry depends on the viewer's resolved `UsageVisibility`:
 /// * `OwnOnly` viewers receive only their own entries with real `cost_type` /
 ///   `usage_bucket` / `usage_source` values.
-/// * `TeamAggregate` viewers receive exactly one synthetic `TEAM` row per cycle
-///   carrying `Aggregate` sentinels for all three categorical fields.
 /// * `PerUserTotals` viewers receive one row per user / service account per
 ///   cycle, also with `Aggregate` sentinels on the categorical fields.
 /// * `FullBreakdown` viewers receive every real row, one per
 ///   `(subject, cost_type, bucket, source)` tuple. Categorical fields always
-///   carry real values — the server does **not** synthesize an aggregate team
-///   total at this granularity. Compute team-wide sums client-side if needed.
+///   carry real values — the server does **not** synthesize an aggregate
+///   workspace total at this granularity. Compute workspace-wide sums
+///   client-side if needed.
 #[derive(Clone, Debug)]
 pub struct BillingCycleUsageEntry {
     pub subject_type: AiCreditsUsageAndCostSubjectType,

@@ -60,22 +60,6 @@ fn non_admin_collapses_granularity_but_keeps_max_prior_cycles() {
 }
 
 #[test]
-fn admin_inherits_tier_team_aggregate_granularity() {
-    let workspace = make_workspace(Some(policy(
-        UsageVisibilityGranularity::TeamAggregate,
-        MaxPriorCycles::Limited(11),
-    )));
-
-    let resolved = workspace.resolve_usage_visibility(true);
-
-    assert_eq!(
-        resolved.granularity,
-        UsageVisibilityGranularity::TeamAggregate
-    );
-    assert_eq!(resolved.max_prior_cycles, MaxPriorCycles::Limited(11));
-}
-
-#[test]
 fn admin_inherits_tier_per_user_totals_unlimited() {
     let workspace = make_workspace(Some(policy(
         UsageVisibilityGranularity::PerUserTotals,

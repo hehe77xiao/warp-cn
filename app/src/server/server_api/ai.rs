@@ -2141,10 +2141,7 @@ impl AIClient for ServerApi {
                             .grants
                             .into_iter()
                             .map(move |grant| {
-                                BonusGrant::from_gql_workspace_or_team_bonus_grant(
-                                    grant,
-                                    workspace_uid,
-                                )
+                                BonusGrant::from_gql_workspace_bonus_grant(grant, workspace_uid)
                             })
                     });
 

@@ -27,7 +27,6 @@ const ANONYMOUS_USER_REQUEST_LIMIT_HARD_GATE_PRIMARY_TEXT: &str = "At Limit -";
 const DELINQUENT_DUE_TO_PAYMENT_ISSUE_PRIMARY_TEXT: &str = "Restricted due to payment issue";
 const OUT_OF_REQUESTS_PRIMARY_TEXT: &str = "Out of credits";
 const MONTHLY_SPEND_LIMIT_PRIMARY_TEXT: &str = "You've reached your monthly spend limit";
-const TEAM_SPEND_LIMIT_PRIMARY_TEXT: &str = "You've reached your team's spend limit";
 const INDIVIDUAL_SPEND_LIMIT_PRIMARY_TEXT: &str = "You've reached the spend limit set for you";
 const UNASSIGNED_USER_SPEND_LIMIT_PRIMARY_TEXT: &str =
     "Spend limit reached for members without a team";
@@ -51,8 +50,7 @@ fn enterprise_limit_cta(
 ) -> Option<Vec<FormattedTextFragment>> {
     let user_email = user_email.unwrap_or_default();
     let (admin_panel_link, non_admin_text) = match state {
-        PromptAlertState::EnterpriseTeamSpendLimitReached
-        | PromptAlertState::EnterpriseIndividualSpendLimitReached => {
+        PromptAlertState::EnterpriseIndividualSpendLimitReached => {
             (None, NON_ADMIN_CONTACT_ADMIN_TEXT)
         }
         PromptAlertState::EnterpriseUnassignedUserSpendLimitReached => (
@@ -111,7 +109,6 @@ pub enum PromptAlertState {
     OveragesToggleableButNotEnabled,
     /// Overages are on, but the spend limit is too low.
     MonthlyOveragesSpendLimitReached,
-    EnterpriseTeamSpendLimitReached,
     EnterpriseIndividualSpendLimitReached,
     EnterpriseUnassignedUserSpendLimitReached,
     EnterpriseWorkspaceSpendLimitReached,
@@ -136,7 +133,6 @@ impl PromptAlertState {
                 OUT_OF_REQUESTS_PRIMARY_TEXT
             }
             Self::MonthlyOveragesSpendLimitReached => MONTHLY_SPEND_LIMIT_PRIMARY_TEXT,
-            Self::EnterpriseTeamSpendLimitReached => TEAM_SPEND_LIMIT_PRIMARY_TEXT,
             Self::EnterpriseIndividualSpendLimitReached => INDIVIDUAL_SPEND_LIMIT_PRIMARY_TEXT,
             Self::EnterpriseUnassignedUserSpendLimitReached => {
                 UNASSIGNED_USER_SPEND_LIMIT_PRIMARY_TEXT
@@ -153,7 +149,6 @@ impl PromptAlertState {
             | Self::AnonymousUserRequestLimitSoftGate
             | Self::OveragesToggleableButNotEnabled
             | Self::MonthlyOveragesSpendLimitReached
-            | Self::EnterpriseTeamSpendLimitReached
             | Self::EnterpriseIndividualSpendLimitReached
             | Self::EnterpriseUnassignedUserSpendLimitReached
             | Self::EnterpriseWorkspaceSpendLimitReached
@@ -269,9 +264,6 @@ impl PromptAlertView {
 
         match availability.denial_reason {
             AICreditDenialReason::Delinquent => PromptAlertState::DelinquentDueToPaymentIssue,
-            AICreditDenialReason::EnterpriseTeamSpendLimitHit => {
-                PromptAlertState::EnterpriseTeamSpendLimitReached
-            }
             AICreditDenialReason::EnterprisePerUserSpendLimitHit => {
                 PromptAlertState::EnterpriseIndividualSpendLimitReached
             }
@@ -377,8 +369,7 @@ impl PromptAlertView {
                     NON_ADMIN_ASK_ADMIN_TO_INCREASE_OVERAGES_TEXT,
                 ));
             }
-            PromptAlertState::EnterpriseTeamSpendLimitReached
-            | PromptAlertState::EnterpriseIndividualSpendLimitReached
+            PromptAlertState::EnterpriseIndividualSpendLimitReached
             | PromptAlertState::EnterpriseUnassignedUserSpendLimitReached
             | PromptAlertState::EnterpriseWorkspaceSpendLimitReached => {
                 if let Some(cta) =
@@ -428,7 +419,6 @@ fn does_alert_block_ai_requests(state: &PromptAlertState) -> bool {
         | PromptAlertState::DelinquentDueToPaymentIssue
         | PromptAlertState::OveragesToggleableButNotEnabled
         | PromptAlertState::MonthlyOveragesSpendLimitReached
-        | PromptAlertState::EnterpriseTeamSpendLimitReached
         | PromptAlertState::EnterpriseIndividualSpendLimitReached
         | PromptAlertState::EnterpriseUnassignedUserSpendLimitReached
         | PromptAlertState::EnterpriseWorkspaceSpendLimitReached

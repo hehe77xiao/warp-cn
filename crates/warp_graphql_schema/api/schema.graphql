@@ -89,7 +89,6 @@ enum AICreditAvailabilityDenialReason {
   DELINQUENT
   ENTERPRISE_PER_UNASSIGNED_USER_SPEND_LIMIT_HIT
   ENTERPRISE_PER_USER_SPEND_LIMIT_HIT
-  ENTERPRISE_TEAM_SPEND_LIMIT_HIT
   ENTERPRISE_WORKSPACE_SPEND_LIMIT_HIT
   NONE
   OUT_OF_CREDITS
@@ -1140,7 +1139,6 @@ enum CustomerType {
   PROSUMER
   PRO_TRIAL
   SELF_SERVE
-  TEAM_TRIAL
   TURBO
 }
 
@@ -1193,7 +1191,6 @@ type DeletedObjectUids {
 enum DelinquencyStatus {
   NO_DELINQUENCY
   PAST_DUE
-  TEAM_LIMIT_EXCEEDED
   UNPAID
 }
 
@@ -3332,7 +3329,6 @@ enum ServiceAgreementType {
   PROSUMER
   PRO_TRIAL @deprecated(reason: "PRO_TRIAL is no longer active")
   SELF_SERVE
-  TEAM_TRIAL @deprecated(reason: "TEAM_TRIAL is no longer active")
   TURBO
 }
 
@@ -4282,7 +4278,6 @@ enum UsageVisibilityGranularity {
   FULL_BREAKDOWN
   OWN_ONLY
   PER_USER_TOTALS
-  TEAM_AGGREGATE
 }
 
 type UsageVisibilityPolicy {

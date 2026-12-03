@@ -94,7 +94,6 @@ pub enum ServiceAgreementType {
     ProTrial,
     Prosumer,
     SelfServe,
-    TeamTrial,
     Turbo,
     Business,
     Lightspeed,
@@ -271,7 +270,6 @@ pub enum CustomerType {
     ProTrial,
     Prosumer,
     SelfServe,
-    TeamTrial,
     Turbo,
     Business,
     Lightspeed,
@@ -285,7 +283,6 @@ pub enum CustomerType {
 pub enum DelinquencyStatus {
     NoDelinquency,
     PastDue,
-    TeamLimitExceeded,
     Unpaid,
     #[cynic(fallback)]
     Other(String),
@@ -379,7 +376,6 @@ pub struct UsageVisibilityPolicy {
 #[derive(cynic::Enum, Clone, Debug, PartialEq, Eq)]
 pub enum UsageVisibilityGranularity {
     OwnOnly,
-    TeamAggregate,
     PerUserTotals,
     FullBreakdown,
     #[cynic(fallback)]

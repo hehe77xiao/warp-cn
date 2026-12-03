@@ -15,7 +15,6 @@ pub enum AICreditDenialReason {
     None,
     OutOfCredits,
     Delinquent,
-    EnterpriseTeamSpendLimitHit,
     EnterprisePerUserSpendLimitHit,
     EnterprisePerUnassignedUserSpendLimitHit,
     EnterpriseWorkspaceSpendLimitHit,
@@ -70,9 +69,6 @@ impl From<GqlAICreditAvailabilityDenialReason> for AICreditDenialReason {
             GqlAICreditAvailabilityDenialReason::None => Self::None,
             GqlAICreditAvailabilityDenialReason::OutOfCredits => Self::OutOfCredits,
             GqlAICreditAvailabilityDenialReason::Delinquent => Self::Delinquent,
-            GqlAICreditAvailabilityDenialReason::EnterpriseTeamSpendLimitHit => {
-                Self::EnterpriseTeamSpendLimitHit
-            }
             GqlAICreditAvailabilityDenialReason::EnterprisePerUserSpendLimitHit => {
                 Self::EnterprisePerUserSpendLimitHit
             }

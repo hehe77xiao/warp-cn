@@ -21,7 +21,6 @@ pub enum AICreditAvailabilityDenialReason {
     None,
     OutOfCredits,
     Delinquent,
-    EnterpriseTeamSpendLimitHit,
     EnterprisePerUserSpendLimitHit,
     EnterprisePerUnassignedUserSpendLimitHit,
     EnterpriseWorkspaceSpendLimitHit,

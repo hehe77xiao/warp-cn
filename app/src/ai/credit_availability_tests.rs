@@ -18,10 +18,6 @@ fn converts_every_documented_denial_reason() {
             AICreditDenialReason::Delinquent,
         ),
         (
-            GqlDenialReason::EnterpriseTeamSpendLimitHit,
-            AICreditDenialReason::EnterpriseTeamSpendLimitHit,
-        ),
-        (
             GqlDenialReason::EnterprisePerUserSpendLimitHit,
             AICreditDenialReason::EnterprisePerUserSpendLimitHit,
         ),

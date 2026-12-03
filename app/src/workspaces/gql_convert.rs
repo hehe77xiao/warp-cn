@@ -520,9 +520,6 @@ impl From<GqlUsageVisibilityGranularity> for UsageVisibilityGranularity {
     fn from(gql_granularity: GqlUsageVisibilityGranularity) -> UsageVisibilityGranularity {
         match gql_granularity {
             GqlUsageVisibilityGranularity::OwnOnly => UsageVisibilityGranularity::OwnOnly,
-            GqlUsageVisibilityGranularity::TeamAggregate => {
-                UsageVisibilityGranularity::TeamAggregate
-            }
             GqlUsageVisibilityGranularity::PerUserTotals => {
                 UsageVisibilityGranularity::PerUserTotals
             }
@@ -643,9 +640,7 @@ impl From<GqlCustomerType> for CustomerType {
             GqlCustomerType::Lightspeed => CustomerType::Lightspeed,
             GqlCustomerType::Build => CustomerType::Build,
             GqlCustomerType::BuildMax => CustomerType::BuildMax,
-            GqlCustomerType::ProTrial | GqlCustomerType::TeamTrial | GqlCustomerType::Other(_) => {
-                CustomerType::Unknown
-            }
+            GqlCustomerType::ProTrial | GqlCustomerType::Other(_) => CustomerType::Unknown,
         }
     }
 }
@@ -656,7 +651,6 @@ impl From<GqlDelinquencyStatus> for DelinquencyStatus {
             GqlDelinquencyStatus::NoDelinquency => DelinquencyStatus::NoDelinquency,
             GqlDelinquencyStatus::PastDue => DelinquencyStatus::PastDue,
             GqlDelinquencyStatus::Unpaid => DelinquencyStatus::Unpaid,
-            GqlDelinquencyStatus::TeamLimitExceeded => DelinquencyStatus::TeamLimitExceeded,
             GqlDelinquencyStatus::Other(_) => DelinquencyStatus::Unknown,
         }
     }
@@ -692,7 +686,7 @@ impl BonusGrant {
         Self::from_gql_bonus_grant(bonus_grant, None)
     }
 
-    pub fn from_gql_workspace_or_team_bonus_grant(
+    pub fn from_gql_workspace_bonus_grant(
         bonus_grant: GqlBonusGrant,
         workspace_uid: WorkspaceUid,
     ) -> Self {

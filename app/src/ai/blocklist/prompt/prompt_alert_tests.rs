@@ -114,15 +114,6 @@ fn test_server_spend_limit_reasons_preserve_scope() {
 
         apply_server_availability(
             &mut app,
-            AICreditAvailability::unavailable(AICreditDenialReason::EnterpriseTeamSpendLimitHit),
-        );
-        assert_eq!(
-            determine_state(&mut app),
-            PromptAlertState::EnterpriseTeamSpendLimitReached
-        );
-
-        apply_server_availability(
-            &mut app,
             AICreditAvailability::unavailable(AICreditDenialReason::EnterprisePerUserSpendLimitHit),
         );
         assert_eq!(
@@ -160,10 +151,6 @@ fn test_spend_limit_presentation_identifies_scope() {
         "You've reached your monthly spend limit"
     );
     assert_eq!(
-        PromptAlertState::EnterpriseTeamSpendLimitReached.primary_text(),
-        "You've reached your team's spend limit"
-    );
-    assert_eq!(
         PromptAlertState::EnterpriseIndividualSpendLimitReached.primary_text(),
         "You've reached the spend limit set for you"
     );
@@ -179,10 +166,6 @@ fn test_spend_limit_presentation_identifies_scope() {
 
 #[test]
 fn test_spend_limit_tooltips_identify_scope() {
-    assert_eq!(
-        PromptAlertState::EnterpriseTeamSpendLimitReached.tooltip_text(),
-        Some("You've reached your team's spend limit")
-    );
     assert_eq!(
         PromptAlertState::EnterpriseIndividualSpendLimitReached.tooltip_text(),
         Some("You've reached the spend limit set for you")
