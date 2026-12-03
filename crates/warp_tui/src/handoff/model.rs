@@ -460,7 +460,7 @@ impl TuiHandoffModel {
             .expect("editable handoff has pending state")
             .presentation_snapshot()
             .model_id;
-        oz_model_snapshot(&selected_model_id, false, ctx)
+        oz_model_snapshot(&selected_model_id, ctx)
     }
 
     pub(crate) fn environment_label(&self, ctx: &AppContext) -> String {

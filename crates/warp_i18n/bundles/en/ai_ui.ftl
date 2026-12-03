@@ -225,8 +225,6 @@ ai-ui-notifications-filter-errors = Errors
 ai-ui-notifications-filter-with-count = { $label } ({ $count })
 ai-ui-notifications-empty = No notifications
 
-# Orchestration controls
-ai-ui-orchestration-agent-location = Agent location
 ai-ui-orchestration-view-details = View details
 # warp-cn: 2026-06 sync — newly localized upstream strings
 ai-ui-conversation-details-agent = Agent

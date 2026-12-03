@@ -16,7 +16,7 @@ use crate::auth::AuthStateProvider;
 use crate::cloud_object::model::generic_string_model::StringModel;
 use crate::cloud_object::model::json_model::JsonModel;
 use crate::cloud_object::{
-    CloudObject, GenericStringObjectFormat, GenericStringObjectUniqueKey, JsonObjectType, Revision,
+    GenericStringObjectFormat, GenericStringObjectUniqueKey, JsonObjectType, Revision,
 };
 use crate::server::sync_queue::QueueItem;
 
@@ -77,10 +77,4 @@ impl JsonModel for AmbientAgentEnvironment {
 pub fn owner_for_new_environment<T: Entity>(ctx: &ViewContext<T>) -> Option<Owner> {
     let user_id = AuthStateProvider::as_ref(ctx).get().user_id()?;
     Some(Owner::User { user_uid: user_id })
-}
-
-/// Whether the environment is offered by the pickers. The Drive object partitions this used to
-/// exclude are team-owned environments, which this fork no longer represents.
-pub(crate) fn environment_is_personal(environment: &CloudAmbientAgentEnvironment) -> bool {
-    matches!(environment.permissions().owner, Owner::User { .. })
 }

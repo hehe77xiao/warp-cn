@@ -215,10 +215,9 @@ pub enum AIAgentActionType {
 /// Run-wide + per-agent configuration for a `RunAgents` tool call.
 ///
 /// Mirrors the proto `RunAgents` message. Server-resolved fields
-/// (`model_id`, `harness_type`, `execution_mode`'s remote details) are
-/// folded in by the server's final tool-call re-emission once the
-/// payload is complete; the client renders the full layout from a
-/// fully-resolved instance only.
+/// (`model_id`, `harness_type`) are folded in by the server's final
+/// tool-call re-emission once the payload is complete; the client
+/// renders the full layout from a fully-resolved instance only.
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct RunAgentsRequest {
     pub summary: String,
@@ -226,32 +225,10 @@ pub struct RunAgentsRequest {
     pub skills: Vec<SkillReference>,
     pub model_id: String,
     pub harness_type: String,
-    pub execution_mode: RunAgentsExecutionMode,
     pub agent_run_configs: Vec<RunAgentsAgentRunConfig>,
     pub plan_id: String,
     /// Resolved client-side at dispatch time; not serialized to the wire.
     pub harness_auth_secret_name: Option<String>,
-}
-
-#[derive(Debug, Clone, Eq, PartialEq)]
-pub enum RunAgentsExecutionMode {
-    Local,
-    Remote {
-        environment_id: String,
-        worker_host: String,
-        computer_use_enabled: bool,
-        /// Runner UID selecting the children's compute config (docker
-        /// image, instance shape, setup commands). Empty means "no
-        /// override" — fall back to the environment's default runner then
-        /// system defaults.
-        runner_id: String,
-    },
-}
-
-impl RunAgentsExecutionMode {
-    pub fn is_remote(&self) -> bool {
-        matches!(self, Self::Remote { .. })
-    }
 }
 
 #[derive(Debug, Clone, Eq, PartialEq)]
@@ -281,27 +258,6 @@ pub enum StartAgentExecutionMode {
         /// model id (used by the orchestrate confirmation card so the user's
         /// model selection is honored on local launches).
         model_id: Option<String>,
-    },
-    Remote {
-        environment_id: String,
-        skill_references: Vec<SkillReference>,
-        model_id: String,
-        computer_use_enabled: bool,
-        worker_host: String,
-        harness_type: String,
-        title: String,
-        /// Name of a managed secret to forward as the authentication
-        /// credential for the remote child when running a non-Oz harness.
-        /// `None` means no client-side secret was selected — the remote
-        /// environment falls back to its own ambient credentials.
-        auth_secret_name: Option<String>,
-        /// Runner UID selecting the child's compute config. Empty means
-        /// "no override" — resolved at dispatch via the environment's
-        /// default runner then system defaults.
-        runner_id: String,
-        /// UID of the named agent (service account) the remote child run
-        /// should execute as. `None` means the child runs as the caller.
-        agent_identity_uid: Option<String>,
     },
 }
 

@@ -1,4 +1,3 @@
-use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -26,7 +25,7 @@ use warpui_core::{AppContext, ViewContext, WindowInvalidation};
 
 use super::TuiTranscriptView;
 use crate::agent_block::TuiAIBlock;
-use crate::orchestration_model::{TuiOrchestrationEvent, TuiOrchestrationModel};
+use crate::orchestration_model::TuiOrchestrationModel;
 use crate::test_fixtures::add_test_action_model_and_events;
 use crate::tui_builder::TuiUiBuilder;
 
@@ -469,7 +468,7 @@ fn todo_and_conversation_status_events_refresh_affected_agent_blocks() {
         let second_conversation_id = AIConversationId::new();
         let child_surface_id = EntityId::new();
         let child_run_id = "00000000-0000-0000-0000-000000000001";
-        let child_conversation_id = app.update(|ctx| {
+        app.update(|ctx| {
             let mut conversation = AIConversation::new(false, false);
             conversation.set_run_id(child_run_id.to_owned());
             let conversation_id = conversation.id();
@@ -560,35 +559,6 @@ fn todo_and_conversation_status_events_refresh_affected_agent_blocks() {
         assert!(
             take_dirty_rich_content_items(&terminal_model).is_empty(),
             "a status update for a conversation without todo blocks dirties nothing"
-        );
-        let window_id = app.read(|ctx| transcript.window_id(ctx));
-        let invalidated = Rc::new(Cell::new(false));
-        let captured_invalidation = invalidated.clone();
-        app.on_window_invalidated(window_id, move |_, _| {
-            captured_invalidation.set(true);
-        });
-        invalidated.set(false);
-        BlocklistAIHistoryModel::handle(&app).update(&mut app, |history, ctx| {
-            history.update_conversation_status(
-                child_surface_id,
-                child_conversation_id,
-                ConversationStatus::Success,
-                ctx,
-            );
-        });
-        invalidated.set(false);
-        TuiOrchestrationModel::handle(&app).update(&mut app, |_, ctx| {
-            ctx.emit(TuiOrchestrationEvent::RestoredRemoteChildStatusUpdated {
-                conversation_id: child_conversation_id,
-            });
-        });
-        assert!(
-            invalidated.get(),
-            "a cross-surface child status update should notify its message block"
-        );
-        assert!(
-            take_dirty_rich_content_items(&terminal_model).is_empty(),
-            "a glyph-only status change should not invalidate block layout"
         );
     });
 }

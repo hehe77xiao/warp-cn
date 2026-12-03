@@ -2,9 +2,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use anyhow::Result;
-use warp::tui_export::{
-    ServerId, UserWorkspaces, register_tui_session_view_test_singletons,
-};
+use warp::tui_export::{ServerId, UserWorkspaces, register_tui_session_view_test_singletons};
 use warp::{TuiLoginModel, TuiLoginPhase};
 use warp_core::user_preferences::GetUserPreferences as _;
 use warpui::platform::WindowStyle;
@@ -12,7 +10,6 @@ use warpui::{AddWindowOptions, SingletonEntity, UpdateModel};
 use warpui_core::{App, TuiView as _, TypedActionView as _, WindowId};
 
 use super::{RootTuiAction, RootTuiView};
-use crate::cloud_run::TuiCloudRunState;
 use crate::session_registry::{TuiSessions, TuiSessionsEvent};
 use crate::test_fixtures::{add_test_semantic_selection, add_test_terminal_session};
 
@@ -274,17 +271,6 @@ fn root_projects_only_the_focused_retained_session_view() {
             assert_eq!(ctx.focused_view_id(window_id), focused_window_view);
         });
 
-        let cloud_state = app.add_model(|_| TuiCloudRunState::new());
-        let (cloud_id, cloud_view) = app.update(|ctx| {
-            TuiSessions::create_cloud_run_session(&sessions, window_id, cloud_state, false, ctx)
-        });
-        app.update_model(&sessions, |sessions, ctx| {
-            sessions.focus_session(cloud_id, ctx);
-        });
-        app.read(|ctx| {
-            assert_eq!(root.as_ref(ctx).child_view_ids(ctx), vec![cloud_view.id()]);
-            assert!(ctx.check_view_or_child_focused(window_id, &cloud_view.id()));
-        });
         root.update(&mut app, |root, ctx| root.show_auth(ctx));
         app.read(|ctx| {
             assert!(root.as_ref(ctx).child_view_ids(ctx).is_empty());

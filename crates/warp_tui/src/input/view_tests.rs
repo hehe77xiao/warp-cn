@@ -1357,7 +1357,8 @@ fn enter_and_escape_stop_listening_while_escape_cancels_transcribing() {
                 | TuiInputViewEvent::RequestShellCompletion
                 | TuiInputViewEvent::ClipboardCopySucceeded
                 | TuiInputViewEvent::ClipboardCopyFailed
-                | TuiInputViewEvent::VimModeChanged => {}
+                | TuiInputViewEvent::VimModeChanged
+                | TuiInputViewEvent::FocusRequested => {}
             });
             (view, voice_input, submissions)
         });

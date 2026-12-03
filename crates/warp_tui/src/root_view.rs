@@ -96,9 +96,6 @@ impl RootTuiView {
         }
     }
 
-
-
-
     /// Transitions from the authentication gate to the live session container.
     pub(crate) fn show_terminal(&mut self, ctx: &mut ViewContext<Self>) {
         self.reset_login_copy_state();
@@ -322,7 +319,6 @@ impl TuiView for RootTuiView {
                 .focused_session_view(ctx)
                 .map(|view| match view {
                     TuiSessionView::Terminal(view) => TuiChildView::new(&view).finish(),
-                    TuiSessionView::Cloud(view) => TuiChildView::new(&view).finish(),
                 })
                 .unwrap_or_else(terminal_starting),
         }

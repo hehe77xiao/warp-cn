@@ -1,8 +1,8 @@
 //! [`OrchestrationEditState`] and the logic for applying user edits to
 //! the orchestration config, shared by the GUI pickers and the TUI
-//! configuration pages. Changing one field (harness, execution mode,
-//! auth secret) cascades into dependent fields — model fallback,
-//! environment pre-fill, auth re-resolution — so those updates live here
+//! configuration pages. Changing one field (harness, auth secret)
+//! cascades into dependent fields — model fallback and auth
+//! re-resolution — so those updates live here
 //! as `apply_*` methods rather than in each frontend. Each public method
 //! takes an `AppContext` for catalog/persistence access; the cores are
 //! parameterized over catalog callbacks so they can be unit-tested
@@ -10,7 +10,6 @@
 
 use std::collections::HashMap;
 
-use ai::agent::action::RunAgentsExecutionMode;
 use warp_cli::agent::Harness;
 use warpui::{AppContext, SingletonEntity};
 
@@ -18,34 +17,10 @@ use super::config_state::{AuthSecretSelection, OrchestrationConfigState};
 use super::providers::{
     first_filtered_model_id, harness_save_key, is_model_in_filtered_choices,
     persist_auth_secret_selection, resolve_auth_secret_selection_for_harness,
-    resolve_default_environment_id,
 };
 use crate::ai::harness_availability::{AuthSecretFetchState, HarnessAvailabilityModel};
 
 impl OrchestrationConfigState {
-    /// Toggles Local ↔ Cloud, pre-fills the default environment when
-    /// switching to Cloud with no environment selected, and revalidates
-    /// the model against the new mode's catalog.
-    pub fn apply_execution_mode_change(
-        &mut self,
-        is_remote: bool,
-        fallback_base_model_id: Option<String>,
-        ctx: &AppContext,
-    ) {
-        let default_environment_id = if is_remote {
-            resolve_default_environment_id(ctx)
-        } else {
-            None
-        };
-        self.apply_execution_mode_change_core(
-            is_remote,
-            fallback_base_model_id,
-            default_environment_id,
-            &|id, harness, is_local| is_model_in_filtered_choices(id, harness, is_local, ctx),
-            &|harness| first_filtered_model_id(harness, ctx),
-        );
-    }
-
     /// Records the auth-secret picker choice (`None` means Inherit) and
     /// persists it to `CloudAgentSettings`.
     pub fn apply_auth_secret_change(&mut self, new_name: Option<String>, ctx: &mut AppContext) {
@@ -84,35 +59,6 @@ impl OrchestrationConfigState {
         );
     }
 
-    /// Core of [`Self::apply_execution_mode_change`]; catalog access is
-    /// injected so tests can drive it without app singletons.
-    fn apply_execution_mode_change_core(
-        &mut self,
-        is_remote: bool,
-        fallback_base_model_id: Option<String>,
-        default_environment_id: Option<String>,
-        model_is_valid: &dyn Fn(&str, &str, bool) -> bool,
-        default_model_id: &dyn Fn(&str) -> Option<String>,
-    ) {
-        self.toggle_execution_mode_to_remote(is_remote);
-        let is_local = !self.execution_mode.is_remote();
-        // Pre-fill environment with the last-selected one when switching
-        // to Cloud.
-        if is_remote
-            && let RunAgentsExecutionMode::Remote { environment_id, .. } = &self.execution_mode
-            && environment_id.is_empty()
-            && let Some(default_env) = default_environment_id
-        {
-            self.set_environment_id(default_env);
-        }
-        self.reset_model_if_invalid(
-            fallback_base_model_id,
-            is_local,
-            model_is_valid,
-            default_model_id,
-        );
-    }
-
     /// Core of [`Self::revalidate_after_catalog_change`].
     /// `loaded_secret_names` is `Some` only when secrets for the active
     /// non-Oz harness are loaded; `reseeded_selection` is the persisted
@@ -124,12 +70,9 @@ impl OrchestrationConfigState {
         model_is_valid: &dyn Fn(&str, &str, bool) -> bool,
         default_model_id: &dyn Fn(&str) -> Option<String>,
     ) {
-        let is_local = !self.execution_mode.is_remote();
-        if is_local {
-            self.sanitize_for_local_execution();
-        }
+        self.sanitize_for_local_execution();
         // Reset model if it disappeared from the harness's catalog.
-        if !model_is_valid(&self.model_id, &self.harness_type, is_local)
+        if !model_is_valid(&self.model_id, &self.harness_type, true)
             && let Some(first_id) = default_model_id(&self.harness_type)
         {
             self.model_id = first_id;
@@ -230,19 +173,14 @@ impl OrchestrationEditState {
             .insert(old_key, self.orchestration_config_state.model_id.clone());
         self.orchestration_config_state.harness_type = new_harness_type.to_string();
 
-        let is_local = !self.orchestration_config_state.execution_mode.is_remote();
-        if is_local {
-            self.orchestration_config_state
-                .sanitize_for_local_execution();
-        }
+        self.orchestration_config_state
+            .sanitize_for_local_execution();
         // Try to restore a previously saved model for this harness.
         let new_key = harness_save_key(&self.orchestration_config_state.harness_type);
         let restored = self
             .saved_model_per_harness
             .get(new_key)
-            .filter(|id| {
-                model_is_valid(id, &self.orchestration_config_state.harness_type, is_local)
-            })
+            .filter(|id| model_is_valid(id, &self.orchestration_config_state.harness_type, true))
             .cloned();
         if let Some(saved_id) = restored {
             self.orchestration_config_state.model_id = saved_id;
@@ -251,7 +189,7 @@ impl OrchestrationEditState {
             // for Oz, or default for non-Oz.
             self.orchestration_config_state.reset_model_if_invalid(
                 fallback_base_model_id,
-                is_local,
+                true,
                 model_is_valid,
                 default_model_id,
             );

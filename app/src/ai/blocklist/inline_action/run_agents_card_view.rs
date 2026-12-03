@@ -5,17 +5,16 @@
 //! the view; only `RejectRequested` flows back to the parent.
 use std::rc::Rc;
 
-use ai::agent::action::{RunAgentsAgentRunConfig, RunAgentsExecutionMode, RunAgentsRequest};
+use ai::agent::action::{RunAgentsAgentRunConfig, RunAgentsRequest};
 use ai::agent::action_result::{RunAgentsAgentOutcomeKind, RunAgentsResult};
 use ai::agent::orchestration_config::{OrchestrationConfig, OrchestrationConfigStatus};
 use ai::skills::SkillReference;
 use pathfinder_geometry::vector::vec2f;
 use warp_core::send_telemetry_from_ctx;
 use warp_errors::report_error;
-use warp_graphql::queries::get_runners::RunnerSortBy;
 use warpui::elements::{
-    Border, ChildAnchor, ChildView, Container, CornerRadius, CrossAxisAlignment, Empty, Flex,
-    OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Radius, Stack, Text, Wrap,
+    Border, ChildView, Container, CornerRadius, CrossAxisAlignment, Empty, Flex, OffsetPositioning,
+    ParentElement, Radius, Stack, Text, Wrap,
 };
 use warpui::keymap::FixedBinding;
 use warpui::{
@@ -33,10 +32,6 @@ use crate::ai::blocklist::agent_view::orchestration_pill_bar::render_static_agen
 use crate::ai::blocklist::block::AIBlock;
 use crate::ai::blocklist::block::model::{AIBlockModel, AIBlockOutputStatus};
 use crate::ai::blocklist::block::view_impl::WithContentItemSpacing;
-use crate::ai::blocklist::inline_action::create_environment_modal::{
-    CreateEnvironmentModal, CreateEnvironmentModalEvent,
-};
-use crate::ai::blocklist::inline_action::host_picker::{HostPicker, HostPickerEvent};
 use crate::ai::blocklist::inline_action::inline_action_header::{HeaderConfig, InteractionMode};
 use crate::ai::blocklist::inline_action::inline_action_icons;
 use crate::ai::blocklist::inline_action::orchestration_controls::{
@@ -50,18 +45,11 @@ use crate::ai::blocklist::telemetry::{
     BlocklistOrchestrationTelemetryEvent, OrchestrationEnteredEvent, OrchestrationEntrySource,
     RunAgentsCardDecision, run_agents_card_decision_event,
 };
-use crate::ai::connected_self_hosted_workers::{
-    ConnectedSelfHostedWorkersEvent, ConnectedSelfHostedWorkersModel,
-};
-use crate::ai::harness_availability::{
-    AuthSecretFetchState, HarnessAvailabilityEvent, HarnessAvailabilityModel,
-};
+use crate::ai::harness_availability::{HarnessAvailabilityEvent, HarnessAvailabilityModel};
 use crate::ai::llms::{LLMPreferences, LLMPreferencesEvent};
 use crate::appearance::Appearance;
 use crate::features::FeatureFlag;
 use crate::menu::{Event as MenuEvent, Menu, MenuItemFields, MenuVariant};
-use crate::server::experiments::{ServerExperiments, ServerExperimentsEvent};
-use crate::server::server_api::ServerApiProvider;
 use crate::ui_components::blended_colors;
 use crate::ui_components::icons::Icon;
 use crate::view_components::action_button::{ButtonSize, KeystrokeSource, NakedTheme};
@@ -124,15 +112,12 @@ impl RunAgentsEditState {
         let mut orchestration_config_state = oc::OrchestrationConfigState::from_run_agents_fields(
             Some(&req.model_id),
             Some(&req.harness_type),
-            &req.execution_mode,
         );
         // Carry the request's auth secret across the round trip. Absence
         // becomes `Unset`; the picker re-resolves from persisted settings.
         orchestration_config_state.auth_secret_selection =
             AuthSecretSelection::from_optional_name(req.harness_auth_secret_name.clone());
-        if matches!(req.execution_mode, RunAgentsExecutionMode::Local) {
-            orchestration_config_state.sanitize_for_local_execution();
-        }
+        orchestration_config_state.sanitize_for_local_execution();
         Self {
             orchestration_config_state,
             card: RunAgentsCardFields {
@@ -152,7 +137,6 @@ impl RunAgentsEditState {
             skills: self.card.skills.clone(),
             model_id: self.orchestration_config_state.model_id.clone(),
             harness_type: self.orchestration_config_state.harness_type.clone(),
-            execution_mode: self.orchestration_config_state.execution_mode.clone(),
             agent_run_configs: self.card.agent_run_configs.clone(),
             plan_id: self.card.plan_id.clone(),
             harness_auth_secret_name: self
@@ -164,23 +148,11 @@ impl RunAgentsEditState {
 }
 
 impl OrchestrationControlAction for RunAgentsCardViewAction {
-    fn execution_mode_toggled(is_remote: bool) -> Self {
-        Self::ExecutionModeToggled { is_remote }
-    }
     fn model_changed(model_id: String) -> Self {
         Self::ModelChanged { model_id }
     }
     fn harness_changed(harness_type: String) -> Self {
         Self::HarnessChanged { harness_type }
-    }
-    fn environment_changed(environment_id: String) -> Self {
-        Self::EnvironmentChanged { environment_id }
-    }
-    fn create_environment_requested() -> Self {
-        Self::CreateEnvironmentRequested
-    }
-    fn runner_changed(runner_id: String) -> Self {
-        Self::RunnerChanged { runner_id }
     }
     fn auth_secret_changed(auth_secret_name: Option<String>) -> Self {
         Self::AuthSecretChanged { auth_secret_name }
@@ -204,24 +176,11 @@ pub enum RunAgentsCardViewAction {
     AcceptWithoutOrchestration,
     ToggleAcceptMenu,
     Reject,
-    ExecutionModeToggled {
-        is_remote: bool,
-    },
     ModelChanged {
         model_id: String,
     },
     HarnessChanged {
         harness_type: String,
-    },
-    EnvironmentChanged {
-        environment_id: String,
-    },
-    CreateEnvironmentRequested,
-    RunnerChanged {
-        runner_id: String,
-    },
-    WorkerHostChanged {
-        worker_host: String,
     },
     AuthSecretChanged {
         auth_secret_name: Option<String>,
@@ -254,7 +213,6 @@ pub struct RunAgentsCardView {
 
     action_model: ModelHandle<BlocklistAIActionModel>,
     block_model: Rc<dyn AIBlockModel<View = AIBlock>>,
-    create_environment_modal: ViewHandle<CreateEnvironmentModal>,
     /// Snapshot of the latest raw `RunAgentsRequest` from the LLM
     /// stream. Used at decision time to diff the run-wide config
     /// fields the user changed before accepting.
@@ -263,61 +221,8 @@ pub struct RunAgentsCardView {
     entered_event_emitted: bool,
     /// Guards the terminal decision event against double-fires.
     decision_event_emitted: bool,
-    /// One-shot guard: cancelling the auto-popped modal must not re-pop.
-    /// Reset on harness / execution-mode change.
-    has_auto_opened_create_modal: bool,
-    /// Runners fetched via `getRunners` for the Runner picker: (uid, name).
-    /// Runners aren't cached client-side, so we fetch them lazily.
-    runners: Vec<(String, String)>,
-    /// True while the `getRunners` fetch is in flight.
-    runners_loading: bool,
 }
 
-/// Resolves UI-only interactive defaults on edit state that has
-/// already had config-inherited fields resolved. These defaults are
-/// for the picker display and should NOT run before auto-launch
-/// matching.
-///
-/// 1. Defaults the Oz model to the conversation's base model.
-/// 2. Defaults Remote worker_host to "warp".
-/// 3. Defaults a Remote environment from settings / recency.
-fn resolve_interactive_defaults(
-    orchestration_config_state: &mut OrchestrationConfigState,
-    block_model: &dyn AIBlockModel<View = AIBlock>,
-    ctx: &ViewContext<RunAgentsCardView>,
-) {
-    if orchestration_config_state.model_id.is_empty() {
-        let harness = warp_cli::agent::Harness::parse_orchestration_harness(
-            &orchestration_config_state.harness_type,
-        );
-        if matches!(harness, Some(warp_cli::agent::Harness::Oz) | None)
-            && let Some(base) = block_model.base_model(ctx).map(|id| id.to_string())
-        {
-            orchestration_config_state.model_id = base;
-        }
-    }
-    if let RunAgentsExecutionMode::Remote {
-        environment_id,
-        worker_host,
-        ..
-    } = &orchestration_config_state.execution_mode
-    {
-        let needs_host = worker_host.is_empty();
-        let needs_env = environment_id.is_empty();
-        if needs_host {
-            // Prefer the workspace default (or the dev env-var override)
-            // over the bare "warp" fallback so self-hosted teams see
-            // their default pre-selected. Mirrors the Oz webapp's
-            // `HostSelector` initial-selection behavior.
-            let default_host = oc::resolve_default_host_slug(ctx)
-                .unwrap_or_else(|| oc::ORCHESTRATION_WARP_WORKER_HOST.to_string());
-            orchestration_config_state.set_worker_host(default_host);
-        }
-        if needs_env && let Some(default_env) = oc::resolve_default_environment_id(ctx) {
-            orchestration_config_state.set_environment_id(default_env);
-        }
-    }
-}
 impl RunAgentsCardView {
     pub fn new(
         action_id: AIAgentActionId,
@@ -412,46 +317,18 @@ impl RunAgentsCardView {
                 // ready for user confirmation. Re-render so the card
                 // transitions from the "Configuring agents..." placeholder
                 // to the full confirmation UI.
-                resolve_interactive_defaults(
-                    &mut me.orchestration_edit_state.orchestration_config_state,
-                    &*me.block_model,
-                    ctx,
-                );
                 oc::repopulate_all_pickers(
                     &mut me.orchestration_edit_state.orchestration_config_state,
                     &me.handles.pickers,
                     ctx,
                 );
-                // The runner picker isn't part of the shared picker sync
-                // (its options load asynchronously and are cached on the
-                // view). Lazily create it now if the final streamed
-                // execution mode is Remote but `new()` started with Local
-                // (ensure_runner_picker is idempotent and a no-op when the
-                // picker already exists or the flag/mode gate is not met).
-                me.ensure_runner_picker(ctx);
-                // Re-apply its selection now that the streamed request has
-                // finalized with the requested runner.
-                me.resync_runner_selection(ctx);
                 me.refresh_accept_button_state(ctx);
-                me.maybe_auto_open_create_modal(ctx);
                 if let Some(conversation_id) = me.block_model.conversation_id(ctx) {
                     me.emit_orchestration_entered_once(conversation_id, ctx);
                 }
                 ctx.notify();
             }
             _ => {}
-        });
-
-        ctx.subscribe_to_model(&ServerExperiments::handle(ctx), |me, _, event, ctx| {
-            let ServerExperimentsEvent::ExperimentsUpdated = event;
-            if !oc::runner_controls_enabled(ctx) {
-                me.handles.pickers.runner_picker = None;
-                me.runners.clear();
-                me.runners_loading = false;
-            } else {
-                me.ensure_runner_picker(ctx);
-            }
-            ctx.notify();
         });
 
         // Repopulate the model picker when available Warp LLMs change.
@@ -461,11 +338,6 @@ impl RunAgentsCardView {
             if let LLMPreferencesEvent::UpdatedAvailableLLMs = event
                 && let Some(handle) = &me.handles.pickers.model_picker
             {
-                let is_local = !me
-                    .orchestration_edit_state
-                    .orchestration_config_state
-                    .execution_mode
-                    .is_remote();
                 oc::populate_model_picker_for_harness(
                     handle,
                     &me.orchestration_edit_state
@@ -474,7 +346,6 @@ impl RunAgentsCardView {
                     &me.orchestration_edit_state
                         .orchestration_config_state
                         .harness_type,
-                    is_local,
                     ctx,
                 );
             }
@@ -508,7 +379,6 @@ impl RunAgentsCardView {
                         ctx,
                     );
                     me.refresh_accept_button_state(ctx);
-                    me.maybe_auto_open_create_modal(ctx);
                     ctx.notify();
                 }
                 HarnessAvailabilityEvent::AuthSecretCreationFailed { .. }
@@ -517,30 +387,6 @@ impl RunAgentsCardView {
             },
         );
 
-        let create_environment_modal = ctx.add_typed_action_view(CreateEnvironmentModal::new);
-        ctx.subscribe_to_view(&create_environment_modal, |me, _, event, ctx| match event {
-            CreateEnvironmentModalEvent::Created { environment_id } => {
-                me.select_created_environment(environment_id.clone(), ctx);
-            }
-            CreateEnvironmentModalEvent::Cancelled => {
-                ctx.notify();
-            }
-        });
-
-        ctx.subscribe_to_model(
-            &ConnectedSelfHostedWorkersModel::handle(ctx),
-            |me, _, event, ctx| match event {
-                ConnectedSelfHostedWorkersEvent::Changed => {
-                    oc::repopulate_all_pickers(
-                        &mut me.orchestration_edit_state.orchestration_config_state,
-                        &me.handles.pickers,
-                        ctx,
-                    );
-                    me.refresh_accept_button_state(ctx);
-                    ctx.notify();
-                }
-            },
-        );
         ctx.subscribe_to_model(&UserWorkspaces::handle(ctx), |me, _, event, ctx| {
             let affects_this_window =
                 matches!(event, UserWorkspacesEvent::WorkspaceMetadataChanged);
@@ -550,9 +396,6 @@ impl RunAgentsCardView {
             me.orchestration_edit_state
                 .orchestration_config_state
                 .auth_secret_selection = AuthSecretSelection::Unset;
-            ConnectedSelfHostedWorkersModel::handle(ctx).update(ctx, |model, ctx| {
-                model.refresh(ctx);
-            });
             oc::repopulate_all_pickers(
                 &mut me.orchestration_edit_state.orchestration_config_state,
                 &me.handles.pickers,
@@ -580,20 +423,13 @@ impl RunAgentsCardView {
             position_id_prefix,
             action_model,
             block_model,
-            create_environment_modal,
             original_tool_call_request,
             entered_event_emitted: false,
             decision_event_emitted: false,
-            has_auto_opened_create_modal: false,
-            runners: Vec::new(),
-            runners_loading: false,
         };
 
         view.ensure_pickers(ctx);
         view.refresh_accept_button_state(ctx);
-        // No-ops if secrets are still in flight; the `AuthSecretsChanged`
-        // subscription will retry once they resolve.
-        view.maybe_auto_open_create_modal(ctx);
 
         view
     }
@@ -649,32 +485,6 @@ impl RunAgentsCardView {
                     ctx,
                 );
         }
-        // Preserve a non-empty runner across streamed updates. `update_request`
-        // runs on every stream chunk, but run_agents requests usually omit a
-        // `runner_id`; without this, a runner the user picked in the card (or a
-        // runner already resolved on the call) would be clobbered back to
-        // "use environment default" on the next chunk. A request that *does*
-        // carry a runner still wins.
-        if let (
-            RunAgentsExecutionMode::Remote {
-                runner_id: new_runner,
-                ..
-            },
-            RunAgentsExecutionMode::Remote {
-                runner_id: current_runner,
-                ..
-            },
-        ) = (
-            &mut new_state.orchestration_config_state.execution_mode,
-            &self
-                .orchestration_edit_state
-                .orchestration_config_state
-                .execution_mode,
-        ) && new_runner.is_empty()
-            && !current_runner.is_empty()
-        {
-            *new_runner = current_runner.clone();
-        }
         if self.config_state() != new_state {
             let harness_or_model_changed = self
                 .orchestration_edit_state
@@ -685,37 +495,18 @@ impl RunAgentsCardView {
                     .orchestration_edit_state
                     .orchestration_config_state
                     .model_id
-                    != new_state.orchestration_config_state.model_id
-                || self
-                    .orchestration_edit_state
-                    .orchestration_config_state
-                    .execution_mode
-                    != new_state.orchestration_config_state.execution_mode;
+                    != new_state.orchestration_config_state.model_id;
             self.orchestration_edit_state.orchestration_config_state =
                 new_state.orchestration_config_state;
             self.card = new_state.card;
             if harness_or_model_changed {
-                // If the execution mode switched to Remote, lazily build the
-                // Runner picker now (same as the ExecutionModeToggled handler).
-                // Without this, a Local→Remote mode change during streaming
-                // would leave runner_picker as None, causing the "Runner"
-                // label to render with no dropdown below it.
-                self.ensure_runner_picker(ctx);
-                // Repopulate pickers and re-arm auto-open for the newly-
-                // streamed harness.
                 oc::repopulate_all_pickers(
                     &mut self.orchestration_edit_state.orchestration_config_state,
                     &self.handles.pickers,
                     ctx,
                 );
-                self.has_auto_opened_create_modal = false;
             }
-            // Re-apply the runner selection: a streamed update can finalize
-            // the requested `runner_id` after the runner options have loaded,
-            // and the shared picker sync does not cover the runner picker.
-            self.resync_runner_selection(ctx);
             self.refresh_accept_button_state(ctx);
-            self.maybe_auto_open_create_modal(ctx);
             ctx.notify();
         }
     }
@@ -789,66 +580,6 @@ impl RunAgentsCardView {
         );
     }
 
-    /// Auto-pops the create-key modal once per card per harness/mode
-    /// change when the harness has no loaded secrets and selection is
-    /// `Unset`. Cancelling leaves the picker on "+ New API key…"; the
-    /// user can reopen the modal by clicking that item.
-    fn maybe_auto_open_create_modal(&mut self, ctx: &mut ViewContext<Self>) {
-        if self.has_auto_opened_create_modal {
-            return;
-        }
-        // Skip non-interactive card states (render short-circuits to a
-        // status-only card; the user can't act on a popped modal).
-        if self.spawning.is_some() {
-            return;
-        }
-        if self.block_model.is_restored() {
-            return;
-        }
-        if matches!(
-            self.action_model
-                .as_ref(ctx)
-                .get_action_status(&self.action_id),
-            Some(AIActionStatus::Finished(_)) | Some(AIActionStatus::RunningAsync)
-        ) {
-            return;
-        }
-        if !oc::should_show_auth_secret_picker(
-            &self.orchestration_edit_state.orchestration_config_state,
-        ) {
-            return;
-        }
-        if !matches!(
-            self.orchestration_edit_state
-                .orchestration_config_state
-                .auth_secret_selection,
-            AuthSecretSelection::Unset
-        ) {
-            return;
-        }
-        let Some(harness) = warp_cli::agent::Harness::parse_orchestration_harness(
-            &self
-                .orchestration_edit_state
-                .orchestration_config_state
-                .harness_type,
-        ) else {
-            return;
-        };
-        // Only auto-open on `Loaded([])`. Other fetch states are
-        // ambiguous; the `AuthSecretsChanged` subscription will retry.
-        let has_zero_loaded = matches!(
-            HarnessAvailabilityModel::as_ref(ctx).auth_secrets_for(harness),
-            AuthSecretFetchState::Loaded(secrets) if secrets.is_empty()
-        );
-        if !has_zero_loaded {
-            return;
-        }
-        self.has_auto_opened_create_modal = true;
-        ctx.dispatch_typed_action(
-            &crate::workspace::WorkspaceAction::OpenCreateAuthSecretModal { harness },
-        );
-    }
-
     /// Re-derives the Accept button's `disabled` + tooltip from the gate.
     /// Call after every code path that mutates `self.orchestration_edit_state.orchestration_config_state`.
     fn refresh_accept_button_state(&mut self, ctx: &mut ViewContext<Self>) {
@@ -883,14 +614,12 @@ impl RunAgentsCardView {
             } else {
                 state.model_id.clone()
             };
-            let is_local = !state.execution_mode.is_remote();
             let handle = oc::new_standard_filterable_picker_dropdown(&styles, ctx);
             Self::set_upward_filterable_menu_position(&handle, ctx);
             oc::populate_model_picker_for_harness(
                 &handle,
                 &initial_model_id,
                 &state.harness_type,
-                is_local,
                 ctx,
             );
             Self::subscribe_filterable_picker_close(&handle, ctx);
@@ -901,79 +630,15 @@ impl RunAgentsCardView {
         if self.handles.pickers.harness_picker.is_none() {
             let handle = oc::new_standard_picker_dropdown(&colors, ctx);
             Self::set_upward_menu_position(&handle, ctx);
-            oc::populate_harness_picker(
-                &handle,
-                &state.harness_type,
-                !state.execution_mode.is_remote(),
-                ctx,
-            );
+            oc::populate_harness_picker(&handle, &state.harness_type, ctx);
             Self::subscribe_picker_close(&handle, ctx);
             self.handles.pickers.harness_picker = Some(handle);
         }
 
-        let state = &self.orchestration_edit_state.orchestration_config_state;
-        if self.handles.pickers.environment_picker.is_none() {
-            let initial_env = match &state.execution_mode {
-                RunAgentsExecutionMode::Remote { environment_id, .. } => environment_id.as_str(),
-                RunAgentsExecutionMode::Local => "",
-            };
-            let handle = oc::create_environment_picker(initial_env, &styles, ctx);
-            handle.update(ctx, |d, _| {
-                d.set_orientation(FilterableDropdownOrientation::Up)
-            });
-            ctx.subscribe_to_view(&handle, |me, _, event, ctx| {
-                if let FilterableDropdownEvent::Close = event {
-                    me.refocus_after_picker_close(ctx);
-                }
-            });
-            self.handles.pickers.environment_picker = Some(handle);
-        }
-
-        self.ensure_runner_picker(ctx);
-
-        let state = &self.orchestration_edit_state.orchestration_config_state;
-        if self.handles.pickers.host_picker.is_none() {
-            ConnectedSelfHostedWorkersModel::handle(ctx).update(ctx, |model, ctx| {
-                model.refresh(ctx);
-            });
-            let initial_host = match &state.execution_mode {
-                RunAgentsExecutionMode::Remote { worker_host, .. } => worker_host.as_str(),
-                RunAgentsExecutionMode::Local => oc::ORCHESTRATION_WARP_WORKER_HOST,
-            };
-            let handle = ctx.add_typed_action_view(HostPicker::new);
-            // Open upward so the menu doesn't overlap pickers below it,
-            // matching the other dropdowns in this card.
-            handle.update(ctx, |picker, picker_ctx| {
-                picker.set_menu_position(
-                    warpui::elements::PositionedElementAnchor::TopLeft,
-                    warpui::elements::ChildAnchor::BottomLeft,
-                    picker_ctx,
-                );
-            });
-            oc::populate_host_picker(&handle, initial_host, ctx);
-            ctx.subscribe_to_view(&handle, |me, _, event, ctx| match event {
-                HostPickerEvent::Opened => {
-                    ConnectedSelfHostedWorkersModel::handle(ctx).update(ctx, |model, ctx| {
-                        model.refresh(ctx);
-                    });
-                }
-                HostPickerEvent::HostChanged { slug } => {
-                    ctx.dispatch_typed_action(&RunAgentsCardViewAction::WorkerHostChanged {
-                        worker_host: slug.clone(),
-                    });
-                }
-                HostPickerEvent::Closed => {
-                    me.refocus_after_picker_close(ctx);
-                }
-            });
-            self.handles.pickers.host_picker = Some(handle);
-        }
-
         if self.handles.pickers.auth_secret_picker.is_none() {
             // Seed from the request's secret name first; otherwise fall
-            // back to the persisted per-harness selection so the picker
-            // matches what cloud-mode would show. Honors an explicit
-            // `Inherit` choice for this harness.
+            // back to the persisted per-harness selection. Honors an
+            // explicit `Inherit` choice for this harness.
             if matches!(
                 self.orchestration_edit_state
                     .orchestration_config_state
@@ -1008,118 +673,6 @@ impl RunAgentsCardView {
         }
 
         self.sync_picker_selections(ctx);
-    }
-
-    /// Builds the Runner picker and kicks off the `getRunners` fetch, but
-    /// only when the `CloudAgentRunners` feature is enabled and the macOS
-    /// runner experiment is active, and the card is
-    /// in remote mode — otherwise the Runner control is not rendered, so
-    /// there is no reason to create the picker or hit `getRunners`.
-    /// Idempotent, and re-invoked on the Local→Cloud toggle so the picker
-    /// appears (and loads) the first time the card enters remote mode.
-    fn ensure_runner_picker(&mut self, ctx: &mut ViewContext<Self>) {
-        if !oc::runner_controls_enabled(ctx) {
-            return;
-        }
-        if !self
-            .orchestration_edit_state
-            .orchestration_config_state
-            .execution_mode
-            .is_remote()
-        {
-            return;
-        }
-        if self.handles.pickers.runner_picker.is_some() {
-            return;
-        }
-        let appearance = Appearance::as_ref(ctx);
-        let (styles, _colors) = oc::picker_styles(appearance);
-        let initial_runner = match &self
-            .orchestration_edit_state
-            .orchestration_config_state
-            .execution_mode
-        {
-            RunAgentsExecutionMode::Remote { runner_id, .. } => runner_id.clone(),
-            RunAgentsExecutionMode::Local => String::new(),
-        };
-        let handle = oc::create_runner_picker(
-            &initial_runner,
-            &self.runners,
-            self.runners_loading,
-            &styles,
-            ctx,
-        );
-        handle.update(ctx, |d, _| {
-            d.set_orientation(FilterableDropdownOrientation::Up)
-        });
-        ctx.subscribe_to_view(&handle, |me, _, event, ctx| {
-            if let FilterableDropdownEvent::Close = event {
-                me.refocus_after_picker_close(ctx);
-            }
-        });
-        self.handles.pickers.runner_picker = Some(handle);
-        self.fetch_runners(ctx);
-    }
-
-    /// Fetches available runners via `getRunners` (name-sorted server-side)
-    /// and repopulates the Runner picker once they resolve. Runners are not
-    /// cached client-side (unlike environments), so this lazy fetch backs
-    /// the picker.
-    fn fetch_runners(&mut self, ctx: &mut ViewContext<Self>) {
-        if self.runners_loading || !self.runners.is_empty() {
-            return;
-        }
-        self.runners_loading = true;
-        let client = ServerApiProvider::as_ref(ctx).get_factory_client();
-        ctx.spawn(
-            async move { client.get_runners(Some(RunnerSortBy::Name)).await },
-            |me, result, ctx| {
-                me.runners_loading = false;
-                match result {
-                    Ok(runners) => {
-                        me.runners = runners
-                            .into_iter()
-                            .map(|r| (r.uid.inner().to_string(), r.config.name))
-                            .collect();
-                    }
-                    Err(err) => {
-                        log::warn!("Failed to fetch runners for orchestration picker: {err}");
-                    }
-                }
-                let current = match &me
-                    .orchestration_edit_state
-                    .orchestration_config_state
-                    .execution_mode
-                {
-                    RunAgentsExecutionMode::Remote { runner_id, .. } => runner_id.clone(),
-                    RunAgentsExecutionMode::Local => String::new(),
-                };
-                if let Some(handle) = me.handles.pickers.runner_picker.clone() {
-                    oc::populate_runner_picker(&handle, &me.runners, &current, false, ctx);
-                }
-                ctx.notify();
-            },
-        );
-    }
-
-    /// Re-applies the runner picker's selection from the current
-    /// `runner_id`, using the view-cached runner list. The runner picker
-    /// is intentionally excluded from the shared picker sync (its options
-    /// are fetched asynchronously and cached on the view, not in a global
-    /// catalog), so callers must invoke this after the run-wide config's
-    /// `runner_id` may have changed (e.g. a streamed request finalizing).
-    fn resync_runner_selection(&mut self, ctx: &mut ViewContext<Self>) {
-        let current = match &self
-            .orchestration_edit_state
-            .orchestration_config_state
-            .execution_mode
-        {
-            RunAgentsExecutionMode::Remote { runner_id, .. } => runner_id.clone(),
-            RunAgentsExecutionMode::Local => String::new(),
-        };
-        if let Some(handle) = self.handles.pickers.runner_picker.clone() {
-            oc::populate_runner_picker(&handle, &self.runners, &current, self.runners_loading, ctx);
-        }
     }
 
     /// Opens the dropdown menu above the trigger to avoid overlapping
@@ -1187,26 +740,6 @@ impl RunAgentsCardView {
             &self.handles.pickers,
             ctx,
         );
-    }
-
-    fn open_create_environment_modal(&mut self, ctx: &mut ViewContext<Self>) {
-        if let Some(environment_picker) = &self.handles.pickers.environment_picker {
-            environment_picker.update(ctx, |dropdown, ctx| dropdown.close(ctx));
-        }
-        self.create_environment_modal.update(ctx, |modal, ctx| {
-            modal.show(ctx);
-        });
-        ctx.notify();
-    }
-
-    fn select_created_environment(&mut self, environment_id: String, ctx: &mut ViewContext<Self>) {
-        self.orchestration_edit_state
-            .orchestration_config_state
-            .set_environment_id(environment_id.clone());
-        if let Some(environment_picker) = &self.handles.pickers.environment_picker {
-            oc::populate_environment_picker(environment_picker, &environment_id, ctx);
-        }
-        ctx.notify();
     }
 
     fn toggle_accept_menu(&mut self, ctx: &mut ViewContext<Self>) {
@@ -1317,18 +850,6 @@ impl View for RunAgentsCardView {
             );
         }
 
-        if self.create_environment_modal.as_ref(app).is_visible() {
-            root_stack.add_positioned_overlay_child(
-                ChildView::new(&self.create_environment_modal).finish(),
-                OffsetPositioning::offset_from_parent(
-                    vec2f(0., 0.),
-                    ParentOffsetBounds::WindowByPosition,
-                    ParentAnchor::Center,
-                    ChildAnchor::Center,
-                ),
-            );
-        }
-
         root_stack.finish()
     }
 }
@@ -1355,26 +876,6 @@ impl TypedActionView for RunAgentsCardView {
                 self.emit_decision(RunAgentsCardDecision::Reject, ctx);
                 ctx.emit(RunAgentsCardViewEvent::RejectRequested);
             }
-            RunAgentsCardViewAction::ExecutionModeToggled { is_remote } => {
-                let fallback = self.block_model.base_model(ctx).map(|id| id.to_string());
-                oc::apply_execution_mode_change(
-                    &mut self.orchestration_edit_state.orchestration_config_state,
-                    &self.handles.pickers,
-                    *is_remote,
-                    fallback,
-                    ctx,
-                );
-                // Switching to Cloud reveals the Runner control (when the
-                // flag is on); build + fetch it lazily so Local cards never
-                // hit `getRunners`.
-                self.ensure_runner_picker(ctx);
-                // Mode change can newly reveal the auth picker (Local
-                // → Cloud) — give the user a fresh auto-open prompt.
-                self.has_auto_opened_create_modal = false;
-                self.refresh_accept_button_state(ctx);
-                self.maybe_auto_open_create_modal(ctx);
-                ctx.notify();
-            }
             RunAgentsCardViewAction::ModelChanged { model_id } => {
                 self.orchestration_edit_state
                     .orchestration_config_state
@@ -1391,45 +892,6 @@ impl TypedActionView for RunAgentsCardView {
                     fallback,
                     ctx,
                 );
-                // Harness change resets per-harness selection state, so
-                // give the new harness a fresh auto-open prompt.
-                self.has_auto_opened_create_modal = false;
-                self.refresh_accept_button_state(ctx);
-                self.maybe_auto_open_create_modal(ctx);
-                ctx.notify();
-            }
-            RunAgentsCardViewAction::EnvironmentChanged { environment_id } => {
-                self.orchestration_edit_state
-                    .orchestration_config_state
-                    .set_environment_id(environment_id.clone());
-                oc::persist_environment_selection(environment_id, ctx);
-                self.refresh_accept_button_state(ctx);
-                ctx.notify();
-            }
-            RunAgentsCardViewAction::CreateEnvironmentRequested => {
-                self.open_create_environment_modal(ctx);
-            }
-            RunAgentsCardViewAction::RunnerChanged { runner_id } => {
-                self.orchestration_edit_state
-                    .orchestration_config_state
-                    .set_runner_id(runner_id.clone());
-                self.refresh_accept_button_state(ctx);
-                // A menu click dispatches `SelectActionAndClose`, which does
-                // not update the dropdown's displayed selection, and we're
-                // mid-dispatch from the runner dropdown itself so we cannot
-                // repopulate it synchronously (that panics with "Circular
-                // view update"). Defer the re-sync so the closed dropdown
-                // reflects the runner the user just picked.
-                ctx.spawn(async {}, |me, _, ctx| {
-                    me.resync_runner_selection(ctx);
-                });
-                ctx.notify();
-            }
-            RunAgentsCardViewAction::WorkerHostChanged { worker_host } => {
-                self.orchestration_edit_state
-                    .orchestration_config_state
-                    .set_worker_host(worker_host.clone());
-                oc::persist_host_selection(worker_host, ctx);
                 self.refresh_accept_button_state(ctx);
                 ctx.notify();
             }
@@ -1778,40 +1240,16 @@ fn render_editor(
     .finish();
     column.add_child(divider);
 
-    column.add_child(
-        Container::new(oc::render_mode_toggle(
-            orchestration_config_state.execution_mode.is_remote(),
-            &handles.pickers,
-            appearance,
-            None,
-            false,
-        ))
-        .with_margin_top(12.)
-        .finish(),
-    );
     column.add_child(oc::render_picker_row(
         orchestration_config_state,
         &handles.pickers,
         appearance,
-        oc::runner_controls_enabled(app),
     ));
 
     if let Some(reason) = oc::accept_disabled_reason_with_auth(orchestration_config_state, app) {
         column.add_child(oc::render_validation_error(
             reason,
             theme.ui_error_color(),
-            appearance,
-        ));
-    } else if let Some(message) = oc::empty_env_recommendation_message(
-        &orchestration_config_state.execution_mode,
-        oc::environment_snapshot(orchestration_config_state, app)
-            .rows
-            .iter()
-            .any(|row| !row.id.is_empty()),
-    ) {
-        column.add_child(oc::render_validation_error(
-            message,
-            theme.ui_warning_color(),
             appearance,
         ));
     }

@@ -1,43 +1,28 @@
 //! Plain-data option lists for the orchestration configuration fields:
-//! location, harness, model, API key, host, and environment. One builder
-//! per field turns the live catalogs into an [`OptionSnapshot`] — rows,
-//! ordering, badges, disabled reasons, load state, and selection — and
-//! both frontends render their pickers/pages from that snapshot, so the
-//! option lists cannot drift between the GUI and the TUI.
+//! harness, model, and API key. One builder per field turns the live
+//! catalogs into an [`OptionSnapshot`] — rows, ordering, badges, disabled
+//! reasons, load state, and selection — and both frontends render their
+//! pickers/pages from that snapshot, so the option lists cannot drift
+//! between the GUI and the TUI.
 
-use ai::agent::action::RunAgentsExecutionMode;
 use warp_cli::agent::Harness;
 use warpui::{AppContext, SingletonEntity};
 
 use super::config_state::{AuthSecretSelection, OrchestrationConfigState};
-use super::providers::{
-    ORCHESTRATION_ENV_NONE_LABEL, ORCHESTRATION_RUNNER_NONE_LABEL, ORCHESTRATION_WARP_WORKER_HOST,
-    get_base_model_choices, resolve_default_host_slug, resolve_recent_host_slug,
-};
+use super::providers::get_base_model_choices;
 use crate::LLMPreferences;
 use crate::ai::auth_secret_types::auth_secret_types_for_harness;
-use crate::ai::cloud_environments::{CloudAmbientAgentEnvironment, environment_is_personal};
-use crate::ai::connected_self_hosted_workers::ConnectedSelfHostedWorkersModel;
 use crate::ai::harness_availability::{AuthSecretFetchState, HarnessAvailabilityModel};
 use crate::ai::harness_display;
 use crate::ai::local_harness_setup::{
     LocalHarnessSetupState, local_harness_is_product_enabled, local_harness_setup_state,
 };
-use crate::cloud_object::CloudObjectLookup as _;
 
 const DEFAULT_MODEL_LABEL: &str = "Default model";
 /// Label shown in the auth secret picker when no secret is selected
 /// (the child agent will inherit credentials from its environment).
 pub(crate) const AUTH_SECRET_INHERIT_LABEL: &str = "Skip (advanced)";
-const CUSTOM_HOST_LABEL: &str = "Custom host…";
 const AUTH_SECRETS_LOAD_FAILED_MESSAGE: &str = "Unable to load secrets";
-
-/// Row id for the Cloud location option.
-#[cfg_attr(not(feature = "tui"), allow(dead_code))]
-pub const LOCATION_CLOUD_ID: &str = "cloud";
-/// Row id for the Local location option.
-#[cfg_attr(not(feature = "tui"), allow(dead_code))]
-pub const LOCATION_LOCAL_ID: &str = "local";
 
 /// One selectable row in an option snapshot. Carries no GUI types.
 #[derive(Debug, Clone, PartialEq)]
@@ -119,25 +104,6 @@ impl OptionSnapshot {
     }
 }
 
-// ── Location ────────────────────────────────────────────────────────
-
-/// Builds the Cloud/Local location options with the current mode selected.
-// Only the TUI renders a location page (via `tui_export`); the GUI has
-// its own Cloud/Local mode toggle.
-#[cfg_attr(not(feature = "tui"), allow(dead_code))]
-pub fn location_snapshot(state: &OrchestrationConfigState, _ctx: &AppContext) -> OptionSnapshot {
-    let rows = vec![
-        OptionRow::new(LOCATION_CLOUD_ID, "Cloud"),
-        OptionRow::new(LOCATION_LOCAL_ID, "Local"),
-    ];
-    let selected = if state.execution_mode.is_remote() {
-        LOCATION_CLOUD_ID
-    } else {
-        LOCATION_LOCAL_ID
-    };
-    OptionSnapshot::ready(rows, Some(selected.to_string()))
-}
-
 // ── Harness ─────────────────────────────────────────────────────────
 
 /// Server-provided harness entry decoupled from `HarnessAvailability` so
@@ -152,7 +118,6 @@ struct HarnessEntryInput {
 /// `populate_harness_picker` filtering, ordering, disabled reasons, and
 /// selection matching.
 pub fn harness_snapshot(state: &OrchestrationConfigState, ctx: &AppContext) -> OptionSnapshot {
-    let is_local = !state.execution_mode.is_remote();
     let availability = HarnessAvailabilityModel::as_ref(ctx);
     let entries: Vec<HarnessEntryInput> = availability
         .available_harnesses()
@@ -169,7 +134,6 @@ pub fn harness_snapshot(state: &OrchestrationConfigState, ctx: &AppContext) -> O
         entries,
         &state.harness_type,
         target_display,
-        is_local,
         &local_harness_setup_state,
     )
 }
@@ -180,7 +144,6 @@ fn build_harness_snapshot(
     entries: Vec<HarnessEntryInput>,
     initial_harness: &str,
     target_display: Option<String>,
-    is_local: bool,
     setup_state_for: &dyn Fn(Harness) -> LocalHarnessSetupState,
 ) -> OptionSnapshot {
     let resolve_entry_harness = |harness: Harness, display_name: &str| match harness {
@@ -196,7 +159,7 @@ fn build_harness_snapshot(
         .unwrap_or(Harness::Unknown),
         harness => harness,
     };
-    let setup_is_ready = |harness: Harness| !is_local || setup_state_for(harness).is_selectable();
+    let setup_is_ready = |harness: Harness| setup_state_for(harness).is_selectable();
 
     // Sort selectable harnesses before disabled ones, preserving
     // relative order within each group.
@@ -206,7 +169,7 @@ fn build_harness_snapshot(
         .iter()
         .filter(|entry| {
             let harness = resolve_entry_harness(entry.harness, &entry.display_name);
-            harness != Harness::Gemini && (!is_local || local_harness_is_product_enabled(harness))
+            harness != Harness::Gemini && local_harness_is_product_enabled(harness)
         })
         .collect();
     sorted.sort_by_key(|entry| {
@@ -223,16 +186,11 @@ fn build_harness_snapshot(
         let disabled_reason = if selectable {
             None
         } else {
-            let local_setup_state = if is_local {
-                Some(setup_state_for(harness))
-            } else {
-                None
-            };
             Some(
-                match local_setup_state {
-                    Some(LocalHarnessSetupState::MissingHarness { tooltip }) => tooltip,
-                    Some(LocalHarnessSetupState::ProductDisabled { message }) => message,
-                    Some(LocalHarnessSetupState::Ready) | None => "Disabled by your administrator",
+                match setup_state_for(harness) {
+                    LocalHarnessSetupState::MissingHarness { tooltip } => tooltip,
+                    LocalHarnessSetupState::ProductDisabled { message } => message,
+                    LocalHarnessSetupState::Ready => "Disabled by your administrator",
                 }
                 .to_string(),
             )
@@ -286,16 +244,15 @@ struct ModelChoiceInput {
 /// Builds the model options for the active harness, mirroring the GUI's
 /// `populate_model_picker_for_harness` three catalog branches:
 /// - **Oz / empty**: the Warp LLM catalog (auto, then custom, then other
-///   models; custom models excluded for Cloud runs).
+///   models).
 /// - **Local Codex**: only a "Default model" entry.
 /// - **Other non-Oz harnesses**: "Default model" plus the server-provided
 ///   harness model catalog.
 pub fn model_snapshot(state: &OrchestrationConfigState, ctx: &AppContext) -> OptionSnapshot {
-    let is_local = !state.execution_mode.is_remote();
     let harness = Harness::parse_orchestration_harness(&state.harness_type);
     match harness {
-        Some(Harness::Oz) | None => oz_model_snapshot(&state.model_id, is_local, ctx),
-        Some(Harness::Codex) if is_local => {
+        Some(Harness::Oz) | None => oz_model_snapshot(&state.model_id, ctx),
+        Some(Harness::Codex) => {
             // Local Codex: only "Default model" entry.
             OptionSnapshot::ready(
                 vec![OptionRow::new(String::new(), DEFAULT_MODEL_LABEL)],
@@ -320,19 +277,11 @@ pub fn model_snapshot(state: &OrchestrationConfigState, ctx: &AppContext) -> Opt
     }
 }
 
-/// Builds the Oz model options available for the requested execution location.
-///
-/// Local execution includes custom models backed by local endpoints. Cloud
-/// execution excludes them because remote workers cannot reach those endpoints.
-pub fn oz_model_snapshot(
-    selected_model_id: &str,
-    is_local: bool,
-    ctx: &AppContext,
-) -> OptionSnapshot {
-    // Oz / unset: Warp LLM catalog. Custom models are excluded for cloud
-    // execution because remote workers cannot use local custom endpoints.
+/// Builds the Oz model options: the Warp LLM catalog, including custom
+/// models backed by local endpoints.
+pub fn oz_model_snapshot(selected_model_id: &str, ctx: &AppContext) -> OptionSnapshot {
     let llm_prefs = LLMPreferences::as_ref(ctx);
-    let (auto_models, rest): (Vec<_>, Vec<_>) = get_base_model_choices(llm_prefs, ctx, is_local)
+    let (auto_models, rest): (Vec<_>, Vec<_>) = get_base_model_choices(llm_prefs, ctx, true)
         .partition(|llm| llm.id.as_str().starts_with("auto"));
     let (custom_models, other_models): (Vec<_>, Vec<_>) = rest
         .into_iter()
@@ -470,156 +419,6 @@ fn build_api_key_snapshot(
         selected_id,
         status,
         footer: supports_create_new.then_some(OptionFooter::CreateNewAuthSecret),
-    }
-}
-
-// ── Host ────────────────────────────────────────────────────────────
-
-/// Builds the host options in the GUI host picker's order: `scope`'s team
-/// default (badged), warp, connected worker hosts (badged), the recent
-/// custom slug (badged), then a custom-host text-entry footer.
-pub fn host_snapshot(state: &OrchestrationConfigState, ctx: &AppContext) -> OptionSnapshot {
-    let default_host = resolve_default_host_slug(ctx);
-    let recent_host = resolve_recent_host_slug(ctx);
-    let mut connected_hosts = ConnectedSelfHostedWorkersModel::as_ref(ctx)
-        .worker_hosts_excluding(default_host.as_deref());
-    connected_hosts.sort();
-    connected_hosts.dedup();
-    let current = match &state.execution_mode {
-        RunAgentsExecutionMode::Remote { worker_host, .. } if !worker_host.trim().is_empty() => {
-            worker_host.trim().to_string()
-        }
-        RunAgentsExecutionMode::Remote { .. } | RunAgentsExecutionMode::Local => {
-            ORCHESTRATION_WARP_WORKER_HOST.to_string()
-        }
-    };
-    build_host_snapshot(default_host, recent_host, connected_hosts, &current)
-}
-
-/// Pure core of [`host_snapshot`].
-fn build_host_snapshot(
-    default_host: Option<String>,
-    recent_host: Option<String>,
-    connected_hosts: Vec<String>,
-    current: &str,
-) -> OptionSnapshot {
-    let mut rows: Vec<OptionRow> = Vec::new();
-    let mut added_slugs: Vec<String> = Vec::new();
-    if let Some(slug) = default_host.filter(|s| !s.trim().is_empty()) {
-        rows.push(OptionRow {
-            badge: Some(OptionBadge::Default),
-            ..OptionRow::new(slug.clone(), slug.clone())
-        });
-        added_slugs.push(slug);
-    }
-    rows.push(OptionRow::new(
-        ORCHESTRATION_WARP_WORKER_HOST,
-        ORCHESTRATION_WARP_WORKER_HOST,
-    ));
-    added_slugs.push(ORCHESTRATION_WARP_WORKER_HOST.to_string());
-
-    for slug in connected_hosts {
-        if slug.trim().is_empty()
-            || added_slugs
-                .iter()
-                .any(|known| known.eq_ignore_ascii_case(&slug))
-        {
-            continue;
-        }
-        rows.push(OptionRow {
-            badge: Some(OptionBadge::Connected),
-            ..OptionRow::new(slug.clone(), slug.clone())
-        });
-        added_slugs.push(slug);
-    }
-    // `recent_host` already comes from the persisted last selection. Only add
-    // its row when the same slug was not emitted from a higher-priority source.
-    if let Some(slug) = recent_host.filter(|s| !s.trim().is_empty())
-        && !added_slugs
-            .iter()
-            .any(|known| known.eq_ignore_ascii_case(&slug))
-    {
-        rows.push(OptionRow {
-            badge: Some(OptionBadge::Recent),
-            ..OptionRow::new(slug.clone(), slug)
-        });
-    }
-    OptionSnapshot {
-        rows,
-        selected_id: Some(current.to_string()),
-        status: OptionSourceStatus::Ready,
-        footer: Some(OptionFooter::CustomText {
-            label: CUSTOM_HOST_LABEL.to_string(),
-        }),
-    }
-}
-
-// ── Environment ─────────────────────────────────────────────────────
-
-/// Builds the environment options: "Empty environment" plus the personal
-/// environments sorted by name.
-pub fn environment_snapshot(state: &OrchestrationConfigState, ctx: &AppContext) -> OptionSnapshot {
-    let all_envs = CloudAmbientAgentEnvironment::get_all(ctx);
-    let mut sorted_envs: Vec<(String, String)> = all_envs
-        .iter()
-        .filter(|environment| environment_is_personal(environment))
-        .map(|env| (env.id.uid(), env.model().string_model.name.clone()))
-        .collect();
-    sorted_envs.sort_by(|a, b| a.1.cmp(&b.1));
-    let current = match &state.execution_mode {
-        RunAgentsExecutionMode::Remote { environment_id, .. } => environment_id.clone(),
-        RunAgentsExecutionMode::Local => String::new(),
-    };
-    build_environment_snapshot(sorted_envs, &current)
-}
-
-/// Pure core of [`environment_snapshot`]; `envs` must already be sorted
-/// by display name.
-fn build_environment_snapshot(envs: Vec<(String, String)>, current: &str) -> OptionSnapshot {
-    let mut rows = vec![OptionRow::new(String::new(), ORCHESTRATION_ENV_NONE_LABEL)];
-    let mut selected_id = current.is_empty().then(String::new);
-    for (env_id, env_name) in envs {
-        if env_id == current {
-            selected_id = Some(env_id.clone());
-        }
-        rows.push(OptionRow::new(env_id, env_name));
-    }
-    OptionSnapshot::ready(rows, selected_id)
-}
-
-// ── Runner ──────────────────────────────────────────────────────────
-
-/// Builds the runner options: a "Use environment default" clear row plus
-/// the supplied runners (already sorted by name). Runners are not cached
-/// client-side like environments, so the caller fetches them via
-/// `FactoryClient::get_runners` and passes them in along with the current
-/// load state; while `loading` is true the snapshot reports
-/// [`OptionSourceStatus::Loading`] so the picker can show a spinner.
-pub fn build_runner_snapshot(
-    runners: Vec<(String, String)>,
-    current: &str,
-    loading: bool,
-) -> OptionSnapshot {
-    let mut rows = vec![OptionRow::new(
-        String::new(),
-        ORCHESTRATION_RUNNER_NONE_LABEL,
-    )];
-    let mut selected_id = current.is_empty().then(String::new);
-    for (runner_id, runner_name) in runners {
-        if runner_id == current {
-            selected_id = Some(runner_id.clone());
-        }
-        rows.push(OptionRow::new(runner_id, runner_name));
-    }
-    OptionSnapshot {
-        rows,
-        selected_id,
-        status: if loading {
-            OptionSourceStatus::Loading
-        } else {
-            OptionSourceStatus::Ready
-        },
-        footer: None,
     }
 }
 

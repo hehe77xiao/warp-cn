@@ -11,24 +11,6 @@ use super::action::RunAgentsRequest;
 pub struct OrchestrationConfig {
     pub model_id: String,
     pub harness_type: String,
-    pub execution_mode: OrchestrationExecutionMode,
-}
-
-#[derive(Debug, Clone, Eq, PartialEq)]
-pub enum OrchestrationExecutionMode {
-    Local,
-    Remote {
-        environment_id: String,
-        worker_host: String,
-        /// Runner UID pre-declared on the config; empty means unset.
-        runner_id: String,
-    },
-}
-
-impl OrchestrationExecutionMode {
-    pub fn is_remote(&self) -> bool {
-        matches!(self, Self::Remote { .. })
-    }
 }
 
 /// User's approval state for orchestration on the active config.
@@ -61,8 +43,8 @@ impl OrchestrationConfigStatus {
 ///
 /// Empty/unset fields on the call are treated as inheriting from the
 /// config (and therefore matching). Fields not in the config
-/// (`computer_use_enabled`, `skills`, `base_prompt`, `agent_run_configs`,
-/// per-agent `title`) are excluded from the check.
+/// (`skills`, `base_prompt`, `agent_run_configs`, per-agent `title`) are
+/// excluded from the check.
 pub fn matches_active_config(request: &RunAgentsRequest, config: &OrchestrationConfig) -> bool {
     // model_id — empty on the call means "inherit from config" → matches.
     if !request.model_id.is_empty() && request.model_id != config.model_id {
@@ -74,31 +56,9 @@ pub fn matches_active_config(request: &RunAgentsRequest, config: &OrchestrationC
         return false;
     }
 
-    // execution_mode variant must agree.
-    match (&request.execution_mode, &config.execution_mode) {
-        (super::action::RunAgentsExecutionMode::Local, OrchestrationExecutionMode::Local) => true,
-        (
-            super::action::RunAgentsExecutionMode::Remote {
-                environment_id,
-                worker_host,
-                runner_id,
-                ..
-            },
-            OrchestrationExecutionMode::Remote {
-                environment_id: cfg_env,
-                worker_host: cfg_host,
-                runner_id: cfg_runner,
-            },
-        ) => {
-            let env_matches = environment_id.is_empty() || environment_id == cfg_env;
-            let host_matches = worker_host.is_empty() || worker_host == cfg_host;
-            // Empty runner_id on the call inherits from the config → matches.
-            let runner_matches = runner_id.is_empty() || runner_id == cfg_runner;
-            env_matches && host_matches && runner_matches
-        }
-        // Variant mismatch (Local vs Remote).
-        _ => false,
-    }
+    // Placement is no longer part of the config: this fork only runs
+    // orchestrated children locally.
+    true
 }
 
 // ---------------------------------------------------------------------------
@@ -108,53 +68,22 @@ pub fn matches_active_config(request: &RunAgentsRequest, config: &OrchestrationC
 impl OrchestrationConfig {
     /// Converts from the proto `OrchestrationConfig` message.
     pub fn from_proto(proto: &api::OrchestrationConfig) -> Self {
-        let execution_mode = match &proto.execution_mode {
-            Some(api::orchestration_config::ExecutionMode::Remote(remote)) => {
-                OrchestrationExecutionMode::Remote {
-                    environment_id: remote.environment_id.clone(),
-                    worker_host: remote.worker_host.clone(),
-                    runner_id: remote.runner_id.clone(),
-                }
-            }
-            Some(api::orchestration_config::ExecutionMode::Local(_)) | None => {
-                OrchestrationExecutionMode::Local
-            }
-        };
-
         let harness_type = harness_proto_to_string(proto.harness.as_ref()).unwrap_or_default();
 
         Self {
             model_id: proto.model_id.clone(),
             harness_type,
-            execution_mode,
         }
     }
 
     /// Converts to the proto `OrchestrationConfig` message.
     pub fn to_proto(&self) -> api::OrchestrationConfig {
-        let execution_mode = match &self.execution_mode {
-            OrchestrationExecutionMode::Local => {
-                Some(api::orchestration_config::ExecutionMode::Local(
-                    api::orchestration_config::Local {},
-                ))
-            }
-            OrchestrationExecutionMode::Remote {
-                environment_id,
-                worker_host,
-                runner_id,
-            } => Some(api::orchestration_config::ExecutionMode::Remote(
-                api::orchestration_config::Remote {
-                    environment_id: environment_id.clone(),
-                    worker_host: worker_host.clone(),
-                    runner_id: runner_id.clone(),
-                },
-            )),
-        };
-
         api::OrchestrationConfig {
             model_id: self.model_id.clone(),
             harness: harness_type_to_proto(&self.harness_type),
-            execution_mode,
+            execution_mode: Some(api::orchestration_config::ExecutionMode::Local(
+                api::orchestration_config::Local {},
+            )),
         }
     }
 }

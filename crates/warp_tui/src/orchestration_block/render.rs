@@ -1,10 +1,7 @@
 //! Element construction for the orchestration card.
 
 use warp::tui_export::{
-    AIActionStatus, AuthSecretSelection, Harness, HarnessAvailabilityModel,
-    ORCHESTRATION_WARP_WORKER_HOST, OptionSnapshot, RunAgentsExecutionMode,
-    empty_env_recommendation_message, environment_snapshot, model_snapshot,
-    should_show_auth_secret_picker,
+    AIActionStatus, Harness, HarnessAvailabilityModel, OptionSnapshot, model_snapshot,
 };
 use warp_core::features::FeatureFlag;
 use warpui::SingletonEntity;
@@ -93,47 +90,7 @@ impl TuiOrchestrationBlock {
         builder: &TuiUiBuilder,
     ) -> Box<dyn TuiElement> {
         let state = &self.orchestration_edit_state.orchestration_config_state;
-        let is_remote = state.execution_mode.is_remote();
-        let mut entries: Vec<(&str, String)> = vec![(
-            "Location",
-            if is_remote { "Cloud" } else { "Local" }.to_string(),
-        )];
-        entries.push(("Harness", self.harness_label(app)));
-        if is_remote {
-            if should_show_auth_secret_picker(state) {
-                let api_key = match &state.auth_secret_selection {
-                    AuthSecretSelection::Named(name) => name.clone(),
-                    AuthSecretSelection::Inherit => "Skip (advanced)".to_string(),
-                    AuthSecretSelection::Unset | AuthSecretSelection::CreatingNew => {
-                        "Select an API key".to_string()
-                    }
-                };
-                entries.push(("API key", api_key));
-            }
-            let host = match &state.execution_mode {
-                RunAgentsExecutionMode::Remote { worker_host, .. }
-                    if !worker_host.trim().is_empty() =>
-                {
-                    worker_host.clone()
-                }
-                RunAgentsExecutionMode::Remote { .. } | RunAgentsExecutionMode::Local => {
-                    ORCHESTRATION_WARP_WORKER_HOST.to_string()
-                }
-            };
-            entries.push(("Host", host));
-            let environment_id = match &state.execution_mode {
-                RunAgentsExecutionMode::Remote { environment_id, .. } => environment_id.clone(),
-                RunAgentsExecutionMode::Local => String::new(),
-            };
-            entries.push((
-                "Environment",
-                Self::label_for_id(
-                    &environment_snapshot(state, app),
-                    &environment_id,
-                    "Empty environment",
-                ),
-            ));
-        }
+        let mut entries: Vec<(&str, String)> = vec![("Harness", self.harness_label(app))];
         entries.push((
             "Model",
             Self::label_for_id(
@@ -156,7 +113,6 @@ impl TuiOrchestrationBlock {
 
     /// Renders the acceptance card body.
     fn render_acceptance(&self, app: &AppContext, builder: &TuiUiBuilder) -> Box<dyn TuiElement> {
-        let state = &self.orchestration_edit_state.orchestration_config_state;
         let mut column = TuiFlex::column();
 
         column.add_child(
@@ -187,19 +143,6 @@ impl TuiOrchestrationBlock {
             column.add_child(
                 TuiText::new(error.clone())
                     .with_style(builder.error_text_style())
-                    .finish(),
-            );
-        } else if let Some(message) = empty_env_recommendation_message(
-            &state.execution_mode,
-            environment_snapshot(state, app)
-                .rows
-                .iter()
-                .any(|row| !row.id.is_empty()),
-        ) {
-            column.add_child(
-                TuiText::new(message)
-                    .with_style(builder.attention_glyph_style())
-                    .truncate()
                     .finish(),
             );
         }

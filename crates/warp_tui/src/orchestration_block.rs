@@ -17,14 +17,12 @@ use warp::tui_export::{
     AIActionStatus, AIAgentAction, AIAgentActionId, AIAgentActionType, AIConversationId,
     AuthSecretSelection, BlocklistAIActionEvent, BlocklistAIActionModel,
     BlocklistOrchestrationTelemetryEvent, Harness, HarnessAvailabilityEvent,
-    HarnessAvailabilityModel, LLMPreferences, LLMPreferencesEvent, ORCHESTRATION_WARP_WORKER_HOST,
-    OptionSnapshot, OrchestrationConfig, OrchestrationConfigState, OrchestrationConfigStatus,
+    HarnessAvailabilityModel, LLMPreferences, LLMPreferencesEvent, OptionSnapshot,
+    OrchestrationConfig, OrchestrationConfigState, OrchestrationConfigStatus,
     OrchestrationEditState, OrchestrationEnteredEvent, OrchestrationEntrySource,
-    RunAgentsCardDecision, RunAgentsExecutionMode, RunAgentsExecutor, RunAgentsExecutorEvent,
-    RunAgentsRequest, RunAgentsSpawningSnapshot, UserWorkspaces, UserWorkspacesEvent,
-    persist_host_selection, resolve_auth_secret_selection_for_harness,
-    resolve_default_environment_id, resolve_default_host_slug, run_agents_card_decision_event,
-    should_show_auth_secret_picker,
+    RunAgentsCardDecision, RunAgentsExecutor, RunAgentsExecutorEvent, RunAgentsRequest,
+    RunAgentsSpawningSnapshot, UserWorkspaces, UserWorkspacesEvent,
+    resolve_auth_secret_selection_for_harness, run_agents_card_decision_event,
 };
 use warpui::SingletonEntity;
 use warpui_core::elements::tui::TuiElement;
@@ -346,7 +344,7 @@ impl TuiOrchestrationBlock {
 
     /// Seeds the run-wide edit state from the streamed request. An approved
     /// plan config unconditionally supplies the executor-owned fields;
-    /// otherwise the TUI's Local mode is normalized to its Oz-only policy.
+    /// otherwise the TUI's Oz-only harness policy applies.
     fn config_state_from_request(
         request: &RunAgentsRequest,
         active_config: Option<&(OrchestrationConfig, OrchestrationConfigStatus)>,
@@ -354,7 +352,6 @@ impl TuiOrchestrationBlock {
         let mut state = OrchestrationConfigState::from_run_agents_fields(
             Some(&request.model_id),
             Some(&request.harness_type),
-            &request.execution_mode,
         );
         // Carry the request's auth secret across the round trip. Absence
         // becomes `Unset`; defaults re-resolve from persisted settings.
@@ -371,11 +368,9 @@ impl TuiOrchestrationBlock {
         state
     }
 
-    /// Resolves UI-only display defaults, mirroring the GUI card's
-    /// `resolve_interactive_defaults`: the Oz model falls back to the
-    /// conversation base model, a Remote run pre-fills the default host and
-    /// environment, and an `Unset` auth selection re-seeds from persisted
-    /// per-harness settings.
+    /// Resolves UI-only display defaults: the Oz model falls back to the
+    /// conversation base model and an `Unset` auth selection re-seeds from
+    /// persisted per-harness settings.
     fn resolve_interactive_defaults(&mut self, ctx: &AppContext) {
         let state = &mut self.orchestration_edit_state.orchestration_config_state;
         if state.model_id.is_empty() {
@@ -384,23 +379,6 @@ impl TuiOrchestrationBlock {
                 && let Some(base) = &self.fallback_base_model_id
             {
                 state.model_id = base.clone();
-            }
-        }
-        if let RunAgentsExecutionMode::Remote {
-            environment_id,
-            worker_host,
-            ..
-        } = &state.execution_mode
-        {
-            let needs_host = worker_host.is_empty();
-            let needs_env = environment_id.is_empty();
-            if needs_host {
-                let default_host = resolve_default_host_slug(ctx)
-                    .unwrap_or_else(|| ORCHESTRATION_WARP_WORKER_HOST.to_string());
-                state.set_worker_host(default_host);
-            }
-            if needs_env && let Some(default_env) = resolve_default_environment_id(ctx) {
-                state.set_environment_id(default_env);
             }
         }
         if matches!(state.auth_secret_selection, AuthSecretSelection::Unset) {
@@ -416,14 +394,6 @@ impl TuiOrchestrationBlock {
 
         if self.accept_error.is_some() {
             self.accept_error = self.controller.accept_disabled_reason(state, ctx);
-        }
-        if matches!(
-            self.mode,
-            CardMode::Configuring {
-                page: ConfigPage::ApiKey
-            }
-        ) {
-            self.ensure_auth_secrets_fetched(ctx);
         }
         self.refresh_active_page(ctx);
         ctx.emit(TuiOrchestrationBlockEvent::LayoutInvalidated);
@@ -504,17 +474,8 @@ impl TuiOrchestrationBlock {
     }
 
     /// The dynamic page sequence for the current edit state.
-    fn page_sequence(state: &OrchestrationConfigState) -> Vec<ConfigPage> {
-        if state.execution_mode.is_remote() {
-            let mut pages = vec![ConfigPage::Location, ConfigPage::Harness];
-            if should_show_auth_secret_picker(state) {
-                pages.push(ConfigPage::ApiKey);
-            }
-            pages.extend([ConfigPage::Host, ConfigPage::Environment, ConfigPage::Model]);
-            pages
-        } else {
-            vec![ConfigPage::Location, ConfigPage::Model]
-        }
+    fn page_sequence(_state: &OrchestrationConfigState) -> Vec<ConfigPage> {
+        vec![ConfigPage::Model]
     }
 
     /// Builds the option snapshot for `page` from the shared builders.
@@ -526,15 +487,10 @@ impl TuiOrchestrationBlock {
         )
     }
 
-    /// Opens `page`: swaps the selector to its page fields, and
-    /// lazily fetches auth secrets for the API-key page (the same lazy fetch
-    /// the GUI triggers on picker population).
+    /// Opens `page`: swaps the selector to its page fields.
     fn open_page(&mut self, page: ConfigPage, ctx: &mut ViewContext<Self>) {
         self.mode = CardMode::Configuring { page };
         self.accept_error = None;
-        if matches!(page, ConfigPage::ApiKey) {
-            self.ensure_auth_secrets_fetched(ctx);
-        }
         let sequence =
             Self::page_sequence(&self.orchestration_edit_state.orchestration_config_state);
         let position = sequence.iter().position(|p| *p == page).unwrap_or(0) + 1;
@@ -669,18 +625,7 @@ impl TuiOrchestrationBlock {
                 );
                 self.finish_page_confirmation(page, ctx);
             }
-            TuiOptionSelectorEvent::CustomTextSubmitted { value } => {
-                if let CardMode::Configuring {
-                    page: ConfigPage::Host,
-                } = self.mode
-                {
-                    self.orchestration_edit_state
-                        .orchestration_config_state
-                        .set_worker_host(value.clone());
-                    persist_host_selection(value, ctx);
-                    self.finish_page_confirmation(ConfigPage::Host, ctx);
-                }
-            }
+            TuiOptionSelectorEvent::CustomTextSubmitted { .. } => {}
             TuiOptionSelectorEvent::CustomTextCleared
             | TuiOptionSelectorEvent::CustomTextOpened
             | TuiOptionSelectorEvent::CustomTextClosed => {}

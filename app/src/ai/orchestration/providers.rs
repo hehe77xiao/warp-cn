@@ -2,13 +2,10 @@
 //! persistence helpers for orchestration edit flows. No GUI types.
 
 use ai::agent::action::RunAgentsRequest;
-use settings::Setting;
 use warp_cli::agent::Harness;
-use warp_errors::report_if_error;
 use warpui::{AppContext, SingletonEntity};
 
 use crate::LLMPreferences;
-use crate::ai::auth_secret_types::auth_secret_types_for_harness;
 use crate::ai::cloud_agent_settings::{AuthSecretPreference, CloudAgentSettings};
 use crate::ai::cloud_environments::CloudEnvironmentCatalog;
 use crate::ai::connected_self_hosted_workers::WARP_WORKER_HOST;
@@ -22,8 +19,6 @@ use crate::workspaces::user_workspaces::UserWorkspaces;
 const DEFAULT_HOST_ENV_VAR: &str = "WARP_CLOUD_MODE_DEFAULT_HOST";
 
 pub const ORCHESTRATION_WARP_WORKER_HOST: &str = WARP_WORKER_HOST;
-pub const ORCHESTRATION_ENV_NONE_LABEL: &str = "Empty environment";
-pub const ORCHESTRATION_RUNNER_NONE_LABEL: &str = "Use default";
 
 /// Returns Warp base-model choices for orchestration.
 pub(crate) fn get_base_model_choices<'a>(
@@ -100,38 +95,6 @@ pub fn resolve_default_host_slug(ctx: &AppContext) -> Option<String> {
         .filter(|s| !s.trim().is_empty())
 }
 
-/// Returns the user's last-selected custom host slug from
-/// `CloudAgentSettings.last_selected_host`, excluding `"warp"` and
-/// `scope`'s team default (those are surfaced as separate menu rows).
-pub fn resolve_recent_host_slug(ctx: &AppContext) -> Option<String> {
-    let last = CloudAgentSettings::as_ref(ctx)
-        .last_selected_host
-        .value()
-        .clone()
-        .filter(|s| !s.trim().is_empty())?;
-    if last.eq_ignore_ascii_case(ORCHESTRATION_WARP_WORKER_HOST) {
-        return None;
-    }
-    if resolve_default_host_slug(ctx).as_deref() == Some(last.as_str()) {
-        return None;
-    }
-    Some(last)
-}
-
-/// Persists the user's most-recent host selection to
-/// `CloudAgentSettings.last_selected_host`. Skipped for `"warp"` and
-/// empty values (those don't represent a custom slug worth remembering).
-pub fn persist_host_selection(worker_host: &str, ctx: &mut AppContext) {
-    let trimmed = worker_host.trim();
-    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case(ORCHESTRATION_WARP_WORKER_HOST) {
-        return;
-    }
-    let value = trimmed.to_string();
-    CloudAgentSettings::handle(ctx).update(ctx, |settings, ctx| {
-        report_if_error!(settings.last_selected_host.set_value(Some(value), ctx));
-    });
-}
-
 /// Normalizes a harness_type string for use as a HashMap key in
 /// per-harness model memory. Empty string (the wire representation
 /// of Oz) is mapped to "oz" so saves and lookups are consistent.
@@ -150,26 +113,6 @@ pub fn resolve_default_environment_id(ctx: &AppContext) -> Option<String> {
     CloudEnvironmentCatalog::as_ref(ctx)
         .orchestration_default_environment_id(ctx)
         .map(|id| id.uid())
-}
-
-/// Persists the user's environment selection to settings so it can
-/// be restored as the default next time. Shared by both the plan
-/// card and confirmation card `EnvironmentChanged` handlers.
-pub fn persist_environment_selection(environment_id: &str, ctx: &mut AppContext) {
-    if environment_id.is_empty() {
-        return;
-    }
-    let catalog = CloudEnvironmentCatalog::handle(ctx);
-    let environment_id = catalog
-        .as_ref(ctx)
-        .environments()
-        .iter()
-        .find_map(|environment| (environment.id.uid() == environment_id).then_some(environment.id));
-    if let Some(environment_id) = environment_id {
-        catalog.update(ctx, |catalog, ctx| {
-            catalog.persist_selection(environment_id, ctx);
-        });
-    }
 }
 
 /// Returns the persisted last-selected secret name for this scope and harness, or
@@ -253,16 +196,10 @@ pub(crate) fn persist_auth_secret_selection(
     });
 }
 
-/// Whether Remote execution of `request` requires a managed auth secret
-/// (non-Oz cloud harness with at least one supported secret type).
-fn requires_default_auth_secret_for_execution(request: &RunAgentsRequest) -> bool {
-    if !request.execution_mode.is_remote() {
-        return false;
-    }
-    let Some(harness) = Harness::parse_orchestration_harness(&request.harness_type) else {
-        return false;
-    };
-    harness != Harness::Oz && !auth_secret_types_for_harness(harness).is_empty()
+/// Managed auth secrets authenticate **cloud** children; orchestrated children
+/// in this fork always run locally, so no run requires one.
+fn requires_default_auth_secret_for_execution(_request: &RunAgentsRequest) -> bool {
+    false
 }
 
 /// Whether the request can execute as-is: either it doesn't need a

@@ -875,6 +875,10 @@ test-util = [
     "warp_terminal/test-util",
     "ai/test-util",
     "warp_server_client/test-util",
+    # `warp_terminal/test-util` turns on `warpui_core/test-util`, which extends the
+    # `Delegate` trait; `warpui`'s impls are gated on its own `test-util`, so the
+    # feature must be enabled here too or the impls no longer satisfy the trait.
+    "warpui/test-util",
 ]
 terminal_lifecycle_recovery = []
 # Feature enabled only when app is compiled for integration tests.

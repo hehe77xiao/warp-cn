@@ -1,15 +1,12 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use ai::agent::orchestration_config::{
-    OrchestrationConfig, OrchestrationConfigStatus, OrchestrationExecutionMode,
-};
+use ai::agent::orchestration_config::{OrchestrationConfig, OrchestrationConfigStatus};
 use warp::tui_export::{
     AIActionStatus, AIAgentAction, AIAgentActionId, AIAgentActionType, AIConversationId,
     Appearance, AuthSecretSelection, OptionRow, OptionSnapshot, OptionSourceStatus,
-    OrchestrationConfigState, OrchestrationEditState, RunAgentsAgentRunConfig,
-    RunAgentsExecutionMode, RunAgentsRequest, ServerApiProvider, TaskId, UserWorkspaces,
-    register_tui_session_view_test_singletons,
+    OrchestrationConfigState, OrchestrationEditState, RunAgentsAgentRunConfig, RunAgentsRequest,
+    ServerApiProvider, TaskId, UserWorkspaces, register_tui_session_view_test_singletons,
 };
 use warp_core::features::FeatureFlag;
 use warpui::platform::WindowStyle;
@@ -26,15 +23,14 @@ use super::{
 use crate::option_selector::{TuiOptionSelectorAction, TuiOptionSelectorEvent};
 use crate::test_fixtures::TestHostView;
 
-/// Builds a request with the given harness and execution mode.
-fn request(harness: &str, execution_mode: RunAgentsExecutionMode) -> RunAgentsRequest {
+/// Builds a request with the given harness.
+fn request(harness: &str) -> RunAgentsRequest {
     RunAgentsRequest {
         summary: "Parallelize the task.".to_string(),
         base_prompt: "base".to_string(),
         skills: Vec::new(),
         model_id: "auto".to_string(),
         harness_type: harness.to_string(),
-        execution_mode,
         agent_run_configs: vec![RunAgentsAgentRunConfig {
             name: "researcher".to_string(),
             prompt: "research".to_string(),
@@ -48,97 +44,8 @@ fn request(harness: &str, execution_mode: RunAgentsExecutionMode) -> RunAgentsRe
 }
 
 #[test]
-fn environment_selector_is_searchable() {
-    App::test((), |mut app| async move {
-        let (block, _) = test_block(&mut app, &request("oz", remote("env-1", "warp")));
-        block.update(&mut app, |block, ctx| {
-            block.open_page(ConfigPage::Environment, ctx);
-        });
-        let selector = app.read(|ctx| block.as_ref(ctx).selector.clone());
-        assert!(
-            selector
-                .read(&app, |selector, _| selector.search_field_for_test())
-                .is_some()
-        );
-    });
-}
-
-#[test]
-fn environment_and_model_pages_are_searchable() {
-    assert!(ConfigPage::Environment.is_searchable());
-    assert!(ConfigPage::Model.is_searchable());
-    for page in [
-        ConfigPage::Location,
-        ConfigPage::Harness,
-        ConfigPage::ApiKey,
-        ConfigPage::Host,
-    ] {
-        assert!(!page.is_searchable(), "{page:?}");
-    }
-}
-
-/// A Cloud execution mode with the given env/host.
-fn remote(environment_id: &str, worker_host: &str) -> RunAgentsExecutionMode {
-    RunAgentsExecutionMode::Remote {
-        environment_id: environment_id.to_string(),
-        worker_host: worker_host.to_string(),
-        computer_use_enabled: true,
-        runner_id: String::new(),
-    }
-}
-
-#[test]
-fn local_collapses_the_page_sequence_to_two_pages() {
-    let state = TuiOrchestrationBlock::config_state_from_request(
-        &request("oz", RunAgentsExecutionMode::Local),
-        None,
-    );
-    assert_eq!(
-        TuiOrchestrationBlock::page_sequence(&state),
-        vec![ConfigPage::Location, ConfigPage::Model],
-    );
-}
-
-#[test]
-fn cloud_oz_uses_five_pages_without_the_api_key_page() {
-    let state = TuiOrchestrationBlock::config_state_from_request(
-        &request("oz", remote("env-1", "warp")),
-        None,
-    );
-    assert_eq!(
-        TuiOrchestrationBlock::page_sequence(&state),
-        vec![
-            ConfigPage::Location,
-            ConfigPage::Harness,
-            ConfigPage::Host,
-            ConfigPage::Environment,
-            ConfigPage::Model,
-        ],
-    );
-}
-
-#[test]
-fn cloud_managed_credential_harness_inserts_the_api_key_page() {
-    let state = TuiOrchestrationBlock::config_state_from_request(
-        &request("claude", remote("env-1", "warp")),
-        None,
-    );
-    assert_eq!(
-        TuiOrchestrationBlock::page_sequence(&state),
-        vec![
-            ConfigPage::Location,
-            ConfigPage::Harness,
-            ConfigPage::ApiKey,
-            ConfigPage::Host,
-            ConfigPage::Environment,
-            ConfigPage::Model,
-        ],
-    );
-}
-
-#[test]
 fn edit_state_carries_the_request_auth_secret() {
-    let mut with_secret = request("claude", remote("env-1", "warp"));
+    let mut with_secret = request("claude");
     with_secret.harness_auth_secret_name = Some("work-key".to_string());
     let state = TuiOrchestrationBlock::config_state_from_request(&with_secret, None);
     assert_eq!(
@@ -146,22 +53,30 @@ fn edit_state_carries_the_request_auth_secret() {
         AuthSecretSelection::Named("work-key".to_string()),
     );
     // Absence means "no choice yet", not Inherit.
-    let state =
-        TuiOrchestrationBlock::config_state_from_request(&request("claude", remote("", "")), None);
+    let state = TuiOrchestrationBlock::config_state_from_request(&request("claude"), None);
     assert_eq!(state.auth_secret_selection, AuthSecretSelection::Unset);
 }
 
 #[test]
+fn the_model_page_is_searchable() {
+    assert!(ConfigPage::Model.is_searchable());
+}
+
+#[test]
+fn page_sequence_is_model_only() {
+    let state = TuiOrchestrationBlock::config_state_from_request(&request("oz"), None);
+    assert_eq!(
+        TuiOrchestrationBlock::page_sequence(&state),
+        vec![ConfigPage::Model],
+    );
+}
+
+#[test]
 fn edit_state_is_overridden_by_an_approved_config() {
-    let incoming = request("oz", RunAgentsExecutionMode::Local);
+    let incoming = request("oz");
     let config = OrchestrationConfig {
         model_id: "sonnet".to_string(),
         harness_type: "claude".to_string(),
-        execution_mode: OrchestrationExecutionMode::Remote {
-            environment_id: "env-2".to_string(),
-            worker_host: "warp".to_string(),
-            runner_id: String::new(),
-        },
     };
     let state = TuiOrchestrationBlock::config_state_from_request(
         &incoming,
@@ -169,7 +84,6 @@ fn edit_state_is_overridden_by_an_approved_config() {
     );
     assert_eq!(state.harness_type, "claude");
     assert_eq!(state.model_id, "sonnet");
-    assert!(state.execution_mode.is_remote());
 
     // A disapproved config does not override the request.
     let state = TuiOrchestrationBlock::config_state_from_request(
@@ -178,22 +92,18 @@ fn edit_state_is_overridden_by_an_approved_config() {
     );
     assert_eq!(state.harness_type, "oz");
     assert_eq!(state.model_id, "auto");
-    assert!(!state.execution_mode.is_remote());
 }
 
 #[test]
 fn unapproved_local_request_forces_oz_harness() {
-    let state = TuiOrchestrationBlock::config_state_from_request(
-        &request("claude", RunAgentsExecutionMode::Local),
-        None,
-    );
+    let state = TuiOrchestrationBlock::config_state_from_request(&request("claude"), None);
 
     assert_eq!(state.harness_type, "oz");
     assert_eq!(state.model_id, "");
 }
 #[test]
 fn local_request_with_implicit_oz_harness_preserves_explicit_model() {
-    let mut incoming = request("", RunAgentsExecutionMode::Local);
+    let mut incoming = request("");
     incoming.model_id = "claude-3-5-haiku".to_string();
 
     let state = TuiOrchestrationBlock::config_state_from_request(&incoming, None);
@@ -204,12 +114,10 @@ fn local_request_with_implicit_oz_harness_preserves_explicit_model() {
 
 #[test]
 fn build_request_carries_card_fields_and_edited_run_wide_state() {
-    let original = request("oz", remote("env-1", "warp"));
+    let original = request("oz");
     let mut state = TuiOrchestrationBlock::config_state_from_request(&original, None);
     state.model_id = "gpt-5".to_string();
     state.harness_type = "codex".to_string();
-    state.set_environment_id("env-9".to_string());
-    state.set_worker_host("self-hosted".to_string());
     state.auth_secret_selection = AuthSecretSelection::Named("codex-key".to_string());
 
     let built = build_request(&original, &state);
@@ -218,32 +126,12 @@ fn build_request_carries_card_fields_and_edited_run_wide_state() {
     assert_eq!(built.base_prompt, original.base_prompt);
     assert_eq!(built.agent_run_configs, original.agent_run_configs);
     assert_eq!(built.plan_id, original.plan_id);
-    // Run-wide fields come from the edited state; the per-call
-    // computer-use flag is preserved through the round trip.
+    // Run-wide fields come from the edited state.
     assert_eq!(built.model_id, "gpt-5");
     assert_eq!(built.harness_type, "codex");
-    assert_eq!(
-        built.execution_mode,
-        RunAgentsExecutionMode::Remote {
-            environment_id: "env-9".to_string(),
-            worker_host: "self-hosted".to_string(),
-            computer_use_enabled: true,
-            runner_id: String::new(),
-        },
-    );
-    assert_eq!(built.harness_auth_secret_name.as_deref(), Some("codex-key"));
-}
-
-#[test]
-fn build_request_omits_the_auth_secret_when_the_picker_is_not_applicable() {
-    // A stale Named(_) selection must not leak into a Local dispatch.
-    let original = request("claude", RunAgentsExecutionMode::Local);
-    let mut state = TuiOrchestrationBlock::config_state_from_request(&original, None);
-    state.auth_secret_selection = AuthSecretSelection::Named("stale".to_string());
-    assert_eq!(
-        build_request(&original, &state).harness_auth_secret_name,
-        None
-    );
+    // Managed auth secrets only ride on cloud dispatches; a stale
+    // `Named(_)` selection must not leak into the local request.
+    assert_eq!(built.harness_auth_secret_name, None);
 }
 
 #[derive(Default)]
@@ -264,22 +152,10 @@ impl OrchestrationBlockController for TestController {
     fn snapshot_for_page(
         &self,
         page: ConfigPage,
-        state: &OrchestrationConfigState,
+        _state: &OrchestrationConfigState,
         _ctx: &warpui::AppContext,
     ) -> OptionSnapshot {
         let (rows, selected_id) = match page {
-            ConfigPage::Location => (
-                vec![row("cloud", "Cloud"), row("local", "Local")],
-                if state.execution_mode.is_remote() {
-                    "cloud"
-                } else {
-                    "local"
-                },
-            ),
-            ConfigPage::Harness => (vec![row("oz", "Warp")], "oz"),
-            ConfigPage::ApiKey => (vec![row("", "Skip")], ""),
-            ConfigPage::Host => (vec![row("warp", "Warp")], "warp"),
-            ConfigPage::Environment => (vec![row("", "Empty environment")], ""),
             ConfigPage::Model => (vec![row("auto", "Auto")], "auto"),
         };
         OptionSnapshot {
@@ -300,17 +176,6 @@ impl OrchestrationBlockController for TestController {
     ) {
         let state = &mut edit_state.orchestration_config_state;
         match page {
-            ConfigPage::Location => state.toggle_execution_mode_to_remote(id == "cloud"),
-            ConfigPage::Harness => state.harness_type = id.to_string(),
-            ConfigPage::ApiKey => {
-                state.auth_secret_selection = if id.is_empty() {
-                    AuthSecretSelection::Inherit
-                } else {
-                    AuthSecretSelection::Named(id.to_string())
-                };
-            }
-            ConfigPage::Host => state.set_worker_host(id.to_string()),
-            ConfigPage::Environment => state.set_environment_id(id.to_string()),
             ConfigPage::Model => state.model_id = id.to_string(),
         }
     }
@@ -403,7 +268,7 @@ fn act(
 /// so the acceptance card body (harness/model labels) can actually render.
 fn renderable_test_block(app: &mut App) -> ViewHandle<TuiOrchestrationBlock> {
     register_tui_session_view_test_singletons(app);
-    let request = request("oz", RunAgentsExecutionMode::Local);
+    let request = request("oz");
     let action = AIAgentAction {
         id: AIAgentActionId::from("run-agents-1".to_string()),
         task_id: TaskId::new("task-1".to_string()),
@@ -478,7 +343,7 @@ fn acceptance_card_discloses_nested_children_only_with_multi_level_enabled() {
 #[test]
 fn selector_layout_invalidations_are_forwarded() {
     App::test((), |mut app| async move {
-        let (block, _) = test_block(&mut app, &request("oz", RunAgentsExecutionMode::Local));
+        let (block, _) = test_block(&mut app, &request("oz"));
         let events = Rc::new(RefCell::new(Vec::new()));
         let captured_events = events.clone();
         app.update(|ctx| {
@@ -501,68 +366,31 @@ fn selector_layout_invalidations_are_forwarded() {
 }
 
 #[test]
-fn selector_actions_commit_edits_and_follow_the_dynamic_page_sequence() {
+fn configure_enters_the_only_page_and_commit_returns_to_acceptance() {
     App::test((), |mut app| async move {
-        let (block, _) = test_block(&mut app, &request("oz", remote("env-1", "warp")));
+        let (block, _) = test_block(&mut app, &request("oz"));
         act(&mut app, &block, TuiOrchestrationBlockAction::Configure);
+        assert_eq!(
+            block.read(&app, |block, _| block.mode),
+            CardMode::Configuring {
+                page: ConfigPage::Model
+            }
+        );
+
         let selector = app.read(|ctx| block.as_ref(ctx).selector.clone());
-        assert!(app.read(|ctx| selector.is_focused(ctx)));
-
         selector.update(&mut app, |selector, ctx| {
-            selector.handle_action(&TuiOptionSelectorAction::MoveDown, ctx);
+            selector.handle_action(&TuiOptionSelectorAction::ConfirmSelected, ctx);
         });
-        act(
-            &mut app,
-            &block,
-            TuiOrchestrationBlockAction::CommitAndPreviousPage,
+        assert_eq!(
+            block.read(&app, |block, _| block.mode),
+            CardMode::Acceptance
         );
-        app.read(|ctx| {
-            let block = block.as_ref(ctx);
-            assert!(
-                !block
-                    .orchestration_edit_state
-                    .orchestration_config_state
-                    .execution_mode
-                    .is_remote()
-            );
-            assert_eq!(
-                block.mode,
-                CardMode::Configuring {
-                    page: ConfigPage::Location
-                }
-            );
-        });
-
-        selector.update(&mut app, |selector, ctx| {
-            selector.handle_action(&TuiOptionSelectorAction::MoveUp, ctx);
-        });
-        act(
-            &mut app,
-            &block,
-            TuiOrchestrationBlockAction::CommitAndNextPage,
-        );
-        app.read(|ctx| {
-            let block = block.as_ref(ctx);
-            assert!(
-                block
-                    .orchestration_edit_state
-                    .orchestration_config_state
-                    .execution_mode
-                    .is_remote()
-            );
-            assert_eq!(
-                block.mode,
-                CardMode::Configuring {
-                    page: ConfigPage::Harness
-                }
-            );
-        });
     });
 }
 #[test]
 fn focusing_a_configuring_card_delegates_to_the_selector() {
     App::test((), |mut app| async move {
-        let (block, _) = test_block(&mut app, &request("oz", RunAgentsExecutionMode::Local));
+        let (block, _) = test_block(&mut app, &request("oz"));
         act(&mut app, &block, TuiOrchestrationBlockAction::Configure);
         let selector = app.read(|ctx| block.as_ref(ctx).selector.clone());
         assert!(app.read(|ctx| selector.is_focused(ctx)));
@@ -576,7 +404,7 @@ fn focusing_a_configuring_card_delegates_to_the_selector() {
 #[test]
 fn opening_configuration_only_invalidates_layout() {
     App::test((), |mut app| async move {
-        let (block, _) = test_block(&mut app, &request("oz", RunAgentsExecutionMode::Local));
+        let (block, _) = test_block(&mut app, &request("oz"));
         let events = Rc::new(RefCell::new(Vec::new()));
         let captured_events = events.clone();
         app.update(|ctx| {
@@ -606,7 +434,7 @@ fn opening_configuration_only_invalidates_layout() {
 fn model_selector_arrows_navigate_after_search_takes_focus() {
     App::test((), |mut app| async move {
         app.update(crate::option_selector::init);
-        let (block, _) = test_block(&mut app, &request("oz", RunAgentsExecutionMode::Local));
+        let (block, _) = test_block(&mut app, &request("oz"));
         block.update(&mut app, |block, ctx| {
             block.open_page(ConfigPage::Model, ctx);
         });
@@ -660,8 +488,7 @@ fn model_selector_arrows_navigate_after_search_takes_focus() {
 #[test]
 fn blocked_accept_invalidates_card_layout() {
     App::test((), |mut app| async move {
-        let (block, controller) =
-            test_block(&mut app, &request("oz", RunAgentsExecutionMode::Local));
+        let (block, controller) = test_block(&mut app, &request("oz"));
         *controller.accept_error.borrow_mut() = Some("Choose a model.".to_string());
         let layout_invalidations = Rc::new(Cell::new(0));
         let blocking_state_changes = Rc::new(Cell::new(0));
@@ -692,56 +519,9 @@ fn blocked_accept_invalidates_card_layout() {
 }
 
 #[test]
-fn failed_arrow_confirmation_does_not_change_later_enter_navigation() {
-    App::test((), |mut app| async move {
-        let (block, _) = test_block(&mut app, &request("oz", RunAgentsExecutionMode::Local));
-        act(&mut app, &block, TuiOrchestrationBlockAction::Configure);
-        let selector = app.read(|ctx| block.as_ref(ctx).selector.clone());
-
-        let mut disabled_local = row("local", "Local");
-        disabled_local.disabled_reason = Some("Unavailable".to_string());
-        selector.update(&mut app, |selector, ctx| {
-            selector.refresh_snapshot(
-                OptionSnapshot {
-                    rows: vec![disabled_local],
-                    selected_id: Some("local".to_string()),
-                    status: OptionSourceStatus::Ready,
-                    footer: None,
-                },
-                ctx,
-            );
-        });
-        act(
-            &mut app,
-            &block,
-            TuiOrchestrationBlockAction::CommitAndPreviousPage,
-        );
-
-        selector.update(&mut app, |selector, ctx| {
-            selector.refresh_snapshot(
-                OptionSnapshot {
-                    rows: vec![row("local", "Local")],
-                    selected_id: Some("local".to_string()),
-                    status: OptionSourceStatus::Ready,
-                    footer: None,
-                },
-                ctx,
-            );
-            selector.handle_action(&TuiOptionSelectorAction::ConfirmSelected, ctx);
-        });
-
-        assert_eq!(
-            block.read(&app, |block, _| block.mode),
-            CardMode::Configuring {
-                page: ConfigPage::Model
-            }
-        );
-    });
-}
-#[test]
 fn confirming_a_search_result_returns_focus_to_the_acceptance_card() {
     App::test((), |mut app| async move {
-        let (block, _) = test_block(&mut app, &request("oz", RunAgentsExecutionMode::Local));
+        let (block, _) = test_block(&mut app, &request("oz"));
         block.update(&mut app, |block, ctx| {
             block.open_page(ConfigPage::Model, ctx);
         });
@@ -767,7 +547,7 @@ fn confirming_a_search_result_returns_focus_to_the_acceptance_card() {
 #[test]
 fn background_page_invalidation_does_not_take_focus() {
     App::test((), |mut app| async move {
-        let (block, _) = test_block(&mut app, &request("oz", RunAgentsExecutionMode::Local));
+        let (block, _) = test_block(&mut app, &request("oz"));
         block.update(&mut app, |block, ctx| {
             block.open_page(ConfigPage::Model, ctx);
         });
@@ -789,7 +569,7 @@ fn background_page_invalidation_does_not_take_focus() {
 #[test]
 fn accepting_dispatches_once_and_releases_focus() {
     App::test((), |mut app| async move {
-        let request = request("oz", RunAgentsExecutionMode::Local);
+        let request = request("oz");
         let (block, controller) = test_block(&mut app, &request);
         assert!(app.read(|ctx| block.as_ref(ctx).is_awaiting_confirmation(ctx)));
 

@@ -24,10 +24,9 @@ use crate::ai::agent::util::parse_markdown_into_text_and_code_sections;
 use crate::ai::agent::{
     AIAgentAction, AIAgentActionType, AIAgentAttachment, AIAgentCitation, AIAgentInput,
     AIAgentOutputMessage, AIAgentText, AIAgentTodo, ArtifactCreatedData, BaseUserQuery,
-    CloneRepositoryURL, InvokeSkillUserQuery, MessageId, RunAgentsAgentRunConfig,
-    RunAgentsExecutionMode, RunAgentsRequest, SubagentCall, SubagentType,
-    SuggestedAgentModeWorkflow, SuggestedRule, Suggestions, SummarizationType, TodoOperation,
-    UserQueryMode, WebFetchStatus, WebSearchStatus,
+    CloneRepositoryURL, InvokeSkillUserQuery, MessageId, RunAgentsAgentRunConfig, RunAgentsRequest,
+    SubagentCall, SubagentType, SuggestedAgentModeWorkflow, SuggestedRule, Suggestions,
+    SummarizationType, TodoOperation, UserQueryMode, WebFetchStatus, WebSearchStatus,
 };
 use crate::ai::artifact_download::sanitized_basename;
 use crate::ai::document::ai_document_model::{AIDocumentId, AIDocumentVersion};
@@ -95,22 +94,6 @@ pub(crate) fn convert_run_agents_harness(harness: Option<&api::Harness>) -> Opti
     )
 }
 
-fn convert_run_agents_execution_mode(
-    execution_mode: Option<api::run_agents::ExecutionModeOneOf>,
-) -> RunAgentsExecutionMode {
-    match execution_mode {
-        Some(api::run_agents::ExecutionModeOneOf::Remote(remote)) => {
-            RunAgentsExecutionMode::Remote {
-                environment_id: remote.environment_id,
-                worker_host: remote.worker_host,
-                computer_use_enabled: remote.computer_use_enabled,
-                runner_id: remote.runner_id,
-            }
-        }
-        Some(api::run_agents::ExecutionModeOneOf::Local(_)) | None => RunAgentsExecutionMode::Local,
-    }
-}
-
 fn convert_run_agents(
     run_agents: api::RunAgents,
     skill_path_origin: &SkillPathOrigin,
@@ -122,8 +105,9 @@ fn convert_run_agents(
         model_id,
         harness,
         agent_run_configs,
-        execution_mode,
         plan_id,
+        // Placement is not modeled client-side in this fork.
+        ..
     } = run_agents;
     AIAgentActionType::RunAgents(RunAgentsRequest {
         summary,
@@ -134,7 +118,6 @@ fn convert_run_agents(
             .collect(),
         model_id,
         harness_type: convert_run_agents_harness(harness.as_ref()).unwrap_or_default(),
-        execution_mode: convert_run_agents_execution_mode(execution_mode),
         agent_run_configs: agent_run_configs
             .into_iter()
             .map(|config| RunAgentsAgentRunConfig {

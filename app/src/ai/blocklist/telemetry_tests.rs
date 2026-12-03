@@ -1,4 +1,4 @@
-use ai::agent::action::{RunAgentsAgentRunConfig, RunAgentsExecutionMode, RunAgentsRequest};
+use ai::agent::action::{RunAgentsAgentRunConfig, RunAgentsRequest};
 use ai::agent::action_result::{
     RunAgentsAgentOutcome, RunAgentsAgentOutcomeKind, RunAgentsLaunchedExecutionMode,
     RunAgentsResult,
@@ -14,7 +14,6 @@ fn request() -> RunAgentsRequest {
         skills: Vec::new(),
         model_id: "auto".to_string(),
         harness_type: "oz".to_string(),
-        execution_mode: RunAgentsExecutionMode::Local,
         agent_run_configs: ["one", "two", "three"]
             .into_iter()
             .map(|name| RunAgentsAgentRunConfig {
@@ -77,7 +76,6 @@ fn run_agents_completed_counts_actual_launches() {
             "failed_agent_count": 1,
             "result": "launched",
             "harness": "oz",
-            "execution_mode": "local",
         }))
     );
 }

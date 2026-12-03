@@ -754,19 +754,6 @@ impl UpdateEnvironmentForm {
         ctx.notify();
     }
 
-    #[cfg(test)]
-    pub(crate) fn uses_orchestration_modal_configuration_for_test(&self) -> bool {
-        self.copy == EnvironmentFormCopy::orchestration_modal()
-            && !self.show_header
-            && self.show_footer_cancel_button
-            && (self.field_spacing - 10.).abs() < f32::EPSILON
-            && (self.description_height - 52.).abs() < f32::EPSILON
-            && !self.show_repo_helper_text
-            && self.github_auth_redirect_target == GithubAuthRedirectTarget::FocusCloudMode
-            && self.auth_source == AuthSource::CloudSetup
-            && self.should_handle_escape_from_editor
-    }
-
     fn try_close_repos_dropdown(&mut self, ctx: &mut ViewContext<Self>) -> bool {
         if !self.github_dropdown_state.is_expanded {
             return false;

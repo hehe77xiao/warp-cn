@@ -427,26 +427,6 @@ pub(crate) fn render_orchestration_child_selected_tab_footer(
     .finish()
 }
 
-pub(crate) fn render_cloud_orchestration_tab_footer(
-    builder: &TuiUiBuilder,
-    nested_descendants: usize,
-) -> Box<dyn TuiElement> {
-    let primary = builder.primary_text_style();
-    let muted = builder.muted_text_style();
-    TuiText::from_spans([
-        ("Tab or ← →".to_string(), primary),
-        (" to navigate | ".to_string(), muted),
-        ("Shift + ← →".to_string(), primary),
-        (" to go to start/end | ".to_string(), muted),
-        ("↓".to_string(), primary),
-        (" to send a message  ".to_string(), muted),
-        ("Ctrl+C ".to_string(), primary),
-        (kill_hint_text(nested_descendants), muted),
-    ])
-    .truncate()
-    .finish()
-}
-
 /// Kill-hint copy naming the subtree blast radius for group children.
 fn kill_hint_text(nested_descendants: usize) -> String {
     if nested_descendants > 0 {

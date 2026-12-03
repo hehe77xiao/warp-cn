@@ -320,10 +320,7 @@ fn accepting_selected_item_returns_its_kind() {
                 .update(ctx, |menu, ctx| menu.accept_selected(ctx))
                 .expect("selected command is accepted");
             assert_eq!(accepted.text, "echo command");
-            assert!(matches!(
-                accepted.kind,
-TuiUpArrowHistoryItemKind::Command
-            ));
+            assert!(matches!(accepted.kind, TuiUpArrowHistoryItemKind::Command));
         });
     });
 

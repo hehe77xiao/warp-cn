@@ -6,20 +6,15 @@
 //! consumers impl [`OrchestrationControlAction`] to provide the mapping
 //! from field-change events to their own action enum.
 
-use ai::agent::action::RunAgentsExecutionMode;
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::{Vector2F, vec2f};
 use warp_cli::agent::Harness;
-use warp_core::features::FeatureFlag;
 use warp_core::ui::theme::Fill;
-use warp_i18n::t;
 use warpui::elements::{
-    Border, ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Empty,
-    Expanded, Flex, Hoverable, MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement,
-    Point, Radius, Text,
+    ChildView, Container, CornerRadius, CrossAxisAlignment, Empty, Flex, MainAxisSize,
+    ParentElement, Point, Radius, Text,
 };
 use warpui::event::DispatchedEvent;
-use warpui::platform::Cursor;
 use warpui::ui_components::button::ButtonVariant;
 use warpui::ui_components::components::{Coords, UiComponentStyles};
 use warpui::{
@@ -28,30 +23,23 @@ use warpui::{
 };
 
 use crate::LLMPreferences;
-use crate::ai::blocklist::inline_action::host_picker::HostPicker;
-use crate::ai::cloud_environments::{CloudEnvironmentCatalog, environment_is_personal};
 use crate::ai::execution_profiles::model_menu_items::{
     CollapsedModelVariants, available_model_menu_items,
 };
 use crate::ai::harness_availability::HarnessAvailabilityModel;
 use crate::ai::harness_display;
 use crate::ai::orchestration::{
-    AUTH_SECRET_INHERIT_LABEL, OptionBadge, OptionFooter, OptionRow, OptionSnapshot,
-    OptionSourceStatus, api_key_snapshot, build_runner_snapshot, harness_snapshot, host_snapshot,
-    model_snapshot, persist_auth_secret_selection,
+    AUTH_SECRET_INHERIT_LABEL, OptionFooter, OptionRow, OptionSnapshot, OptionSourceStatus,
+    api_key_snapshot, harness_snapshot, model_snapshot, persist_auth_secret_selection,
 };
 pub use crate::ai::orchestration::{
-    AuthSecretSelection, ORCHESTRATION_WARP_WORKER_HOST, OrchestrationConfigState,
-    OrchestrationEditState, accept_disabled_reason_with_auth, empty_env_recommendation_message,
-    environment_snapshot, persist_environment_selection, persist_host_selection,
-    resolve_auth_secret_selection_for_harness, resolve_default_host_slug,
+    AuthSecretSelection, OrchestrationConfigState, OrchestrationEditState,
+    accept_disabled_reason_with_auth, resolve_auth_secret_selection_for_harness,
     should_show_auth_secret_picker,
 };
 use crate::appearance::Appearance;
 use crate::menu::{MenuItem, MenuItemFields};
-use crate::server::experiments::{ServerExperiment, ServerExperiments};
 use crate::ui_components::blended_colors;
-use crate::ui_components::icons::Icon;
 use crate::view_components::FilterableDropdown;
 use crate::view_components::dropdown::{
     Dropdown, DropdownAction, DropdownItemAction, DropdownStyle,
@@ -65,30 +53,9 @@ pub const ORCHESTRATION_PICKER_FONT_SIZE: f32 = 14.;
 pub const ORCHESTRATION_PICKER_RADIUS: f32 = 4.;
 pub const ORCHESTRATION_PICKER_MAX_WIDTH: f32 = 205.;
 
-const ORCHESTRATION_SEGMENTED_CONTROL_PADDING: f32 = 4.;
-const ORCHESTRATION_SEGMENT_VERTICAL_PADDING: f32 = 4.;
-
 /// Label for the auth secret column.
 pub const AUTH_SECRET_COLUMN_LABEL: &str = "API key";
 const AUTH_SECRET_CREATE_NEW_LABEL: &str = "New API key…";
-
-/// Returns whether the client should expose the remote runner controls.
-///
-/// Both the feature flag and the server-side experiment test arm are required.
-/// Keeping this predicate here ensures the picker creation and rendering paths
-/// use the same gate.
-pub fn runner_controls_enabled(ctx: &AppContext) -> bool {
-    FeatureFlag::CloudAgentRunners.is_enabled()
-        && ServerExperiments::as_ref(ctx)
-            .is_experiment_enabled(&ServerExperiment::MacosRunnersExperiment)
-}
-
-/// Resolves the default environment visible to the current window.
-pub fn resolve_default_environment_id<V: View>(ctx: &ViewContext<V>) -> Option<String> {
-    CloudEnvironmentCatalog::as_ref(ctx)
-        .orchestration_default_environment_id_matching(ctx, environment_is_personal)
-        .map(|id| id.uid())
-}
 
 // ── Action trait ────────────────────────────────────────────────────
 
@@ -96,14 +63,8 @@ pub fn resolve_default_environment_id<V: View>(ctx: &ViewContext<V>) -> Option<S
 /// `OrchestrationConfigBlockAction` implement so the shared picker
 /// creation and render helpers can produce the correct action variant.
 pub trait OrchestrationControlAction: DropdownItemAction + Clone {
-    fn execution_mode_toggled(is_remote: bool) -> Self;
     fn model_changed(model_id: String) -> Self;
     fn harness_changed(harness_type: String) -> Self;
-    fn environment_changed(environment_id: String) -> Self;
-    fn create_environment_requested() -> Self;
-    /// Runner UID selected in the Runner dropdown; empty clears the
-    /// override ("Use environment default").
-    fn runner_changed(runner_id: String) -> Self;
     /// `None` means Inherit; `Some(name)` means a named managed secret.
     fn auth_secret_changed(name: Option<String>) -> Self;
     /// User picked the "New API key…" item; opens the workspace create modal.
@@ -118,19 +79,11 @@ pub trait OrchestrationControlAction: DropdownItemAction + Clone {
 pub struct OrchestrationPickerHandles<A: OrchestrationControlAction> {
     pub model_picker: Option<ViewHandle<FilterableDropdown<A>>>,
     pub harness_picker: Option<ViewHandle<Dropdown<A>>>,
-    pub environment_picker: Option<ViewHandle<FilterableDropdown<A>>>,
-    /// Runner picker for the Cloud variant (gated on `CloudAgentRunners` and
-    /// the macOS runner experiment test arm).
-    /// `None` until built; runners are fetched via `FactoryClient::get_runners`.
-    pub runner_picker: Option<ViewHandle<FilterableDropdown<A>>>,
-    pub host_picker: Option<ViewHandle<HostPicker>>,
-    /// Picker for the managed auth secret used by non-Oz cloud children.
+    /// Picker for the managed auth secret used by non-Oz children.
     /// `None` when the picker hasn't been built yet (e.g. harness is Oz or
     /// execution mode is Local), or when the harness has no supported
     /// auth-secret types.
     pub auth_secret_picker: Option<ViewHandle<Dropdown<A>>>,
-    pub local_toggle: MouseStateHandle,
-    pub cloud_toggle: MouseStateHandle,
 }
 
 impl<A: OrchestrationControlAction> Default for OrchestrationPickerHandles<A> {
@@ -138,12 +91,7 @@ impl<A: OrchestrationControlAction> Default for OrchestrationPickerHandles<A> {
         Self {
             model_picker: None,
             harness_picker: None,
-            environment_picker: None,
-            runner_picker: None,
-            host_picker: None,
             auth_secret_picker: None,
-            local_toggle: MouseStateHandle::default(),
-            cloud_toggle: MouseStateHandle::default(),
         }
     }
 }
@@ -243,22 +191,6 @@ pub fn new_standard_filterable_picker_dropdown<A: OrchestrationControlAction, V:
     })
 }
 
-/// Execution mode for the placeholder states the `populate_*` helpers
-/// build for the snapshot builders: only the Local/Cloud distinction
-/// matters to the builders, so the Remote fields are left empty.
-fn snapshot_execution_mode(is_local: bool) -> RunAgentsExecutionMode {
-    if is_local {
-        RunAgentsExecutionMode::Local
-    } else {
-        RunAgentsExecutionMode::Remote {
-            environment_id: String::new(),
-            worker_host: String::new(),
-            computer_use_enabled: false,
-            runner_id: String::new(),
-        }
-    }
-}
-
 /// Label of the snapshot row matching `selected_id`, if any.
 fn selected_row_label(snapshot: &OptionSnapshot) -> Option<String> {
     snapshot.selected_id.as_ref().and_then(|id| {
@@ -308,13 +240,11 @@ pub fn populate_model_picker_for_harness<A: OrchestrationControlAction, V: View>
     dropdown: &ViewHandle<FilterableDropdown<A>>,
     initial_model_id: &str,
     harness_type: &str,
-    is_local: bool,
     ctx: &mut ViewContext<V>,
 ) {
     let state = OrchestrationConfigState::from_run_agents_fields(
         Some(initial_model_id),
         Some(harness_type),
-        &snapshot_execution_mode(is_local),
     );
     let is_oz = matches!(
         Harness::parse_orchestration_harness(harness_type),
@@ -349,14 +279,9 @@ pub fn populate_model_picker_for_harness<A: OrchestrationControlAction, V: View>
 pub fn populate_harness_picker<A: OrchestrationControlAction, V: View>(
     dropdown: &ViewHandle<Dropdown<A>>,
     initial_harness: &str,
-    is_local: bool,
     ctx: &mut ViewContext<V>,
 ) {
-    let state = OrchestrationConfigState::from_run_agents_fields(
-        None,
-        Some(initial_harness),
-        &snapshot_execution_mode(is_local),
-    );
+    let state = OrchestrationConfigState::from_run_agents_fields(None, Some(initial_harness));
     dropdown.update(ctx, |dropdown, ctx_dropdown| {
         let snapshot = harness_snapshot(&state, ctx_dropdown);
         let selected_label = selected_row_label(&snapshot);
@@ -388,218 +313,6 @@ pub fn populate_harness_picker<A: OrchestrationControlAction, V: View>(
         if let Some(label) = &selected_label {
             dropdown.set_selected_by_name(label, ctx_dropdown);
         }
-    });
-}
-
-pub fn create_environment_picker<A: OrchestrationControlAction, V: View>(
-    initial_env_id: &str,
-    styles: &UiComponentStyles,
-    ctx: &mut ViewContext<V>,
-) -> ViewHandle<FilterableDropdown<A>> {
-    let initial_env = initial_env_id.to_string();
-    let styles = *styles;
-    let footer_mouse_state = MouseStateHandle::default();
-    let dropdown_handle = ctx.add_typed_action_view(move |ctx_dropdown| {
-        let mut dropdown = FilterableDropdown::<A>::new(ctx_dropdown);
-        dropdown.set_use_overlay_layer(false, ctx_dropdown);
-        dropdown.set_match_menu_width_to_top_bar(true, ctx_dropdown);
-        dropdown.set_main_axis_size(MainAxisSize::Max, ctx_dropdown);
-        dropdown.set_button_variant(ButtonVariant::Secondary);
-        dropdown.set_style(styles);
-        dropdown.set_top_bar_height(ORCHESTRATION_PICKER_HEIGHT, ctx_dropdown);
-        dropdown.set_top_bar_max_width(f32::INFINITY);
-        dropdown
-    });
-    dropdown_handle.update(ctx, |dropdown, ctx_dropdown| {
-        let footer_mouse_state = footer_mouse_state.clone();
-        dropdown.set_footer(
-            move |app| render_new_environment_footer::<A>(footer_mouse_state.clone(), app),
-            ctx_dropdown,
-        );
-    });
-    populate_environment_picker(&dropdown_handle, &initial_env, ctx);
-    dropdown_handle
-}
-
-/// Populates the environment picker from [`environment_snapshot`]
-/// ("Empty environment" plus existing environments sorted by name).
-pub fn populate_environment_picker<A: OrchestrationControlAction, V: View>(
-    dropdown_handle: &ViewHandle<FilterableDropdown<A>>,
-    initial_env_id: &str,
-    ctx: &mut ViewContext<V>,
-) {
-    let state = OrchestrationConfigState::from_run_agents_fields(
-        None,
-        None,
-        &RunAgentsExecutionMode::Remote {
-            environment_id: initial_env_id.to_string(),
-            worker_host: String::new(),
-            computer_use_enabled: false,
-            runner_id: String::new(),
-        },
-    );
-    dropdown_handle.update(ctx, |dropdown, ctx_dropdown| {
-        let snapshot = environment_snapshot(&state, ctx_dropdown);
-        let selected_label = selected_row_label(&snapshot);
-        let items = snapshot
-            .rows
-            .into_iter()
-            .map(|row| {
-                MenuItem::Item(MenuItemFields::new(&row.label).with_on_select_action(
-                    DropdownAction::select_action_and_close(A::environment_changed(row.id)),
-                ))
-            })
-            .collect();
-        dropdown.set_rich_items(items, ctx_dropdown);
-        if let Some(label) = &selected_label {
-            dropdown.set_selected_by_name(label, ctx_dropdown);
-        }
-    });
-}
-
-/// Creates the Runner picker dropdown with the shared orchestration
-/// chrome, then populates it from the supplied runners list. Runners are
-/// not cached client-side (unlike environments), so the owning view
-/// fetches them via `FactoryClient::get_runners` and passes them in;
-/// `loading` renders the picker in its loading state until they arrive.
-pub fn create_runner_picker<A: OrchestrationControlAction, V: View>(
-    initial_runner_id: &str,
-    runners: &[(String, String)],
-    loading: bool,
-    styles: &UiComponentStyles,
-    ctx: &mut ViewContext<V>,
-) -> ViewHandle<FilterableDropdown<A>> {
-    let styles = *styles;
-    let dropdown_handle = ctx.add_typed_action_view(move |ctx_dropdown| {
-        let mut dropdown = FilterableDropdown::<A>::new(ctx_dropdown);
-        dropdown.set_use_overlay_layer(false, ctx_dropdown);
-        dropdown.set_match_menu_width_to_top_bar(true, ctx_dropdown);
-        dropdown.set_main_axis_size(MainAxisSize::Max, ctx_dropdown);
-        dropdown.set_button_variant(ButtonVariant::Secondary);
-        dropdown.set_style(styles);
-        dropdown.set_top_bar_height(ORCHESTRATION_PICKER_HEIGHT, ctx_dropdown);
-        dropdown.set_top_bar_max_width(f32::INFINITY);
-        dropdown
-    });
-    populate_runner_picker(&dropdown_handle, runners, initial_runner_id, loading, ctx);
-    dropdown_handle
-}
-
-/// Populates the runner picker from [`build_runner_snapshot`] ("Use
-/// environment default" plus the supplied runners).
-pub fn populate_runner_picker<A: OrchestrationControlAction, V: View>(
-    dropdown_handle: &ViewHandle<FilterableDropdown<A>>,
-    runners: &[(String, String)],
-    current_runner_id: &str,
-    loading: bool,
-    ctx: &mut ViewContext<V>,
-) {
-    let snapshot = build_runner_snapshot(runners.to_vec(), current_runner_id, loading);
-    let selected_label = selected_row_label(&snapshot);
-    dropdown_handle.update(ctx, |dropdown, ctx_dropdown| {
-        let items = snapshot
-            .rows
-            .into_iter()
-            .map(|row| {
-                MenuItem::Item(MenuItemFields::new(&row.label).with_on_select_action(
-                    DropdownAction::select_action_and_close(A::runner_changed(row.id)),
-                ))
-            })
-            .collect();
-        dropdown.set_rich_items(items, ctx_dropdown);
-        if let Some(label) = &selected_label {
-            dropdown.set_selected_by_name(label, ctx_dropdown);
-        }
-    });
-}
-
-fn render_new_environment_footer<A: OrchestrationControlAction>(
-    mouse_state: MouseStateHandle,
-    app: &AppContext,
-) -> Box<dyn Element> {
-    let appearance = Appearance::as_ref(app);
-    let theme = appearance.theme();
-    let is_hovered = mouse_state.lock().unwrap().is_hovered();
-    let bg = if is_hovered {
-        theme.surface_3()
-    } else {
-        theme.surface_2()
-    };
-    let font_family = appearance.ui_font_family();
-    let font_size = appearance.ui_font_size();
-    let text_color = theme.active_ui_text_color();
-    let icon_size = font_size;
-    let mouse_state = mouse_state.clone();
-
-    Hoverable::new(mouse_state, move |_| {
-        Container::new(
-            Flex::row()
-                .with_main_axis_size(MainAxisSize::Max)
-                .with_cross_axis_alignment(CrossAxisAlignment::Center)
-                .with_spacing(8.)
-                .with_child(
-                    ConstrainedBox::new(Icon::Plus.to_warpui_icon(text_color).finish())
-                        .with_width(icon_size)
-                        .with_height(icon_size)
-                        .finish(),
-                )
-                .with_child(
-                    Text::new_inline("New environment", font_family, font_size)
-                        .with_color(text_color.into())
-                        .finish(),
-                )
-                .finish(),
-        )
-        .with_horizontal_padding(12.)
-        .with_vertical_padding(8.)
-        .with_background(bg)
-        .with_border(Border::top(1.).with_border_fill(theme.outline()))
-        .finish()
-    })
-    .on_click(|ctx, _, _| {
-        ctx.dispatch_typed_action(A::create_environment_requested());
-    })
-    .with_cursor(Cursor::PointingHand)
-    .finish()
-}
-/// Repopulates the host picker rows from [`host_snapshot`] (workspace
-/// default, connected workers, recent custom slug), then sets the
-/// current selection to `initial_host`.
-pub fn populate_host_picker<V: View>(
-    picker: &ViewHandle<HostPicker>,
-    initial_host: &str,
-    ctx: &mut ViewContext<V>,
-) {
-    let state = OrchestrationConfigState::from_run_agents_fields(
-        None,
-        None,
-        &RunAgentsExecutionMode::Remote {
-            environment_id: String::new(),
-            worker_host: initial_host.to_string(),
-            computer_use_enabled: false,
-            runner_id: String::new(),
-        },
-    );
-    let snapshot = host_snapshot(&state, ctx);
-    let selected = snapshot
-        .selected_id
-        .unwrap_or_else(|| ORCHESTRATION_WARP_WORKER_HOST.to_string());
-    let mut default_host = None;
-    let mut recent_host = None;
-    let mut connected_hosts = Vec::new();
-    for row in snapshot.rows {
-        match row.badge {
-            Some(OptionBadge::Default) => default_host = Some(row.id),
-            Some(OptionBadge::Recent) => recent_host = Some(row.id),
-            Some(OptionBadge::Connected) => connected_hosts.push(row.id),
-            // The unbadged "warp" row is built into the HostPicker itself.
-            // Recommended is not applicable to host rows.
-            Some(OptionBadge::Recommended) | None => {}
-        }
-    }
-    picker.update(ctx, |picker, picker_ctx| {
-        picker.set_options(default_host, recent_host, connected_hosts, picker_ctx);
-        picker.set_selected(&selected, picker_ctx);
     });
 }
 
@@ -640,11 +353,7 @@ pub fn populate_auth_secret_picker_for_harness<A: OrchestrationControlAction, V:
         model.ensure_auth_secrets_fetched(harness, ctx);
     });
 
-    let mut state = OrchestrationConfigState::from_run_agents_fields(
-        None,
-        Some(harness_type),
-        &RunAgentsExecutionMode::Local,
-    );
+    let mut state = OrchestrationConfigState::from_run_agents_fields(None, Some(harness_type));
     state.auth_secret_selection = selection.clone();
     dropdown.update(ctx, |dropdown, ctx_dropdown| {
         let snapshot = api_key_snapshot(&state, ctx_dropdown);
@@ -719,15 +428,6 @@ pub fn apply_created_auth_secret_if_matches<V: View>(
 
 // ── Shared action helpers ───────────────────────────────────
 
-/// Worker host to display for the current execution mode (Local always
-/// shows the Warp host).
-fn current_worker_host(state: &OrchestrationConfigState) -> &str {
-    match &state.execution_mode {
-        RunAgentsExecutionMode::Remote { worker_host, .. } => worker_host.as_str(),
-        RunAgentsExecutionMode::Local => ORCHESTRATION_WARP_WORKER_HOST,
-    }
-}
-
 /// Handles a harness change for both card views: applies the shared
 /// [`OrchestrationEditState::apply_harness_change`] transition, then
 /// repopulates the affected pickers.
@@ -743,21 +443,13 @@ pub fn apply_harness_change<A: OrchestrationControlAction, V: View>(
 ) {
     orchestration_edit_state.apply_harness_change(new_harness_type, fallback_base_model_id, ctx);
     let state = &orchestration_edit_state.orchestration_config_state;
-    let is_local = !state.execution_mode.is_remote();
-    if is_local
-        && state.harness_type != new_harness_type
+    if state.harness_type != new_harness_type
         && let Some(handle) = &handles.harness_picker
     {
-        populate_harness_picker(handle, &state.harness_type, true, ctx);
+        populate_harness_picker(handle, &state.harness_type, ctx);
     }
     if let Some(handle) = &handles.model_picker {
-        populate_model_picker_for_harness(
-            handle,
-            &state.model_id,
-            &state.harness_type,
-            is_local,
-            ctx,
-        );
+        populate_model_picker_for_harness(handle, &state.model_id, &state.harness_type, ctx);
     }
     if let Some(handle) = &handles.auth_secret_picker {
         populate_auth_secret_picker_for_harness(
@@ -767,45 +459,6 @@ pub fn apply_harness_change<A: OrchestrationControlAction, V: View>(
             ctx,
         );
     }
-}
-
-/// Handles an execution-mode toggle for both card views: applies the
-/// shared [`OrchestrationConfigState::apply_execution_mode_change`]
-/// transition, then repopulates the affected pickers and syncs all
-/// picker selections.
-pub fn apply_execution_mode_change<A: OrchestrationControlAction, V: View>(
-    state: &mut OrchestrationConfigState,
-    handles: &OrchestrationPickerHandles<A>,
-    is_remote: bool,
-    fallback_base_model_id: Option<String>,
-    ctx: &mut ViewContext<V>,
-) {
-    let needs_environment_default = is_remote
-        && match &state.execution_mode {
-            RunAgentsExecutionMode::Local => true,
-            RunAgentsExecutionMode::Remote { environment_id, .. } => environment_id.is_empty(),
-        };
-    state.apply_execution_mode_change(is_remote, fallback_base_model_id, ctx);
-    if needs_environment_default {
-        state.set_environment_id(resolve_default_environment_id(ctx).unwrap_or_default());
-    }
-    let is_local = !state.execution_mode.is_remote();
-    if let Some(handle) = &handles.harness_picker {
-        populate_harness_picker(handle, &state.harness_type, is_local, ctx);
-    }
-    if let Some(handle) = &handles.model_picker {
-        populate_model_picker_for_harness(
-            handle,
-            &state.model_id,
-            &state.harness_type,
-            is_local,
-            ctx,
-        );
-    }
-    if let Some(handle) = &handles.host_picker {
-        populate_host_picker(handle, current_worker_host(state), ctx);
-    }
-    sync_picker_selections(state, handles, ctx);
 }
 
 // ── Picker repopulation + selection sync ──
@@ -820,18 +473,11 @@ pub fn repopulate_all_pickers<A: OrchestrationControlAction, V: View>(
     ctx: &mut ViewContext<V>,
 ) {
     state.revalidate_after_catalog_change(ctx);
-    let is_local = !state.execution_mode.is_remote();
     if let Some(handle) = &handles.harness_picker {
-        populate_harness_picker(handle, &state.harness_type, is_local, ctx);
+        populate_harness_picker(handle, &state.harness_type, ctx);
     }
     if let Some(handle) = &handles.model_picker {
-        populate_model_picker_for_harness(
-            handle,
-            &state.model_id,
-            &state.harness_type,
-            is_local,
-            ctx,
-        );
+        populate_model_picker_for_harness(handle, &state.model_id, &state.harness_type, ctx);
     }
     if let Some(handle) = &handles.auth_secret_picker {
         populate_auth_secret_picker_for_harness(
@@ -840,9 +486,6 @@ pub fn repopulate_all_pickers<A: OrchestrationControlAction, V: View>(
             &state.harness_type,
             ctx,
         );
-    }
-    if let Some(handle) = &handles.host_picker {
-        populate_host_picker(handle, current_worker_host(state), ctx);
     }
     sync_picker_selections(state, handles, ctx);
 }
@@ -870,20 +513,6 @@ pub fn sync_picker_selections<A: OrchestrationControlAction, V: View>(
                 .display_name_for(target)
                 .to_string();
             dropdown.set_selected_by_name(&display, ctx_dropdown);
-        });
-    }
-    if let Some(environment_picker) = handles.environment_picker.clone() {
-        let snapshot = environment_snapshot(state, ctx);
-        if let Some(label) = selected_row_label(&snapshot) {
-            environment_picker.update(ctx, |dropdown, ctx_dropdown| {
-                dropdown.set_selected_by_name(&label, ctx_dropdown);
-            });
-        }
-    }
-    if let Some(host_picker) = handles.host_picker.clone() {
-        let worker_host = current_worker_host(state).to_string();
-        host_picker.update(ctx, |picker, picker_ctx| {
-            picker.set_selected(&worker_host, picker_ctx);
         });
     }
     if let Some(auth_secret_picker) = handles.auth_secret_picker.clone() {
@@ -1039,124 +668,12 @@ impl Element for AdaptivePickerRow {
 
 // ── Render helpers ──────────────────────────────────────────────────
 
-pub fn render_mode_toggle<A: OrchestrationControlAction>(
-    is_remote: bool,
-    handles: &OrchestrationPickerHandles<A>,
-    appearance: &Appearance,
-    active_segment_bg: Option<Fill>,
-    full_width: bool,
-) -> Box<dyn Element> {
-    let theme = appearance.theme();
-    let label = Text::new(
-        t!("ai-ui-orchestration-agent-location"),
-        appearance.ui_font_family(),
-        appearance.monospace_font_size() - 1.,
-    )
-    .with_color(blended_colors::text_disabled(theme, theme.surface_1()))
-    .finish();
-
-    let local_segment = render_segment_button::<A>(
-        "Local",
-        !is_remote,
-        A::execution_mode_toggled(false),
-        handles.local_toggle.clone(),
-        appearance,
-        active_segment_bg,
-    );
-    let cloud_segment = render_segment_button::<A>(
-        "Cloud",
-        is_remote,
-        A::execution_mode_toggled(true),
-        handles.cloud_toggle.clone(),
-        appearance,
-        active_segment_bg,
-    );
-
-    let segment_outer_bg = warp_core::ui::theme::color::internal_colors::fg_overlay_2(theme);
-    let segments_row = Flex::row()
-        .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
-        .with_main_axis_alignment(MainAxisAlignment::Start)
-        .with_main_axis_size(MainAxisSize::Max)
-        .with_child(Expanded::new(1.0, cloud_segment).finish())
-        .with_child(Expanded::new(1.0, local_segment).finish())
-        .finish();
-    let segmented_control = Container::new(segments_row)
-        .with_padding_top(ORCHESTRATION_SEGMENTED_CONTROL_PADDING)
-        .with_padding_bottom(ORCHESTRATION_SEGMENTED_CONTROL_PADDING)
-        .with_padding_left(ORCHESTRATION_SEGMENTED_CONTROL_PADDING)
-        .with_padding_right(ORCHESTRATION_SEGMENTED_CONTROL_PADDING)
-        .with_corner_radius(CornerRadius::with_all(Radius::Pixels(6.)))
-        .with_background(segment_outer_bg)
-        .finish();
-    let segmented_control =
-        ConstrainedBox::new(segmented_control).with_height(ORCHESTRATION_PICKER_HEIGHT);
-    let segmented_control = if full_width {
-        segmented_control.finish()
-    } else {
-        segmented_control
-            .with_width(ORCHESTRATION_PICKER_MAX_WIDTH)
-            .finish()
-    };
-
-    let cross_axis = if full_width {
-        CrossAxisAlignment::Stretch
-    } else {
-        CrossAxisAlignment::Start
-    };
-    Flex::column()
-        .with_cross_axis_alignment(cross_axis)
-        .with_child(Container::new(label).with_margin_bottom(6.).finish())
-        .with_child(segmented_control)
-        .finish()
-}
-
-fn render_segment_button<A: OrchestrationControlAction>(
-    label: &str,
-    is_active: bool,
-    on_click: A,
-    mouse_state: MouseStateHandle,
-    appearance: &Appearance,
-    active_bg_override: Option<Fill>,
-) -> Box<dyn Element> {
-    let theme = appearance.theme();
-    let label_owned = label.to_string();
-    let font_family = appearance.ui_font_family();
-    let font_size = ORCHESTRATION_PICKER_FONT_SIZE;
-    let active_text_color = blended_colors::text_main(theme, theme.surface_1());
-    let inactive_text_color = blended_colors::text_disabled(theme, theme.surface_1());
-    let segment_active_bg = active_bg_override
-        .unwrap_or_else(|| warp_core::ui::theme::color::internal_colors::fg_overlay_4(theme));
-    Hoverable::new(mouse_state, move |_| {
-        let text = Text::new(label_owned.clone(), font_family, font_size)
-            .with_color(if is_active {
-                active_text_color
-            } else {
-                inactive_text_color
-            })
-            .finish();
-        let centered = warpui::elements::Align::new(text).finish();
-        let mut container = Container::new(centered)
-            .with_vertical_padding(ORCHESTRATION_SEGMENT_VERTICAL_PADDING)
-            .with_corner_radius(CornerRadius::with_all(Radius::Pixels(4.)));
-        if is_active {
-            container = container.with_background(segment_active_bg);
-        }
-        container.finish()
-    })
-    .on_click(move |ctx, _, _| {
-        ctx.dispatch_typed_action(on_click.clone());
-    })
-    .with_cursor(Cursor::PointingHand)
-    .finish()
-}
-
 pub fn render_picker_row<A: OrchestrationControlAction>(
     state: &OrchestrationConfigState,
     handles: &OrchestrationPickerHandles<A>,
     appearance: &Appearance,
-    show_runner_controls: bool,
 ) -> Box<dyn Element> {
-    render_picker_row_with_layout(state, handles, appearance, false, show_runner_controls)
+    render_picker_row_with_layout(state, handles, appearance, false)
 }
 
 /// Renders pickers vertically at full width when `vertical` is true,
@@ -1166,9 +683,7 @@ pub fn render_picker_row_with_layout<A: OrchestrationControlAction>(
     handles: &OrchestrationPickerHandles<A>,
     appearance: &Appearance,
     vertical: bool,
-    show_runner_controls: bool,
 ) -> Box<dyn Element> {
-    let is_remote = state.execution_mode.is_remote();
     let show_auth_picker = should_show_auth_secret_picker(state);
 
     if vertical {
@@ -1181,9 +696,9 @@ pub fn render_picker_row_with_layout<A: OrchestrationControlAction>(
         };
 
         // Plan-card ordering groups harness-scoped pickers (harness + API
-        // key) before host/environment/model so the API key sits directly
-        // under the harness selector and does not split the model picker
-        // from the "Primary model…" subtext that follows the picker row.
+        // key) before the model picker so the API key sits directly under
+        // the harness selector and does not split the model picker from the
+        // "Primary model…" subtext that follows the picker row.
         add(
             &mut column,
             "Agent harness",
@@ -1201,34 +716,6 @@ pub fn render_picker_row_with_layout<A: OrchestrationControlAction>(
                     .as_ref()
                     .map(|p| ChildView::new(p).finish()),
             );
-        }
-        if is_remote {
-            add(
-                &mut column,
-                "Host",
-                handles
-                    .host_picker
-                    .as_ref()
-                    .map(|p| ChildView::new(p).finish()),
-            );
-            add(
-                &mut column,
-                "Environment",
-                handles
-                    .environment_picker
-                    .as_ref()
-                    .map(|p| ChildView::new(p).finish()),
-            );
-            if show_runner_controls {
-                add(
-                    &mut column,
-                    "Runner",
-                    handles
-                        .runner_picker
-                        .as_ref()
-                        .map(|p| ChildView::new(p).finish()),
-                );
-            }
         }
         add(
             &mut column,
@@ -1259,34 +746,6 @@ pub fn render_picker_row_with_layout<A: OrchestrationControlAction>(
                 .as_ref()
                 .map(|p| ChildView::new(p).finish()),
         );
-        if is_remote {
-            add_picker(
-                &mut row,
-                "Host",
-                handles
-                    .host_picker
-                    .as_ref()
-                    .map(|p| ChildView::new(p).finish()),
-            );
-            add_picker(
-                &mut row,
-                "Environment",
-                handles
-                    .environment_picker
-                    .as_ref()
-                    .map(|p| ChildView::new(p).finish()),
-            );
-            if show_runner_controls {
-                add_picker(
-                    &mut row,
-                    "Runner",
-                    handles
-                        .runner_picker
-                        .as_ref()
-                        .map(|p| ChildView::new(p).finish()),
-                );
-            }
-        }
         add_picker(
             &mut row,
             "Base model",
@@ -1349,7 +808,3 @@ pub fn render_validation_error(
     .with_margin_bottom(8.)
     .finish()
 }
-
-#[cfg(test)]
-#[path = "orchestration_controls_tests.rs"]
-mod tests;

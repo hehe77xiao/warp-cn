@@ -23064,9 +23064,7 @@ impl TerminalView {
         agent_names: Vec<String>,
         ctx: &mut ViewContext<Self>,
     ) -> ViewHandle<AIBlock> {
-        use ai::agent::action::{
-            RunAgentsAgentRunConfig, RunAgentsExecutionMode, RunAgentsRequest,
-        };
+        use ai::agent::action::{RunAgentsAgentRunConfig, RunAgentsRequest};
 
         use crate::ai::agent::task::TaskId;
         use crate::ai::agent::{
@@ -23080,7 +23078,6 @@ impl TerminalView {
             skills: vec![],
             model_id: "auto".to_owned(),
             harness_type: "oz".to_owned(),
-            execution_mode: RunAgentsExecutionMode::Local,
             agent_run_configs: agent_names
                 .into_iter()
                 .map(|name| RunAgentsAgentRunConfig {

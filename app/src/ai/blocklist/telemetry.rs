@@ -1,10 +1,6 @@
-use ai::agent::action::{RunAgentsExecutionMode, RunAgentsRequest};
-use ai::agent::action_result::{
-    RunAgentsAgentOutcomeKind, RunAgentsLaunchedExecutionMode, RunAgentsResult,
-};
-use ai::agent::orchestration_config::{
-    OrchestrationConfig, OrchestrationConfigStatus, OrchestrationExecutionMode,
-};
+use ai::agent::action::RunAgentsRequest;
+use ai::agent::action_result::{RunAgentsAgentOutcomeKind, RunAgentsResult};
+use ai::agent::orchestration_config::{OrchestrationConfig, OrchestrationConfigStatus};
 use serde::Serialize;
 use serde_json::{Value, json};
 use strum_macros::{EnumDiscriminants, EnumIter};
@@ -89,26 +85,6 @@ pub enum OrchestrationApprovalStatus {
     Disapproved,
 }
 
-/// Run-wide execution mode reported on telemetry payloads. A flat
-/// enum so the payload stays metadata-only and never carries an
-/// environment id or worker host.
-#[derive(Clone, Copy, Debug, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum OrchestrationExecutionModeKind {
-    Local,
-    Remote,
-}
-
-impl OrchestrationExecutionModeKind {
-    pub fn from_run_agents(mode: &RunAgentsExecutionMode) -> Self {
-        if mode.is_remote() {
-            Self::Remote
-        } else {
-            Self::Local
-        }
-    }
-}
-
 /// Closed-set bucket for the run-wide harness selection. Anything
 /// unrecognized collapses to `Unknown` to keep the analytics column
 /// low-cardinality.
@@ -143,9 +119,6 @@ impl OrchestrationHarnessKind {
 pub(crate) mod orchestration_modified_field {
     pub const MODEL_ID: &str = "model_id";
     pub const HARNESS: &str = "harness";
-    pub const EXECUTION_MODE: &str = "execution_mode";
-    pub const ENVIRONMENT_ID: &str = "environment_id";
-    pub const WORKER_HOST: &str = "worker_host";
     pub const AUTH_SECRET: &str = "auth_secret";
 }
 
@@ -157,11 +130,8 @@ pub struct PlanConfigApprovalToggledEvent {
     /// State after the toggle. The pre-toggle state is the opposite
     /// since this event only fires on a binary flip.
     pub status: OrchestrationApprovalStatus,
-    pub execution_mode: OrchestrationExecutionModeKind,
     pub harness: OrchestrationHarnessKind,
     pub has_model: bool,
-    pub has_environment: bool,
-    pub has_worker_host: bool,
     pub has_auth_secret: bool,
 }
 
@@ -182,7 +152,6 @@ pub struct RunAgentsCardDecisionEvent {
     pub decision: RunAgentsCardDecision,
     pub agent_count: usize,
     pub harness: OrchestrationHarnessKind,
-    pub execution_mode: OrchestrationExecutionModeKind,
     /// Field names from [`orchestration_modified_field`] that diverged
     /// between the dispatched request and the LLM's original
     /// `RunAgentsRequest`. Empty when the user accepted without edits.
@@ -215,7 +184,6 @@ pub struct RunAgentsCompletedEvent {
     pub failed_agent_count: usize,
     pub result: RunAgentsResultKind,
     pub harness: OrchestrationHarnessKind,
-    pub execution_mode: OrchestrationExecutionModeKind,
 }
 
 /// Surface that first introduced orchestration into a conversation.
@@ -250,10 +218,7 @@ pub struct AgentProposedConfigEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plan_id: Option<String>,
     pub harness: OrchestrationHarnessKind,
-    pub execution_mode: OrchestrationExecutionModeKind,
     pub has_model: bool,
-    pub has_environment: bool,
-    pub has_worker_host: bool,
 }
 
 #[derive(Clone, Copy, Debug, Serialize)]
@@ -357,7 +322,6 @@ pub fn run_agents_card_decision_event(
         decision,
         agent_count,
         harness: OrchestrationHarnessKind::from_str(&state.harness_type),
-        execution_mode: OrchestrationExecutionModeKind::from_run_agents(&state.execution_mode),
         modified_fields_from_tool_call,
         modified_fields_from_active_config,
         had_active_config,
@@ -370,57 +334,43 @@ pub fn run_agents_completed_event(
     request: &RunAgentsRequest,
     result: &RunAgentsResult,
 ) -> RunAgentsCompletedEvent {
-    let (result_kind, harness, execution_mode, launched_agent_count, failed_agent_count) =
-        match result {
-            RunAgentsResult::Launched {
-                harness_type,
-                execution_mode,
-                agents,
-                ..
-            } => {
-                let launched_agent_count = agents
-                    .iter()
-                    .filter(|agent| {
-                        matches!(&agent.kind, RunAgentsAgentOutcomeKind::Launched { .. })
-                    })
-                    .count();
-                let failed_agent_count = agents.len().saturating_sub(launched_agent_count);
-                let execution_mode = match execution_mode {
-                    RunAgentsLaunchedExecutionMode::Local => OrchestrationExecutionModeKind::Local,
-                    RunAgentsLaunchedExecutionMode::Remote { .. } => {
-                        OrchestrationExecutionModeKind::Remote
-                    }
-                };
-                (
-                    RunAgentsResultKind::Launched,
-                    OrchestrationHarnessKind::from_str(harness_type),
-                    execution_mode,
-                    launched_agent_count,
-                    failed_agent_count,
-                )
-            }
-            RunAgentsResult::Failure { .. } => (
-                RunAgentsResultKind::Failure,
-                OrchestrationHarnessKind::from_str(&request.harness_type),
-                OrchestrationExecutionModeKind::from_run_agents(&request.execution_mode),
-                0,
-                request.agent_run_configs.len(),
-            ),
-            RunAgentsResult::Denied { .. } => (
-                RunAgentsResultKind::Denied,
-                OrchestrationHarnessKind::from_str(&request.harness_type),
-                OrchestrationExecutionModeKind::from_run_agents(&request.execution_mode),
-                0,
-                0,
-            ),
-            RunAgentsResult::Cancelled => (
-                RunAgentsResultKind::Cancelled,
-                OrchestrationHarnessKind::from_str(&request.harness_type),
-                OrchestrationExecutionModeKind::from_run_agents(&request.execution_mode),
-                0,
-                0,
-            ),
-        };
+    let (result_kind, harness, launched_agent_count, failed_agent_count) = match result {
+        RunAgentsResult::Launched {
+            harness_type,
+            agents,
+            ..
+        } => {
+            let launched_agent_count = agents
+                .iter()
+                .filter(|agent| matches!(&agent.kind, RunAgentsAgentOutcomeKind::Launched { .. }))
+                .count();
+            let failed_agent_count = agents.len().saturating_sub(launched_agent_count);
+            (
+                RunAgentsResultKind::Launched,
+                OrchestrationHarnessKind::from_str(harness_type),
+                launched_agent_count,
+                failed_agent_count,
+            )
+        }
+        RunAgentsResult::Failure { .. } => (
+            RunAgentsResultKind::Failure,
+            OrchestrationHarnessKind::from_str(&request.harness_type),
+            0,
+            request.agent_run_configs.len(),
+        ),
+        RunAgentsResult::Denied { .. } => (
+            RunAgentsResultKind::Denied,
+            OrchestrationHarnessKind::from_str(&request.harness_type),
+            0,
+            0,
+        ),
+        RunAgentsResult::Cancelled => (
+            RunAgentsResultKind::Cancelled,
+            OrchestrationHarnessKind::from_str(&request.harness_type),
+            0,
+            0,
+        ),
+    };
     RunAgentsCompletedEvent {
         conversation_id,
         plan_id: (!request.plan_id.is_empty()).then(|| request.plan_id.clone()),
@@ -429,7 +379,6 @@ pub fn run_agents_completed_event(
         failed_agent_count,
         result: result_kind,
         harness,
-        execution_mode,
     }
 }
 
@@ -465,30 +414,6 @@ fn diverged_orchestration_fields(
     if state.harness_type != original.harness_type {
         fields.push(orchestration_modified_field::HARNESS);
     }
-    let state_remote = state.execution_mode.is_remote();
-    let original_remote = original.execution_mode.is_remote();
-    if state_remote != original_remote {
-        fields.push(orchestration_modified_field::EXECUTION_MODE);
-    } else if let (
-        RunAgentsExecutionMode::Remote {
-            environment_id: state_environment,
-            worker_host: state_host,
-            ..
-        },
-        RunAgentsExecutionMode::Remote {
-            environment_id: original_environment,
-            worker_host: original_host,
-            ..
-        },
-    ) = (&state.execution_mode, &original.execution_mode)
-    {
-        if state_environment != original_environment {
-            fields.push(orchestration_modified_field::ENVIRONMENT_ID);
-        }
-        if state_host != original_host {
-            fields.push(orchestration_modified_field::WORKER_HOST);
-        }
-    }
     if state.auth_secret_name() != original.harness_auth_secret_name.as_deref() {
         fields.push(orchestration_modified_field::AUTH_SECRET);
     }
@@ -505,33 +430,6 @@ fn diverged_orchestration_fields_from_config(
     }
     if state.harness_type != config.harness_type {
         fields.push(orchestration_modified_field::HARNESS);
-    }
-    let state_remote = state.execution_mode.is_remote();
-    let config_remote = matches!(
-        config.execution_mode,
-        OrchestrationExecutionMode::Remote { .. }
-    );
-    if state_remote != config_remote {
-        fields.push(orchestration_modified_field::EXECUTION_MODE);
-    } else if let (
-        RunAgentsExecutionMode::Remote {
-            environment_id: state_environment,
-            worker_host: state_host,
-            ..
-        },
-        OrchestrationExecutionMode::Remote {
-            environment_id: config_environment,
-            worker_host: config_host,
-            ..
-        },
-    ) = (&state.execution_mode, &config.execution_mode)
-    {
-        if state_environment != config_environment {
-            fields.push(orchestration_modified_field::ENVIRONMENT_ID);
-        }
-        if state_host != config_host {
-            fields.push(orchestration_modified_field::WORKER_HOST);
-        }
     }
     fields
 }

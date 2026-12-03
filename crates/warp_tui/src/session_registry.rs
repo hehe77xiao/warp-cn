@@ -9,17 +9,15 @@ use std::path::PathBuf;
 
 use pathfinder_geometry::vector::Vector2F;
 use warp::tui_export::{
-    AIConversation, AIConversationAutoexecuteMode, AIConversationId, AmbientAgentTaskId,
-    BannerState, BlocklistAIHistoryModel, GlobalResourceHandlesProvider, IsSharedSessionCreator,
+    AIConversation, AIConversationAutoexecuteMode, AIConversationId, BannerState,
+    BlocklistAIHistoryModel, GlobalResourceHandlesProvider, IsSharedSessionCreator,
     LocalTtyTerminalManager, PersistenceWriter, ServerConversationToken, TerminalManagerTrait,
-    TerminalSurfaceResult, oz_run_url,
+    TerminalSurfaceResult,
 };
 use warpui::SingletonEntity;
 use warpui_core::runtime::TuiDriverHandle;
 use warpui_core::{AppContext, Entity, EntityId, ModelContext, ModelHandle, ViewHandle, WindowId};
 
-use crate::cloud_run::TuiCloudRunState;
-use crate::cloud_run_view::TuiCloudRunView;
 use crate::orchestration_model::{
     MaterializedLocalOzChildSession, TuiOrchestrationEvent, TuiOrchestrationModel,
 };
@@ -45,28 +43,24 @@ impl TuiSessionId {
 #[derive(Clone)]
 pub(crate) enum TuiSessionView {
     Terminal(ViewHandle<TuiTerminalSessionView>),
-    Cloud(ViewHandle<TuiCloudRunView>),
 }
 
 impl TuiSessionView {
     pub(crate) fn id(&self) -> EntityId {
         match self {
             Self::Terminal(view) => view.id(),
-            Self::Cloud(view) => view.id(),
         }
     }
 
     pub(crate) fn window_id(&self, ctx: &AppContext) -> WindowId {
         match self {
             Self::Terminal(view) => view.window_id(ctx),
-            Self::Cloud(view) => view.window_id(ctx),
         }
     }
 
     pub(crate) fn activate(&self, ctx: &mut AppContext) {
         match self {
             Self::Terminal(view) => view.update(ctx, |view, ctx| view.activate(ctx)),
-            Self::Cloud(view) => view.update(ctx, |view, ctx| view.activate(ctx)),
         }
     }
 
@@ -75,20 +69,12 @@ impl TuiSessionView {
             Self::Terminal(view) => {
                 view.update(ctx, |view, ctx| view.refresh_orchestration_tab_state(ctx));
             }
-            Self::Cloud(view) => {
-                view.update(ctx, |view, ctx| view.refresh_orchestration_tab_state(ctx));
-            }
         }
     }
 
     pub(crate) fn set_orchestration_tab_focus(&self, focused: bool, ctx: &mut AppContext) {
         match self {
             Self::Terminal(view) => {
-                view.update(ctx, |view, ctx| {
-                    view.set_orchestration_tab_focus(focused, ctx);
-                });
-            }
-            Self::Cloud(view) => {
                 view.update(ctx, |view, ctx| {
                     view.set_orchestration_tab_focus(focused, ctx);
                 });
@@ -103,12 +89,6 @@ pub(crate) struct TuiSession {
     view: TuiSessionView,
     /// Present for terminal sessions to keep their PTY and event loop alive.
     _manager: Option<ModelHandle<Box<dyn TerminalManagerTrait>>>,
-}
-
-/// Retained TUI session resources for a remote child.
-pub(crate) struct RemoteChildSession {
-    pub(crate) session_id: TuiSessionId,
-    pub(crate) cloud_run_state: ModelHandle<TuiCloudRunState>,
 }
 
 impl TuiSession {
@@ -220,46 +200,6 @@ impl TuiSessions {
         (session_id, surface)
     }
 
-    /// Creates and registers a lightweight cloud-run session.
-    pub(crate) fn create_cloud_run_session(
-        sessions: &ModelHandle<Self>,
-        window_id: WindowId,
-        cloud_run_state: ModelHandle<TuiCloudRunState>,
-        focus: bool,
-        ctx: &mut AppContext,
-    ) -> (TuiSessionId, ViewHandle<TuiCloudRunView>) {
-        let surface = ctx
-            .add_typed_action_tui_view(window_id, |ctx| TuiCloudRunView::new(cloud_run_state, ctx));
-        let session_id = Self::register_cloud_session(sessions, surface.clone(), focus, ctx);
-        (session_id, surface)
-    }
-
-    /// Creates and registers the retained session resources for a remote child.
-    pub(crate) fn create_remote_child_session(
-        sessions: &ModelHandle<Self>,
-        parent_session_id: TuiSessionId,
-        ctx: &mut AppContext,
-    ) -> RemoteChildSession {
-        let window_id = sessions
-            .as_ref(ctx)
-            .session(parent_session_id)
-            .expect("the dispatching parent session must remain registered")
-            .view()
-            .window_id(ctx);
-        let cloud_run_state = ctx.add_model(|_| TuiCloudRunState::new());
-        let (session_id, _) = Self::create_cloud_run_session(
-            sessions,
-            window_id,
-            cloud_run_state.clone(),
-            false,
-            ctx,
-        );
-        RemoteChildSession {
-            session_id,
-            cloud_run_state,
-        }
-    }
-
     /// Creates an unfocused local terminal session for a restored child and
     /// restores its persisted transcript onto it, without relaunching the child
     /// or resending its prompt.
@@ -282,33 +222,6 @@ impl TuiSessions {
             view.restore_orchestrated_child_conversation(conversation, ctx);
         });
         (session_id, surface)
-    }
-
-    /// Creates an unfocused lightweight cloud session for a restored remote
-    /// child and associates its conversation with that cloud surface so it is
-    /// discoverable in the orchestration snapshot. The session starts in the
-    /// spawned state from the persisted task/run identity; no new task is
-    /// created.
-    pub(crate) fn create_restored_remote_child_session(
-        sessions: &ModelHandle<Self>,
-        window_id: WindowId,
-        conversation: AIConversation,
-        task_id: AmbientAgentTaskId,
-        run_id: String,
-        ctx: &mut AppContext,
-    ) -> TuiSessionId {
-        let conversation_id = conversation.id();
-        let run_url = oz_run_url(&run_id);
-        let cloud_run_state = ctx.add_model(|_| {
-            TuiCloudRunState::new_restored(conversation_id, task_id, run_id, run_url)
-        });
-        let (session_id, _surface) =
-            Self::create_cloud_run_session(sessions, window_id, cloud_run_state, false, ctx);
-        BlocklistAIHistoryModel::handle(ctx).update(ctx, |history, ctx| {
-            history.restore_conversations(session_id.surface_id(), vec![conversation], ctx);
-            history.set_active_conversation_id(conversation_id, session_id.surface_id(), ctx);
-        });
-        session_id
     }
 
     /// Wires a session view to orchestration before registering it.
@@ -357,31 +270,6 @@ impl TuiSessions {
                 id,
                 view: TuiSessionView::Terminal(view),
                 _manager: Some(manager),
-            });
-            if focus {
-                sessions.focus_session(id, ctx);
-            }
-            ctx.notify();
-            id
-        })
-    }
-
-    fn register_cloud_session(
-        sessions: &ModelHandle<Self>,
-        view: ViewHandle<TuiCloudRunView>,
-        focus: bool,
-        ctx: &mut AppContext,
-    ) -> TuiSessionId {
-        let id = TuiSessionId(view.id());
-        sessions.update(ctx, |sessions, ctx| {
-            debug_assert!(
-                sessions.session(id).is_none(),
-                "a session must not be registered twice"
-            );
-            sessions.sessions.push(TuiSession {
-                id,
-                view: TuiSessionView::Cloud(view),
-                _manager: None,
             });
             if focus {
                 sessions.focus_session(id, ctx);
@@ -461,28 +349,6 @@ impl TuiSessions {
                     );
                 });
             }
-            TuiOrchestrationEvent::CreateRemoteChildSession {
-                parent_session_id,
-                request,
-                prepared,
-            } => {
-                // Asserts the parent session is still registered before dispatching.
-                let _ = sessions
-                    .as_ref(ctx)
-                    .session(*parent_session_id)
-                    .expect("the dispatching parent session must remain registered")
-                    .view()
-                    .window_id(ctx);
-                let child = Self::create_remote_child_session(&sessions, *parent_session_id, ctx);
-                orchestration_for_events.update(ctx, |orchestration, ctx| {
-                    orchestration.register_remote_child_session(
-                        child,
-                        (**request).clone(),
-                        (**prepared).clone(),
-                        ctx,
-                    );
-                });
-            }
             TuiOrchestrationEvent::KillLocalChildSession {
                 session_id,
                 conversation_id,
@@ -491,15 +357,10 @@ impl TuiSessions {
                     .as_ref(ctx)
                     .session(*session_id)
                     .map(|session| session.view().clone());
-                if let Some(child_view) = child_view {
-                    match child_view {
-                        TuiSessionView::Terminal(view) => {
-                            view.update(ctx, |view, ctx| {
-                                view.cancel_active_conversation(ctx);
-                            });
-                        }
-                        TuiSessionView::Cloud(_) => {}
-                    }
+                if let Some(TuiSessionView::Terminal(view)) = child_view {
+                    view.update(ctx, |view, ctx| {
+                        view.cancel_active_conversation(ctx);
+                    });
                 }
                 orchestration_for_events.update(ctx, |orchestration, ctx| {
                     orchestration.cleanup_child(conversation_id, ctx);
@@ -536,43 +397,11 @@ impl TuiSessions {
                     );
                 });
             }
-            TuiOrchestrationEvent::RestoreRemoteChildSession {
-                root_session_id,
-                conversation,
-                task_id,
-                run_id,
-            } => {
-                let Some(window_id) = sessions
-                    .as_ref(ctx)
-                    .session(*root_session_id)
-                    .map(|session| session.view().window_id(ctx))
-                else {
-                    return;
-                };
-                let conversation_id = conversation.id();
-                let session_id = Self::create_restored_remote_child_session(
-                    &sessions,
-                    window_id,
-                    (**conversation).clone(),
-                    *task_id,
-                    run_id.clone(),
-                    ctx,
-                );
-                orchestration_for_events.update(ctx, |orchestration, ctx| {
-                    orchestration.register_restored_remote_child_session(
-                        session_id,
-                        conversation_id,
-                        *task_id,
-                        ctx,
-                    );
-                });
-            }
             TuiOrchestrationEvent::RemoveChildSession(session_id) => {
                 sessions.update(ctx, |sessions, ctx| {
                     sessions.remove_session(*session_id, ctx);
                 });
             }
-            TuiOrchestrationEvent::RestoredRemoteChildStatusUpdated { .. } => {}
         });
     }
 
@@ -626,7 +455,6 @@ impl TuiSessions {
             .iter()
             .filter_map(|session| match &session.view {
                 TuiSessionView::Terminal(view) => Some(view.clone()),
-                TuiSessionView::Cloud(_) => None,
             })
             .collect::<Vec<_>>();
         // Reconfigure the terminal before the sessions react, so a failed write
