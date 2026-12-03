@@ -2026,7 +2026,7 @@ impl ProfileModelSelector {
         let appearance = Appearance::as_ref(app);
         let theme = appearance.theme();
         let manage_button = match byo_key_source {
-            ByoKeySource::UserProvided | ByoKeySource::TeamProvided => &self.manage_api_key_button,
+            ByoKeySource::UserProvided => &self.manage_api_key_button,
             ByoKeySource::ChatGPTSubscription => &self.manage_chatgpt_usage_button,
         };
 

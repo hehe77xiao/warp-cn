@@ -83,7 +83,6 @@ fn is_using_chatgpt_subscription_for_provider_in_conversation(
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ByoKeySource {
     UserProvided,
-    TeamProvided,
     ChatGPTSubscription,
 }
 
@@ -94,14 +93,13 @@ impl ByoKeySource {
     pub fn inference_label(self) -> &'static str {
         match self {
             ByoKeySource::UserProvided => "Inference via User-provided API key",
-            ByoKeySource::TeamProvided => "Inference via Team-provided API key",
             ByoKeySource::ChatGPTSubscription => "Using ChatGPT plan",
         }
     }
 
     pub fn manage_button_label(self) -> &'static str {
         match self {
-            ByoKeySource::UserProvided | ByoKeySource::TeamProvided => "Manage",
+            ByoKeySource::UserProvided => "Manage",
             ByoKeySource::ChatGPTSubscription => "Manage usage",
         }
     }
@@ -109,15 +107,13 @@ impl ByoKeySource {
     /// External page the manage button opens instead of the API keys settings page, if any.
     pub fn manage_url(self) -> Option<&'static str> {
         match self {
-            ByoKeySource::UserProvided | ByoKeySource::TeamProvided => None,
+            ByoKeySource::UserProvided => None,
             ByoKeySource::ChatGPTSubscription => Some(CHATGPT_USAGE_URL),
         }
     }
 }
 
 /// Returns the first-party key source that will be used for this provider.
-/// Member-provided keys win when team policy allows them; otherwise a
-/// configured team-managed key is used when available.
 ///
 /// `conversation` is the conversation the answer applies to, when known; see
 /// [`is_using_api_key_for_provider_in_conversation`].
