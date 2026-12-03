@@ -196,10 +196,9 @@ pub(super) async fn fetch_and_validate_conversation_harness(
 
 /// Format an object owner for display in the CLI.
 pub fn format_owner(owner: &Owner) -> &'static str {
-    // TODO: For potentially-shared objects, consider looking up the particular user/team name.
+    // TODO: For potentially-shared objects, consider looking up the particular user's name.
     match owner {
         Owner::User { .. } => "Personal",
-        Owner::Team { .. } => "Team",
     }
 }
 

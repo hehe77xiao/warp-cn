@@ -2709,7 +2709,6 @@ input Owner {
 }
 
 enum OwnerType {
-  Team
   User
 }
 
@@ -3698,7 +3697,6 @@ type Space {
 }
 
 enum SpaceType {
-  Team
   User
 }
 

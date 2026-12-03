@@ -156,7 +156,6 @@ pub fn upsert_cloud_object(
     let (subject_type_value, subject_id_value, subject_uid_value) =
         match cloud_object_permissions.owner {
             Owner::User { user_uid } => ("USER", Some(user_uid.to_string()), user_uid.to_string()),
-            Owner::Team { team_uid } => ("TEAM", None, team_uid.to_string()),
         };
     let permissions_ts = cloud_object_permissions
         .permissions_last_updated_ts
@@ -653,9 +652,6 @@ fn owner_for_permissions(
                 .or(default_user_id)?;
             Some(Owner::User { user_uid })
         }
-        "TEAM" => Some(Owner::Team {
-            team_uid: cloud_objects::ids::ServerId::from_string_lossy(&permissions.subject_uid),
-        }),
         _ => None,
     }
 }

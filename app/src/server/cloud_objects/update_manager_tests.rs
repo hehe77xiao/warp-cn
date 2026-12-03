@@ -16,9 +16,6 @@ use warpui::{App, ModelHandle, SingletonEntity};
 
 use super::{GetCloudObjectResponse, InitialLoadResponse, UpdateManager};
 use crate::ASSETS;
-use crate::ai::cloud_environments::{
-    AmbientAgentEnvironment, CloudAmbientAgentEnvironment, CloudAmbientAgentEnvironmentModel,
-};
 use crate::ai::facts::{AIFact, AIMemory, CloudAIFactModel};
 use crate::auth::UserUid;
 use crate::auth::user::TEST_USER_UID;
@@ -27,9 +24,7 @@ use crate::cloud_object::model::actions::{
 };
 use crate::cloud_object::model::generic_string_model::GenericStringObjectId;
 use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent, UpdateSource};
-use crate::cloud_object::model::workflow_enum::{
-    CloudWorkflowEnum, CloudWorkflowEnumModel, WorkflowEnum,
-};
+use crate::cloud_object::model::workflow_enum::WorkflowEnum;
 use crate::cloud_object::sharing::{SharingAccessLevel, Subject, UserKind};
 use crate::cloud_object::{
     BulkCreateCloudObjectResult, CloudModelType, CloudObjectEventEntrypoint, CloudObjectGuest,
@@ -38,8 +33,7 @@ use crate::cloud_object::{
     JsonObjectType, ObjectDeleteResult, ObjectIdType, ObjectMetadataUpdateResult,
     ObjectPermissionsUpdateData, ObjectType, Owner, Revision, RevisionAndLastEditor, ServerAIFact,
     ServerCloudObject, ServerFolder, ServerGuestSubject, ServerNotebook, ServerObject,
-    ServerObjectGuest, ServerWorkflow, ServerWorkflowEnum, Space, UpdateCloudObjectResult,
-    WorkflowId,
+    ServerObjectGuest, ServerWorkflow, Space, UpdateCloudObjectResult, WorkflowId,
 };
 use crate::notebooks::{CloudNotebook, CloudNotebookModel, NotebookId};
 use crate::persistence::ModelEvent;
@@ -259,42 +253,6 @@ fn mock_server_workflow(id: WorkflowId, owner: Owner, metadata: ServerMetadata) 
         metadata,
         mock_server_permissions(owner),
     )
-}
-
-fn mock_server_workflow_with_enum(
-    id: WorkflowId,
-    enum_id: GenericStringObjectId,
-    owner: Owner,
-    metadata: ServerMetadata,
-) -> (ServerWorkflow, ServerWorkflowEnum) {
-    let workflow = ServerWorkflow::new(
-        SyncId::ServerId(id.into()),
-        CloudWorkflowModel::new(
-            Workflow::new(format!("w{id}"), format!("c{id}")).with_arguments(vec![Argument {
-                name: format!("e{enum_id}"),
-                default_value: None,
-                description: None,
-                arg_type: ArgumentType::Enum {
-                    enum_id: SyncId::ServerId(enum_id.into()),
-                },
-            }]),
-        ),
-        metadata.clone(),
-        mock_server_permissions(owner),
-    );
-
-    let workflow_enum = ServerWorkflowEnum::new(
-        SyncId::ServerId(enum_id.into()),
-        CloudWorkflowEnumModel::new(WorkflowEnum {
-            name: format!("e{id}"),
-            is_shared: false,
-            variants: EnumVariants::Static(vec!["v1".to_string(), "v2".to_string()]),
-        }),
-        metadata,
-        mock_server_permissions(owner),
-    );
-
-    (workflow, workflow_enum)
 }
 
 fn mock_server_notebook(id: NotebookId, owner: Owner, metadata: ServerMetadata) -> ServerNotebook {
@@ -908,131 +866,6 @@ fn test_sync_state_after_creation_item_in_flight() {
             ModelEvent::SyncObjectActions { actions_to_sync: _ }
         ));
         // we didn't send a MarkObjectAsSyncedEvent
-    })
-}
-
-#[test]
-fn test_sync_state_after_creation_fails_due_to_limit() {
-    App::test(ASSETS, |mut app| async move {
-        initialize_app(&mut app);
-        let mut server_api = mock_server_api();
-        let client_id = ClientId::new();
-        let workflow_id: WorkflowId = 123.into();
-        let server_id = SyncId::ServerId(workflow_id.into());
-        let team_uid: ServerId = ServerId::from(789);
-
-        let mut create_workflow_calls = 0;
-        server_api
-            .expect_create_workflow()
-            .times(2)
-            .returning(move |_| {
-                create_workflow_calls += 1;
-                match create_workflow_calls {
-                    // Return an over limit user error on the first attempt.
-                    1 => Ok(CreateCloudObjectResult::UserFacingError(
-                        "limit exceeded".to_string(),
-                    )),
-                    // Return a successful response on the second attempt.
-                    2 => Ok(CreateCloudObjectResult::Success {
-                        created_cloud_object: CreatedCloudObject {
-                            client_id,
-                            revision_and_editor: RevisionAndLastEditor {
-                                revision: Revision::now(),
-                                last_editor_uid: Some("34jkaosdfj".to_string()),
-                            },
-                            metadata_ts: DateTime::<Utc>::default().into(),
-                            server_id_and_type: ServerIdAndType {
-                                id: workflow_id.to_server_id(),
-                                id_type: ObjectIdType::Workflow,
-                            },
-                            creator_uid: None,
-                            permissions: ServerPermissions::mock_personal(),
-                        },
-                    }),
-                    _ => unreachable!(),
-                }
-            });
-
-        let update_manager_struct = create_update_manager_struct(&mut app, Arc::new(server_api));
-
-        // create a workflow in team space
-        update_manager_struct
-            .update_manager
-            .update(&mut app, |update_manager, ctx| {
-                update_manager.create_workflow(
-                    Workflow::new("workflow_name", "echo hello world"),
-                    Owner::Team { team_uid },
-                    None,
-                    client_id,
-                    CloudObjectEventEntrypoint::Unknown,
-                    false,
-                    ctx,
-                );
-            });
-
-        // verify it's pending
-        assert_pending_status_for_object(&mut app, &client_id.to_string(), true);
-
-        // complete the workflow create request (this should fail due to limit hit)
-        SyncQueue::handle(&app)
-            .update(&mut app, |sync_queue, ctx| {
-                ctx.await_spawned_future(sync_queue.spawned_futures()[0])
-            })
-            .await;
-
-        // complete the second workflow create request (in personal space)
-        SyncQueue::handle(&app)
-            .update(&mut app, |sync_queue, ctx| {
-                ctx.await_spawned_future(sync_queue.spawned_futures()[1])
-            })
-            .await;
-
-        let events = db_events(&update_manager_struct);
-
-        // because there aren't any items in the sync queue left for this object,
-        // it should be marked as having no pending changes
-        assert_pending_status_for_object(&mut app, &server_id.uid(), false);
-
-        assert_eq!(events.len(), 5);
-
-        // We created a workflow in the db.
-        match &events[0] {
-            ModelEvent::UpsertWorkflow { workflow } => {
-                // Verify initial location of workflow is the shared drive.
-                assert_eq!(workflow.permissions.owner, Owner::Team { team_uid });
-            }
-            _ => panic!("Expected an UpsertWorkflow event"),
-        }
-        // We also triggered an update event in the db when moving it from team to personal drive.
-        match &events[1] {
-            ModelEvent::UpsertWorkflow { workflow } => {
-                // Verify new location of workflow is the personal drive.
-                assert_eq!(workflow.permissions.owner, Owner::mock_current_user());
-            }
-            _ => panic!("Expected an UpsertWorkflow event"),
-        }
-        // when we got the correct response back from the server,
-        // we updated the db with the server id
-        assert!(matches!(
-            &events[2],
-            ModelEvent::UpdateObjectAfterServerCreation {
-                client_id: _,
-                server_creation_info: _
-            }
-        ));
-        // since this object is no longer pending, we mark it as synced
-        assert!(matches!(
-            &events[3],
-            ModelEvent::MarkObjectAsSynced {
-                hashed_sqlite_id: _,
-                revision_and_editor: _,
-                metadata_ts: _,
-            }
-        ));
-        assert!(matches!(
-            &events[4],
-            ModelEvent::SyncObjectActions { actions_to_sync: _ }
-        ));
     })
 }
 
@@ -3119,8 +2952,8 @@ fn test_duplicate_workflow_not_pending_no_overwrite() {
         // create a workflow, workflow values here are used to validate the duplicate.
         let workflow_name = "original workflow";
         let workflow_command = "echo original workflow";
-        let owner_id = Owner::Team {
-            team_uid: ServerId::from(789),
+        let owner_id = Owner::User {
+            user_uid: UserUid::new("other_user"),
         };
         let initial_folder_id = Some(SyncId::from(FolderId::from(101)));
         create_workflow_internal(
@@ -4030,8 +3863,8 @@ fn test_leave_shared_object() {
         initialize_app(&mut app);
         let mut server_api = mock_server_api();
 
-        let sharing_team = Owner::Team {
-            team_uid: 99.into(),
+        let sharing_user = Owner::User {
+            user_uid: UserUid::new("sharing_user"),
         };
 
         // Create a folder.
@@ -4040,7 +3873,7 @@ fn test_leave_shared_object() {
         let folder_sync_id = SyncId::ServerId(folder_server_id);
         let server_folder = mock_server_folder(
             folder_id,
-            sharing_team,
+            sharing_user,
             ServerMetadata {
                 uid: folder_server_id,
                 revision: Revision::now(),
@@ -4061,7 +3894,7 @@ fn test_leave_shared_object() {
 
         let server_notebook = mock_server_notebook(
             notebook_id,
-            sharing_team,
+            sharing_user,
             ServerMetadata {
                 uid: notebook_server_id,
                 revision: Revision::now(),
@@ -5267,598 +5100,6 @@ fn test_delete_single_object_with_actions() {
     });
 }
 
-/// Test successfully moving an object from a user's personal space to a team drive. This covers
-/// changing the owner of an object, which implicitly also clears its parent folder.
-#[test]
-fn test_move_object_personal_to_team_success() {
-    App::test(ASSETS, |mut app| async move {
-        initialize_app(&mut app);
-        let mut server_api = mock_server_api();
-
-        let server_id: ServerId = 123.into();
-        let notebook_id: NotebookId = server_id.into();
-        let sync_id = SyncId::ServerId(notebook_id.into());
-        let folder_id: FolderId = 456.into();
-        let team = Space::Team {
-            team_uid: ServerId::from(789),
-        };
-
-        let notebook_metadata = ServerMetadata {
-            uid: ServerId::default(),
-            revision: Revision::now(),
-            metadata_last_updated_ts: Utc::now().into(),
-            trashed_ts: None,
-            folder_id: Some(folder_id),
-            is_welcome_object: false,
-            creator_uid: None,
-            last_editor_uid: None,
-            current_editor_uid: None,
-        };
-        let notebook: ServerNotebook = mock_server_notebook(
-            notebook_id,
-            Owner::mock_current_user(),
-            notebook_metadata.clone(),
-        );
-        CloudModel::handle(&app).update(&mut app, |cloud_model, _| {
-            cloud_model.add_object(sync_id, CloudNotebook::new_from_server(notebook));
-            add_folder(folder_id, Owner::mock_current_user(), cloud_model);
-        });
-
-        server_api
-            .expect_transfer_notebook_owner()
-            .times(1)
-            .return_once(move |_, _| Ok(true));
-
-        assert_folder_for_object(&app, &sync_id.uid(), Some(folder_id.into()));
-        assert_space_for_object(&app, &sync_id.uid(), Space::Personal);
-
-        let update_manager_struct = create_update_manager_struct(&mut app, Arc::new(server_api));
-
-        // Move the notebook from a personal folder to the team space.
-        let type_and_id = CloudObjectTypeAndId::from_id_and_type(sync_id, ObjectType::Notebook);
-        update_manager_struct
-            .update_manager
-            .update(&mut app, |update_manager, ctx| {
-                update_manager.move_object_to_location(
-                    type_and_id,
-                    CloudObjectLocation::Space(team),
-                    ctx,
-                );
-            });
-
-        assert_pending_online_only_change_for_object(&mut app, &sync_id.uid(), true);
-        assert_space_for_object(&app, &sync_id.uid(), team);
-        // Currently, we can only move to the root of another space.
-        assert_root_level_for_object(&mut app, &sync_id.uid(), true);
-
-        // There should be an optimistic model event, but no database write.
-        assert_eq!(
-            cloud_events(&update_manager_struct),
-            vec![CloudModelEvent::ObjectMoved {
-                type_and_id,
-                source: UpdateSource::Local,
-                from_folder: Some(folder_id.into()),
-                to_folder: None,
-            }]
-        );
-        assert!(db_events(&update_manager_struct).is_empty());
-
-        // Wait for the move to complete.
-        update_manager_struct
-            .update_manager
-            .update(&mut app, |update_manager, ctx| {
-                ctx.await_spawned_future(update_manager.spawned_futures[0])
-            })
-            .await;
-
-        assert_pending_online_only_change_for_object(&mut app, &sync_id.uid(), false);
-        assert_root_level_for_object(&mut app, &sync_id.uid(), true);
-        assert_space_for_object(&app, &sync_id.uid(), team);
-
-        // After the move succeeds on the server, we update the DB, but don't emit another model
-        // event.
-        let events = db_events(&update_manager_struct);
-        assert_eq!(events.len(), 1);
-        assert!(
-            matches!(&events[0], ModelEvent::UpsertNotebook { notebook } if notebook.id == sync_id),
-            "Expected upsert of notebook, got {:?}",
-            &events[0]
-        );
-    });
-}
-
-/// Test failing to move an object from a user's personal space to a team drive. This tests that we
-/// optimistically update the model, and then roll those updates back on failure.
-#[test]
-fn test_move_object_personal_to_team_failure() {
-    App::test(ASSETS, |mut app| async move {
-        initialize_app(&mut app);
-        let mut server_api = mock_server_api();
-
-        let server_id: ServerId = 123.into();
-        let notebook_id: NotebookId = server_id.into();
-        let sync_id = SyncId::ServerId(notebook_id.into());
-        let folder_id: FolderId = 456.into();
-        let team = Space::Team {
-            team_uid: ServerId::from(789),
-        };
-
-        let notebook_metadata = ServerMetadata {
-            uid: ServerId::default(),
-            revision: Revision::now(),
-            metadata_last_updated_ts: Utc::now().into(),
-            trashed_ts: None,
-            folder_id: Some(folder_id),
-            is_welcome_object: false,
-            creator_uid: None,
-            last_editor_uid: None,
-            current_editor_uid: None,
-        };
-        let notebook: ServerNotebook = mock_server_notebook(
-            notebook_id,
-            Owner::mock_current_user(),
-            notebook_metadata.clone(),
-        );
-        CloudModel::handle(&app).update(&mut app, |cloud_model, _| {
-            cloud_model.add_object(sync_id, CloudNotebook::new_from_server(notebook));
-            add_folder(folder_id, Owner::mock_current_user(), cloud_model);
-        });
-
-        server_api
-            .expect_transfer_notebook_owner()
-            .returning(move |_, _| Err(anyhow::anyhow!("move failed")));
-
-        assert_folder_for_object(&app, &sync_id.uid(), Some(folder_id.into()));
-        assert_space_for_object(&app, &sync_id.uid(), Space::Personal);
-
-        let update_manager_struct = create_update_manager_struct(&mut app, Arc::new(server_api));
-
-        // Move the notebook from a personal folder to the team space.
-        let type_and_id = CloudObjectTypeAndId::from_id_and_type(sync_id, ObjectType::Notebook);
-        update_manager_struct
-            .update_manager
-            .update(&mut app, |update_manager, ctx| {
-                update_manager.move_object_to_location(
-                    type_and_id,
-                    CloudObjectLocation::Space(team),
-                    ctx,
-                );
-            });
-
-        assert_pending_online_only_change_for_object(&mut app, &sync_id.uid(), true);
-        assert_space_for_object(&app, &sync_id.uid(), team);
-        // Currently, we can only move to the root of another space.
-        assert_root_level_for_object(&mut app, &sync_id.uid(), true);
-
-        // There should be an optimistic model event, but no database write.
-        assert_eq!(
-            cloud_events(&update_manager_struct),
-            vec![CloudModelEvent::ObjectMoved {
-                type_and_id,
-                source: UpdateSource::Local,
-                from_folder: Some(folder_id.into()),
-                to_folder: None,
-            }]
-        );
-        assert!(db_events(&update_manager_struct).is_empty());
-
-        // Wait for the move to fail.
-        update_manager_struct
-            .update_manager
-            .update(&mut app, |update_manager, ctx| {
-                ctx.await_spawned_future(update_manager.spawned_futures[0])
-            })
-            .await;
-
-        // await long enough that all the move object retries are exhausted
-        warpui::r#async::Timer::after(Duration::from_secs(10)).await;
-
-        assert_pending_online_only_change_for_object(&mut app, &sync_id.uid(), false);
-
-        // We should roll back the optimistic update and emit a corresponding event.
-        assert_folder_for_object(&app, &sync_id.uid(), Some(folder_id.into()));
-        assert_space_for_object(&app, &sync_id.uid(), Space::Personal);
-        assert_eq!(
-            cloud_events(&update_manager_struct),
-            vec![CloudModelEvent::ObjectMoved {
-                type_and_id,
-                source: UpdateSource::Local,
-                from_folder: None,
-                to_folder: Some(folder_id.into())
-            }]
-        );
-
-        // There's no database update to roll back.
-        assert!(db_events(&update_manager_struct).is_empty());
-    });
-}
-
-/// Test successfully moving a Cloud Environment (generic string object) from a user's personal
-/// space to a team drive.
-#[test]
-fn test_move_cloud_environment_personal_to_team_success() {
-    App::test(ASSETS, |mut app| async move {
-        initialize_app(&mut app);
-        let mut server_api = mock_server_api();
-
-        let server_id: ServerId = 123.into();
-        let environment_id: GenericStringObjectId = server_id.into();
-        let sync_id = SyncId::ServerId(environment_id.into());
-        let folder_id: FolderId = 456.into();
-        let team = Space::Team {
-            team_uid: ServerId::from(789),
-        };
-
-        let environment = AmbientAgentEnvironment::new(
-            "Test Env".to_string(),
-            Some("Test description".to_string()),
-            vec![],
-            "ubuntu:latest".to_string(),
-            vec![],
-        );
-
-        let mut metadata = crate::cloud_object::CloudObjectMetadata::mock();
-        metadata.folder_id = Some(folder_id.into());
-
-        let object = CloudAmbientAgentEnvironment::new(
-            sync_id,
-            CloudAmbientAgentEnvironmentModel::new(environment),
-            metadata,
-            crate::cloud_object::CloudObjectPermissions::mock_personal(),
-        );
-
-        CloudModel::handle(&app).update(&mut app, |cloud_model, _| {
-            cloud_model.add_object(sync_id, object);
-            add_folder(folder_id, Owner::mock_current_user(), cloud_model);
-        });
-
-        server_api
-            .expect_transfer_generic_string_object_owner()
-            .times(1)
-            .return_once(move |_, _| Ok(true));
-
-        assert_folder_for_object(&app, &sync_id.uid(), Some(folder_id.into()));
-        assert_space_for_object(&app, &sync_id.uid(), Space::Personal);
-
-        let update_manager_struct = create_update_manager_struct(&mut app, Arc::new(server_api));
-
-        let type_and_id = CloudObjectTypeAndId::GenericStringObject {
-            object_type: GenericStringObjectFormat::Json(JsonObjectType::CloudEnvironment),
-            id: sync_id,
-        };
-
-        update_manager_struct
-            .update_manager
-            .update(&mut app, |update_manager, ctx| {
-                update_manager.move_object_to_location(
-                    type_and_id,
-                    CloudObjectLocation::Space(team),
-                    ctx,
-                );
-            });
-
-        assert_pending_online_only_change_for_object(&mut app, &sync_id.uid(), true);
-        assert_space_for_object(&app, &sync_id.uid(), team);
-        assert_root_level_for_object(&mut app, &sync_id.uid(), true);
-
-        assert_eq!(
-            cloud_events(&update_manager_struct),
-            vec![CloudModelEvent::ObjectMoved {
-                type_and_id,
-                source: UpdateSource::Local,
-                from_folder: Some(folder_id.into()),
-                to_folder: None,
-            }]
-        );
-
-        // Wait for the move to complete.
-        update_manager_struct
-            .update_manager
-            .update(&mut app, |update_manager, ctx| {
-                ctx.await_spawned_future(update_manager.spawned_futures[0])
-            })
-            .await;
-
-        assert_pending_online_only_change_for_object(&mut app, &sync_id.uid(), false);
-        assert_space_for_object(&app, &sync_id.uid(), team);
-
-        let events = db_events(&update_manager_struct);
-        assert_eq!(events.len(), 1);
-        let ModelEvent::UpsertGenericStringObject { object } = &events[0] else {
-            panic!("Expected upsert of cloud environment, got {:?}", &events[0])
-        };
-        assert_eq!(object.id(), sync_id);
-    });
-}
-
-/// Test successfully moving a workflow with workflow enums from a user's personal space to a team drive.
-/// This test checks that when we move from personal to team space, we create a new enum in the new space
-/// and change the reference stored within the workflow to point to that enum.
-#[test]
-fn test_move_workflow_with_enums_personal_to_team_success() {
-    App::test(ASSETS, |mut app| async move {
-        initialize_app(&mut app);
-        let mut server_api = mock_server_api();
-        let team = Space::Team {
-            team_uid: ServerId::from(789),
-        };
-
-        let workflow_server_id: ServerId = 123.into();
-        let workflow_id: WorkflowId = workflow_server_id.into();
-        let workflow_sync_id = SyncId::ServerId(workflow_id.into());
-
-        let enum_server_id: ServerId = 456.into();
-        let enum_id: GenericStringObjectId = enum_server_id.into();
-        let enum_sync_id = SyncId::ServerId(enum_id.into());
-
-        let object_metadata = ServerMetadata {
-            uid: ServerId::default(),
-            revision: Revision::now(),
-            metadata_last_updated_ts: Utc::now().into(),
-            trashed_ts: None,
-            folder_id: None,
-            is_welcome_object: false,
-            creator_uid: None,
-            last_editor_uid: None,
-            current_editor_uid: None,
-        };
-
-        let (workflow, workflow_enum) = mock_server_workflow_with_enum(
-            workflow_id,
-            enum_id,
-            Owner::mock_current_user(),
-            object_metadata,
-        );
-
-        CloudModel::handle(&app).update(&mut app, |cloud_model, _| {
-            cloud_model.add_object(workflow_sync_id, CloudWorkflow::new_from_server(workflow));
-            cloud_model.add_object(
-                enum_sync_id,
-                CloudWorkflowEnum::new_from_server(workflow_enum),
-            );
-        });
-
-        server_api
-            .expect_transfer_workflow_owner()
-            .times(1)
-            .return_once(move |_, _| Ok(true));
-
-        assert_space_for_object(&app, &workflow_sync_id.uid(), Space::Personal);
-        assert_space_for_object(&app, &enum_sync_id.uid(), Space::Personal);
-
-        let update_manager_struct = create_update_manager_struct(&mut app, Arc::new(server_api));
-
-        // Move the workflow from a personal folder to the team space.
-        let type_and_id =
-            CloudObjectTypeAndId::from_id_and_type(workflow_sync_id, ObjectType::Workflow);
-        update_manager_struct
-            .update_manager
-            .update(&mut app, |update_manager, ctx| {
-                update_manager.move_object_to_location(
-                    type_and_id,
-                    CloudObjectLocation::Space(team),
-                    ctx,
-                );
-            });
-
-        // Wait for the move to complete.
-        update_manager_struct
-            .update_manager
-            .update(&mut app, |update_manager, ctx| {
-                ctx.await_spawned_future(update_manager.spawned_futures[0])
-            })
-            .await;
-
-        assert_pending_online_only_change_for_object(&mut app, &workflow_sync_id.uid(), false);
-        assert_space_for_object(&app, &workflow_sync_id.uid(), team);
-
-        // Assert cloud events: expect to move the workflow, create a new enum, and update the workflow
-        let cloud_events = cloud_events(&update_manager_struct);
-        assert_eq!(cloud_events.len(), 4);
-        assert!(matches!(
-            &cloud_events[0],
-            CloudModelEvent::ObjectMoved { .. }
-        ));
-        assert!(matches!(
-            &cloud_events[1],
-            CloudModelEvent::ObjectCreated { .. }
-        ));
-        assert!(matches!(
-            &cloud_events[2],
-            CloudModelEvent::ObjectForceExpanded { .. }
-        ));
-        assert!(matches!(
-            &cloud_events[3],
-            CloudModelEvent::ObjectUpdated { .. }
-        ));
-
-        // Assert database events: expect to see the workflow enum creation, them workflow move, then the workflow update
-        let events = db_events(&update_manager_struct);
-        assert_eq!(events.len(), 3);
-        let ModelEvent::UpsertGenericStringObject { object } = &events[0] else {
-            panic!("Expected upsert of workflow enum, got {:?}", &events[0])
-        };
-        let new_enum_id = object.id();
-        assert!(
-            matches!(&events[1], ModelEvent::UpsertWorkflow { workflow } if workflow.id == workflow_sync_id),
-            "Expected upsert of workflow, got {:?}",
-            &events[0]
-        );
-        assert!(
-            matches!(&events[2], ModelEvent::UpsertWorkflow { workflow } if workflow.id == workflow_sync_id),
-            "Expected upsert of workflow, got {:?}",
-            &events[2]
-        );
-
-        // Assert that the new enum ID is in the team space, but the old one remains in the personal space
-        assert_space_for_object(&app, &new_enum_id.uid(), team);
-        assert_space_for_object(&app, &enum_sync_id.uid(), Space::Personal);
-
-        // Assert that the workflow update references the new enum ID
-        assert!(
-            {
-                if let ModelEvent::UpsertWorkflow { workflow } = &events[2] {
-                    workflow.model().data.arguments()[0].arg_type
-                        == ArgumentType::Enum {
-                            enum_id: new_enum_id,
-                        }
-                } else {
-                    false
-                }
-            },
-            "The workflow update should reference the new enum ID"
-        );
-    });
-}
-
-#[test]
-fn test_move_workflow_with_enums_personal_to_team_failure() {
-    App::test(ASSETS, |mut app| async move {
-        initialize_app(&mut app);
-        let mut server_api = mock_server_api();
-        let team = Space::Team {
-            team_uid: ServerId::from(789),
-        };
-
-        let workflow_server_id: ServerId = 123.into();
-        let workflow_id: WorkflowId = workflow_server_id.into();
-        let workflow_sync_id = SyncId::ServerId(workflow_id.into());
-
-        let enum_server_id: ServerId = 456.into();
-        let enum_id: GenericStringObjectId = enum_server_id.into();
-        let enum_sync_id = SyncId::ServerId(enum_id.into());
-
-        let object_metadata = ServerMetadata {
-            uid: ServerId::default(),
-            revision: Revision::now(),
-            metadata_last_updated_ts: Utc::now().into(),
-            trashed_ts: None,
-            folder_id: None,
-            is_welcome_object: false,
-            creator_uid: None,
-            last_editor_uid: None,
-            current_editor_uid: None,
-        };
-
-        let (workflow, workflow_enum) = mock_server_workflow_with_enum(
-            workflow_id,
-            enum_id,
-            Owner::mock_current_user(),
-            object_metadata,
-        );
-
-        CloudModel::handle(&app).update(&mut app, |cloud_model, _| {
-            cloud_model.add_object(workflow_sync_id, CloudWorkflow::new_from_server(workflow));
-            cloud_model.add_object(
-                enum_sync_id,
-                CloudWorkflowEnum::new_from_server(workflow_enum),
-            );
-        });
-
-        server_api
-            .expect_transfer_workflow_owner()
-            .returning(move |_, _| Err(anyhow::anyhow!("move failed")));
-
-        assert_space_for_object(&app, &workflow_sync_id.uid(), Space::Personal);
-        assert_space_for_object(&app, &enum_sync_id.uid(), Space::Personal);
-
-        let update_manager_struct = create_update_manager_struct(&mut app, Arc::new(server_api));
-
-        // Move the workflow from a personal folder to the team space.
-        let type_and_id =
-            CloudObjectTypeAndId::from_id_and_type(workflow_sync_id, ObjectType::Workflow);
-        update_manager_struct
-            .update_manager
-            .update(&mut app, |update_manager, ctx| {
-                update_manager.move_object_to_location(
-                    type_and_id,
-                    CloudObjectLocation::Space(team),
-                    ctx,
-                );
-            });
-
-        // Wait for the move to fail.
-        update_manager_struct
-            .update_manager
-            .update(&mut app, |update_manager, ctx| {
-                ctx.await_spawned_future(update_manager.spawned_futures[0])
-            })
-            .await;
-
-        // await long enough that all the move object retries are exhausted
-        warpui::r#async::Timer::after(Duration::from_secs(10)).await;
-
-        // The workflow and enum should remain in the personal space
-        assert_pending_online_only_change_for_object(&mut app, &workflow_sync_id.uid(), false);
-        assert_space_for_object(&app, &workflow_sync_id.uid(), Space::Personal);
-        assert_space_for_object(&app, &enum_sync_id.uid(), Space::Personal);
-
-        // Assert cloud events: expect to move the workflow, create a new enum, and update the workflow,
-        // then update it again and move it back to its original space
-        let cloud_events = cloud_events(&update_manager_struct);
-        assert_eq!(cloud_events.len(), 6);
-        assert!(matches!(
-            &cloud_events[0],
-            CloudModelEvent::ObjectMoved { .. }
-        ));
-        assert!(matches!(
-            &cloud_events[1],
-            CloudModelEvent::ObjectCreated { .. }
-        ));
-        assert!(matches!(
-            &cloud_events[2],
-            CloudModelEvent::ObjectForceExpanded { .. }
-        ));
-        assert!(matches!(
-            &cloud_events[3],
-            CloudModelEvent::ObjectUpdated { .. }
-        ));
-        assert!(matches!(
-            &cloud_events[4],
-            CloudModelEvent::ObjectUpdated { .. }
-        ));
-        assert!(matches!(
-            &cloud_events[5],
-            CloudModelEvent::ObjectMoved { .. }
-        ));
-
-        // Assert database events
-        let events = db_events(&update_manager_struct);
-        assert_eq!(events.len(), 3);
-        assert!(
-            matches!(&events[0], ModelEvent::UpsertGenericStringObject { .. }),
-            "Expected upsert of GSO, got {:?}",
-            &events[0]
-        );
-        assert!(
-            matches!(&events[1], ModelEvent::UpsertWorkflow { workflow } if workflow.id == workflow_sync_id),
-            "Expected upsert of workflow, got {:?}",
-            &events[0]
-        );
-
-        assert!(
-            matches!(&events[2], ModelEvent::UpsertWorkflow { workflow } if workflow.id == workflow_sync_id),
-            "Expected upsert of workflow, got {:?}",
-            &events[2]
-        );
-
-        // Assert that the workflow update references the old enum ID
-        assert!(
-            {
-                if let ModelEvent::UpsertWorkflow { workflow } = &events[2] {
-                    workflow.model().data.arguments()[0].arg_type
-                        == ArgumentType::Enum {
-                            enum_id: enum_sync_id,
-                        }
-                } else {
-                    false
-                }
-            },
-            "The workflow update should reference the new enum ID"
-        );
-    });
-}
-
 /// Test moving an object from the root of a space into a folder. This covers the metadata state
 /// before, during, and after a move where the object's parent folder changes from `None` to
 /// `Some`.
@@ -6843,8 +6084,8 @@ fn test_permissions_update_grants_access() {
         let mut server_api = mock_server_api();
         let notebook_id: NotebookId = 123.into();
         let sync_id = SyncId::ServerId(notebook_id.into());
-        let owner = Owner::Team {
-            team_uid: ServerId::from(99),
+        let owner = Owner::User {
+            user_uid: UserUid::new("other_user"),
         };
 
         let guest_user_id = UserUid::new("abc123");
@@ -6989,8 +6230,8 @@ fn test_permissions_update_existing_object() {
             &update_manager_struct.update_manager,
             ObjectUpdateMessage::ObjectPermissionsChangedV2 {
                 object_uid: notebook_id.into(),
-                permissions: mock_server_permissions(Owner::Team {
-                    team_uid: ServerId::from(99),
+                permissions: mock_server_permissions(Owner::User {
+                    user_uid: UserUid::new("other_user"),
                 }),
                 user_profiles: vec![],
             },

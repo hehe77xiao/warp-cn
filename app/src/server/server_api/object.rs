@@ -1319,16 +1319,15 @@ impl ObjectClient for ServerApi {
         object_id: ServerId,
         guest: GuestIdentifier,
     ) -> Result<ServerPermissions> {
-        let (email, team_uid) = match guest {
-            GuestIdentifier::Email(email) => (Some(email), None),
-            GuestIdentifier::TeamUid(uid) => (None, Some(cynic::Id::new(uid))),
+        let email = match guest {
+            GuestIdentifier::Email(email) => email,
         };
 
         let variables = RemoveObjectGuestVariables {
             input: RemoveObjectGuestInput {
-                email,
+                email: Some(email),
                 object_uid: cynic::Id::new(object_id),
-                team_uid,
+                team_uid: None,
             },
             request_context: get_request_context(),
         };

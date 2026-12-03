@@ -94,8 +94,6 @@ pub struct Space {
 
 #[derive(cynic::Enum, Clone, Copy, Debug)]
 pub enum SpaceType {
-    #[cynic(rename = "Team")]
-    Team,
     #[cynic(rename = "User")]
     User,
 }

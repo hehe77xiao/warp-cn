@@ -8,12 +8,13 @@ use settings::manager::SettingsManager;
 use warpui::{App, ModelHandle, SingletonEntity};
 
 use super::*;
-use crate::auth::AuthStateProvider;
+use crate::auth::{AuthStateProvider, UserUid};
 use crate::cloud_object::model::view::CloudViewModel;
 use crate::cloud_object::{
-    CloudWorkflowModel, Owner, Revision, ServerMetadata, ServerPermissions, ServerWorkflow, Space,
+    CloudWorkflowModel, Owner, Revision, ServerMetadata, ServerPermissions, ServerWorkflow,
     WorkflowId,
 };
+use crate::features::FeatureFlag;
 use crate::network::NetworkStatus;
 use crate::search::data_source::Query;
 use crate::server::cloud_objects::update_manager::UpdateManager;
@@ -27,8 +28,8 @@ use crate::workspaces::data_poller_signal::DataPollerSignal;
 use crate::workspaces::user_profiles::UserProfiles;
 use crate::workspaces::workspace::Workspace;
 
-const TEAM_PROMPT_ID: i64 = 1;
-const OTHER_TEAM_PROMPT_ID: i64 = 2;
+const SHARED_PROMPT_ID: i64 = 1;
+const OTHER_SHARED_PROMPT_ID: i64 = 2;
 const PERSONAL_PROMPT_ID: i64 = 3;
 
 fn mock_server_prompt(id: WorkflowId, owner: Owner, name: &str) -> ServerWorkflow {
@@ -60,10 +61,6 @@ fn mock_server_prompt(id: WorkflowId, owner: Owner, name: &str) -> ServerWorkflo
     )
 }
 
-fn team_uid_for_test(uid: i64) -> ServerId {
-    ServerId::from(uid)
-}
-
 fn initialize_app(app: &mut App, workspaces: Vec<Workspace>) {
     app.add_singleton_model(|_| NetworkStatus::new());
     app.add_singleton_model(|_| SystemStats::new());
@@ -84,15 +81,15 @@ fn initialize_app(app: &mut App, workspaces: Vec<Workspace>) {
     app.update(AISettings::register_and_subscribe_to_events);
 }
 
-/// Seeds one prompt in each of two team spaces and one personal prompt. Every name starts
-/// with "a", so only the space filter can narrow a prefix search.
-fn seed_prompts(app: &mut App, some_team: ServerId, other_team: ServerId) {
+/// Seeds one prompt owned by each of two other users and one personal prompt. Every name
+/// starts with "a", so only the space filter can narrow a prefix search.
+fn seed_prompts(app: &mut App) {
     CloudModel::handle(app).update(app, |model, ctx| {
         model.upsert_from_server_workflow(
             mock_server_prompt(
-                TEAM_PROMPT_ID.into(),
-                Owner::Team {
-                    team_uid: some_team,
+                SHARED_PROMPT_ID.into(),
+                Owner::User {
+                    user_uid: UserUid::new("some_other_user"),
                 },
                 "align the release notes",
             ),
@@ -100,11 +97,11 @@ fn seed_prompts(app: &mut App, some_team: ServerId, other_team: ServerId) {
         );
         model.upsert_from_server_workflow(
             mock_server_prompt(
-                OTHER_TEAM_PROMPT_ID.into(),
-                Owner::Team {
-                    team_uid: other_team,
+                OTHER_SHARED_PROMPT_ID.into(),
+                Owner::User {
+                    user_uid: UserUid::new("another_other_user"),
                 },
-                "audit the other team's billing",
+                "audit the shared billing",
             ),
             ctx,
         );
@@ -144,9 +141,10 @@ fn prompt_ids_for_query(
 /// Warp Drive data source, so it applies its own space filter.
 #[test]
 fn test_prompts_menu_empty_query_only_returns_personal_prompts() {
+    let _flag = FeatureFlag::SharedWithMe.override_enabled(true);
     App::test((), |mut app| async move {
         initialize_app(&mut app, vec![]);
-        seed_prompts(&mut app, team_uid_for_test(123), team_uid_for_test(456));
+        seed_prompts(&mut app);
 
         let data_source = app.add_model(|_| PromptsMenuDataSource::new());
 
@@ -161,9 +159,10 @@ fn test_prompts_menu_empty_query_only_returns_personal_prompts() {
 /// Every seeded name starts with "a", so only the space filter can narrow the result.
 #[test]
 fn test_prompts_menu_single_character_query_only_returns_personal_prompts() {
+    let _flag = FeatureFlag::SharedWithMe.override_enabled(true);
     App::test((), |mut app| async move {
         initialize_app(&mut app, vec![]);
-        seed_prompts(&mut app, team_uid_for_test(123), team_uid_for_test(456));
+        seed_prompts(&mut app);
 
         let data_source = app.add_model(|_| PromptsMenuDataSource::new());
 
@@ -177,14 +176,15 @@ fn test_prompts_menu_single_character_query_only_returns_personal_prompts() {
 /// The normal search path delegates to the space-filtered Warp Drive data source.
 #[test]
 fn test_prompts_menu_search_query_only_returns_personal_prompts() {
+    let _flag = FeatureFlag::SharedWithMe.override_enabled(true);
     App::test((), |mut app| async move {
         initialize_app(&mut app, vec![]);
         CloudModel::handle(&app).update(&mut app, |model, ctx| {
             model.upsert_from_server_workflow(
                 mock_server_prompt(
-                    TEAM_PROMPT_ID.into(),
-                    Owner::Team {
-                        team_uid: ServerId::from(123),
+                    SHARED_PROMPT_ID.into(),
+                    Owner::User {
+                        user_uid: UserUid::new("some_other_user"),
                     },
                     "deployment runbook",
                 ),
@@ -204,28 +204,6 @@ fn test_prompts_menu_search_query_only_returns_personal_prompts() {
 
         assert_eq!(
             prompt_ids_for_query(&data_source, "deployment", &app),
-            vec![prompt_uid(PERSONAL_PROMPT_ID)]
-        );
-    })
-}
-
-/// A teamless user still sees their personal prompts.
-#[test]
-fn test_prompts_menu_teamless_user_returns_personal_prompts() {
-    App::test((), |mut app| async move {
-        initialize_app(&mut app, vec![]);
-        seed_prompts(&mut app, team_uid_for_test(123), team_uid_for_test(456));
-
-        let data_source = app.add_model(|_| PromptsMenuDataSource::new());
-
-        app.read(|app| {
-            assert_eq!(
-                UserWorkspaces::as_ref(app).spaces(app),
-                vec![Space::Personal]
-            );
-        });
-        assert_eq!(
-            prompt_ids_for_query(&data_source, "", &app),
             vec![prompt_uid(PERSONAL_PROMPT_ID)]
         );
     })

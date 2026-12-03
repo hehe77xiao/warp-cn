@@ -29,9 +29,9 @@ use super::{
     ContentEditability, LinkSharingSubjectType, ShareableObject, SharingAccessLevel, Subject,
     SubjectExt, style,
 };
+use crate::cloud_object::CloudObject;
 use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
 use crate::cloud_object::model::view::CloudViewModel;
-use crate::cloud_object::{CloudObject, Owner};
 use crate::editor::PropagateAndNoOpNavigationKeys;
 use crate::menu::{self, Menu, MenuItem, MenuItemFields};
 use crate::plan::policy;
@@ -386,10 +386,7 @@ impl SharingDialog {
                             object_type: (&object.cloud_object_type_and_id()).into(),
                             object_uid: object.sync_id().into_server(),
                             space: Some(object.space(ctx).into()),
-                            team_uid: match object.permissions().owner {
-                                Owner::Team { team_uid, .. } => Some(team_uid),
-                                Owner::User { .. } => None,
-                            },
+                            team_uid: None,
                         }),
                     }),
                     None => return,

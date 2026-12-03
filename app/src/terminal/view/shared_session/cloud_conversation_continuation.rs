@@ -356,9 +356,6 @@ pub(crate) fn conversation_access(
                 access_level = access_level.max(SharingAccessLevel::Full);
             }
         }
-        // Team membership is no longer known to the client, so a team-owned
-        // conversation grants nothing beyond the ACLs below.
-        Owner::Team { .. } => {}
     }
 
     if let Some(link_sharing) = &metadata.permissions.anyone_link_sharing {
@@ -374,7 +371,6 @@ pub(crate) fn conversation_access(
                     access_level = access_level.max(guest.access_level.into());
                 }
             }
-            ServerGuestSubject::Team { .. } => {}
             ServerGuestSubject::PendingUser { .. } => {}
         }
     }

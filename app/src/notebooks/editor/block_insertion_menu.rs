@@ -219,13 +219,9 @@ impl RichTextEditorView {
             }),
             ctx,
         );
-        let team_uid = CloudModel::as_ref(ctx)
-            .get_workflow(id)
-            .and_then(|workflow| workflow.permissions.owner.into());
         ctx.emit(EditorViewEvent::InsertedEmbeddedObject(
             EmbeddedObjectInfo::Workflow {
                 workflow_id: id.into_server().map(Into::into),
-                team_uid,
             },
         ))
     }

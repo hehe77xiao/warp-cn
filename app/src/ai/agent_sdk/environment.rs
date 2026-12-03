@@ -1209,13 +1209,9 @@ async fn validate_default_runner(
     let runners = factory.get_runners(None).await?;
     let runner = super::runner::resolve_runner(&runners, Some(uid), None)?;
     let same_owner = match (owner, runner.scope.type_) {
-        (Owner::Team { team_uid }, SpaceType::Team) => {
-            runner.scope.uid.inner() == team_uid.to_string()
-        }
         (Owner::User { user_uid }, SpaceType::User) => {
             runner.scope.uid.inner() == user_uid.to_string()
         }
-        (Owner::Team { .. }, SpaceType::User) | (Owner::User { .. }, SpaceType::Team) => false,
     };
     anyhow::ensure!(
         same_owner,

@@ -23,7 +23,6 @@ use warpui::{AppContext, SingletonEntity as _};
 use super::output::{self, TableFormat};
 use crate::auth::UserUid;
 use crate::cloud_object::Owner;
-use crate::server::ids::ServerId;
 use crate::server::server_api::managed_secrets::AppManagedSecretManager as ManagedSecretManager;
 use crate::util::time_format::format_approx_duration_from_now_utc;
 
@@ -274,9 +273,6 @@ fn create_secret_with_input(
 
             let secret_owner = match owner {
                 Owner::User { .. } => SecretOwner::CurrentUser,
-                Owner::Team { team_uid } => SecretOwner::Team {
-                    team_uid: team_uid.uid(),
-                },
             };
 
             let create_future = manager.create_secret(
@@ -324,9 +320,6 @@ fn delete_secret(ctx: &mut AppContext, args: DeleteSecretArgs) -> Result<()> {
 
             let secret_owner = match owner {
                 Owner::User { .. } => SecretOwner::CurrentUser,
-                Owner::Team { team_uid } => SecretOwner::Team {
-                    team_uid: team_uid.uid(),
-                },
             };
 
             if !force {
@@ -342,7 +335,6 @@ fn delete_secret(ctx: &mut AppContext, args: DeleteSecretArgs) -> Result<()> {
 
                 let scope = match owner {
                     Owner::User { .. } => "personal",
-                    Owner::Team { .. } => "team",
                 };
 
                 let should_delete = match Confirm::new(&format!("Delete {scope} secret '{name}'?"))
@@ -428,9 +420,6 @@ fn update_secret(ctx: &mut AppContext, args: UpdateSecretArgs) -> Result<()> {
 
             let secret_owner = match owner {
                 Owner::User { .. } => SecretOwner::CurrentUser,
-                Owner::Team { team_uid } => SecretOwner::Team {
-                    team_uid: team_uid.uid(),
-                },
             };
 
             if let Some(secret_value) = secret_value {
@@ -517,34 +506,23 @@ fn list_secrets(
                 super::report_fatal_error(err, ctx);
                 return;
             }
-            let include_user_secrets = true;
-            let include_team_secrets = false;
             ctx.spawn(manager.list_secrets(), move |_, result, ctx| match result {
                 Ok(secrets) => {
-                    let secret_infos = secrets
-                        .into_iter()
-                        .filter(|secret| match secret.owner.type_ {
-                            SpaceType::User => include_user_secrets,
-                            SpaceType::Team => include_team_secrets,
-                        })
-                        .map(|secret| {
-                            let owner = match secret.owner.type_ {
-                                SpaceType::User => Owner::User {
-                                    user_uid: UserUid::new(secret.owner.uid.inner()),
-                                },
-                                SpaceType::Team => Owner::Team {
-                                    team_uid: ServerId::from_string_lossy(secret.owner.uid.inner()),
-                                },
-                            };
+                    let secret_infos = secrets.into_iter().map(|secret| {
+                        let owner = match secret.owner.type_ {
+                            SpaceType::User => Owner::User {
+                                user_uid: UserUid::new(secret.owner.uid.inner()),
+                            },
+                        };
 
-                            SecretInfo {
-                                name: secret.name,
-                                scope: super::common::format_owner(&owner).to_string(),
-                                secret_type: secret.type_,
-                                created_at: secret.created_at.utc(),
-                                updated_at: secret.updated_at.utc(),
-                            }
-                        });
+                        SecretInfo {
+                            name: secret.name,
+                            scope: super::common::format_owner(&owner).to_string(),
+                            secret_type: secret.type_,
+                            created_at: secret.created_at.utc(),
+                            updated_at: secret.updated_at.utc(),
+                        }
+                    });
 
                     output::print_list(secret_infos, output_format);
 
@@ -978,9 +956,7 @@ fn find_secret_type(
             s.name == name
                 && match owner {
                     SecretOwner::CurrentUser => matches!(s.owner.type_, SpaceType::User),
-                    SecretOwner::Team { team_uid } => {
-                        matches!(s.owner.type_, SpaceType::Team) && s.owner.uid.inner() == team_uid
-                    }
+                    SecretOwner::Team { .. } => false,
                 }
         })
         .map(|s| s.type_)

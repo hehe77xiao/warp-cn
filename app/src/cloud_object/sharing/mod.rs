@@ -129,9 +129,6 @@ impl SubjectExt for Subject {
     }
 
     fn to_guest_identifier(&self, app: &AppContext) -> Option<GuestIdentifier> {
-        if let Some(team_uid) = self.team_uid() {
-            return Some(GuestIdentifier::TeamUid(team_uid));
-        }
         if let Some(email) = self.email(app) {
             return Some(GuestIdentifier::Email(email.to_owned()));
         }
@@ -218,7 +215,6 @@ pub trait TeamKindExt {
 impl TeamKindExt for TeamKind {
     fn display_name(&self, _app: &AppContext) -> Option<String> {
         match self {
-            TeamKind::Team { .. } => None,
             TeamKind::SharedSessionTeam { name, .. } => Some(name.clone()),
         }
     }

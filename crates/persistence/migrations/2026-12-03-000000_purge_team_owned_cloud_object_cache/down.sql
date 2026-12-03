@@ -1,0 +1,3 @@
+-- No-op: this purge removes cached rows that only the server can re-supply, and reverting the
+-- code that reads them cannot restore the deleted cache. The Drive cache refills on the next
+-- object-list refresh.

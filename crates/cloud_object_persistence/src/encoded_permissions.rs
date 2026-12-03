@@ -3,8 +3,7 @@
 use anyhow::anyhow;
 use cloud_objects::auth::UserUid;
 use cloud_objects::cloud_object::{CloudLinkSharing, CloudObjectGuest, ServerObjectContainer};
-use cloud_objects::drive::sharing::{SharingAccessLevel, Subject, TeamKind, UserKind};
-use cloud_objects::ids::ServerId;
+use cloud_objects::drive::sharing::{SharingAccessLevel, Subject, UserKind};
 use serde::{Deserialize, Serialize};
 
 /// Decode a link-sharing setting.
@@ -65,7 +64,6 @@ struct PersistedGuest {
 enum PersistedSubject {
     User { firebase_uid: String },
     PendingUser { email: Option<String> },
-    Team { team_uid: ServerId },
 }
 
 impl PersistedGuest {
@@ -93,7 +91,6 @@ impl PersistedSubject {
                 Subject::User(UserKind::Account(UserUid::new(&firebase_uid)))
             }
             PersistedSubject::PendingUser { email } => Subject::PendingUser { email },
-            PersistedSubject::Team { team_uid } => Subject::Team(TeamKind::Team { team_uid }),
         }
     }
 
@@ -113,15 +110,10 @@ impl PersistedSubject {
             Subject::PendingUser { email } => Ok(PersistedSubject::PendingUser {
                 email: email.clone(),
             }),
-            Subject::Team(team_kind) => match team_kind {
-                TeamKind::Team { team_uid } => Ok(PersistedSubject::Team {
-                    team_uid: *team_uid,
-                }),
-                TeamKind::SharedSessionTeam { .. } => {
-                    // Shared sessions are transient, so we don't persist their ACLs to SQLite.
-                    Err(anyhow!("Session-sharing teams not supported"))
-                }
-            },
+            Subject::Team(_) => {
+                // Shared sessions are transient, so we don't persist their ACLs to SQLite.
+                Err(anyhow!("Session-sharing teams not supported"))
+            }
             Subject::AnyoneWithLink(_) => {
                 // Link sharing is persisted separately in the schema.
                 Err(anyhow!("Anyone with the link not supported"))

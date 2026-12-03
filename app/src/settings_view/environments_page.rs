@@ -8,7 +8,7 @@ use warp_editor::editor::NavigationKey;
 use warp_graphql::scalars::time::ServerTimestamp;
 use warpui::elements::{
     Align, Border, ChildAnchor, Clipped, ConstrainedBox, Container, CornerRadius,
-    CrossAxisAlignment, Element, Empty, Expanded, Flex, Hoverable, MainAxisAlignment, MainAxisSize,
+    CrossAxisAlignment, Element, Expanded, Flex, Hoverable, MainAxisAlignment, MainAxisSize,
     MouseStateHandle, OffsetPositioning, ParentAnchor, ParentElement, ParentOffsetBounds, Radius,
     Shrinkable, SizeConstraintCondition, SizeConstraintSwitch, Stack, Text,
 };
@@ -945,12 +945,6 @@ struct EnvironmentCardRenderState<'a> {
     copy_feedback_times: &'a HashMap<SyncId, Instant>,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum EnvironmentListScope {
-    Personal,
-    Team,
-}
-
 impl SettingsWidget for EnvironmentsPageWidget {
     type View = EnvironmentsPageView;
 
@@ -1015,9 +1009,6 @@ impl EnvironmentsPageWidget {
         page.add_child(header);
 
         // Get environments from CloudModel.
-        //
-        // We keep the owner alongside the display data so we can partition the list into Personal
-        // vs Team scoped sections.
         let mut environments: Vec<(Owner, EnvironmentDisplayData)> =
             CloudAmbientAgentEnvironment::get_all(app)
                 .iter()
@@ -1046,13 +1037,9 @@ impl EnvironmentsPageWidget {
                 page.add_child(Self::render_no_matches_state(appearance));
             } else {
                 let mut personal_environments = Vec::new();
-                let mut team_environments = Vec::new();
 
-                for (owner, env) in environments {
-                    match owner {
-                        Owner::User { .. } => personal_environments.push(env),
-                        Owner::Team { .. } => team_environments.push(env),
-                    }
+                for (_, env) in environments {
+                    personal_environments.push(env);
                 }
 
                 let sort_by_last_edited_desc = |envs: &mut Vec<EnvironmentDisplayData>| {
@@ -1065,7 +1052,6 @@ impl EnvironmentsPageWidget {
                 };
 
                 sort_by_last_edited_desc(&mut personal_environments);
-                sort_by_last_edited_desc(&mut team_environments);
 
                 let card_render_state = EnvironmentCardRenderState {
                     copy_button_mouse_states: &view.copy_button_mouse_states,
@@ -1075,44 +1061,12 @@ impl EnvironmentsPageWidget {
                     copy_feedback_times: &view.copy_feedback_times,
                 };
 
-                if !personal_environments.is_empty() && !team_environments.is_empty() {
-                    let sections = Flex::column()
-                        .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
-                        .with_spacing(SECTION_SPACING)
-                        .with_child(Self::render_scoped_section(
-                            &personal_environments,
-                            &card_render_state,
-                            appearance,
-                            app,
-                            EnvironmentListScope::Personal,
-                        ))
-                        .with_child(Self::render_section_divider(appearance))
-                        .with_child(Self::render_scoped_section(
-                            &team_environments,
-                            &card_render_state,
-                            appearance,
-                            app,
-                            EnvironmentListScope::Team,
-                        ))
-                        .finish();
-                    page.add_child(sections);
-                } else if !personal_environments.is_empty() {
-                    page.add_child(Self::render_scoped_section(
-                        &personal_environments,
-                        &card_render_state,
-                        appearance,
-                        app,
-                        EnvironmentListScope::Personal,
-                    ));
-                } else {
-                    page.add_child(Self::render_scoped_section(
-                        &team_environments,
-                        &card_render_state,
-                        appearance,
-                        app,
-                        EnvironmentListScope::Team,
-                    ));
-                }
+                page.add_child(Self::render_scoped_section(
+                    &personal_environments,
+                    &card_render_state,
+                    appearance,
+                    app,
+                ));
             }
         }
 
@@ -1212,21 +1166,14 @@ impl EnvironmentsPageWidget {
         card_render_state: &EnvironmentCardRenderState<'_>,
         appearance: &Appearance,
         app: &AppContext,
-        list_scope: EnvironmentListScope,
     ) -> Box<dyn Element> {
         // Keep header-to-card spacing smaller than the overall page/section spacing.
         const HEADER_TO_LIST_SPACING: f32 = 8.;
 
-        let header = match list_scope {
-            EnvironmentListScope::Personal => Self::render_overline_header(
-                &warp_i18n::t!("settings-environments-section-personal"),
-                appearance,
-            ),
-            EnvironmentListScope::Team => Self::render_overline_header(
-                &warp_i18n::t!("settings-environments-section-shared-by-team-default"),
-                appearance,
-            ),
-        };
+        let header = Self::render_overline_header(
+            &warp_i18n::t!("settings-environments-section-personal"),
+            appearance,
+        );
 
         Flex::column()
             .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
@@ -1251,16 +1198,6 @@ impl EnvironmentsPageWidget {
             appearance.theme(),
             appearance.theme().surface_2(),
         ))
-        .finish()
-    }
-
-    fn render_section_divider(appearance: &Appearance) -> Box<dyn Element> {
-        let theme = appearance.theme();
-        Container::new(
-            Container::new(Empty::new().finish())
-                .with_border(Border::bottom(1.).with_border_fill(theme.outline()))
-                .finish(),
-        )
         .finish()
     }
 

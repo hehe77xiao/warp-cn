@@ -8,19 +8,15 @@ use serde::{Deserialize, Serialize};
 
 use crate::cloud_object::{CloudObjectTypeAndId, Owner};
 use crate::notebooks::{NotebookId, NotebookLocation};
-use crate::server::ids::{ServerId, SyncId};
+use crate::server::ids::SyncId;
 
 /// Where a piece of workflow content came from.
 #[derive(Copy, Clone, Debug, Deserialize, Serialize, Eq, PartialEq, Hash)]
 pub enum WorkflowSource {
-    Team {
-        team_uid: ServerId,
-    },
     PersonalCloud,
     WarpAI,
     Notebook {
         notebook_id: Option<NotebookId>,
-        team_uid: Option<ServerId>,
         location: NotebookLocation,
     },
 }
@@ -41,7 +37,6 @@ impl From<Owner> for WorkflowSource {
     fn from(owner: Owner) -> WorkflowSource {
         match owner {
             Owner::User { .. } => Self::PersonalCloud,
-            Owner::Team { team_uid } => Self::Team { team_uid },
         }
     }
 }

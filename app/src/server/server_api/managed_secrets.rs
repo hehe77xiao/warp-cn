@@ -83,10 +83,9 @@ impl ManagedSecretsClient for ServerApi {
                 type_: OwnerType::User,
                 uid: None,
             },
-            SecretOwner::Team { team_uid } => Owner {
-                type_: OwnerType::Team,
-                uid: Some(cynic::Id::new(team_uid)),
-            },
+            SecretOwner::Team { .. } => {
+                return Err(anyhow!("Team-scoped managed secrets are not supported"));
+            }
         };
 
         let variables = CreateManagedSecretVariables {
@@ -121,10 +120,9 @@ impl ManagedSecretsClient for ServerApi {
                 type_: OwnerType::User,
                 uid: None,
             },
-            SecretOwner::Team { team_uid } => Owner {
-                type_: OwnerType::Team,
-                uid: Some(cynic::Id::new(team_uid)),
-            },
+            SecretOwner::Team { .. } => {
+                return Err(anyhow!("Team-scoped managed secrets are not supported"));
+            }
         };
 
         let variables = DeleteManagedSecretVariables {
@@ -160,10 +158,9 @@ impl ManagedSecretsClient for ServerApi {
                 type_: OwnerType::User,
                 uid: None,
             },
-            SecretOwner::Team { team_uid } => Owner {
-                type_: OwnerType::Team,
-                uid: Some(cynic::Id::new(team_uid)),
-            },
+            SecretOwner::Team { .. } => {
+                return Err(anyhow!("Team-scoped managed secrets are not supported"));
+            }
         };
 
         let variables = UpdateManagedSecretVariables {

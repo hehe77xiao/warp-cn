@@ -36,7 +36,6 @@ settings-environments-empty-quick-setup-subtitle = 选择你想要使用的 GitH
 settings-environments-empty-use-agent-title = 使用智能体
 settings-environments-empty-use-agent-subtitle = 选择一个本地已配置的项目，我们将基于它帮你搭建环境
 settings-environments-section-personal = 个人
-settings-environments-section-shared-by-team-default = 由 Warp 和你的团队共享
 settings-environments-card-env-id-prefix = 环境 ID
 settings-environments-card-image-prefix = 镜像
 settings-environments-card-repos-prefix = 仓库

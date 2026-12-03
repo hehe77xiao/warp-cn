@@ -24,13 +24,6 @@ fn test_roundtrip_guests() {
                 folder_uid: 123.into(),
             }),
         },
-        CloudObjectGuest {
-            subject: Subject::Team(TeamKind::Team {
-                team_uid: ServerId::from(99),
-            }),
-            access_level: SharingAccessLevel::Edit,
-            source: None,
-        },
     ];
 
     let encoded = super::encode_guests(&guests).expect("encode should succeed");

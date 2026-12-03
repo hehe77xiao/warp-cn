@@ -522,7 +522,6 @@ impl TemplatableMCPServerManager {
     pub fn is_server_template_shared(&self, template_uuid: Uuid, app: &AppContext) -> bool {
         match self.get_space(template_uuid, app) {
             Some(Space::Personal) => false,
-            Some(Space::Team { team_uid: _ }) => true,
             Some(Space::Shared) => true,
             None => false,
         }

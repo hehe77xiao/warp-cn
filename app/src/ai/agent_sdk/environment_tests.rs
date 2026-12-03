@@ -28,10 +28,6 @@ use crate::server::sync_queue::SyncQueue;
 
 fn runner(uid: &str, owner: Owner) -> Runner {
     let scope = match owner {
-        Owner::Team { team_uid } => Space {
-            uid: cynic::Id::new(team_uid.to_string()),
-            type_: SpaceType::Team,
-        },
         Owner::User { user_uid } => Space {
             uid: cynic::Id::new(user_uid.to_string()),
             type_: SpaceType::User,
@@ -58,24 +54,13 @@ fn runner(uid: &str, owner: Owner) -> Runner {
 
 #[tokio::test]
 async fn default_runner_preflight_checks_environment_owner() {
-    let team = Owner::Team {
-        team_uid: ServerId::from(456),
-    };
-    let other_team = Owner::Team {
-        team_uid: ServerId::from(789),
-    };
     let personal = Owner::mock_current_user();
     let other_user = Owner::User {
         user_uid: UserUid::new("other-user"),
     };
-    for (environment_owner, runner_owner, accepted) in [
-        (team, team, true),
-        (personal, personal, true),
-        (team, other_team, false),
-        (team, personal, false),
-        (personal, team, false),
-        (personal, other_user, false),
-    ] {
+    for (environment_owner, runner_owner, accepted) in
+        [(personal, personal, true), (personal, other_user, false)]
+    {
         let mut factory = MockFactoryClient::new();
         factory
             .expect_get_runners()

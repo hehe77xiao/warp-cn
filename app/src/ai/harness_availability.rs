@@ -426,9 +426,6 @@ fn normalize_harness_display_names(
 
 fn secret_owner_from_space(space: &warp_graphql::object::Space) -> SecretOwner {
     match space.type_ {
-        warp_graphql::object::SpaceType::Team => SecretOwner::Team {
-            team_uid: space.uid.clone().into_inner(),
-        },
         warp_graphql::object::SpaceType::User => SecretOwner::CurrentUser,
     }
 }

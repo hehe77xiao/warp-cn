@@ -490,7 +490,6 @@ fn sort_by_to_gql(sort_by: RunnerSortByArg) -> RunnerSortBy {
 
 fn space_display(space_type: SpaceType) -> &'static str {
     match space_type {
-        SpaceType::Team => "Team",
         SpaceType::User => "Personal",
     }
 }

@@ -118,7 +118,7 @@ fn initialize_app_with_auth(
     });
 }
 
-fn initialize_window_team_test_app(app: &mut App, workspaces: Vec<Workspace>) {
+fn initialize_window_test_app(app: &mut App, workspaces: Vec<Workspace>) {
     app.add_singleton_model(PrivacySettings::mock);
     app.add_singleton_model(|ctx| {
         UserWorkspaces::mock(Arc::new(MockWorkspaceClient::new()), workspaces, ctx)
@@ -156,7 +156,7 @@ fn test_loading_all_spaces_after_switching_from_offline() {
     App::test((), |mut app| async move {
         // Sequences used for ordering requests (so first call will return something different than
         // next etc.)
-        let mut team_sequence = Sequence::new();
+        let mut metadata_sequence = Sequence::new();
 
         // Lets start by initializing the server api mock
         let mut workspace_metadata_client = MockWorkspaceMetadataClient::new();
@@ -165,7 +165,7 @@ fn test_loading_all_spaces_after_switching_from_offline() {
         workspace_metadata_client
             .expect_workspaces_metadata()
             .times(1)
-            .in_sequence(&mut team_sequence)
+            .in_sequence(&mut metadata_sequence)
             .returning(|| {
                 Ok(WorkspacesMetadataWithPricing {
                     metadata: WorkspacesMetadataResponse {
@@ -178,11 +178,11 @@ fn test_loading_all_spaces_after_switching_from_offline() {
                 })
             });
 
-        // Second call will return list of teams (one team specifically) and we also expect only 1
+        // Second call will return a workspace list and we also expect it called just once
         workspace_metadata_client
             .expect_workspaces_metadata()
             .times(1)
-            .in_sequence(&mut team_sequence)
+            .in_sequence(&mut metadata_sequence)
             .returning(move || {
                 Ok(WorkspacesMetadataWithPricing {
                     metadata: WorkspacesMetadataResponse {
@@ -203,8 +203,8 @@ fn test_loading_all_spaces_after_switching_from_offline() {
         );
 
         // We also ensure that UserWorkspaces starts with no workspaces.
-        UserWorkspaces::handle(&app).read(&app, |teams, _| {
-            assert!(teams.workspaces().is_empty());
+        UserWorkspaces::handle(&app).read(&app, |user_workspaces, _| {
+            assert!(user_workspaces.workspaces().is_empty());
         });
 
         // Spend time waiting for the initial load to finish etc.
@@ -224,8 +224,8 @@ fn test_loading_all_spaces_after_switching_from_offline() {
         warpui::r#async::Timer::after(Duration::from_secs(1)).await;
 
         // We also ensure that going back online refetched the workspace
-        UserWorkspaces::handle(&app).read(&app, |teams, _| {
-            assert_eq!(teams.workspaces().len(), 1);
+        UserWorkspaces::handle(&app).read(&app, |user_workspaces, _| {
+            assert_eq!(user_workspaces.workspaces().len(), 1);
         });
     })
 }
@@ -268,7 +268,7 @@ fn workspace_for_test() -> Workspace {
 }
 
 #[test]
-fn test_current_workspace_billing_metadata_uses_selected_teamless_workspace() {
+fn test_current_workspace_billing_metadata_uses_selected_workspace() {
     let first_workspace = workspace_for_test();
     let mut second_workspace = workspace_for_test();
     second_workspace.uid = "workspace_uid987654321".to_string().into();
@@ -276,7 +276,7 @@ fn test_current_workspace_billing_metadata_uses_selected_teamless_workspace() {
     let second_workspace_uid = second_workspace.uid;
 
     App::test((), |mut app| async move {
-        initialize_window_team_test_app(&mut app, vec![first_workspace, second_workspace]);
+        initialize_window_test_app(&mut app, vec![first_workspace, second_workspace]);
 
         UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
             user_workspaces.set_current_workspace_uid(second_workspace_uid, ctx);
@@ -318,15 +318,15 @@ fn warp_agent_cli_upgrade_link_uses_channel_aware_fallback_without_a_user() {
 }
 
 #[derive(Default)]
-struct TeamContextTestView;
+struct WindowTestView;
 
-impl Entity for TeamContextTestView {
+impl Entity for WindowTestView {
     type Event = ();
 }
 
-impl View for TeamContextTestView {
+impl View for WindowTestView {
     fn ui_name() -> &'static str {
-        "TeamContextTestView"
+        "WindowTestView"
     }
 
     fn render(&self, _: &AppContext) -> Box<dyn Element> {
@@ -334,16 +334,16 @@ impl View for TeamContextTestView {
     }
 }
 
-impl TypedActionView for TeamContextTestView {
+impl TypedActionView for WindowTestView {
     type Action = ();
 }
 
-fn create_test_window(app: &mut App) -> (WindowId, ViewHandle<TeamContextTestView>) {
-    app.add_window(WindowStyle::NotStealFocus, |_| TeamContextTestView)
+fn create_test_window(app: &mut App) -> (WindowId, ViewHandle<WindowTestView>) {
+    app.add_window(WindowStyle::NotStealFocus, |_| WindowTestView)
 }
 
 #[test]
-fn test_codebase_context_uses_workspace_setting_without_teams() {
+fn test_codebase_context_uses_workspace_setting() {
     let mut workspace = workspace_for_test();
     workspace.settings.codebase_context_settings.setting = AdminEnablementSetting::Disable;
 
@@ -365,12 +365,12 @@ fn test_codebase_context_uses_workspace_setting_without_teams() {
 }
 
 #[test]
-fn test_default_host_slug_reads_workspace_settings_for_a_teamless_user() {
+fn test_default_host_slug_reads_workspace_settings() {
     let mut workspace = workspace_for_test();
     workspace.settings.default_host_slug = Some("workspace-host".to_string());
 
     App::test((), |mut app| async move {
-        initialize_window_team_test_app(&mut app, vec![workspace]);
+        initialize_window_test_app(&mut app, vec![workspace]);
 
         let (window_id, _view) = create_test_window(&mut app);
         UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
@@ -382,7 +382,7 @@ fn test_default_host_slug_reads_workspace_settings_for_a_teamless_user() {
             assert_eq!(
                 user_workspaces.default_host_slug(),
                 Some("workspace-host"),
-                "a genuinely teamless user reads the workspace's own default host"
+                "the workspace's own default host is used"
             );
         });
     })
@@ -540,13 +540,13 @@ fn apply_workspaces_metadata(app: &mut App, metadata: WorkspacesMetadataResponse
 }
 
 #[test]
-fn test_teamless_user_falls_back_to_workspace_settings() {
+fn test_user_falls_back_to_workspace_settings() {
     App::test((), |mut app| async move {
-        initialize_window_team_test_app(&mut app, vec![]);
+        initialize_window_test_app(&mut app, vec![]);
         register_ai_usage_model(&mut app);
 
-        // A workspace admin who joined none of the workspace's teams is teamless
-        // in the client, so the workspace's own settings supply their defaults.
+        // The client has no team scope, so the workspace's own settings supply the
+        // user's defaults.
         let mut workspace = gql_workspace("workspace_uid123456789", None);
         workspace.settings.llm_settings.enabled = true;
 
@@ -559,7 +559,7 @@ fn test_teamless_user_falls_back_to_workspace_settings() {
             let user_workspaces = UserWorkspaces::as_ref(ctx);
             assert!(
                 user_workspaces.is_custom_llm_enabled(),
-                "workspace settings should supply the teamless default"
+                "workspace settings should supply the default"
             );
         });
     })
@@ -606,14 +606,14 @@ fn gql_user_with_tier(
 }
 
 #[test]
-fn test_user_level_policy_survives_placeholder_filtering_for_teamless_users() {
+fn test_user_level_policy_survives_placeholder_filtering() {
     App::test((), |mut app| async move {
-        initialize_window_team_test_app(&mut app, vec![]);
+        initialize_window_test_app(&mut app, vec![]);
         register_ai_usage_model(&mut app);
 
-        // The real conversion path: a teamless user's ONLY workspace is the
-        // placeholder, which must stay filtered out of `workspaces`, while
-        // the user-level purchase policy is captured separately.
+        // The real conversion path: the user's ONLY workspace is the placeholder,
+        // which must stay filtered out of `workspaces`, while the user-level
+        // purchase policy is captured separately.
         let response: WorkspacesMetadataResponse = workspaces_metadata_response_from_gql(gql_user(
             Some(gql_premium_purchase_policy()),
             vec![gql_workspace(PLACEHOLDER_WORKSPACE_UID, None)],
@@ -637,12 +637,12 @@ fn test_user_level_policy_survives_placeholder_filtering_for_teamless_users() {
             let user_workspaces = UserWorkspaces::as_ref(ctx);
             assert!(
                 user_workspaces.current_workspace().is_none(),
-                "teamless users keep having no workspace"
+                "the user keeps having no workspace"
             );
             let policy = user_workspaces.purchase_policy();
             assert!(
                 policy.is_some_and(|policy| policy.allows_purchases()),
-                "the user-level policy should enable purchases without a team or workspace"
+                "the user-level policy should enable purchases without a workspace"
             );
             assert_eq!(
                 policy.map_or(0, |policy| policy.effective_premium_bps()),
@@ -655,7 +655,7 @@ fn test_user_level_policy_survives_placeholder_filtering_for_teamless_users() {
 #[test]
 fn test_workspace_policy_wins_over_user_level_policy() {
     App::test((), |mut app| async move {
-        initialize_window_team_test_app(&mut app, vec![]);
+        initialize_window_test_app(&mut app, vec![]);
         register_ai_usage_model(&mut app);
 
         let standard_policy = GqlPurchaseAddOnCreditsPolicy {

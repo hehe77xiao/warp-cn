@@ -941,9 +941,9 @@ fn test_deserialize_corrupted_guests() {
     let db_permissions = ObjectPermissions {
         id: 42,
         object_metadata_id: 10,
-        subject_type: "TEAM".to_string(),
-        subject_id: Some("7".to_string()),
-        subject_uid: "team_uid12345678912345".to_string(),
+        subject_type: "USER".to_string(),
+        subject_id: Some("user_uid123456789123456".to_string()),
+        subject_uid: "user_uid123456789123456".to_string(),
         permissions_last_updated_at: Some(permissions_ts_micros),
         // This is not a valid set of encoded object guests.
         object_guests: Some(vec![1, 2, 3]),
@@ -956,8 +956,8 @@ fn test_deserialize_corrupted_guests() {
     assert_eq!(
         cloud_permissions,
         Some(CloudObjectPermissions {
-            owner: Owner::Team {
-                team_uid: crate::server::ids::ServerId::from_string_lossy("team_uid12345678912345"),
+            owner: Owner::User {
+                user_uid: UserUid::new("user_uid123456789123456"),
             },
             permissions_last_updated_ts: Some(permissions_ts),
             anyone_with_link: None,

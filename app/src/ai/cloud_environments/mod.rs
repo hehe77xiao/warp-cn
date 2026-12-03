@@ -79,8 +79,8 @@ pub fn owner_for_new_environment<T: Entity>(ctx: &ViewContext<T>) -> Option<Owne
     Some(Owner::User { user_uid: user_id })
 }
 
-/// Whether the environment belongs to the signed-in user. Team-owned environments exist only
-/// in workspace metadata, which this fork never resolves, so they are never selectable.
+/// Whether the environment is offered by the pickers. The Drive object partitions this used to
+/// exclude are team-owned environments, which this fork no longer represents.
 pub(crate) fn environment_is_personal(environment: &CloudAmbientAgentEnvironment) -> bool {
     matches!(environment.permissions().owner, Owner::User { .. })
 }

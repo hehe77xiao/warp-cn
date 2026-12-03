@@ -156,8 +156,6 @@ impl CloudModelType for CloudNotebookModel {
 pub enum NotebookLocation {
     /// A cloud notebook in the user's personal space.
     PersonalCloud,
-    /// A cloud notebook in a team space.
-    Team,
     /// A notebook backed by a local file.
     LocalFile,
     /// A notebook backed by a remote file.
@@ -169,7 +167,6 @@ impl From<Owner> for NotebookLocation {
         // TODO(ben): Account for shared objects in notebook telemetry.
         match owner {
             Owner::User { .. } => NotebookLocation::PersonalCloud,
-            Owner::Team { .. } => NotebookLocation::Team,
         }
     }
 }

@@ -36,7 +36,6 @@ settings-environments-empty-quick-setup-subtitle = Select the GitHub repositorie
 settings-environments-empty-use-agent-title = Use the agent
 settings-environments-empty-use-agent-subtitle = Choose a locally set up project and we'll help you set up an environment based on it
 settings-environments-section-personal = Personal
-settings-environments-section-shared-by-team-default = Shared by Warp and your team
 settings-environments-card-env-id-prefix = Env ID
 settings-environments-card-image-prefix = Image
 settings-environments-card-repos-prefix = Repos

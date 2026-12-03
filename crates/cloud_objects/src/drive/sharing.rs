@@ -143,28 +143,11 @@ pub enum UserKind {
     SharedSessionParticipant(SessionSharingProfileData),
 }
 
-/// A kind of team. Team permission updates are propagated differently for
-/// shared sessions, so we need to store different info in certain cases.
+/// The team of a shared session. Shared-session ACLs are propagated by the session-sharing
+/// protocol rather than by Drive permissions, so this carries the sharer's team.
 #[derive(Debug, Clone, PartialEq)]
 pub enum TeamKind {
-    Team {
-        team_uid: ServerId,
-    },
-    /// The team of the shared session sharer.
-    SharedSessionTeam {
-        team_uid: ServerId,
-        name: String,
-    },
-}
-
-impl TeamKind {
-    /// Gets the team UID.
-    pub fn team_uid(&self) -> ServerId {
-        match self {
-            TeamKind::Team { team_uid } => *team_uid,
-            TeamKind::SharedSessionTeam { team_uid, .. } => *team_uid,
-        }
-    }
+    SharedSessionTeam { team_uid: ServerId, name: String },
 }
 
 impl Subject {
@@ -172,7 +155,6 @@ impl Subject {
     pub fn from_owner(owner: Owner) -> Self {
         match owner {
             Owner::User { user_uid } => Subject::User(UserKind::Account(user_uid)),
-            Owner::Team { team_uid } => Subject::Team(TeamKind::Team { team_uid }),
         }
     }
 
@@ -199,14 +181,6 @@ impl Subject {
                 profile_data.firebase_uid.as_str() == other_uid.as_str()
             }
             _ => false,
-        }
-    }
-
-    /// Gets the team UID for this subject, if it has one.
-    pub fn team_uid(&self) -> Option<ServerId> {
-        match self {
-            Subject::Team(team_kind) => Some(team_kind.team_uid()),
-            _ => None,
         }
     }
 }

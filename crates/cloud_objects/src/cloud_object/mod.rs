@@ -21,7 +21,7 @@ use warpui_core::elements::{
 use warpui_core::ui_components::components::UiComponent;
 
 use crate::auth::UserUid;
-use crate::drive::sharing::{SharingAccessLevel, Subject, TeamKind, UserKind};
+use crate::drive::sharing::{SharingAccessLevel, Subject, UserKind};
 use crate::ids::{FolderId, ServerId, SyncId};
 
 mod creation;
@@ -321,8 +321,6 @@ impl From<DateTime<Utc>> for Revision {
 pub enum Owner {
     /// The owner of the object is a user (the object is in their personal drive).
     User { user_uid: UserUid },
-    /// The owner of the object is a team (the object is in a team drive).
-    Team { team_uid: ServerId },
 }
 
 impl Owner {
@@ -337,22 +335,13 @@ impl Owner {
     }
 }
 
-impl From<Owner> for Option<ServerId> {
-    fn from(owner: Owner) -> Option<ServerId> {
-        match owner {
-            Owner::User { .. } => None,
-            Owner::Team { team_uid, .. } => Some(team_uid),
-        }
-    }
-}
-
 /// Server representation of an object's container. This corresponds to the `Container` GraphQL
 /// type.
 ///
 /// Containers are similar to, but not quite the same as, the [`CloudObjectLocation`] type.
 /// Locations depend on object and user state - an object might currently be in the trash, or
-/// it could be in one user's [shared space](Space::Shared) but another's
-/// [team space](Space::Team). Containers, on the other hand, represent an object's canonical
+/// it could be in one user's shared space but another's personal space. Containers, on the
+/// other hand, represent an object's canonical
 /// parent - its one parent folder or drive that permissions are inherited from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ServerObjectContainer {
@@ -365,7 +354,6 @@ pub enum ServerObjectContainer {
 pub enum ServerGuestSubject {
     User { firebase_uid: String },
     PendingUser { email: Option<String> },
-    Team { team_uid: ServerId },
 }
 
 /// Server representation of a link-sharing setting.
@@ -552,7 +540,6 @@ impl CloudObjectGuest {
                 Subject::User(UserKind::Account(UserUid::new(&firebase_uid)))
             }
             ServerGuestSubject::PendingUser { email } => Subject::PendingUser { email },
-            ServerGuestSubject::Team { team_uid } => Subject::Team(TeamKind::Team { team_uid }),
         };
 
         Self {
@@ -997,11 +984,6 @@ impl TryFrom<warp_graphql::object_permissions::GuestSubject> for ServerGuestSubj
             warp_graphql::object_permissions::GuestSubject::PendingUserGuest(guest) => {
                 Ok(ServerGuestSubject::PendingUser { email: guest.email })
             }
-            warp_graphql::object_permissions::GuestSubject::TeamGuest(team_guest) => {
-                Ok(ServerGuestSubject::Team {
-                    team_uid: ServerId::from_string_lossy(team_guest.uid.inner()),
-                })
-            }
             warp_graphql::object_permissions::GuestSubject::Unknown => {
                 anyhow::bail!("Unknown GuestSubject type")
             }
@@ -1045,9 +1027,6 @@ impl TryFrom<warp_graphql::object::Space> for Owner {
 
     fn try_from(value: warp_graphql::object::Space) -> Result<Self, Self::Error> {
         let owner = match value.type_ {
-            warp_graphql::object::SpaceType::Team => Owner::Team {
-                team_uid: ServerId::from_string_lossy(value.uid.inner()),
-            },
             warp_graphql::object::SpaceType::User => Owner::User {
                 user_uid: UserUid::new(value.uid.inner()),
             },
@@ -1063,10 +1042,6 @@ impl From<Owner> for warp_graphql::object_permissions::Owner {
             Owner::User { user_uid } => GraphQLOwner {
                 type_: OwnerType::User,
                 uid: Some(cynic::Id::new(user_uid.to_string())),
-            },
-            Owner::Team { team_uid, .. } => GraphQLOwner {
-                type_: OwnerType::Team,
-                uid: Some(cynic::Id::new(team_uid)),
             },
         }
     }

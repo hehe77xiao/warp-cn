@@ -10,7 +10,6 @@ use super::{
 use crate::LaunchMode;
 use crate::ai::cloud_environments::{
     AmbientAgentEnvironment, CloudAmbientAgentEnvironment, CloudAmbientAgentEnvironmentModel,
-    environment_is_personal,
 };
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::ai::llms::{
@@ -18,8 +17,8 @@ use crate::ai::llms::{
     ModelsByFeature,
 };
 use crate::ai::mcp::TemplatableMCPServerManager;
-use crate::auth::AuthStateProvider;
 use crate::auth::auth_manager::AuthManager;
+use crate::auth::{AuthStateProvider, UserUid};
 use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::{CloudObjectMetadata, CloudObjectPermissions, Owner};
 use crate::network::NetworkStatus;
@@ -53,39 +52,20 @@ fn environment_with_owner(
 }
 
 #[test]
-fn personal_environments_are_selectable_and_team_ones_are_not() {
-    let personal_environment = environment_with_owner(
-        SyncId::ServerId(ServerId::from(1)),
-        "Personal",
-        Owner::mock_current_user(),
-    );
-    let team_environment = environment_with_owner(
-        SyncId::ServerId(ServerId::from(2)),
-        "Team",
-        Owner::Team {
-            team_uid: ServerId::from(123),
-        },
-    );
-
-    assert!(environment_is_personal(&personal_environment));
-    assert!(!environment_is_personal(&team_environment));
-}
-
-#[test]
 fn explicit_environment_id_remains_resource_authoritative() {
     App::test((), |mut app| async move {
         let cloud_model = app.add_singleton_model(CloudModel::mock);
         let server_id = ServerId::from(123);
         let sync_id = SyncId::ServerId(server_id);
-        let team_environment = environment_with_owner(
+        let other_environment = environment_with_owner(
             sync_id,
-            "Other team",
-            Owner::Team {
-                team_uid: ServerId::from(456),
+            "Other user",
+            Owner::User {
+                user_uid: UserUid::new("other-user"),
             },
         );
         cloud_model.update(&mut app, |model, ctx| {
-            model.create_object(sync_id, team_environment, ctx);
+            model.create_object(sync_id, other_environment, ctx);
         });
 
         let choice = app.update(|ctx| {
@@ -102,7 +82,7 @@ fn explicit_environment_id_remains_resource_authoritative() {
             choice.unwrap(),
             EnvironmentChoice::Environment {
                 id: server_id.to_string(),
-                name: "Other team".to_string(),
+                name: "Other user".to_string(),
             }
         );
     });

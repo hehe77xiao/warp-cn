@@ -20,8 +20,6 @@ use warp_graphql::object_permissions::AccessLevel;
 pub enum GuestIdentifier {
     /// Remove a user guest by their email address.
     Email(String),
-    /// Remove a team guest by their team UID.
-    TeamUid(ServerId),
 }
 
 /// The type of action that occurred on an object, such as an execution, selection, so on

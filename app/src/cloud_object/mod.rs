@@ -934,8 +934,6 @@ pub enum Space {
     /// The current user's personal drive.
     #[default]
     Personal,
-    /// A team that the current user belongs to.
-    Team { team_uid: ServerId },
     /// An object shared from a drive the user is not a member of.
     Shared,
 }
@@ -944,7 +942,6 @@ impl Space {
     pub fn name(&self, _app: &AppContext) -> String {
         match self {
             Space::Personal => "Personal".to_string(),
-            Space::Team { .. } => "Team".to_string(),
             Space::Shared => "Shared with me".to_string(),
         }
     }

@@ -63,7 +63,6 @@ integration_tests! {
     test_session_restoration_with_multiple_shells,
     test_restore_snapshot_with_background_output,
     test_restore_snapshot_with_notebooks,
-    test_restore_snapshot_with_workflows,
     test_restore_snapshot_with_common_shareable_metadata_ids,
     test_restore_snapshot_with_markdown_file,
     test_restore_snapshot_with_settings_page,
@@ -104,10 +103,8 @@ integration_tests! {
     #[ignore = "Flakes in CI"]
     test_add_launch_config_to_warp_config,
     #[ignore = "Flakes in CI"]
-    test_add_workflows_to_warp_config,
     #[ignore = "Flakes in CI"]
     test_add_theme_to_warp_config,
-    test_loading_project_workflows,
     test_completions_as_you_type,
     test_completions_as_you_type_one_matching_entry_tab,
     test_completions_as_you_type_execute_on_enter,
@@ -195,7 +192,6 @@ integration_tests! {
     #[ignore]
     test_ask_warp_ai_keybinding_for_selected_block,
 
-    test_create_folder_from_command_palette,
 
     test_tab_behavior_setting,
 
@@ -250,10 +246,6 @@ integration_tests! {
     test_open_in_warp_banner,
     test_close_notebook_window,
     test_backspace_inside_raw_mermaid_block_edits_text_without_removing_block,
-
-    test_open_workflow_in_pane,
-    test_create_personal_workflow_pane_from_command_palette,
-    test_create_team_workflow_pane_from_command_palette,
 
     // TODO(alokedesai): Fix this on the latest version of Bash.
     #[ignore]

@@ -27,13 +27,6 @@ fn test_roundtrip_guests() {
                 folder_uid: ServerId::from_string_lossy("1234567890123456789012"),
             }),
         },
-        CloudObjectGuest {
-            subject: Subject::Team(TeamKind::Team {
-                team_uid: ServerId::from_string_lossy("abcdefghijklmnopqrstuv"),
-            }),
-            access_level: SharingAccessLevel::Edit,
-            source: None,
-        },
     ];
 
     let encoded = encode_guests(&guests).expect("encode should succeed");

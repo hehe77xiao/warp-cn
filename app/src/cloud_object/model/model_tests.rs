@@ -339,8 +339,8 @@ fn move_object(id: ServerId, folder_id: Option<FolderId>, app: &mut App) {
 fn test_update_with_deleted_objects() {
     let workflows = mock_server_workflows(
         5,
-        Owner::Team {
-            team_uid: ServerId::from(1),
+        Owner::User {
+            user_uid: UserUid::new("other_user"),
         },
         3,
     );
@@ -659,32 +659,31 @@ fn check_cloud_notebooks(app: &mut App, number_of_notebooks: usize) {
 /// This test validates the behavior when the CloudModel has been initiated with empty values (ie.
 /// empty sqlite / local cache). We check that after initialization, we fetch the values and
 /// successfully update CloudModel.
-// TODO followup with a test equivalent for when the user is not team tester but still has teams?
 fn test_load_cloud_objects_on_initial_load_with_empty_cache() {
     let _flag = FeatureFlag::KnowledgeSidebar.override_enabled(true);
 
     let personal_workflows = mock_random_workflows(100, Owner::mock_current_user());
     let personal_workflows_len = personal_workflows.len();
-    let team_workflows = mock_random_workflows(
+    let other_user_workflows = mock_random_workflows(
         200,
-        Owner::Team {
-            team_uid: ServerId::from(1),
+        Owner::User {
+            user_uid: UserUid::new("other_user"),
         },
     );
-    let team_workflows_len = team_workflows.len();
+    let other_user_workflows_len = other_user_workflows.len();
     let personal_folders = mock_random_folders(300, Owner::mock_current_user());
     let personal_folders_len = personal_folders.len();
-    let team_folders = mock_random_folders(
+    let other_user_folders = mock_random_folders(
         400,
-        Owner::Team {
-            team_uid: ServerId::from(1),
+        Owner::User {
+            user_uid: UserUid::new("other_user"),
         },
     );
-    let team_folders_len = team_folders.len();
+    let other_user_folders_len = other_user_folders.len();
     let notebooks = mock_server_notebooks();
     let notebooks_len = notebooks.len();
-    let all_workflows = [personal_workflows, team_workflows].concat();
-    let all_folders = [personal_folders, team_folders].concat();
+    let all_workflows = [personal_workflows, other_user_workflows].concat();
+    let all_folders = [personal_folders, other_user_folders].concat();
 
     App::test((), |mut app| async move {
         // Setup the app and APIs
@@ -723,8 +722,8 @@ fn test_load_cloud_objects_on_initial_load_with_empty_cache() {
 
         // TODO: @ianhodge - update tests once cloud model APIs are added
         // Now CloudModel should include all objects that were fetched via initial load
-        check_cloud_workflows(&mut app, personal_workflows_len + team_workflows_len);
-        check_cloud_folders(&mut app, personal_folders_len + team_folders_len);
+        check_cloud_workflows(&mut app, personal_workflows_len + other_user_workflows_len);
+        check_cloud_folders(&mut app, personal_folders_len + other_user_folders_len);
         check_cloud_notebooks(&mut app, notebooks_len);
     })
 }
@@ -735,22 +734,22 @@ fn test_loading_all_cloud_objects_after_switching_from_offline() {
 
     let personal_workflows = mock_random_workflows(100, Owner::mock_current_user());
     let personal_workflows_len = personal_workflows.len();
-    let team_workflows = mock_random_workflows(
+    let other_user_workflows = mock_random_workflows(
         200,
-        Owner::Team {
-            team_uid: ServerId::from(1),
+        Owner::User {
+            user_uid: UserUid::new("other_user"),
         },
     );
-    let team_workflows_len = team_workflows.len();
+    let other_user_workflows_len = other_user_workflows.len();
     let personal_folders = mock_random_folders(300, Owner::mock_current_user());
     let personal_folders_len = personal_folders.len();
-    let team_folders = mock_random_folders(
+    let other_user_folders = mock_random_folders(
         400,
-        Owner::Team {
-            team_uid: ServerId::from(1),
+        Owner::User {
+            user_uid: UserUid::new("other_user"),
         },
     );
-    let team_folders_len = team_folders.len();
+    let other_user_folders_len = other_user_folders.len();
     let notebooks = mock_server_notebooks();
     let notebooks_len = notebooks.len();
 
@@ -792,7 +791,8 @@ fn test_loading_all_cloud_objects_after_switching_from_offline() {
                 })
             });
 
-        // Second call will return objects from the team (as a list of updated / new to user objects)
+        // Second call will return objects owned by another user (as a list of updated / new to
+        // user objects)
         // It'll also be called only once, and with personal_workflows in the input
         // We expect this call to happen _after_ the network status change (offline -> online).
         cloud_object_server_api_mock
@@ -808,8 +808,8 @@ fn test_loading_all_cloud_objects_after_switching_from_offline() {
             .returning(move |_, _| {
                 Ok(InitialLoadResponse {
                     updated_notebooks: notebooks.clone(),
-                    updated_workflows: team_workflows.clone(),
-                    updated_folders: team_folders.clone(),
+                    updated_workflows: other_user_workflows.clone(),
+                    updated_folders: other_user_folders.clone(),
                     deleted_notebooks: vec![],
                     deleted_workflows: vec![],
                     deleted_folders: vec![],
@@ -850,8 +850,8 @@ fn test_loading_all_cloud_objects_after_switching_from_offline() {
         warpui::r#async::Timer::after(Duration::from_secs(1)).await;
 
         // Now CloudModel should include all objects that were fetched via initial load
-        check_cloud_workflows(&mut app, personal_workflows_len + team_workflows_len);
-        check_cloud_folders(&mut app, personal_folders_len + team_folders_len);
+        check_cloud_workflows(&mut app, personal_workflows_len + other_user_workflows_len);
+        check_cloud_folders(&mut app, personal_folders_len + other_user_folders_len);
         check_cloud_notebooks(&mut app, notebooks_len);
     })
 }
@@ -1442,49 +1442,6 @@ fn test_unshared_personal_object() {
                 .expect("Notebook is in CloudModel")
                 .space(ctx);
             assert_eq!(space, Space::Personal);
-        });
-    });
-}
-
-#[test]
-fn test_shared_team_object() {
-    let _guard = FeatureFlag::SharedWithMe.override_enabled(true);
-    App::test((), |mut app| async move {
-        initialize_app(
-            &mut app,
-            Vec::new(),
-            Arc::new(base_mock_cloud_object_server_api()),
-        );
-
-        // The user is not on this team.
-        let team_uid = ServerId::from(456);
-
-        let shared_notebook_id = SyncId::ServerId(123.into());
-        let shared_notebook = CloudNotebook::new(
-            shared_notebook_id,
-            CloudNotebookModel {
-                title: "Shared Notebook".to_string(),
-                data: "Hello".to_string(),
-                ai_document_id: None,
-                conversation_id: None,
-            },
-            CloudObjectMetadata::new_from_server(mock_server_metadata()),
-            CloudObjectPermissions {
-                owner: Owner::Team { team_uid },
-                guests: Vec::new(),
-                permissions_last_updated_ts: None,
-                anyone_with_link: None,
-            },
-        );
-
-        CloudModel::handle(&app).update(&mut app, |cloud_model, ctx| {
-            cloud_model.add_object(shared_notebook_id, shared_notebook);
-
-            let space = cloud_model
-                .get_notebook(&shared_notebook_id)
-                .expect("Notebook is in CloudModel")
-                .space(ctx);
-            assert_eq!(space, Space::Shared);
         });
     });
 }

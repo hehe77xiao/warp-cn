@@ -28,19 +28,13 @@ pub struct Owner {
 
 #[derive(cynic::Enum, Clone, Copy, Debug)]
 pub enum OwnerType {
-    #[cynic(rename = "Team")]
-    Team,
     #[cynic(rename = "User")]
     User,
 }
 
 impl fmt::Display for OwnerType {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let owner_type = match self {
-            OwnerType::Team => "Team",
-            OwnerType::User => "Personal",
-        };
-        write!(f, "{owner_type}")
+        write!(f, "Personal")
     }
 }
 
@@ -54,16 +48,10 @@ pub struct PendingUserGuest {
     pub email: Option<String>,
 }
 
-#[derive(cynic::QueryFragment, Debug, Clone)]
-pub struct TeamGuest {
-    pub uid: cynic::Id,
-}
-
 #[derive(cynic::InlineFragments, Debug, Clone)]
 pub enum GuestSubject {
     UserGuest(UserGuest),
     PendingUserGuest(PendingUserGuest),
-    TeamGuest(TeamGuest),
     #[cynic(fallback)]
     Unknown,
 }
