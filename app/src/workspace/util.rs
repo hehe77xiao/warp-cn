@@ -4,14 +4,11 @@ use warpui::{AppContext, EntityId, SingletonEntity, ViewContext, ViewHandle, Win
 
 use super::OneTimeModalModel;
 use crate::appearance::Appearance;
-use crate::menu::{MenuItem, MenuItemFields};
 use crate::pane_group::PaneId;
-use crate::server::ids::ServerId;
 use crate::terminal::TerminalView;
-use crate::ui_components::icons::Icon;
 use crate::window_settings::WindowSettings;
+use crate::workspace::Workspace;
 use crate::workspace::tab_group::TabGroupId;
-use crate::workspace::{Workspace, WorkspaceAction};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 /// What composes a pane (i.e. the pane group and the pane itself).
@@ -104,7 +101,6 @@ pub struct WorkspaceState {
     pub is_delete_conversation_confirmation_dialog_open: bool,
     pub is_native_quit_modal_open: bool,
     pub is_suggested_rule_modal_open: bool,
-    pub is_enable_auto_reload_modal_open: bool,
     pub is_notification_mailbox_open: bool,
     pub is_agent_management_view_open: bool,
     pub is_codex_modal_open: bool,
@@ -144,7 +140,6 @@ impl WorkspaceState {
             || self.is_agent_management_popup_open
             || self.is_import_modal_open
             || self.is_suggested_rule_modal_open
-            || self.is_enable_auto_reload_modal_open
             || self.is_codex_modal_open
             || self.is_prompt_suggestions_unavailable_modal_open
             || self.is_tab_config_params_modal_open
@@ -180,7 +175,6 @@ impl WorkspaceState {
         self.is_auth_override_modal_open = false;
         self.is_require_login_modal_open = false;
         self.is_suggested_rule_modal_open = false;
-        self.is_enable_auto_reload_modal_open = false;
         self.is_codex_modal_open = false;
         self.is_prompt_suggestions_unavailable_modal_open = false;
         self.is_tab_config_params_modal_open = false;
