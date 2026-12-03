@@ -41,9 +41,8 @@ use crate::auth::AuthStateProvider;
 use crate::auth::auth_manager::{AuthManager, AuthManagerEvent};
 use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
 use crate::cloud_object::{
-    CloudObject, CloudObjectLookup as _, CloudObjectMetadataExt,
-    CloudObjectTypeAndId, CloudObjectUuidLookup as _, GenericStringObjectFormat, JsonObjectType,
-    Space,
+    CloudObject, CloudObjectLookup as _, CloudObjectMetadataExt, CloudObjectTypeAndId,
+    CloudObjectUuidLookup as _, GenericStringObjectFormat, JsonObjectType, Space,
 };
 use crate::persistence::{
     ModelEvent, database_file_path_for_current_scope, establish_ro_connection,

@@ -11,28 +11,20 @@ use warpui::{
 };
 
 use super::team_tester::{TeamTesterStatus, TeamTesterStatusEvent};
-use super::user_workspaces::{UserWorkspaces, WorkspacesMetadataResponse, WorkspacesMetadataWithPricing};
+use super::user_workspaces::{
+    UserWorkspaces, WorkspacesMetadataResponse, WorkspacesMetadataWithPricing,
+};
 use super::workspace::WorkspaceUid;
 use crate::ai::request_usage_model::AIRequestUsageModel;
 use crate::auth::AuthStateProvider;
-use crate::cloud_object::CloudObjectEventEntrypoint;
 use crate::network::{NetworkStatus, NetworkStatusEvent, NetworkStatusKind};
 use crate::persistence::ModelEvent;
 use crate::pricing::PricingInfoModel;
-use crate::server::cloud_objects::update_manager::UpdateManager;
-use crate::server::ids::ServerId;
 use crate::server::retry_strategies::{
     OUT_OF_BAND_REQUEST_RETRY_STRATEGY, PERIODIC_POLL, PERIODIC_POLL_RETRY_STRATEGY,
 };
 use crate::server::server_api::ServerApiProvider;
 use crate::server::server_api::team::TeamClient;
-
-pub enum TeamUpdateManagerEvent {
-    LeaveSuccess,
-    LeaveError,
-    RenameTeamSuccess,
-    RenameTeamError,
-}
 
 /// TeamUpdateManager is a singleton model responsible for communicating with the server and local
 /// database regarding teams' metadata.
@@ -364,7 +356,7 @@ impl TeamUpdateManager {
 }
 
 impl Entity for TeamUpdateManager {
-    type Event = TeamUpdateManagerEvent;
+    type Event = ();
 }
 
 impl SingletonEntity for TeamUpdateManager {}

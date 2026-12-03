@@ -210,8 +210,6 @@ fn create_terminal_view(
                 conversation_restoration: options.conversation_restoration,
                 ..Default::default()
             }),
-            // A headless run in this fork never belongs to a team.
-            initial_team_uid: None,
         },
         ctx,
     );

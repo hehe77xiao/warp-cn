@@ -105,7 +105,10 @@ pub fn build_next_command_prompt(
 
     if !directory_history.is_empty() {
         prompt.push_str("\n## Recent commands in the current directory (newest first)\n");
-        for command in directory_history.iter().take(MAX_DIRECTORY_HISTORY_COMMANDS) {
+        for command in directory_history
+            .iter()
+            .take(MAX_DIRECTORY_HISTORY_COMMANDS)
+        {
             prompt.push_str(&truncate_chars(command, MAX_HISTORY_COMMAND_CHARS));
             prompt.push('\n');
         }

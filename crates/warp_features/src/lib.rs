@@ -603,7 +603,6 @@ pub enum FeatureFlag {
     WindowsVideoRecording,
 
     /// Enables team API key creation in the API key management UI.
-    TeamApiKeys,
 
     /// Enables cloud conversation loading via the CLI --conversation flag.
     CloudConversations,

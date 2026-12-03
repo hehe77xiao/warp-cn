@@ -35,9 +35,7 @@ use crate::root_view::{
     open_new_with_workspace_source,
 };
 use crate::server::telemetry::{LaunchConfigUiLocation, TelemetryEvent};
-use crate::settings_view::{
-    SettingsSection, settings_widget_deeplink_target,
-};
+use crate::settings_view::{SettingsSection, settings_widget_deeplink_target};
 use crate::tab_configs::TabConfig;
 use crate::user_config::{load_launch_configs, load_tab_configs, tab_configs_dir};
 use crate::util::openable_file_type::{
@@ -1297,7 +1295,6 @@ fn open_file(window_id: Option<WindowId>, path: PathBuf, ctx: &mut AppContext) {
                 open_new_with_workspace_source(
                     NewWorkspaceSource::Session {
                         options: Box::default(),
-                        initial_team_uid: None,
                     },
                     ctx,
                 )
@@ -1392,7 +1389,6 @@ fn open_file_editor(
             open_new_with_workspace_source(
                 NewWorkspaceSource::Session {
                     options: Box::default(),
-                    initial_team_uid: None,
                 },
                 ctx,
             )

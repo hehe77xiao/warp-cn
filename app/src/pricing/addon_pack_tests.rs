@@ -24,7 +24,10 @@ fn usage_pack(usage_cents: i32, price_usd_cents: i32) -> AddonCreditsOption {
 #[test]
 fn pack_amount_is_always_the_credit_count() {
     assert_eq!(PackAmount::of(&usage_pack(1_000, 1_000)), PackAmount(1_000));
-    assert_eq!(PackAmount::of(&credits_pack(1_000, 1_000)), PackAmount(1_000));
+    assert_eq!(
+        PackAmount::of(&credits_pack(1_000, 1_000)),
+        PackAmount(1_000)
+    );
 }
 
 #[test]
@@ -83,6 +86,12 @@ fn menu_label_shows_price_after_premium_then_amount() {
         pack_menu_label(&credits_pack(1_000, 1_000), 0),
         "$10 / 1,000 credits"
     );
-    assert_eq!(pack_menu_label(&usage_pack(1_000, 1_000), 1_000), "$11 / 1,000 credits");
-    assert_eq!(pack_menu_label(&usage_pack(1_000, 1_000), 0), "$10 / 1,000 credits");
+    assert_eq!(
+        pack_menu_label(&usage_pack(1_000, 1_000), 1_000),
+        "$11 / 1,000 credits"
+    );
+    assert_eq!(
+        pack_menu_label(&usage_pack(1_000, 1_000), 0),
+        "$10 / 1,000 credits"
+    );
 }

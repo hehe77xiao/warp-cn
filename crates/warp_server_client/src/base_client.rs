@@ -27,10 +27,9 @@ pub const CLOUD_AGENT_ID_HEADER: &str = "X-Warp-Cloud-Agent-ID";
 pub const AGENT_SOURCE_HEADER: &str = "X-Oz-Api-Source";
 
 /// Header carrying the request-local team scope for an operation whose team is inferred
-/// from the current window rather than named explicitly in the request body. See
-/// `specs/multi-team-api-context/TECH.md`. The server authenticates membership and rejects
-/// a header that disagrees with the request body or an existing resource; adding this header
-/// is not itself proof of membership.
+/// from the current window rather than named explicitly in the request body. The server
+/// authenticates membership and rejects a header that disagrees with the request body or an
+/// existing resource; adding this header is not itself proof of membership.
 pub const TEAM_UID_HEADER: &str = "X-Warp-Team-Uid";
 
 /// IDs in the staging database that were created specifically for evals.

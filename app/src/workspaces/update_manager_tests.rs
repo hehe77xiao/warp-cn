@@ -1,7 +1,5 @@
 use chrono::Utc;
-use cloud_object_client::MockObjectClient;
 use cloud_object_models::Workflow;
-use itertools::Itertools;
 use warpui::{AddSingletonModel, App};
 
 use super::*;
@@ -13,7 +11,6 @@ use crate::cloud_object::{
     CloudWorkflow, CloudWorkflowModel, Owner, Revision, ServerMetadata, ServerPermissions,
     ServerWorkflow, WorkflowId,
 };
-use crate::server::cloud_objects::update_manager::InitialLoadResponse;
 use crate::server::ids::SyncId;
 use crate::server::server_api::team::MockTeamClient;
 use crate::server::server_api::workspace::{MockWorkspaceClient, WorkspaceClient};
@@ -25,7 +22,6 @@ use crate::workspaces::user_profiles::UserProfiles;
 use crate::workspaces::workspace::{PurchaseAddOnCreditsPolicy, UserTier, Workspace};
 
 fn initialize_app(
-    team_client: Arc<dyn TeamClient>,
     workspace_client: Arc<dyn WorkspaceClient>,
     workspaces: Vec<Workspace>,
     app: &mut App,
@@ -33,14 +29,7 @@ fn initialize_app(
     app.add_singleton_model(|_| NetworkStatus::new());
     app.add_singleton_model(|_| SystemStats::new());
     app.add_singleton_model(TeamTesterStatus::new);
-    app.add_singleton_model(|ctx| {
-        UserWorkspaces::mock(
-            team_client.clone(),
-            workspace_client.clone(),
-            workspaces,
-            ctx,
-        )
-    });
+    app.add_singleton_model(|ctx| UserWorkspaces::mock(workspace_client.clone(), workspaces, ctx));
     app.add_singleton_model(SyncQueue::mock);
     app.add_singleton_model(CloudModel::mock);
     app.add_singleton_model(|_| ObjectActions::new(vec![]));
@@ -84,12 +73,7 @@ fn mock_server_workflow(id: WorkflowId, owner: Owner) -> ServerWorkflow {
 fn test_workspace_metadata_piggyback_feeds_ai_credit_availability() {
     App::test((), |mut app| async move {
         let team_client = Arc::new(MockTeamClient::new());
-        initialize_app(
-            team_client.clone(),
-            Arc::new(MockWorkspaceClient::new()),
-            vec![],
-            &mut app,
-        );
+        initialize_app(Arc::new(MockWorkspaceClient::new()), vec![], &mut app);
         if app
             .models_of_type::<settings::PrivatePreferences>()
             .is_empty()
@@ -126,7 +110,7 @@ fn test_poll_path_apply_refreshes_user_tier() {
     App::test((), |mut app| async move {
         let team_client = Arc::new(MockTeamClient::new());
         let workspace_client = Arc::new(MockWorkspaceClient::new());
-        initialize_app(team_client.clone(), workspace_client, vec![], &mut app);
+        initialize_app(workspace_client, vec![], &mut app);
 
         let team_update_manager =
             app.add_singleton_model(|ctx| TeamUpdateManager::new(team_client, None, ctx));

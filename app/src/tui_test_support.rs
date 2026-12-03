@@ -259,12 +259,7 @@ pub fn register_tui_input_mode_test_settings(ctx: &mut AppContext) {
     AISettings::register_and_subscribe_to_events(ctx);
     ctx.add_singleton_model(|ctx| {
         let provider = ServerApiProvider::as_ref(ctx);
-        UserWorkspaces::mock(
-            provider.get_team_client(),
-            provider.get_workspace_client(),
-            Vec::new(),
-            ctx,
-        )
+        UserWorkspaces::mock(provider.get_workspace_client(), Vec::new(), ctx)
     });
 }
 pub fn set_tui_auth_secret_preference_for_test(
@@ -315,11 +310,8 @@ pub fn register_tui_session_view_test_singletons(app: &mut warpui::App) {
     app.add_singleton_model(|_| TuiOnboardingMarkers::new_ready_for_test(false, false));
     app.add_singleton_model(PrivacySettings::mock);
     app.add_singleton_model(|ctx| {
-        let (team_client, workspace_client) = {
-            let provider = ServerApiProvider::as_ref(ctx);
-            (provider.get_team_client(), provider.get_workspace_client())
-        };
-        UserWorkspaces::mock(team_client, workspace_client, vec![], ctx)
+        let workspace_client = ServerApiProvider::as_ref(ctx).get_workspace_client();
+        UserWorkspaces::mock(workspace_client, vec![], ctx)
     });
     app.add_singleton_model(SyncQueue::mock);
     app.add_singleton_model(CloudModel::mock);

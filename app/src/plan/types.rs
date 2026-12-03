@@ -22,9 +22,8 @@ pub enum AdminEnablementSetting {
 /// consume: `None` on a field means no admin override, so the user's execution profile
 /// decides.
 ///
-/// Both admin layers lower into this one type. The workspace layer stores it directly on
-/// [`WorkspaceSettings`]; a team's effective policy arrives as [`TeamAiAutonomySettings`]
-/// and converts via its `From` impl. The team shape's extra structure —
+/// The workspace layer stores it directly on [`WorkspaceSettings`]. The wire shape's extra
+/// structure —
 /// [`EnforceableSetting`]'s `is_enforced_by_workspace` and [`SplitListSetting`]'s
 /// per-layer entries — records which admin layer contributed a value, which is an admin-UI
 /// concern rather than part of the policy, so it does not survive the conversion.

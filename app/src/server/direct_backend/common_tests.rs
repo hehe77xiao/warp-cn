@@ -112,7 +112,8 @@ fn prediction_prompt_includes_directory_history() {
     );
 
     assert!(
-        prompt.user_prompt
+        prompt
+            .user_prompt
             .contains("Recent commands in the current directory")
     );
     assert!(prompt.user_prompt.contains("git status"));

@@ -317,7 +317,6 @@ impl RequestMetadataRecord {
     }
 }
 
-
 #[cfg(test)]
 #[path = "request_metadata_tests.rs"]
 mod tests;

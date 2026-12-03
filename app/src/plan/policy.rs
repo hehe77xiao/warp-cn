@@ -12,7 +12,6 @@
 //! widens access relative to today.
 
 use settings::Setting;
-use warp_core::features::FeatureFlag;
 use warpui::{AppContext, SingletonEntity};
 
 use crate::auth::AuthStateProvider;
@@ -91,10 +90,6 @@ pub fn are_member_byo_endpoints_allowed() -> bool {
 /// Admin-managed hosts (`AWS_Bedrock`, Gemini Enterprise) and team-provisioned keys only exist
 /// in workspace metadata, so none of them are available.
 pub fn is_managed_byok_byoe_enabled() -> bool {
-    false
-}
-
-pub fn has_team_first_party_key() -> bool {
     false
 }
 

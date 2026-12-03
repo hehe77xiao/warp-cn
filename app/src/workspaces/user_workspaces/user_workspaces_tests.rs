@@ -89,12 +89,7 @@ fn initialize_app_with_auth(
     app.add_singleton_model(SyncQueue::mock);
     app.add_singleton_model(CloudModel::mock);
     app.add_singleton_model(|ctx| {
-        UserWorkspaces::mock(
-            team_client.clone(),
-            workspace_client.clone(),
-            resources.workspaces,
-            ctx,
-        )
+        UserWorkspaces::mock(workspace_client.clone(), resources.workspaces, ctx)
     });
     app.add_singleton_model(|ctx| TeamUpdateManager::new(team_client.clone(), None, ctx));
     app.add_singleton_model(UpdateManager::mock);
@@ -124,12 +119,7 @@ fn initialize_app_with_auth(
 fn initialize_window_team_test_app(app: &mut App, workspaces: Vec<Workspace>) {
     app.add_singleton_model(PrivacySettings::mock);
     app.add_singleton_model(|ctx| {
-        UserWorkspaces::mock(
-            Arc::new(MockTeamClient::new()),
-            Arc::new(MockWorkspaceClient::new()),
-            workspaces,
-            ctx,
-        )
+        UserWorkspaces::mock(Arc::new(MockWorkspaceClient::new()), workspaces, ctx)
     });
 }
 
@@ -411,12 +401,7 @@ fn test_purchase_addon_credits_forwards_teamless_team_uid() {
             });
 
         app.add_singleton_model(|ctx| {
-            UserWorkspaces::mock(
-                Arc::new(MockTeamClient::new()),
-                Arc::new(workspace_client),
-                vec![],
-                ctx,
-            )
+            UserWorkspaces::mock(Arc::new(workspace_client), vec![], ctx)
         });
 
         UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
@@ -444,12 +429,7 @@ fn test_purchase_addon_credits_forwards_team_uid_when_present() {
             });
 
         app.add_singleton_model(|ctx| {
-            UserWorkspaces::mock(
-                Arc::new(MockTeamClient::new()),
-                Arc::new(workspace_client),
-                vec![],
-                ctx,
-            )
+            UserWorkspaces::mock(Arc::new(workspace_client), vec![], ctx)
         });
 
         UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
@@ -514,12 +494,7 @@ fn test_remove_user_from_workspace_refreshes_state_only_on_success() {
 
             app.add_singleton_model(PrivacySettings::mock);
             app.add_singleton_model(|ctx| {
-                UserWorkspaces::mock(
-                    Arc::new(MockTeamClient::new()),
-                    Arc::new(workspace_client),
-                    vec![workspace],
-                    ctx,
-                )
+                UserWorkspaces::mock(Arc::new(workspace_client), vec![workspace], ctx)
             });
 
             let user_workspaces_handle = UserWorkspaces::handle(&app);

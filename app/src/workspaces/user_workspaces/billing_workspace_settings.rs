@@ -1,9 +1,6 @@
 //! Workspace-level billing/plan accessors: reads of `workspace.billing_metadata` (tier and
-//! policy entitlements) that hold regardless of which team a window has selected. See
-//! [`crate::workspaces::user_workspaces::team_workspace_settings`] for the workspace-vs-team
-//! two-layer model and the team-scoped policies that layer on top.
+//! policy entitlements) that hold regardless of which workspace the active window uses.
 
-use warp_core::features::FeatureFlag;
 use warpui::{AppContext, SingletonEntity};
 
 use super::UserWorkspaces;
@@ -180,9 +177,6 @@ impl UserWorkspaces {
 
     /// Whether the current workspace's plan manages BYOK/BYOE centrally.
     ///
-    /// A workspace-level plan entitlement that turns on the team-scoped `team_byo` policy; see the
-    /// [`crate::workspaces::user_workspaces::team_workspace_settings`] module docs for the
-    /// two-layer model.
     pub(crate) fn is_managed_byok_byoe_enabled(&self) -> bool {
         self.current_workspace_billing_metadata()
             .is_some_and(|billing| billing.is_managed_byok_byoe_enabled())

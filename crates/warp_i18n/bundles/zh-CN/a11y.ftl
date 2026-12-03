@@ -142,8 +142,6 @@ a11y-theme-chooser-label = 主题选择器。当前主题选择器窗口暂不�
 a11y-theme-chooser-help = 按 Esc 关闭。
 
 # reward_view.rs
-a11y-reward-title = 恭喜！
-a11y-reward-help = 按 Enter 打开主题选择器，或按 Esc 关闭。
 
 # notebooks/notebook.rs + notebooks/file/mod.rs（共享 {$title} 后缀）
 a11y-notebook-suffix = {$title} 笔记本

@@ -3591,7 +3591,6 @@ impl AIConversation {
             .collect()
     }
 
-
     /// Optimistically creates a subtask for the CLISubagent task when a user query is sent while
     /// the a command is running but no subagent has been spawned yet.
     ///

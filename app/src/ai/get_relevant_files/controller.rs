@@ -213,13 +213,9 @@ impl GetRelevantFilesController {
         // remote implementation.
         self.cancel_request_for_action(&action_id, ctx);
         match target {
-            GetRelevantFilesRequestTarget::Local { directory } => self.send_local_request(
-                &directory,
-                query,
-                partial_path_segments,
-                action_id,
-                ctx,
-            ),
+            GetRelevantFilesRequestTarget::Local { directory } => {
+                self.send_local_request(&directory, query, partial_path_segments, action_id, ctx)
+            }
             GetRelevantFilesRequestTarget::Remote {
                 session_context,
                 requested_codebase_path,
@@ -305,9 +301,8 @@ impl GetRelevantFilesController {
                     let request_abort_handle = ctx
                         .spawn(
                             async move {
-                                let response = server_api
-                                    .get_relevant_files(&outline_request)
-                                    .await?;
+                                let response =
+                                    server_api.get_relevant_files(&outline_request).await?;
                                 Ok(Arc::new(
                                     response
                                         .relevant_file_paths

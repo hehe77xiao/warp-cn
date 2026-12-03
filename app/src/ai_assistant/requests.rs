@@ -166,11 +166,7 @@ impl Requests {
     }
 
     /// Starts a Warp AI request against the server with the given request prompt.
-    pub fn issue_request(
-        &mut self,
-        request: String,
-        ctx: &mut ModelContext<Self>,
-    ) {
+    pub fn issue_request(&mut self, request: String, ctx: &mut ModelContext<Self>) {
         let server_api = self.server_api.clone();
         // warp-cn fork: try the user-configured Direct LLM backend first; fall
         // back to the Warp-cloud GraphQL path if Direct mode is off or no

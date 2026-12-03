@@ -2,7 +2,6 @@ use thousands::Separable;
 use warp_graphql::billing::AddonCreditsOption;
 use warp_i18n::t;
 
-
 /// What an add-on pack buys.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PackAmount(i32);

@@ -21,7 +21,6 @@ use ::ai::grok_subscription::oauth::{
 };
 use chrono::{DateTime, Local};
 use markdown_parser::{FormattedText, FormattedTextFragment, FormattedTextLine};
-use pathfinder_geometry::vector::vec2f;
 use settings::{Setting, ToggleableSetting};
 use strum::IntoEnumIterator;
 use uuid::Uuid;
@@ -32,10 +31,9 @@ use warp_editor::editor::NavigationKey;
 use warp_errors::report_if_error;
 use warpui::r#async::Timer;
 use warpui::elements::{
-    Border, ChildAnchor, ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
-    Empty, Flex, FormattedTextElement, HighlightedHyperlink, Hoverable, HyperlinkLens,
-    HyperlinkUrl, MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning,
-    ParentAnchor, ParentElement, ParentOffsetBounds, Radius, Shrinkable, Stack, Text,
+    Border, ChildView, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Empty, Flex,
+    FormattedTextElement, HighlightedHyperlink, HyperlinkLens, HyperlinkUrl, MainAxisAlignment,
+    MainAxisSize, MouseStateHandle, ParentElement, Radius, Shrinkable, Text,
 };
 use warpui::fonts::{Properties, Weight};
 use warpui::keymap::{ContextPredicate, Keystroke};
@@ -118,7 +116,6 @@ const AI_SETTINGS_DROPDOWN_MAX_HEIGHT: f32 = 250.;
 const WISPR_FLOW_URL: &str = "https://wisprflow.ai/";
 const CUSTOM_INFERENCE_LEARN_MORE_URL: &str =
     "https://docs.warp.dev/agents/inference/custom-inference-endpoint/";
-const CUSTOM_INFERENCE_INFO_TOOLTIP_MAX_WIDTH: f32 = 320.;
 const CUSTOM_ENDPOINT_MODAL_MAX_HEIGHT_PERCENTAGE: f32 = 0.8;
 
 pub fn init_actions_from_parent_view<T: Action + Clone>(
@@ -4970,7 +4967,6 @@ pub(crate) fn grok_subscription_button_action(
 struct ProviderApiKeyEditor {
     provider: LLMProvider,
     editor: ViewHandle<EditorView>,
-    team_key_info_tooltip: MouseStateHandle,
 }
 
 struct ApiKeysWidget {
@@ -5101,11 +5097,7 @@ impl ApiKeysWidget {
                         ctx.notify();
                     }
                 });
-                ProviderApiKeyEditor {
-                    provider,
-                    editor,
-                    team_key_info_tooltip: MouseStateHandle::default(),
-                }
+                ProviderApiKeyEditor { provider, editor }
             })
             .collect::<Vec<_>>();
 
@@ -5335,80 +5327,16 @@ impl ApiKeysWidget {
             description_learn_more_index: Default::default(),
         }
     }
-    fn has_team_first_party_key(&self) -> bool {
-        policy::has_team_first_party_key()
-    }
 
     /// The section's visibility for the team this page's window is on.
     fn visibility(&self, app: &AppContext) -> CustomInferenceVisibility {
         CustomInferenceVisibility::compute(app)
     }
 
-    fn render_team_key_info_icon(
-        &self,
-        provider: &LLMProvider,
-        mouse_state: MouseStateHandle,
-        appearance: &Appearance,
-    ) -> Box<dyn Element> {
-        let provider_name = provider.display_name();
-        let tooltip_text = FormattedText::new([FormattedTextLine::Line(vec![
-            FormattedTextFragment::plain_text(format!(
-                "Your organization has provided an API key for {provider_name}. A key entered here takes precedence for {provider_name} requests."
-            )),
-        ])]);
-        let tooltip_background = appearance.theme().tooltip_background();
-        let icon_color = appearance.theme().active_ui_text_color();
-
-        Hoverable::new(mouse_state, move |state| {
-            let icon = ConstrainedBox::new(Icon::Info.to_warpui_icon(icon_color).finish())
-                .with_width(13.)
-                .with_height(13.)
-                .finish();
-            let mut stack = Stack::new().with_child(icon);
-            if state.is_hovered() {
-                let tooltip = ConstrainedBox::new(
-                    Container::new(
-                        FormattedTextElement::new(
-                            tooltip_text.clone(),
-                            10.,
-                            appearance.ui_font_family(),
-                            appearance.ui_font_family(),
-                            appearance.theme().background().into_solid(),
-                            HighlightedHyperlink::default(),
-                        )
-                        .finish(),
-                    )
-                    .with_background_color(tooltip_background)
-                    .with_vertical_padding(4.)
-                    .with_horizontal_padding(8.)
-                    .with_border(Border::all(1.).with_border_fill(appearance.theme().outline()))
-                    .with_corner_radius(CornerRadius::with_all(Radius::Pixels(4.)))
-                    .finish(),
-                )
-                .with_max_width(CUSTOM_INFERENCE_INFO_TOOLTIP_MAX_WIDTH)
-                .finish();
-                stack.add_positioned_overlay_child(
-                    tooltip,
-                    OffsetPositioning::offset_from_parent(
-                        vec2f(0., -3.),
-                        ParentOffsetBounds::WindowByPosition,
-                        ParentAnchor::TopMiddle,
-                        ChildAnchor::BottomLeft,
-                    ),
-                );
-            }
-            stack.finish()
-        })
-        .finish()
-    }
-
-    #[allow(clippy::too_many_arguments)]
     fn render_api_key_input(
         &self,
         appearance: &Appearance,
         label: String,
-        provider: LLMProvider,
-        team_key_info_tooltip: MouseStateHandle,
         editor: ViewHandle<EditorView>,
         is_enabled: bool,
         app: &AppContext,
@@ -5428,21 +5356,9 @@ impl ApiKeysWidget {
         let label = Text::new_inline(label, appearance.ui_font_family(), CONTENT_FONT_SIZE)
             .with_color(styles::header_font_color(is_enabled, app).into())
             .finish();
-        let mut label_row = Flex::row()
+        let label_row = Flex::row()
             .with_cross_axis_alignment(CrossAxisAlignment::Center)
             .with_child(label);
-        if self.has_team_first_party_key() {
-            label_row.add_child(
-                Container::new(self.render_team_key_info_icon(
-                    &provider,
-                    team_key_info_tooltip,
-                    appearance,
-                ))
-                .with_margin_left(4.)
-                .finish(),
-            );
-        }
-
         let input = appearance
             .ui_builder()
             .text_input(editor)
@@ -5477,8 +5393,6 @@ impl ApiKeysWidget {
             column.add_child(self.render_api_key_input(
                 appearance,
                 label,
-                provider_editor.provider,
-                provider_editor.team_key_info_tooltip.clone(),
                 provider_editor.editor.clone(),
                 is_enabled,
                 app,
@@ -5507,8 +5421,6 @@ impl ApiKeysWidget {
                     column.add_child(self.render_api_key_input(
                         appearance,
                         base_url_label.to_string(),
-                        provider_editor.provider,
-                        MouseStateHandle::default(),
                         base_url_editor,
                         is_enabled,
                         app,

@@ -341,14 +341,20 @@ impl ConversationUsageView {
                 appearance,
             ));
 
-            labels.push(render_label_text(&usage_label(UsageLabelKind::Total), appearance));
+            labels.push(render_label_text(
+                &usage_label(UsageLabelKind::Total),
+                appearance,
+            ));
             values.push(self.render_total_usage_value_row(
                 total_credits_value,
                 rollup.as_ref(),
                 appearance,
             ));
         } else {
-            labels.push(render_label_text(&usage_label(UsageLabelKind::Plain), appearance));
+            labels.push(render_label_text(
+                &usage_label(UsageLabelKind::Plain),
+                appearance,
+            ));
             values.push(self.render_total_usage_value_row(
                 total_credits_value,
                 rollup.as_ref(),

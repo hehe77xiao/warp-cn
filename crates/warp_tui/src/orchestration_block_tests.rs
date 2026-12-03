@@ -354,12 +354,7 @@ fn test_block(
     app.add_singleton_model(|_| ServerApiProvider::new_for_test());
     app.add_singleton_model(|ctx| {
         let provider = ServerApiProvider::as_ref(ctx);
-        UserWorkspaces::mock(
-            provider.get_team_client(),
-            provider.get_workspace_client(),
-            Vec::new(),
-            ctx,
-        )
+        UserWorkspaces::mock(provider.get_workspace_client(), Vec::new(), ctx)
     });
     let action = AIAgentAction {
         id: AIAgentActionId::from("run-agents-1".to_string()),

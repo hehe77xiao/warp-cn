@@ -21,10 +21,9 @@ use crate::cloud_object::{CloudObjectEventEntrypoint, Owner, Space};
 use crate::pricing::PricingInfoModel;
 use crate::server::experiments::{ServerExperiment, ServerExperiments, ServerExperimentsEvent};
 use crate::server::ids::ServerId;
-use crate::server::server_api::team::TeamClient;
-use crate::server::server_api::workspace::{PurchaseAddonCreditsOutcome, WorkspaceClient};
 #[cfg(test)]
-use crate::server::server_api::{team::MockTeamClient, workspace::MockWorkspaceClient};
+use crate::server::server_api::workspace::MockWorkspaceClient;
+use crate::server::server_api::workspace::{PurchaseAddonCreditsOutcome, WorkspaceClient};
 use crate::settings::{
     AISettings, AISettingsChangedEvent, CodeSettings, CodeSettingsChangedEvent, PrivacySettings,
 };
@@ -40,8 +39,6 @@ const STRIPE_SUBSCRIPTION_INTERVAL_PAGE_PREFIX: &str = "/upgrade";
 
 #[derive(Debug)]
 pub enum UserWorkspacesEvent {
-    GenerateUpgradeLink(String),
-    GenerateUpgradeLinkRejected(anyhow::Error),
     GenerateStripeBillingPortalLink(String),
     GenerateStripeBillingPortalLinkRejected(anyhow::Error),
     RemoveUserFromWorkspaceSuccess,
@@ -77,7 +74,6 @@ pub struct UserWorkspaces {
     /// The model catalog to fall back to when no current workspace exists: before login, or
     /// for a logged-in user whose only workspace is the server's placeholder, which is
     /// filtered out of `workspaces`.
-    team_client: Arc<dyn TeamClient>,
     workspace_client: Arc<dyn WorkspaceClient>,
 }
 
@@ -107,7 +103,6 @@ pub struct WorkspacesMetadataWithPricing {
 impl UserWorkspaces {
     #[cfg(any(test, all(feature = "tui", feature = "test-util")))]
     pub fn mock(
-        team_client: Arc<dyn TeamClient>,
         workspace_client: Arc<dyn WorkspaceClient>,
         cached_workspaces: Vec<Workspace>,
         _ctx: &mut ModelContext<Self>,
@@ -119,23 +114,16 @@ impl UserWorkspaces {
             current_workspace_uid: cached_workspaces.first().map(|w| w.uid).into(),
             workspaces: cached_workspaces.into(),
             user_tier: Default::default(),
-            team_client,
             workspace_client,
         }
     }
 
     #[cfg(test)]
     pub fn default_mock(ctx: &mut ModelContext<Self>) -> Self {
-        Self::mock(
-            Arc::new(MockTeamClient::new()),
-            Arc::new(MockWorkspaceClient::new()),
-            vec![],
-            ctx,
-        )
+        Self::mock(Arc::new(MockWorkspaceClient::new()), vec![], ctx)
     }
 
     pub fn new(
-        team_client: Arc<dyn TeamClient>,
         workspace_client: Arc<dyn WorkspaceClient>,
         cached_workspaces: Vec<Workspace>,
         current_workspace_uid: Option<WorkspaceUid>,
@@ -163,11 +151,10 @@ impl UserWorkspaces {
             }
         });
 
-        let mut me = Self {
+        let me = Self {
             current_workspace_uid: current_workspace_uid.into(),
             workspaces: cached_workspaces.into(),
             user_tier: Default::default(),
-            team_client,
             workspace_client,
         };
 
@@ -181,16 +168,6 @@ impl UserWorkspaces {
             STRIPE_SUBSCRIPTION_INTERVAL_PAGE_PREFIX,
             "user",
             user_id.as_str()
-        )
-    }
-
-    // TODO(isaiah): make me private in favour for upgrade_link_for_scope being the public facing api
-    pub fn upgrade_link_for_team(team_uid: ServerId) -> String {
-        format!(
-            "{}{}/{}",
-            ChannelState::server_root_url(),
-            STRIPE_SUBSCRIPTION_INTERVAL_PAGE_PREFIX,
-            team_uid
         )
     }
 
@@ -458,28 +435,6 @@ impl UserWorkspaces {
         );
     }
 
-    pub fn on_generate_upgrade_link(
-        &mut self,
-        result: Result<String>,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        match result {
-            Err(err) => ctx.emit(UserWorkspacesEvent::GenerateUpgradeLinkRejected(err)),
-            Ok(upgrade_link) => {
-                ctx.emit(UserWorkspacesEvent::GenerateUpgradeLink(upgrade_link));
-            }
-        };
-        ctx.notify();
-    }
-
-    pub fn generate_upgrade_link(&mut self, team_uid: ServerId, ctx: &mut ModelContext<Self>) {
-        Self::on_generate_upgrade_link(
-            self,
-            Ok(UserWorkspaces::upgrade_link_for_team(team_uid)),
-            ctx,
-        );
-    }
-
     pub fn on_generate_stripe_billing_portal_link(
         &mut self,
         result: Result<String>,
@@ -693,24 +648,6 @@ impl UserWorkspaces {
                     .clone()
             })
             .unwrap_or_default()
-    }
-
-    /// Whether invite links are enabled for the current workspace. This is a
-    /// workspace-level setting; the teams-settings page reads it from here rather
-    /// than from the `Team` struct.
-    pub fn is_invite_link_enabled(&self) -> bool {
-        self.current_workspace()
-            .map(|workspace| workspace.settings.is_invite_link_enabled)
-            .unwrap_or(false)
-    }
-
-    /// Whether the current workspace's team is discoverable. This is a
-    /// workspace-level setting; the teams-settings page reads it from here rather
-    /// than from the `Team` struct.
-    pub fn is_discoverable(&self) -> bool {
-        self.current_workspace()
-            .map(|workspace| workspace.settings.is_discoverable)
-            .unwrap_or(false)
     }
 
     /// Whether codebase context is enabled: the workspace's own policy, which for a user

@@ -5,24 +5,22 @@ use cloud_object_client::MockObjectClient;
 use cloud_object_models::Workflow;
 use settings::manager::SettingsManager;
 use warp_graphql::object_permissions::AccessLevel;
-use warpui::{App, SingletonEntity, WindowId};
+use warpui::{App, SingletonEntity};
 
 use super::*;
 use crate::auth::{AuthStateProvider, UserUid};
-use crate::cloud_object::model::persistence::{CloudModel, UpdateSource};
+use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::model::view::CloudViewModel;
 use crate::cloud_object::{
     CloudWorkflowModel, Owner, Revision, ServerGuestSubject, ServerMetadata, ServerObjectGuest,
     ServerPermissions, ServerWorkflow, WorkflowId,
 };
-use crate::features::FeatureFlag;
 use crate::network::NetworkStatus;
 use crate::search::data_source::Query;
 use crate::server::cloud_objects::update_manager::UpdateManager;
 use crate::server::ids::SyncId::{self};
 use crate::server::ids::{ObjectUid, ServerId};
 use crate::server::server_api::ServerApiProvider;
-use crate::server::server_api::team::MockTeamClient;
 use crate::server::server_api::workspace::MockWorkspaceClient;
 use crate::server::sync_queue::SyncQueue;
 use crate::settings::{AISettings, PrivacySettings};
@@ -78,15 +76,9 @@ fn initialize_app(app: &mut App, workspaces: Vec<Workspace>) {
     // Add the necessary singleton models to the App
     app.add_singleton_model(|_| NetworkStatus::new());
     app.add_singleton_model(|_| SystemStats::new());
-    let mock_team_client = Arc::new(MockTeamClient::new());
     let mock_workspace_client = Arc::new(MockWorkspaceClient::new());
     app.add_singleton_model(|ctx| {
-        UserWorkspaces::mock(
-            mock_team_client.clone(),
-            mock_workspace_client.clone(),
-            workspaces,
-            ctx,
-        )
+        UserWorkspaces::mock(mock_workspace_client.clone(), workspaces, ctx)
     });
     app.add_singleton_model(TeamTesterStatus::new);
     // `update_workspaces` pushes enterprise settings into PrivacySettings.

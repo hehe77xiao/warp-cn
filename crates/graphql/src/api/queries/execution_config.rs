@@ -56,7 +56,6 @@ pub struct ExecutionConfiguration {
     pub execution_id: cynic::Id,
     pub conversation_id: Option<cynic::Id>,
     pub parent_run_id: Option<cynic::Id>,
-    pub team_id: Option<cynic::Id>,
     pub harness: AgentHarness,
     pub model_id: Option<String>,
     pub reasoning_level: Option<String>,

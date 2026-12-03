@@ -142,8 +142,6 @@ a11y-theme-chooser-label = Theme chooser. Unfortunately, theme chooser window is
 a11y-theme-chooser-help = Press escape to close.
 
 # reward_view.rs
-a11y-reward-title = Congrats!
-a11y-reward-help = Press enter to open the theme chooser or escape to dismiss.
 
 # notebooks/notebook.rs + notebooks/file/mod.rs (shared {$title} suffix)
 a11y-notebook-suffix = {$title} notebook

@@ -554,8 +554,9 @@ fn advertised_tools_drops_mcp_when_no_servers() {
 
 #[test]
 fn advertised_tools_includes_mcp_when_servers_present() {
-    use super::tool_schema;
     use warp_multi_agent_api as api;
+
+    use super::tool_schema;
     let ctx = api::request::McpContext {
         servers: vec![api::request::mcp_context::McpServer {
             name: "x".into(),
