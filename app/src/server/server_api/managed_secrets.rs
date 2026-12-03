@@ -49,17 +49,12 @@ pub(crate) struct IdentityTokenUserFacingError(pub String);
 #[cfg_attr(not(target_family = "wasm"), async_trait)]
 #[cfg_attr(target_family = "wasm", async_trait(?Send))]
 impl ManagedSecretsClient for ServerApi {
-
-    async fn get_managed_secret_configs(
-        &self,
-    ) -> Result<ManagedSecretConfigs> {
+    async fn get_managed_secret_configs(&self) -> Result<ManagedSecretConfigs> {
         let variables = GetManagedSecretConfigVariables {
             request_context: get_request_context(),
         };
         let operation = GetManagedSecretConfig::build(variables);
-        let response = self
-            .send_graphql_request(operation, None)
-            .await?;
+        let response = self.send_graphql_request(operation, None).await?;
 
         match response.user {
             UserResult::UserOutput(output) => {
@@ -120,9 +115,7 @@ impl ManagedSecretsClient for ServerApi {
             request_context: get_request_context(),
         };
         let operation = CreateManagedSecret::build(variables);
-        let response = self
-            .send_graphql_request(operation, None)
-            .await?;
+        let response = self.send_graphql_request(operation, None).await?;
 
         match response.create_managed_secret {
             CreateManagedSecretResult::CreateManagedSecretOutput(output) => {
@@ -137,11 +130,7 @@ impl ManagedSecretsClient for ServerApi {
         }
     }
 
-    async fn delete_managed_secret(
-        &self,
-        owner: SecretOwner,
-        name: String,
-    ) -> Result<()> {
+    async fn delete_managed_secret(&self, owner: SecretOwner, name: String) -> Result<()> {
         let graphql_owner = match owner {
             SecretOwner::CurrentUser => Owner {
                 type_: OwnerType::User,
@@ -161,9 +150,7 @@ impl ManagedSecretsClient for ServerApi {
             request_context: get_request_context(),
         };
         let operation = DeleteManagedSecret::build(variables);
-        let response = self
-            .send_graphql_request(operation, None)
-            .await?;
+        let response = self.send_graphql_request(operation, None).await?;
 
         match response.delete_managed_secret {
             DeleteManagedSecretResult::DeleteManagedSecretOutput(_) => Ok(()),
@@ -204,9 +191,7 @@ impl ManagedSecretsClient for ServerApi {
             request_context: get_request_context(),
         };
         let operation = UpdateManagedSecret::build(variables);
-        let response = self
-            .send_graphql_request(operation, None)
-            .await?;
+        let response = self.send_graphql_request(operation, None).await?;
 
         match response.update_managed_secret {
             UpdateManagedSecretResult::UpdateManagedSecretOutput(output) => {
@@ -237,9 +222,7 @@ impl ManagedSecretsClient for ServerApi {
             request_context: get_request_context(),
         };
         let operation = ListHarnessAuthSecrets::build(variables);
-        let response = self
-            .send_graphql_request(operation, None)
-            .await?;
+        let response = self.send_graphql_request(operation, None).await?;
 
         match response.harness_auth_secrets {
             warp_graphql::queries::list_harness_auth_secrets::HarnessAuthSecretsResult::HarnessAuthSecretsOutput(output) => {
@@ -254,9 +237,7 @@ impl ManagedSecretsClient for ServerApi {
         }
     }
 
-    async fn list_secrets(
-        &self,
-    ) -> Result<Vec<ManagedSecret>> {
+    async fn list_secrets(&self) -> Result<Vec<ManagedSecret>> {
         let variables = ListManagedSecretsVariables {
             // Pagination over managed secrets is not yet supported.
             input: ManagedSecretsInput { cursor: None },

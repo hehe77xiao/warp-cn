@@ -36,7 +36,6 @@ pub mod remove_object_guest;
 pub mod remove_object_link_permissions;
 pub mod remove_user_from_workspace;
 pub mod request_bonus;
-pub mod send_referral_invite_emails;
 pub mod set_object_link_permissions;
 pub mod set_user_is_onboarded;
 pub mod share_block;

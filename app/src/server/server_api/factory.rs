@@ -32,18 +32,12 @@ pub struct UpsertedRunner {
 #[cfg_attr(target_family = "wasm", async_trait(?Send))]
 pub trait FactoryClient: 'static + Send + Sync {
     /// Fetch all runners visible to the caller, optionally sorted.
-    async fn get_runners(
-        &self,
-        sort_by: Option<RunnerSortBy>,
-    ) -> Result<Vec<Runner>>;
+    async fn get_runners(&self, sort_by: Option<RunnerSortBy>) -> Result<Vec<Runner>>;
 
     /// Create or update a runner. `input.uid` is `None` for a create and
     /// `Some(_)` for an update; this single method backs both CLI commands.
     #[cfg_attr(target_family = "wasm", allow(dead_code))]
-    async fn upsert_runner(
-        &self,
-        input: UpsertRunnerInput,
-    ) -> Result<UpsertedRunner>;
+    async fn upsert_runner(&self, input: UpsertRunnerInput) -> Result<UpsertedRunner>;
 
     /// Delete a runner by UID, returning the deleted UID on success.
     #[cfg_attr(target_family = "wasm", allow(dead_code))]
@@ -53,10 +47,7 @@ pub trait FactoryClient: 'static + Send + Sync {
 #[cfg_attr(not(target_family = "wasm"), async_trait)]
 #[cfg_attr(target_family = "wasm", async_trait(?Send))]
 impl FactoryClient for ServerApi {
-    async fn get_runners(
-        &self,
-        sort_by: Option<RunnerSortBy>,
-    ) -> Result<Vec<Runner>> {
+    async fn get_runners(&self, sort_by: Option<RunnerSortBy>) -> Result<Vec<Runner>> {
         let operation = GetRunners::build(GetRunnersVariables {
             request_context: get_request_context(),
             sort_by,
@@ -69,10 +60,7 @@ impl FactoryClient for ServerApi {
         }
     }
 
-    async fn upsert_runner(
-        &self,
-        input: UpsertRunnerInput,
-    ) -> Result<UpsertedRunner> {
+    async fn upsert_runner(&self, input: UpsertRunnerInput) -> Result<UpsertedRunner> {
         let operation = UpsertRunner::build(UpsertRunnerVariables {
             input,
             request_context: get_request_context(),

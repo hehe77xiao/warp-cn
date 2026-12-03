@@ -180,7 +180,6 @@ pub enum UpdateEnvironmentFormAction {
     Escape,
     FocusSetupCommandsInput,
 
-
     AddRepo,
     RemoveRepo(usize),
     ToggleReposDropdown,
@@ -1647,10 +1646,7 @@ impl UpdateEnvironmentForm {
         // Not supported on WASM
     }
 
-    fn render_submit_actions(
-        &self,
-        button_handle: &ViewHandle<ActionButton>,
-    ) -> Box<dyn Element> {
+    fn render_submit_actions(&self, button_handle: &ViewHandle<ActionButton>) -> Box<dyn Element> {
         let mut row = Flex::row()
             .with_main_axis_size(MainAxisSize::Min)
             .with_cross_axis_alignment(CrossAxisAlignment::Center)
@@ -3522,8 +3518,7 @@ impl View for UpdateEnvironmentForm {
             if self.show_footer_cancel_button {
                 footer_actions.add_child(ChildView::new(&self.cancel_button).finish());
             }
-            footer_actions.add_child(self.render_submit_actions(&self.submit_button,
-            ));
+            footer_actions.add_child(self.render_submit_actions(&self.submit_button));
             footer_row.add_child(footer_actions.finish());
 
             page.add_child(footer_row.finish());

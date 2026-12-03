@@ -371,7 +371,6 @@ binding-workspace-open-settings-account = Open Settings: Account
 binding-workspace-open-settings-features = Open Settings: Features
 binding-workspace-open-settings-file = Open settings file
 # Overflow menu
-binding-workspace-invite-people = Invite People...
 binding-workspace-link-to-slack = Join our Slack community (opens external link)
 binding-workspace-link-to-user-docs = View user docs (opens external link)
 binding-workspace-view-warp-logs = View Warp logs

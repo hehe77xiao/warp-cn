@@ -1486,13 +1486,9 @@ pub trait AIClient: 'static + Send + Sync {
         repo: Option<String>,
     ) -> anyhow::Result<Vec<AgentSkillItem>, anyhow::Error>;
 
-    async fn list_agents(
-        &self,
-    ) -> anyhow::Result<Vec<AgentResponse>, anyhow::Error>;
+    async fn list_agents(&self) -> anyhow::Result<Vec<AgentResponse>, anyhow::Error>;
 
-    async fn list_agents_raw(
-        &self,
-    ) -> anyhow::Result<serde_json::Value, anyhow::Error>;
+    async fn list_agents_raw(&self) -> anyhow::Result<serde_json::Value, anyhow::Error>;
 
     async fn get_agent(&self, uid: &str) -> anyhow::Result<AgentResponse, anyhow::Error>;
 
@@ -1522,9 +1518,7 @@ pub trait AIClient: 'static + Send + Sync {
 
     async fn delete_agent(&self, uid: &str) -> anyhow::Result<(), anyhow::Error>;
 
-    async fn list_memory_stores(
-        &self,
-    ) -> anyhow::Result<Vec<MemoryStoreItem>, anyhow::Error>;
+    async fn list_memory_stores(&self) -> anyhow::Result<Vec<MemoryStoreItem>, anyhow::Error>;
 
     async fn list_memory_store_memories(
         &self,
@@ -2518,9 +2512,7 @@ impl AIClient for ServerApi {
         };
 
         let operation = CreateAgentTask::build(variables);
-        let response = self
-            .send_graphql_request(operation, None)
-            .await?;
+        let response = self.send_graphql_request(operation, None).await?;
 
         match response.create_agent_task {
             CreateAgentTaskResult::CreateAgentTaskOutput(output) => output
@@ -2582,9 +2574,7 @@ impl AIClient for ServerApi {
         &self,
         request: SpawnAgentRequest,
     ) -> anyhow::Result<SpawnAgentResponse, anyhow::Error> {
-        let response: SpawnAgentResponse = self
-            .post_public_api("agent/run", &request)
-            .await?;
+        let response: SpawnAgentResponse = self.post_public_api("agent/run", &request).await?;
         Ok(response)
     }
 
@@ -2635,9 +2625,7 @@ impl AIClient for ServerApi {
         filter: TaskListFilter,
     ) -> anyhow::Result<Vec<AmbientAgentTask>, anyhow::Error> {
         let url = build_list_agent_runs_url(limit, &filter);
-        let response: ListRunsResponse = self
-            .base_client.get_public_api(&url)
-            .await?;
+        let response: ListRunsResponse = self.base_client.get_public_api(&url).await?;
         Ok(response.runs)
     }
 
@@ -2647,9 +2635,7 @@ impl AIClient for ServerApi {
         filter: TaskListFilter,
     ) -> anyhow::Result<serde_json::Value, anyhow::Error> {
         let url = build_list_agent_runs_url(limit, &filter);
-        let response: serde_json::Value = self
-            .base_client.get_public_api(&url)
-            .await?;
+        let response: serde_json::Value = self.base_client.get_public_api(&url).await?;
         Ok(response)
     }
 
@@ -2887,12 +2873,8 @@ impl AIClient for ServerApi {
         let response: ListSkillsResponse = self.get_public_api(&path).await?;
         Ok(response.agents)
     }
-    async fn list_memory_stores(
-        &self,
-    ) -> anyhow::Result<Vec<MemoryStoreItem>, anyhow::Error> {
-        let response: ListMemoryStoresResponse = self
-            .get_public_api("memory_stores")
-            .await?;
+    async fn list_memory_stores(&self) -> anyhow::Result<Vec<MemoryStoreItem>, anyhow::Error> {
+        let response: ListMemoryStoresResponse = self.get_public_api("memory_stores").await?;
         Ok(response.memory_stores)
     }
 
@@ -2993,19 +2975,12 @@ impl AIClient for ServerApi {
         Ok(response.versions)
     }
 
-    async fn list_agents(
-        &self,
-    ) -> anyhow::Result<Vec<AgentResponse>, anyhow::Error> {
-        let response: ListAgentsResponse = self
-            .get_public_api("agent/identities")
-            .await?;
+    async fn list_agents(&self) -> anyhow::Result<Vec<AgentResponse>, anyhow::Error> {
+        let response: ListAgentsResponse = self.get_public_api("agent/identities").await?;
         Ok(response.agents)
     }
-    async fn list_agents_raw(
-        &self,
-    ) -> anyhow::Result<serde_json::Value, anyhow::Error> {
-        self.get_public_api("agent/identities")
-            .await
+    async fn list_agents_raw(&self) -> anyhow::Result<serde_json::Value, anyhow::Error> {
+        self.get_public_api("agent/identities").await
     }
 
     async fn get_agent(&self, uid: &str) -> anyhow::Result<AgentResponse, anyhow::Error> {
@@ -3020,16 +2995,14 @@ impl AIClient for ServerApi {
         &self,
         request: CreateAgentRequest,
     ) -> anyhow::Result<AgentResponse, anyhow::Error> {
-        self.post_public_api("agent/identities", &request)
-            .await
+        self.post_public_api("agent/identities", &request).await
     }
 
     async fn create_agent_raw(
         &self,
         request: CreateAgentRequest,
     ) -> anyhow::Result<serde_json::Value, anyhow::Error> {
-        self.post_public_api("agent/identities", &request)
-            .await
+        self.post_public_api("agent/identities", &request).await
     }
 
     async fn update_agent(

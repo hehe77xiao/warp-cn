@@ -9,7 +9,6 @@ settings-section-features = Features
 settings-section-keybindings = Keyboard shortcuts
 settings-section-warpify = Warpify
 settings-section-scripting = Scripting
-settings-section-referrals = Referrals
 settings-section-shared-blocks = Shared blocks
 settings-section-mcp-servers = MCP Servers
 settings-section-privacy = Privacy

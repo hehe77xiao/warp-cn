@@ -2,7 +2,6 @@
 # Keys MUST start with `settings-account-`.
 
 settings-account-title = 账户
-settings-account-referral-cta = 与朋友和同事分享 Warp，赚取奖励
 settings-account-log-out = 退出登录
 settings-account-settings-sync = 设置同步
 settings-account-sign-up = 注册
@@ -11,7 +10,6 @@ settings-account-compare-plans = 比较方案
 settings-account-contact-support = 联系支持
 settings-account-upgrade-turbo = 升级到 Turbo 方案
 settings-account-upgrade-lightspeed = 升级到 Lightspeed 方案
-settings-account-refer-friend = 邀请好友
 settings-account-up-to-date = 已是最新
 settings-account-check-for-updates = 检查更新
 settings-account-update-available = 有可用更新

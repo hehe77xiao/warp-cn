@@ -50,7 +50,6 @@ const clientMutations = [
   'renameTeam',
   'resetInviteLinks',
   'sendOnboardingSurveyResponses',
-  'sendReferralInviteEmails',
   'setObjectLinkPermissions',
   'sendTeamInviteEmail',
   'setIsInviteLinkEnabled',

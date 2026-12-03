@@ -371,7 +371,6 @@ binding-workspace-open-settings-account = 打开设置：账户
 binding-workspace-open-settings-features = 打开设置：功能
 binding-workspace-open-settings-file = 打开设置文件
 # 溢出菜单
-binding-workspace-invite-people = 邀请他人...
 binding-workspace-link-to-slack = 加入我们的 Slack 社区（打开外部链接）
 binding-workspace-link-to-user-docs = 查看用户文档（打开外部链接）
 binding-workspace-view-warp-logs = 查看 Warp 日志

@@ -9,7 +9,6 @@ settings-section-features = 功能
 settings-section-keybindings = 键盘快捷键
 settings-section-warpify = Warpify
 settings-section-scripting = 脚本
-settings-section-referrals = 邀请有礼
 settings-section-shared-blocks = 共享区块
 settings-section-mcp-servers = MCP 服务器
 settings-section-privacy = 隐私

@@ -409,9 +409,7 @@ fn list_agents_omits_team_header_for_personal_scope() {
     };
     let server_api = ServerApi::new_for_test();
 
-    let agents =
-        block_on(server_api.list_agents())
-            .unwrap();
+    let agents = block_on(server_api.list_agents()).unwrap();
 
     assert!(agents.is_empty());
 }

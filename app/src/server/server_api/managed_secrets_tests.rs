@@ -38,13 +38,11 @@ fn identity_token_user_facing_error_is_distinct_from_transport_errors() {
         )
         .create();
     drop(server);
-    let error = block_on(server_api.issue_task_identity_token(
-        IdentityTokenOptions {
-            audience: "sts.amazonaws.com".to_string(),
-            requested_duration: Duration::from_secs(3600),
-            subject_template: vec1!["scoped_principal".to_string()],
-        },
-    ))
+    let error = block_on(server_api.issue_task_identity_token(IdentityTokenOptions {
+        audience: "sts.amazonaws.com".to_string(),
+        requested_duration: Duration::from_secs(3600),
+        subject_template: vec1!["scoped_principal".to_string()],
+    }))
     .unwrap_err();
     assert_eq!(
         error
@@ -104,12 +102,10 @@ fn unscoped_identity_token_and_task_secret_requests_omit_team_header() {
     );
     assert_request_sent(
         mock_graphql_request("IssueTaskIdentityToken", None),
-        server_api.issue_task_identity_token(
-            IdentityTokenOptions {
-                audience: "https://example.com".to_string(),
-                requested_duration: Duration::from_secs(300),
-                subject_template: vec1!["scoped_principal".to_string()],
-            },
-        ),
+        server_api.issue_task_identity_token(IdentityTokenOptions {
+            audience: "https://example.com".to_string(),
+            requested_duration: Duration::from_secs(300),
+            subject_template: vec1!["scoped_principal".to_string()],
+        }),
     );
 }

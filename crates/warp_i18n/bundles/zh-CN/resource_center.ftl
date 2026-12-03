@@ -2,7 +2,6 @@
 # Keys MUST start with `resource-center-`.
 
 # 顶层导航
-resource-center-invite-friend = 邀请好友使用 Warp
 resource-center-skip-tips = 全部标记为已读
 resource-center-header-keybindings = 键盘快捷键
 resource-center-header-essentials = Warp 入门

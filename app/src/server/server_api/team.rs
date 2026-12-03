@@ -21,7 +21,6 @@ use crate::workspaces::workspace::{Workspace, WorkspaceUid};
 #[cfg_attr(target_family = "wasm", async_trait(?Send))]
 pub trait TeamClient: 'static + Send + Sync {
     async fn workspaces_metadata(&self) -> Result<WorkspacesMetadataWithPricing>;
-
 }
 
 #[cfg_attr(not(target_family = "wasm"), async_trait)]

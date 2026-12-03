@@ -14,7 +14,6 @@ pub mod get_conversation_usage;
 pub mod get_feature_model_choices;
 pub mod get_integrations_using_environment;
 pub mod get_oauth_connect_tx_status;
-pub mod get_referral_info;
 pub mod get_relevant_fragments;
 pub mod get_request_limit_info;
 pub mod get_runners;

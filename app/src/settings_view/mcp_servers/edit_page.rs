@@ -54,9 +54,7 @@ use crate::terminal::safe_mode_settings::SafeModeSettings;
 use crate::ui_components::buttons::icon_button;
 use crate::ui_components::icons::Icon;
 use crate::view_components::DismissibleToast;
-use crate::view_components::action_button::{
-    ActionButton, DangerSecondaryTheme, PrimaryTheme,
-};
+use crate::view_components::action_button::{ActionButton, DangerSecondaryTheme, PrimaryTheme};
 use crate::workspace::ToastStack;
 
 const DEFAULT_JSON_TEXT: &str = r#"{
@@ -409,8 +407,8 @@ impl MCPServersEditPageView {
                     TemplatableMCPServerManager::as_ref(app).get_template_uuid(installation_uuid);
 
                 if let Some(template_uuid) = template_uuid {
-                    let is_authorized_editor = TemplatableMCPServerManager::as_ref(app)
-                        .is_author(template_uuid, app);
+                    let is_authorized_editor =
+                        TemplatableMCPServerManager::as_ref(app).is_author(template_uuid, app);
                     let is_shared = TemplatableMCPServerManager::as_ref(app)
                         .is_server_template_shared(template_uuid, app);
 

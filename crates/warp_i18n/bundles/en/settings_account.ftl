@@ -2,7 +2,6 @@
 # Keys MUST start with `settings-account-`.
 
 settings-account-title = Account
-settings-account-referral-cta = Earn rewards by sharing Warp with friends & colleagues
 settings-account-log-out = Log out
 settings-account-settings-sync = Settings sync
 settings-account-sign-up = Sign up
@@ -11,7 +10,6 @@ settings-account-compare-plans = Compare plans
 settings-account-contact-support = Contact support
 settings-account-upgrade-turbo = Upgrade to Turbo plan
 settings-account-upgrade-lightspeed = Upgrade to Lightspeed plan
-settings-account-refer-friend = Refer a friend
 settings-account-up-to-date = Up to date
 settings-account-check-for-updates = Check for updates
 settings-account-update-available = Update available

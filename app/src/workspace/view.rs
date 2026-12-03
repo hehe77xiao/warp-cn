@@ -9088,12 +9088,6 @@ impl Workspace {
                 .into_item(),
         );
 
-        items.push(
-            MenuItemFields::new(warp_i18n::t!("menu-user-invite-a-friend"))
-                .with_on_select_action(WorkspaceAction::ShowReferralSettingsPage)
-                .into_item(),
-        );
-
         if !self.auth_state.is_anonymous_or_logged_out() {
             items.push(
                 MenuItemFields::new(warp_i18n::t!("menu-user-log-out"))
@@ -22463,9 +22457,6 @@ impl TypedActionView for Workspace {
                 let upgrade_url = UserWorkspaces::upgrade_link(user_id);
 
                 ctx.open_url(&upgrade_url);
-            }
-            ShowReferralSettingsPage => {
-                self.show_settings_with_section(Some(SettingsSection::Referrals), ctx);
             }
             JoinSlack => self.join_slack(ctx),
             ViewUserDocs => self.view_user_docs(ctx),

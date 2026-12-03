@@ -1001,7 +1001,6 @@ union CreateAgentTaskResult = CreateAgentTaskOutput | UserFacingError
 input CreateAnonymousUserInput {
   anonymousUserType: AnonymousUserType!
   expirationType: AnonymousUserExpirationType!
-  referralCode: String
 }
 
 type CreateAnonymousUserOutput implements Response {
@@ -2940,16 +2939,6 @@ type RecordObjectActionOutput implements Response {
 
 union RecordObjectActionResult = RecordObjectActionOutput | UserFacingError
 
-"""
-referrals.graphqls defines types and queries related to our referrals process.
-Note that we use the term "referrals" here and in our code, but the relevant db table is called "invites".
-"""
-type ReferralInfo {
-  isReferred: Boolean!
-  numberClaimed: Int!
-  referralCode: String!
-}
-
 input RemoveObjectGuestInput {
   email: String
   objectUid: ID!
@@ -3348,7 +3337,6 @@ type RootMutation {
   renameTeam(input: RenameTeamInput!, requestContext: RequestContext!): RenameTeamResult!
   resetInviteLinks(input: ResetInviteLinksInput!, requestContext: RequestContext!): ResetInviteLinksResult!
   sendOnboardingSurveyResponses(input: SendOnboardingSurveyResponsesInput!, requestContext: RequestContext!): SendOnboardingSurveyResponsesResult!
-  sendReferralInviteEmails(input: SendReferralInviteEmailsInput!, requestContext: RequestContext!): SendReferralInviteEmailsResult!
   sendTeamInviteEmail(input: SendTeamInviteEmailInput!, requestContext: RequestContext!): SendTeamInviteEmailResult!
   setIsInviteLinkEnabled(input: SetIsInviteLinkEnabledInput!, requestContext: RequestContext!): SetIsInviteLinkEnabledResult!
   setObjectLinkPermissions(input: SetObjectLinkPermissionsInput!, requestContext: RequestContext!): SetObjectLinkPermissionsResult!
@@ -3550,18 +3538,6 @@ type SendOnboardingSurveyResponsesOutput implements Response {
 }
 
 union SendOnboardingSurveyResponsesResult = SendOnboardingSurveyResponsesOutput | UserFacingError
-
-"""sendReferralInviteEmails is equivalent to sendInvite in v1."""
-input SendReferralInviteEmailsInput {
-  emails: [String!]!
-}
-
-type SendReferralInviteEmailsOutput implements Response {
-  responseContext: ResponseContext!
-  successfulEmails: [String!]!
-}
-
-union SendReferralInviteEmailsResult = SendReferralInviteEmailsOutput | UserFacingError
 
 input SendTeamInviteEmailInput {
   email: String!
@@ -4815,7 +4791,6 @@ type User {
   managedSecrets: ManagedSecretConfig
   onboardingSurveyStatus: OnboardingSurveyStatus
   profile: FirebaseProfile!
-  referrals: ReferralInfo!
   requestLimitInfo: RequestLimitInfo!
 
   """

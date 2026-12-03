@@ -43,8 +43,7 @@ use crate::ai::cloud_environments::{self, CloudAmbientAgentEnvironment};
 use crate::appearance::Appearance;
 use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
 use crate::cloud_object::{
-    CloudObjectLookup as _, CloudObjectTypeAndId, GenericStringObjectFormat, JsonObjectType,
-    Owner,
+    CloudObjectLookup as _, CloudObjectTypeAndId, GenericStringObjectFormat, JsonObjectType, Owner,
 };
 use crate::editor::{
     EditorView, PropagateAndNoOpNavigationKeys, SingleLineEditorOptions, TextOptions,
@@ -658,7 +657,6 @@ impl EnvironmentsPageView {
                 self.show_success_toast(warp_i18n::t!("settings-environments-toast-deleted"), ctx);
             }
         }
-
     }
 
     fn delete_environment(&mut self, env_id: SyncId, ctx: &mut ViewContext<Self>) {

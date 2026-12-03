@@ -101,7 +101,6 @@ menu-user-view-warp-logs = 查看 Warp 日志
 menu-user-slack = Slack
 menu-user-sign-up = 注册
 menu-user-upgrade = 升级
-menu-user-invite-a-friend = 邀请好友
 menu-user-log-out = 退出登录
 
 # 工作区菜单与标签页上下文菜单。

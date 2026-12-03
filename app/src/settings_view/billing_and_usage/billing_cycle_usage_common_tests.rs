@@ -375,4 +375,3 @@ fn legend_cost_types_excludes_legacy_only_buckets() {
         "legacy-only base-limit usage must not surface any legend bucket"
     );
 }
-

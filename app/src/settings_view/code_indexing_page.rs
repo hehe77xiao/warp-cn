@@ -85,10 +85,7 @@ fn remote_codebase_index_limit_reached(status: &RemoteCodebaseIndexStatus) -> bo
 /// Returns `None` when the codebase-indexing toggle should stay interactive.
 /// The Auggie backend runs locally, so it bypasses the cloud admin policy and
 /// only reports the "MCP unavailable" case.
-fn codebase_indexing_tooltip_text(
-    global_ai_enabled: bool,
-    app: &AppContext,
-) -> Option<String> {
+fn codebase_indexing_tooltip_text(global_ai_enabled: bool, app: &AppContext) -> Option<String> {
     if crate::ai::codebase_index_backend::is_local_codebase_index_backend(app) {
         return crate::ai::codebase_index_backend::is_auggie_backend_unavailable(app)
             .then(|| warp_i18n::t!("settings-code-indexing-disabled-auggie-unavailable"));
@@ -728,7 +725,9 @@ impl SettingsWidget for CodePageWidget {
         content.add_child(render_separator(appearance));
         content.add_child(self.render_initialization_settings_header(appearance));
         content.add_child(self.render_codebase_indexing_toggle_row(
-            global_ai_enabled, appearance, app,
+            global_ai_enabled,
+            appearance,
+            app,
         ));
         content.add_child(self.render_settings_subtext(
             global_ai_enabled,

@@ -2,7 +2,6 @@
 # Keys MUST start with `resource-center-`.
 
 # Top-level chrome
-resource-center-invite-friend = Invite a friend to Warp
 resource-center-skip-tips = Mark all as read
 resource-center-header-keybindings = Keyboard Shortcuts
 resource-center-header-essentials = Warp Essentials
