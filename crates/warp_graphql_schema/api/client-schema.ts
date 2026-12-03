@@ -42,7 +42,6 @@ const clientMutations = [
   'moveObject',
   'populateMerkleTreeCache',
   'provideNegativeFeedbackResponseForAiConversation',
-  'purchaseAddonCredits',
   'recordObjectAction',
   'removeObjectGuest',
   'removeObjectLinkPermissions',
@@ -57,7 +56,6 @@ const clientMutations = [
   'setTeamMemberRole',
   'setUserIsOnboarded',
   'shareBlock',
-  'stripeBillingPortal',
   'transferGenericStringObjectOwner',
   'transferNotebookOwner',
   'transferTeamOwnership',
@@ -73,7 +71,6 @@ const clientMutations = [
   'updateObjectGuests',
   'updateUserSettings',
   'updateWorkflow',
-  'updateWorkspaceSettings',
   'updateOnboardingSurveyStatus',
   'createSimpleIntegration',
 ];

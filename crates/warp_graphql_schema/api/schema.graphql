@@ -263,20 +263,6 @@ type AddonCreditsSettings {
   selectedAutoReloadUsageCents: Int
 }
 
-input AddonCreditsSettingsInput {
-  autoReloadEnabled: Boolean
-  maxMonthlySpendCents: Int
-
-  """Selects the auto-reload pack by the credit count it is listed under."""
-  selectedAutoReloadCreditDenomination: Int
-
-  """
-  Selects the auto-reload pack by its list price. Takes precedence over the credit
-  denomination, which must name the same pack when both are given.
-  """
-  selectedAutoReloadUsageCents: Int
-}
-
 enum AdminEnablementSetting {
   DISABLE
   ENABLE
@@ -2895,29 +2881,6 @@ type PurchaseAddOnCreditsPolicy {
 }
 
 """
-The purchase could not be charged synchronously because the customer has no
-saved payment method. The user must complete the purchase in the browser at
-`checkoutUrl`; credits are granted via webhook after checkout completes.
-"""
-type PurchaseAddonCreditsCheckoutOutput implements Response {
-  checkoutUrl: String!
-  responseContext: ResponseContext!
-}
-
-input PurchaseAddonCreditsInput {
-  credits: Int!
-  teamUid: ID
-}
-
-"""The purchase was charged synchronously and credits were granted."""
-type PurchaseAddonCreditsOutput implements Response {
-  responseContext: ResponseContext!
-  success: Boolean!
-}
-
-union PurchaseAddonCreditsResult = PurchaseAddonCreditsCheckoutOutput | PurchaseAddonCreditsOutput | UserFacingError
-
-"""
 The request contains a UTC timestamp of when the action occurred. The JSON data
 is an optional field representing any other data we might want to know about the
 action (e.g., what was the exit code of a workflow execution?)
@@ -2975,19 +2938,6 @@ type RemoveUserFromTeamOutput implements Response {
 }
 
 union RemoveUserFromTeamResult = RemoveUserFromTeamOutput | UserFacingError
-input RemoveUserFromWorkspaceInput {
-  entrypoint: CloudObjectEventEntrypoint!
-  userUid: ID!
-  workspaceUid: ID!
-}
-
-type RemoveUserFromWorkspaceOutput implements Response {
-  responseContext: ResponseContext!
-  success: Boolean!
-}
-
-union RemoveUserFromWorkspaceResult = RemoveUserFromWorkspaceOutput | UserFacingError
-
 input RenameTeamInput {
   newName: String!
   teamUid: ID!
@@ -3319,8 +3269,6 @@ type RootMutation {
   moveObject(input: MoveObjectInput!, requestContext: RequestContext!): MoveObjectResult!
   populateMerkleTreeCache(input: PopulateMerkleTreeCacheInput!, requestContext: RequestContext!): PopulateMerkleTreeCacheResult!
   provideNegativeFeedbackResponseForAiConversation(input: ProvideNegativeFeedbackResponseForAiConversationInput!, requestContext: RequestContext!): RequestsRefundedResult!
-  purchaseAddonCredits(input: PurchaseAddonCreditsInput!, requestContext: RequestContext!): PurchaseAddonCreditsResult!
-
   """
   The generic API for recording an action (EXECUTED, OPENED, etc.) on some object.
   """
@@ -3333,7 +3281,6 @@ type RootMutation {
   in v2. Usage of the `leaveTeam` mutation in v1 will eventually be removed.
   """
   removeUserFromTeam(input: RemoveUserFromTeamInput!, requestContext: RequestContext!): RemoveUserFromTeamResult!
-  removeUserFromWorkspace(input: RemoveUserFromWorkspaceInput!, requestContext: RequestContext!): RemoveUserFromWorkspaceResult!
   renameTeam(input: RenameTeamInput!, requestContext: RequestContext!): RenameTeamResult!
   resetInviteLinks(input: ResetInviteLinksInput!, requestContext: RequestContext!): ResetInviteLinksResult!
   sendOnboardingSurveyResponses(input: SendOnboardingSurveyResponsesInput!, requestContext: RequestContext!): SendOnboardingSurveyResponsesResult!
@@ -3345,7 +3292,6 @@ type RootMutation {
   setUserIsOnboarded(requestContext: RequestContext!): SetUserIsOnboardedResult!
   shareBlock(input: ShareBlockInput!, requestContext: RequestContext!): ShareBlockResult!
   startChatGPTLink(requestContext: RequestContext!, continueUrl: String!): StartChatGPTLinkResult!
-  stripeBillingPortal(input: StripeBillingPortalInput!, requestContext: RequestContext!): StripeBillingPortalResult!
   transferGenericStringObjectOwner(input: TransferGenericStringObjectOwnerInput!, requestContext: RequestContext!): TransferGenericStringObjectOwnerResult!
   transferNotebookOwner(input: TransferNotebookOwnerInput!, requestContext: RequestContext!): TransferNotebookOwnerResult!
   transferTeamOwnership(input: TransferTeamOwnershipInput!, requestContext: RequestContext!): TransferTeamOwnershipResult! @deprecated(reason: "Use setTeamMemberRole instead")
@@ -3365,9 +3311,6 @@ type RootMutation {
   updateOnboardingSurveyStatus(input: UpdateOnboardingSurveyStatusInput!, requestContext: RequestContext!): UpdateOnboardingSurveyStatusResult!
   updateUserSettings(input: UpdateUserSettingsInput!, requestContext: RequestContext!): UpdateUserSettingsResult!
   updateWorkflow(input: UpdateWorkflowInput!, requestContext: RequestContext!): UpdateWorkflowResult!
-
-  """This is the public API for updating workspace settings."""
-  updateWorkspaceSettings(input: UpdateWorkspaceSettingsInput!, requestContext: RequestContext!): UpdateWorkspaceSettingsResult!
   upsertRunner(input: UpsertRunnerInput!, requestContext: RequestContext!): UpsertRunnerResult!
 }
 
@@ -3764,17 +3707,6 @@ enum SpaceType {
 type StaticUploadFieldValue {
   value: String!
 }
-
-input StripeBillingPortalInput {
-  teamUid: ID!
-}
-
-type StripeBillingPortalOutput implements Response {
-  responseContext: ResponseContext!
-  url: String!
-}
-
-union StripeBillingPortalResult = StripeBillingPortalOutput | UserFacingError
 
 enum StripeSubscriptionPlan {
   BUILD
@@ -4594,34 +4526,6 @@ type UpdateWorkflowOutput implements Response {
 
 union UpdateWorkflowResult = UpdateWorkflowOutput | UserFacingError
 
-input UpdateWorkspaceSettingsInput {
-  setAddonCreditsSettings: AddonCreditsSettingsInput
-  setAiAutonomySettings: AiAutonomySettingsInput
-  setAiPermissionsSettings: AiPermissionsSettingsInput
-  setAmbientAgentSettings: AmbientAgentSettingsInput
-  setCloudConversationStorageSettings: CloudConversationStorageSettingsInput
-  setCodebaseContextSettings: CodebaseContextSettingsInput
-  setDomainCaptureSettings: DomainCaptureSettingsInput
-  setEnterpriseAnalyticsDataCollectionSettings: EnterpriseAnalyticsDataCollectionSettingsInput
-  setEnterpriseBillingSettings: EnterpriseBillingSettingsInput
-  setHarnessSettings: HarnessSettingsInput
-  setLinkSharingSettings: LinkSharingSettingsInput
-  setLlmSettings: LlmSettingsInput
-  setSandboxedAgentSettings: SandboxedAgentSettingsInput
-  setSecretRedactionSettings: SecretRedactionSettingsInput
-  setTelemetrySettings: TelemetrySettingsInput
-  setUgcCollectionSettings: UgcCollectionSettingsInput
-  setUsageBasedPricingSettings: UsageBasedPricingSettingsInput
-  workspaceUid: String!
-}
-
-type UpdateWorkspaceSettingsOutput implements Response {
-  responseContext: ResponseContext!
-  workspaceSettings: WorkspaceSettings!
-}
-
-union UpdateWorkspaceSettingsResult = UpdateWorkspaceSettingsOutput | UserFacingError
-
 input UpdatedCloudObjectsInput {
   folders: [UpdatedObjectInput!]
   forceRefresh: Boolean!
@@ -4688,11 +4592,6 @@ type UsageBasedPricingPolicy {
 
 type UsageBasedPricingSettings {
   enabled: Boolean!
-  maxMonthlySpendCents: Int
-}
-
-input UsageBasedPricingSettingsInput {
-  enabled: Boolean
   maxMonthlySpendCents: Int
 }
 

@@ -33,6 +33,7 @@ use warpui::{AddSingletonModel, App, Element, TypedActionView, View, ViewHandle,
 use warpui_extras::user_preferences;
 
 use super::*;
+use crate::ai::request_usage_model::AIRequestUsageModel;
 use crate::auth::AuthManager;
 use crate::cloud_object::model::persistence::CloudModel;
 use crate::features::FeatureFlag;
@@ -50,10 +51,7 @@ use crate::workspaces::gql_convert::{
 use crate::workspaces::team_tester::TeamTesterStatus;
 use crate::workspaces::update_manager::TeamUpdateManager;
 use crate::workspaces::user_workspaces::UserWorkspaces;
-use crate::workspaces::workspace::{
-    AdminEnablementSetting, MembershipRole, PurchaseAddOnCreditsPolicy, Workspace, WorkspaceMember,
-    WorkspaceMemberUsageInfo,
-};
+use crate::workspaces::workspace::{AdminEnablementSetting, PurchaseAddOnCreditsPolicy, Workspace};
 
 #[derive(Default)]
 struct CachedResources {
@@ -386,172 +384,6 @@ fn test_default_host_slug_reads_workspace_settings_for_a_teamless_user() {
     })
 }
 
-#[test]
-fn test_purchase_addon_credits_forwards_teamless_team_uid() {
-    App::test((), |mut app| async move {
-        let mut workspace_client = MockWorkspaceClient::new();
-        workspace_client
-            .expect_purchase_addon_credits()
-            .withf(|team_uid, credits| team_uid.is_none() && *credits == 1_000)
-            .times(1)
-            .returning(|_, _| {
-                Ok(PurchaseAddonCreditsOutcome::CheckoutRequired {
-                    checkout_url: "https://example.com/checkout".to_string(),
-                })
-            });
-
-        app.add_singleton_model(|ctx| {
-            UserWorkspaces::mock(Arc::new(workspace_client), vec![], ctx)
-        });
-
-        UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
-            user_workspaces.purchase_addon_credits(None, 1_000, ctx);
-        });
-
-        // Give the spawned client call time to run so the mock expectation is
-        // exercised before the test ends.
-        warpui::r#async::Timer::after(Duration::from_millis(100)).await;
-    })
-}
-
-#[test]
-fn test_purchase_addon_credits_forwards_team_uid_when_present() {
-    App::test((), |mut app| async move {
-        let mut workspace_client = MockWorkspaceClient::new();
-        workspace_client
-            .expect_purchase_addon_credits()
-            .withf(|team_uid, credits| *team_uid == Some(123.into()) && *credits == 2_000)
-            .times(1)
-            .returning(|_, _| {
-                Ok(PurchaseAddonCreditsOutcome::CheckoutRequired {
-                    checkout_url: "https://example.com/checkout".to_string(),
-                })
-            });
-
-        app.add_singleton_model(|ctx| {
-            UserWorkspaces::mock(Arc::new(workspace_client), vec![], ctx)
-        });
-
-        UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
-            user_workspaces.purchase_addon_credits(Some(123.into()), 2_000, ctx);
-        });
-
-        // Give the spawned client call time to run so the mock expectation is
-        // exercised before the test ends.
-        warpui::r#async::Timer::after(Duration::from_millis(100)).await;
-    })
-}
-
-#[test]
-fn test_remove_user_from_workspace_refreshes_state_only_on_success() {
-    for succeeds in [true, false] {
-        let user_uid = UserUid::new("member-uid");
-        let member_email = "member@example.com".to_string();
-        let mut workspace = workspace_for_test();
-        workspace.members.push(WorkspaceMember {
-            uid: user_uid,
-            email: member_email.clone(),
-            role: MembershipRole::User,
-            is_disabled: false,
-            usage_info: WorkspaceMemberUsageInfo {
-                is_unlimited: true,
-                request_limit: 0,
-                requests_used_since_last_refresh: 0,
-                included_usage_cents: None,
-                usage_cents_used_since_last_refresh: None,
-                is_request_limit_prorated: false,
-            },
-        });
-        let workspace_uid = workspace.uid;
-        let mut updated_workspace = workspace.clone();
-        updated_workspace.members.clear();
-
-        App::test((), move |mut app| async move {
-            let mut workspace_client = MockWorkspaceClient::new();
-            workspace_client
-                .expect_remove_user_from_workspace()
-                .withf(move |actual_user_uid, actual_workspace_uid, entrypoint| {
-                    *actual_user_uid == user_uid
-                        && *actual_workspace_uid == workspace_uid
-                        && matches!(entrypoint, CloudObjectEventEntrypoint::TeamSettings)
-                })
-                .times(1)
-                .returning(move |_, _, _| {
-                    if succeeds {
-                        Ok(WorkspacesMetadataWithPricing {
-                            metadata: WorkspacesMetadataResponse {
-                                workspaces: vec![updated_workspace.clone()],
-                                experiments: None,
-                                ai_credit_availability: None,
-                                user_tier: Default::default(),
-                            },
-                            pricing_info: None,
-                        })
-                    } else {
-                        Err(anyhow::anyhow!("workspace removal rejected"))
-                    }
-                });
-
-            app.add_singleton_model(PrivacySettings::mock);
-            app.add_singleton_model(|ctx| {
-                UserWorkspaces::mock(Arc::new(workspace_client), vec![workspace], ctx)
-            });
-
-            let user_workspaces_handle = UserWorkspaces::handle(&app);
-            let (sender, receiver) = async_channel::unbounded();
-            app.update(|ctx| {
-                ctx.subscribe_to_model(
-                    &user_workspaces_handle,
-                    move |_, event: &UserWorkspacesEvent, _| match event {
-                        UserWorkspacesEvent::RemoveUserFromWorkspaceSuccess => {
-                            let _ = sender.try_send(Ok(()));
-                        }
-                        UserWorkspacesEvent::RemoveUserFromWorkspaceRejected(err) => {
-                            let _ = sender.try_send(Err(err.to_string()));
-                        }
-                        _ => {}
-                    },
-                );
-            });
-
-            UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
-                user_workspaces.remove_user_from_workspace(
-                    user_uid,
-                    workspace_uid,
-                    CloudObjectEventEntrypoint::TeamSettings,
-                    ctx,
-                );
-            });
-
-            let event_result = receiver
-                .recv()
-                .await
-                .expect("expected workspace removal result event");
-            if succeeds {
-                event_result.expect("expected RemoveUserFromWorkspaceSuccess");
-            } else {
-                assert_eq!(
-                    event_result.expect_err("expected RemoveUserFromWorkspaceRejected"),
-                    "workspace removal rejected"
-                );
-            }
-
-            app.read(|ctx| {
-                let workspace = UserWorkspaces::as_ref(ctx)
-                    .current_workspace()
-                    .expect("workspace should remain available");
-                assert_eq!(
-                    workspace
-                        .members
-                        .iter()
-                        .any(|member| member.uid == user_uid),
-                    !succeeds
-                );
-            });
-        });
-    }
-}
-
 fn gql_tier(purchase_policy: Option<GqlPurchaseAddOnCreditsPolicy>) -> GqlTier {
     GqlTier {
         name: "Free".to_string(),
@@ -680,15 +512,28 @@ fn gql_workspace(
     }
 }
 
+/// Applies a workspaces-metadata response the way `TeamUpdateManager` does in production.
 fn apply_workspaces_metadata(app: &mut App, metadata: WorkspacesMetadataResponse) {
-    UserWorkspaces::handle(app).update(app, |user_workspaces, ctx| {
-        user_workspaces.on_workspaces_updated(
-            Ok(WorkspacesMetadataWithPricing {
-                metadata,
-                pricing_info: None,
-            }),
-            ctx,
-        );
+    if let Some(availability) = metadata.ai_credit_availability.clone() {
+        AIRequestUsageModel::handle(app).update(app, |usage_model, ctx| {
+            usage_model.apply_server_availability(Ok(availability), ctx);
+        });
+    }
+
+    let workspaces = metadata.workspaces;
+    UserWorkspaces::handle(app).update(app, |me, ctx| {
+        me.set_user_tier(metadata.user_tier.clone());
+        me.update_workspaces(workspaces.clone(), ctx);
+        let stale_or_missing = me.current_workspace().is_none_or(|current| {
+            !workspaces
+                .iter()
+                .any(|workspace| workspace.uid == current.uid)
+        });
+        if stale_or_missing {
+            if let Some(workspace_uid) = workspaces.first().map(|workspace| workspace.uid) {
+                me.set_current_workspace_uid(workspace_uid, ctx);
+            }
+        }
     });
 }
 
@@ -785,15 +630,7 @@ fn test_user_level_policy_survives_placeholder_filtering_for_teamless_users() {
             })
         );
 
-        UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
-            user_workspaces.on_workspaces_updated(
-                Ok(WorkspacesMetadataWithPricing {
-                    metadata: response,
-                    pricing_info: None,
-                }),
-                ctx,
-            );
-        });
+        apply_workspaces_metadata(&mut app, response);
 
         app.read(|ctx| {
             let user_workspaces = UserWorkspaces::as_ref(ctx);
@@ -834,15 +671,7 @@ fn test_workspace_policy_wins_over_user_level_policy() {
         ));
         assert_eq!(response.workspaces.len(), 1);
 
-        UserWorkspaces::handle(&app).update(&mut app, |user_workspaces, ctx| {
-            user_workspaces.on_workspaces_updated(
-                Ok(WorkspacesMetadataWithPricing {
-                    metadata: response,
-                    pricing_info: None,
-                }),
-                ctx,
-            );
-        });
+        apply_workspaces_metadata(&mut app, response);
 
         app.read(|ctx| {
             let policy = UserWorkspaces::as_ref(ctx).purchase_policy();
