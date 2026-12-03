@@ -163,9 +163,10 @@ fn malformed_and_removed_action_names_are_not_deserialized() {
 }
 
 #[test]
-fn catalog_has_exactly_82_retained_actions() {
-    // warp-cn lite: the two `surface.warp_drive.*` actions were removed with Warp Drive.
-    assert_eq!(ActionKind::ALL.len(), 82);
+fn catalog_has_exactly_81_retained_actions() {
+    // warp-cn lite: the two `surface.warp_drive.*` actions were removed with Warp Drive
+    // and `surface.agent_management.open` with the Agent Management View.
+    assert_eq!(ActionKind::ALL.len(), 81);
 }
 
 #[test]
@@ -198,10 +199,6 @@ fn direct_surface_actions_have_stable_names() {
     assert_eq!(
         ActionKind::SurfaceVerticalTabsOpen.as_str(),
         "surface.vertical_tabs.open"
-    );
-    assert_eq!(
-        ActionKind::SurfaceAgentManagementOpen.as_str(),
-        "surface.agent_management.open"
     );
 }
 

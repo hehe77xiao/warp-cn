@@ -18,8 +18,6 @@ ai-ui-tooltip-suggested-prompt =
 # Todos popup
 ai-ui-tasks-header = Tasks
 
-# Agent type selector
-ai-ui-choose-agent = Choose your agent
 ai-ui-suggested-badge = Suggested
 
 # Cloud setup guide
@@ -215,55 +213,7 @@ ai-ui-agent-owner-all-tooltip = View your agent tasks plus all shared team tasks
 ai-ui-agent-owner-personal = Personal
 ai-ui-agent-owner-personal-tooltip = View agent tasks you created
 ai-ui-agent-get-started = Get started
-ai-ui-agent-view-agents = View Agents
-ai-ui-agent-clear-filters = Clear filters
-ai-ui-agent-clear-all = Clear all
-ai-ui-agent-search = Search
-ai-ui-agent-new-agent = New agent
-ai-ui-agent-filter-header = { $prefix }: { $value }
-ai-ui-agent-filter-all = All
-ai-ui-agent-filter-none = None
-ai-ui-agent-filter-status = Status
-ai-ui-agent-filter-working = Working
-ai-ui-agent-filter-done = Done
-ai-ui-agent-filter-failed = Failed
-ai-ui-agent-filter-source = Source
-ai-ui-agent-filter-created-on = Created on
-ai-ui-agent-filter-last-24-hours = Last 24 hours
-ai-ui-agent-filter-past-3-days = Past 3 days
-ai-ui-agent-filter-last-week = Last week
-ai-ui-agent-filter-has-artifact = Has artifact
-ai-ui-agent-filter-pull-request = Pull Request
-ai-ui-agent-filter-plan = Plan
-ai-ui-agent-filter-screenshot = Screenshot
-ai-ui-agent-filter-file = File
-ai-ui-agent-filter-harness = Harness
-ai-ui-agent-filter-environment = Environment
-ai-ui-agent-filter-created-by = Created by
-ai-ui-agent-source-linear = Linear
-ai-ui-agent-source-api = API
-ai-ui-agent-source-slack = Slack
-ai-ui-agent-source-cli = CLI
-ai-ui-agent-source-scheduled = Scheduled
-ai-ui-agent-source-warp-app = Warp App
-ai-ui-agent-source-oz-web = Oz Web
-ai-ui-agent-source-github-action = GitHub Action
-ai-ui-agent-source-github-webhook = GitHub Webhook
-ai-ui-agent-source-orchestration = Orchestration
-ai-ui-agent-copied-branch-name = Copied branch name
-ai-ui-agent-session-expired = Session expired
-ai-ui-agent-session-expired-tooltip = Sessions expire after one week and cannot be opened.
-ai-ui-agent-no-session-available = No session available
-ai-ui-agent-unknown-creator = Unknown
-ai-ui-agent-metadata-source = Source: { $source }
-ai-ui-agent-metadata-harness = Harness: { $harness }
-ai-ui-agent-metadata-run-time = Run time: { $run_time }
-ai-ui-agent-metadata-credits-used = Credits used: { $usage }
 ai-ui-agent-metadata-usage = Usage: { $usage }
-ai-ui-agent-runs = Runs
-ai-ui-agent-loading-cloud-runs = Loading cloud agent runs
-ai-ui-agent-loading-agents = Loading agents...
-ai-ui-agent-no-filter-results = No results matched your filters
 
 # Agent notifications
 ai-ui-notifications-close = Close
@@ -301,11 +251,6 @@ ai-ui-auto-handoff-modal-desc = Give Warp the option to automatically move activ
 ai-ui-auto-handoff-modal-enable = Enable
 ai-ui-run-agents-child-agents-note = These agents may start their own child agents
 ai-ui-context-window-other-tooltip = Includes other request context and temporary instructions added to help the agent better respond.
-ai-ui-agent-source-jira = Jira
-ai-ui-agent-source-gitlab = GitLab
-ai-ui-agent-source-run-scorer = Scorer
-ai-ui-agent-source-autofix = Self-improvement
-ai-ui-agent-source-benchmark = Benchmark
 
 ai-ui-request-turn = Turn
 ai-ui-usage-conversation-title = Conversation

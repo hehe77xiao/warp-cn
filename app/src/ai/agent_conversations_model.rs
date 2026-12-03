@@ -219,24 +219,7 @@ pub enum StatusFilter {
     Failed,
 }
 
-impl StatusFilter {
-    /// Returns `true` if a status transition from `prev_bucket` to `new_bucket` flips
-    /// whether an item is included by this filter. `All` matches every bucket so it
-    /// is never crossed; the other variants are crossed when exactly one of the buckets
-    /// equals this filter.
-    pub(crate) fn is_membership_crossed(
-        self,
-        prev_bucket: StatusFilter,
-        new_bucket: StatusFilter,
-    ) -> bool {
-        match self {
-            StatusFilter::All => false,
-            StatusFilter::Working | StatusFilter::Done | StatusFilter::Failed => {
-                (prev_bucket == self) != (new_bucket == self)
-            }
-        }
-    }
-}
+impl StatusFilter {}
 
 #[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 pub enum SourceFilter {

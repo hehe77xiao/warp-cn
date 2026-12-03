@@ -365,8 +365,6 @@ binding-workspace-shift-focus-right = 切换焦点到右侧面板
 binding-workspace-copy-access-token = 复制访问令牌到剪贴板
 binding-workspace-jump-to-latest-toast = 跳转到最近的智能体任务
 binding-workspace-toggle-notification-mailbox = 切换通知收件箱
-binding-workspace-toggle-agent-management-view = 切换智能体管理视图
-# 设置页打开（其余使用 t! 路径）
 binding-workspace-open-settings-account = 打开设置：账户
 binding-workspace-open-settings-features = 打开设置：功能
 binding-workspace-open-settings-file = 打开设置文件

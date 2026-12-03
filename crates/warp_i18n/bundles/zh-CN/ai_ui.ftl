@@ -18,8 +18,6 @@ ai-ui-tooltip-suggested-prompt =
 # Todos 弹层
 ai-ui-tasks-header = 任务
 
-# Agent 类型选择
-ai-ui-choose-agent = 选择智能体
 ai-ui-suggested-badge = 建议
 
 # 云端 Agent 配置向导
@@ -215,55 +213,7 @@ ai-ui-agent-owner-all-tooltip = 查看你的智能体任务和团队共享任务
 ai-ui-agent-owner-personal = 个人
 ai-ui-agent-owner-personal-tooltip = 查看你创建的智能体任务
 ai-ui-agent-get-started = 开始使用
-ai-ui-agent-view-agents = 查看智能体
-ai-ui-agent-clear-filters = 清除筛选
-ai-ui-agent-clear-all = 全部清除
-ai-ui-agent-search = 搜索
-ai-ui-agent-new-agent = 新建智能体
-ai-ui-agent-filter-header = { $prefix }：{ $value }
-ai-ui-agent-filter-all = 全部
-ai-ui-agent-filter-none = 无
-ai-ui-agent-filter-status = 状态
-ai-ui-agent-filter-working = 运行中
-ai-ui-agent-filter-done = 已完成
-ai-ui-agent-filter-failed = 失败
-ai-ui-agent-filter-source = 来源
-ai-ui-agent-filter-created-on = 创建时间
-ai-ui-agent-filter-last-24-hours = 最近 24 小时
-ai-ui-agent-filter-past-3-days = 过去 3 天
-ai-ui-agent-filter-last-week = 最近一周
-ai-ui-agent-filter-has-artifact = 包含制品
-ai-ui-agent-filter-pull-request = Pull Request
-ai-ui-agent-filter-plan = 计划
-ai-ui-agent-filter-screenshot = 截图
-ai-ui-agent-filter-file = 文件
-ai-ui-agent-filter-harness = 执行框架
-ai-ui-agent-filter-environment = 环境
-ai-ui-agent-filter-created-by = 创建者
-ai-ui-agent-source-linear = Linear
-ai-ui-agent-source-api = API
-ai-ui-agent-source-slack = Slack
-ai-ui-agent-source-cli = CLI
-ai-ui-agent-source-scheduled = 定时任务
-ai-ui-agent-source-warp-app = Warp 应用
-ai-ui-agent-source-oz-web = Oz 网页端
-ai-ui-agent-source-github-action = GitHub Action
-ai-ui-agent-source-github-webhook = GitHub Webhook
-ai-ui-agent-source-orchestration = 编排任务
-ai-ui-agent-copied-branch-name = 已复制分支名
-ai-ui-agent-session-expired = 会话已过期
-ai-ui-agent-session-expired-tooltip = 会话会在一周后过期，过期后无法打开。
-ai-ui-agent-no-session-available = 无可用会话
-ai-ui-agent-unknown-creator = 未知
-ai-ui-agent-metadata-source = 来源：{ $source }
-ai-ui-agent-metadata-harness = 执行框架：{ $harness }
-ai-ui-agent-metadata-run-time = 运行时长：{ $run_time }
-ai-ui-agent-metadata-credits-used = 已用额度：{ $usage }
 ai-ui-agent-metadata-usage = 用量：{ $usage }
-ai-ui-agent-runs = 运行记录
-ai-ui-agent-loading-cloud-runs = 正在加载云端智能体运行记录
-ai-ui-agent-loading-agents = 正在加载智能体...
-ai-ui-agent-no-filter-results = 没有符合筛选条件的结果
 
 # 智能体通知
 ai-ui-notifications-close = 关闭
@@ -301,11 +251,6 @@ ai-ui-auto-handoff-modal-desc = 允许 Warp 在电脑进入睡眠时，自动把
 ai-ui-auto-handoff-modal-enable = 启用
 ai-ui-run-agents-child-agents-note = 这些智能体可能会启动它们自己的子智能体
 ai-ui-context-window-other-tooltip = 包含其他请求上下文，以及为帮助智能体更好地响应而添加的临时指令。
-ai-ui-agent-source-jira = Jira
-ai-ui-agent-source-gitlab = GitLab
-ai-ui-agent-source-run-scorer = 评分器
-ai-ui-agent-source-autofix = 自我改进
-ai-ui-agent-source-benchmark = 基准测试
 
 ai-ui-request-turn = 轮次
 ai-ui-usage-conversation-title = 对话

@@ -365,8 +365,6 @@ binding-workspace-shift-focus-right = Switch Focus to Right Panel
 binding-workspace-copy-access-token = Copy access token to clipboard
 binding-workspace-jump-to-latest-toast = Jump to latest agent task
 binding-workspace-toggle-notification-mailbox = Toggle notification mailbox
-binding-workspace-toggle-agent-management-view = Toggle the agent management view
-# Settings page openers (only those still using literal — others use t! path)
 binding-workspace-open-settings-account = Open Settings: Account
 binding-workspace-open-settings-features = Open Settings: Features
 binding-workspace-open-settings-file = Open settings file

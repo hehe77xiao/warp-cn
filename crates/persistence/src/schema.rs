@@ -423,7 +423,6 @@ diesel::table! {
         voltron_width -> Nullable<Float>,
         warp_drive_index_width -> Nullable<Float>,
         fullscreen_state -> Integer,
-        agent_management_filters -> Nullable<Text>,
         left_panel_open -> Nullable<Bool>,
         vertical_tabs_panel_open -> Nullable<Bool>,
     }

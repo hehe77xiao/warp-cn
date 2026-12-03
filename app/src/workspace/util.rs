@@ -28,7 +28,6 @@ pub(super) struct WorkspaceMouseStates {
     pub(super) more_info_banner_button: MouseStateHandle,
     pub(super) resource_center_icon: MouseStateHandle,
     pub(super) ai_tab_bar_button: MouseStateHandle,
-    pub(super) agent_management_view_button: MouseStateHandle,
     pub(super) left_panel_icon: MouseStateHandle,
     pub(super) settings_icon: MouseStateHandle,
     pub(super) dismiss_banner_button: MouseStateHandle,
@@ -88,7 +87,6 @@ pub struct WorkspaceState {
     pub is_resource_center_open: bool,
     pub is_command_search_open: bool,
     pub is_ai_assistant_panel_open: bool,
-    pub is_agent_management_popup_open: bool,
     pub is_auth_override_modal_open: bool,
     pub is_require_login_modal_open: bool,
     pub is_workflow_modal_open: bool,
@@ -102,7 +100,6 @@ pub struct WorkspaceState {
     pub is_native_quit_modal_open: bool,
     pub is_suggested_rule_modal_open: bool,
     pub is_notification_mailbox_open: bool,
-    pub is_agent_management_view_open: bool,
     pub is_codex_modal_open: bool,
     pub is_prompt_suggestions_unavailable_modal_open: bool,
     pub is_tab_config_params_modal_open: bool,
@@ -137,7 +134,6 @@ impl WorkspaceState {
             || self.is_prompt_editor_open
             || self.is_agent_toolbar_editor_open
             || self.is_header_toolbar_editor_open
-            || self.is_agent_management_popup_open
             || self.is_import_modal_open
             || self.is_suggested_rule_modal_open
             || self.is_codex_modal_open
