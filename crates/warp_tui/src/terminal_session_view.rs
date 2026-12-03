@@ -4801,7 +4801,6 @@ impl TuiTerminalSessionView {
             | SlashCommandKind::OpenRules
             | SlashCommandKind::Host
             | SlashCommandKind::Harness
-            | SlashCommandKind::Environment
             | SlashCommandKind::Profile
             | SlashCommandKind::CompactAnd
             | SlashCommandKind::Queue

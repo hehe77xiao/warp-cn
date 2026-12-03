@@ -118,7 +118,6 @@ command-slash-new-desc = 开始新会话（/agent 的别名）
 command-slash-model-desc = 切换基础智能体模型
 command-slash-host-desc = 切换云智能体执行主机
 command-slash-harness-desc = 切换云智能体执行框架
-command-slash-environment-desc = 切换云智能体环境
 command-slash-profile-desc = 切换当前执行配置
 command-slash-plan-desc = 让智能体先调研并为任务创建计划
 command-slash-orchestrate-desc = 将任务拆成子任务，并用多个智能体并行运行

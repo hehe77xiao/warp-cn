@@ -119,7 +119,6 @@ command-slash-new-desc = Start a new conversation (alias for /agent)
 command-slash-model-desc = Switch the base agent model
 command-slash-host-desc = Switch the cloud agent execution host
 command-slash-harness-desc = Switch the cloud agent harness
-command-slash-environment-desc = Switch the cloud agent environment
 command-slash-profile-desc = Switch the active execution profile
 command-slash-plan-desc = Prompt the agent to do some research and create a plan for a task
 command-slash-orchestrate-desc = Break a task into subtasks and run them in parallel with multiple agents

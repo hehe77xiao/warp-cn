@@ -70,13 +70,6 @@ pub enum HandoffInjectionPath {
 pub enum CloudAgentTelemetryEvent {
     /// User entered Cloud Mode.
     EnteredCloudMode { entry_point: CloudModeEntryPoint },
-    /// User opened the environment selector menu.
-    EnvironmentSelectorOpened,
-    /// User selected an environment from the environment selector.
-    EnvironmentSelected {
-        /// The ID of the selected environment, if available.
-        environment_id: Option<ServerId>,
-    },
     /// User created a new environment.
     EnvironmentCreated,
     /// User updated an existing environment.
@@ -161,10 +154,6 @@ impl TelemetryEvent for CloudAgentTelemetryEvent {
             CloudAgentTelemetryEvent::EnteredCloudMode { entry_point } => Some(json!({
                 "entry_point": entry_point,
             })),
-            CloudAgentTelemetryEvent::EnvironmentSelectorOpened => None,
-            CloudAgentTelemetryEvent::EnvironmentSelected { environment_id } => Some(json!({
-                "environment_id": environment_id.map(|id| id.to_string()),
-            })),
             CloudAgentTelemetryEvent::EnvironmentCreated => None,
             CloudAgentTelemetryEvent::EnvironmentUpdated { environment_id } => Some(json!({
                 "environment_id": environment_id.map(|id| id.to_string()),
@@ -232,8 +221,6 @@ impl TelemetryEventDesc for CloudAgentTelemetryEventDiscriminants {
     fn name(&self) -> &'static str {
         match self {
             Self::EnteredCloudMode => "AmbientAgent.CloudMode.Entered",
-            Self::EnvironmentSelectorOpened => "AmbientAgent.CloudMode.EnvironmentSelector.Opened",
-            Self::EnvironmentSelected => "AmbientAgent.CloudMode.EnvironmentSelector.Selected",
             Self::EnvironmentCreated => "AmbientAgent.EnvironmentSettings.CreatedEnvironment",
             Self::EnvironmentUpdated => "AmbientAgent.EnvironmentSettings.UpdatedEnvironment",
             Self::EnvironmentDeleted => "AmbientAgent.EnvironmentSettings.DeletedEnvironment",
@@ -259,8 +246,6 @@ impl TelemetryEventDesc for CloudAgentTelemetryEventDiscriminants {
     fn description(&self) -> &'static str {
         match self {
             Self::EnteredCloudMode => "User entered cloud agent view",
-            Self::EnvironmentSelectorOpened => "User opened the environment selector menu",
-            Self::EnvironmentSelected => "User selected an environment from the selector",
             Self::EnvironmentCreated => "User created a new environment",
             Self::EnvironmentUpdated => "User updated an existing environment",
             Self::EnvironmentDeleted => "User deleted an environment",

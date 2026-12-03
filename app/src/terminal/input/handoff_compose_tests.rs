@@ -13,7 +13,7 @@ fn preserves_explicit_environment_selection() {
 
         state.update(&mut app, |state, ctx| {
             state.activate(HandoffEntryPoint::Ampersand, ctx);
-            state.ensure_default_environment_id(default_environment_id, ctx);
+            state.set_environment_id(Some(default_environment_id), false, ctx);
         });
         state.read(&app, |state, _| {
             assert_eq!(
@@ -22,10 +22,10 @@ fn preserves_explicit_environment_selection() {
             );
         });
 
-        // Explicit selection should stick even when ensure_default tries to overwrite.
+        // An implicit update must not overwrite an explicit selection.
         state.update(&mut app, |state, ctx| {
             state.set_environment_id(Some(explicit_environment_id), true, ctx);
-            state.ensure_default_environment_id(default_environment_id, ctx);
+            state.set_environment_id(Some(default_environment_id), false, ctx);
         });
         state.read(&app, |state, _| {
             assert_eq!(

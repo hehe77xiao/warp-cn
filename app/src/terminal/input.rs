@@ -2537,13 +2537,11 @@ impl Input {
             self.menu_positioning_provider.clone(),
             ctx,
         );
-        // Push the model down to the footer (parent -> child) so its environment selector
-        // reflects the cloud run. On this link-join path the footer captured `None` at
-        // construction, so it must be given the model now to render the environment chip.
+        // Push the model down to the footer (parent -> child) so it reflects the cloud
+        // run. On this link-join path the footer captured `None` at construction.
         let footer_model = view_model.clone();
-        let footer_menu_positioning = self.menu_positioning_provider.clone();
         self.agent_input_footer.update(ctx, |footer, ctx| {
-            footer.set_ambient_agent_view_model(footer_model, footer_menu_positioning, ctx);
+            footer.set_ambient_agent_view_model(footer_model, ctx);
         });
         // Same parent -> child push for the agent status bar. It captured `None` at construction
         // on this link-join path, so without this it can't render the cloud-mode setup /
@@ -2830,8 +2828,7 @@ impl Input {
                 AgentInputFooterEvent::ModelSelectorOpened => {
                     me.close_overlays(false, ctx);
                 }
-                AgentInputFooterEvent::ModelSelectorClosed
-                | AgentInputFooterEvent::EnvironmentSelectorClosed => {
+                AgentInputFooterEvent::ModelSelectorClosed => {
                     me.focus_input_box(ctx);
                 }
                 AgentInputFooterEvent::ToggleInlineModelSelector { initial_tab } => {
@@ -4400,12 +4397,6 @@ impl Input {
             return;
         };
         harness_selector.update(ctx, |selector, ctx| selector.open_menu(ctx));
-    }
-
-    pub(super) fn open_v2_environment_selector(&mut self, ctx: &mut ViewContext<Self>) {
-        self.agent_input_footer
-            .clone()
-            .update(ctx, |footer, ctx| footer.open_v2_environment_selector(ctx));
     }
 
     /// Restores the `&` handoff compose draft after a workspace failure.
@@ -15625,16 +15616,11 @@ impl View for Input {
         let is_v2_harness_selector_open = self
             .harness_selector()
             .is_some_and(|view| view.as_ref(app).is_menu_open());
-        let is_v2_environment_selector_open = self
-            .agent_input_footer
-            .as_ref(app)
-            .is_v2_environment_selector_open(app);
         if is_profile_model_selector_open
             || is_agent_footer_model_selector_open
             || is_v2_model_selector_open
             || is_v2_host_selector_open
             || is_v2_harness_selector_open
-            || is_v2_environment_selector_open
         {
             ctx.set.insert("ProfileModelSelectorOpen");
         }

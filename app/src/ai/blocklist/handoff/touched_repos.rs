@@ -229,8 +229,8 @@ pub fn suggest_handoff_environment(
 ///
 /// This is the "strict" overlap-aware pick used by the handoff pane bootstrap,
 /// which calls it unconditionally and applies the result on top of whatever the
-/// `EnvironmentSelector`'s `ensure_default_selection` had already picked. When
-/// this returns `None`, callers leave the existing selection alone.
+/// selector's default-selection pass had already picked. When this returns
+/// `None`, callers leave the existing selection alone.
 pub(crate) fn pick_handoff_overlap_env(
     workspace: &TouchedWorkspace,
     mut envs: Vec<CloudAmbientAgentEnvironment>,

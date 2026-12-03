@@ -95,7 +95,6 @@ pub enum SlashCommandKind {
     Model,
     Host,
     Harness,
-    Environment,
     Profile,
     Plan,
     Orchestrate,
