@@ -15,8 +15,7 @@ use warpui::fonts::{Properties, Weight};
 
 use crate::ui_components::blended_colors;
 use crate::workspaces::workspace::{
-    AiCreditsUsageAndCostSubjectType, AiCreditsUsageAndCostType, AiCreditsUsageBucket,
-    BillingCycleUsageEntry,
+    AiCreditsUsageAndCostType, AiCreditsUsageBucket, BillingCycleUsageEntry,
 };
 
 // for a bunch of this (min fill ratio, cost type order, ... )
@@ -252,14 +251,13 @@ pub fn legend_cost_types(entries: &[BillingCycleUsageEntry]) -> Vec<AiCreditsUsa
 
 /// "Is there any data in `entries` that's not my own?"
 pub fn has_non_viewer_data(entries: &[BillingCycleUsageEntry], viewer_uid: Option<&str>) -> bool {
-    entries.iter().any(|e| match &e.subject_type {
-        AiCreditsUsageAndCostSubjectType::Team => e.credits_used > 0,
-        _ => match (e.subject_uid.as_deref(), viewer_uid) {
+    entries
+        .iter()
+        .any(|e| match (e.subject_uid.as_deref(), viewer_uid) {
             (Some(uid), Some(viewer)) => uid != viewer,
             // Unknown subject — conservatively treat as non-viewer.
             _ => true,
-        },
-    })
+        })
 }
 
 pub fn format_credits(credits: i64) -> String {

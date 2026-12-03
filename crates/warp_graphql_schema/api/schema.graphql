@@ -105,7 +105,6 @@ enum AICreditAvailabilitySource {
 
 enum AICreditsUsageAndCostSubjectType {
   SERVICE_ACCOUNT
-  TEAM
   USER
 }
 
@@ -592,7 +591,6 @@ type BonusGrant {
 """The credit pool a bonus grant belongs to."""
 enum BonusGrantScope {
   USER
-  TEAM
   WORKSPACE
 }
 
@@ -4251,7 +4249,6 @@ type UsageBasedPricingSettings {
 }
 
 type UsageEntry {
-  attributedTeamUid: String
   costCents: Int!
   costType: AICreditsUsageAndCostType!
   creditsUsed: Int!

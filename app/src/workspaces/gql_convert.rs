@@ -588,7 +588,6 @@ fn convert_billing_cycle_usage(history: GqlBillingCycleUsageHistory) -> BillingC
                         usage_source: entry.usage_source,
                         credits_used: entry.credits_used,
                         cost_cents: entry.cost_cents,
-                        attributed_team_uid: entry.attributed_team_uid,
                     })
                     .collect(),
             })
@@ -669,14 +668,13 @@ fn bonus_grant_scope_from_gql(
 ) -> BonusGrantScope {
     match (scope, workspace_uid) {
         (GqlBonusGrantScope::User, _) => BonusGrantScope::User,
-        (GqlBonusGrantScope::Team, Some(uid)) => BonusGrantScope::Team(uid),
         (GqlBonusGrantScope::Workspace, Some(uid)) => BonusGrantScope::Workspace(uid),
-        // A team/workspace-scoped grant is always fetched under a workspace, so a
-        // missing uid means an unexpected server shape; fall back to user scope.
-        (GqlBonusGrantScope::Team | GqlBonusGrantScope::Workspace, None) => {
+        // A workspace-scoped grant is always fetched under a workspace, so a missing
+        // uid means an unexpected server shape; fall back to user scope.
+        (GqlBonusGrantScope::Workspace, None) => {
             report_error!(
                 anyhow!(
-                    "Team/Workspace-scoped bonus grant fetched without a workspace uid; treating as user scope"
+                    "Workspace-scoped bonus grant fetched without a workspace uid; treating as user scope"
                 ),
                 warp_errors::ReportErrorLogMode::OncePerRun
             );

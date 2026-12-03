@@ -40,7 +40,6 @@ pub enum BonusGrantType {
 #[derive(cynic::Enum, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BonusGrantScope {
     User,
-    Team,
     Workspace,
     #[cynic(fallback)]
     Other,
@@ -411,13 +410,11 @@ pub struct UsageEntry {
     pub usage_source: AiCreditsUsageSource,
     pub credits_used: i32,
     pub cost_cents: i32,
-    pub attributed_team_uid: Option<String>,
 }
 
 #[derive(cynic::Enum, Clone, Debug, PartialEq, Eq)]
 #[cynic(graphql_type = "AICreditsUsageAndCostSubjectType")]
 pub enum AiCreditsUsageAndCostSubjectType {
-    Team,
     User,
     ServiceAccount,
     #[cynic(fallback)]

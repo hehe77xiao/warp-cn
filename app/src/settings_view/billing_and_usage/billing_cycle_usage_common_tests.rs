@@ -27,7 +27,6 @@ fn entry(
         usage_source,
         credits_used,
         cost_cents,
-        attributed_team_uid: None,
     }
 }
 
@@ -53,26 +52,6 @@ fn has_non_viewer_data_returns_false_when_entries_empty() {
 fn has_non_viewer_data_returns_false_when_only_viewer_user_rows() {
     let entries = vec![viewer_user_entry(), viewer_user_entry()];
     assert!(!has_non_viewer_data(&entries, Some(VIEWER_UID)));
-}
-
-#[test]
-fn has_non_viewer_data_returns_true_for_team_aggregate_row() {
-    // TeamAggregate visibility represents "everyone else's usage" as a single
-    // Team-typed row, even when the workspace currently has only one member
-    // (e.g. a teammate left mid-cycle after incurring AI costs).
-    let entries = vec![
-        viewer_user_entry(),
-        entry(
-            AiCreditsUsageAndCostSubjectType::Team,
-            None,
-            AiCreditsUsageAndCostType::Aggregate,
-            AiCreditsUsageBucket::Aggregate,
-            AiCreditsUsageSource::Aggregate,
-            500,
-            300,
-        ),
-    ];
-    assert!(has_non_viewer_data(&entries, Some(VIEWER_UID)));
 }
 
 #[test]

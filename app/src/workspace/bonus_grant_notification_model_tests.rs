@@ -24,13 +24,13 @@ fn grant(scope: BonusGrantScope, usage_cents_granted: Option<f64>) -> BonusGrant
 
 #[test]
 fn generic_grant_message_always_shows_credits() {
-    let team = WorkspaceUid::from(ServerId::from(1_i64));
+    let workspace = WorkspaceUid::from(ServerId::from(1_i64));
     assert_eq!(
         BonusGrantNotificationModel::format_generic_grant_message(&grant(
-            BonusGrantScope::Team(team),
+            BonusGrantScope::Workspace(workspace),
             Some(1800.0)
         )),
-        "1000 Reload Credits have been added to your team."
+        "1000 Reload Credits have been added to your workspace."
     );
     assert_eq!(
         BonusGrantNotificationModel::format_generic_grant_message(&grant(

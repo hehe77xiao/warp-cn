@@ -29,7 +29,6 @@ pub const AMBIENT_AGENT_TRIAL_CREDIT_THRESHOLD: i32 = 20;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BonusGrantScope {
     User,
-    Team(WorkspaceUid),
     Workspace(WorkspaceUid),
 }
 
@@ -37,7 +36,7 @@ impl BonusGrantScope {
     pub fn workspace_uid(&self) -> Option<WorkspaceUid> {
         match self {
             BonusGrantScope::User => None,
-            BonusGrantScope::Team(uid) | BonusGrantScope::Workspace(uid) => Some(*uid),
+            BonusGrantScope::Workspace(uid) => Some(*uid),
         }
     }
 }
@@ -563,10 +562,8 @@ impl AIRequestUsageModel {
         let has_base_plan_ai_requests = self.has_base_plan_requests_remaining();
 
         let user_bonus_credits = self.total_user_interactive_bonus_credits_remaining() > 0;
-        let workspace_and_team_bonus_credits = current_workspace
-            .map(|workspace| {
-                self.total_workspace_and_team_bonus_credits_remaining(workspace.uid) > 0
-            })
+        let workspace_bonus_credits = current_workspace
+            .map(|workspace| self.total_workspace_bonus_credits_remaining(workspace.uid) > 0)
             .unwrap_or_default();
 
         let workspace_has_overages =
@@ -595,7 +592,7 @@ impl AIRequestUsageModel {
         let has_byo_credentials = Self::has_usable_member_byo_inference_path(ctx);
 
         has_base_plan_ai_requests
-            || (user_bonus_credits || workspace_and_team_bonus_credits)
+            || (user_bonus_credits || workspace_bonus_credits)
             || workspace_has_overages
             || is_payg_enabled
             || is_enterprise_auto_reload_enabled
@@ -712,10 +709,7 @@ impl AIRequestUsageModel {
         ctx.emit(AIRequestUsageModelEvent::AmbientCreditsBannerDismissed);
     }
 
-    fn workspace_and_team_bonus_grants(
-        &self,
-        uid: WorkspaceUid,
-    ) -> impl Iterator<Item = &BonusGrant> {
+    fn workspace_bonus_grants(&self, uid: WorkspaceUid) -> impl Iterator<Item = &BonusGrant> {
         let now = Utc::now();
         self.bonus_grants
             .iter()
@@ -723,30 +717,24 @@ impl AIRequestUsageModel {
             .filter(move |grant| grant.expiration.is_none_or(|exp| now < exp))
     }
 
-    pub fn total_workspace_and_team_bonus_credits_remaining(&self, uid: WorkspaceUid) -> i32 {
-        self.workspace_and_team_bonus_grants(uid)
+    pub fn total_workspace_bonus_credits_remaining(&self, uid: WorkspaceUid) -> i32 {
+        self.workspace_bonus_grants(uid)
             .map(|grant| grant.request_credits_remaining)
             .sum()
     }
 
-    /// The dollar value of [`Self::total_workspace_and_team_bonus_credits_remaining`], in cents.
+    /// The dollar value of [`Self::total_workspace_bonus_credits_remaining`], in cents.
     /// `None` unless every counted grant carries a dollar value.
-    pub fn total_workspace_and_team_bonus_usage_cents_remaining(
-        &self,
-        uid: WorkspaceUid,
-    ) -> Option<f64> {
-        self.workspace_and_team_bonus_grants(uid)
+    pub fn total_workspace_bonus_usage_cents_remaining(&self, uid: WorkspaceUid) -> Option<f64> {
+        self.workspace_bonus_grants(uid)
             .map(|grant| grant.usage_cents_remaining)
             .sum()
     }
 
-    pub fn total_current_workspace_and_team_bonus_credits_remaining(
-        &self,
-        ctx: &AppContext,
-    ) -> i32 {
+    pub fn total_current_workspace_bonus_credits_remaining(&self, ctx: &AppContext) -> i32 {
         UserWorkspaces::as_ref(ctx)
             .current_workspace()
-            .map(|workspace| self.total_workspace_and_team_bonus_credits_remaining(workspace.uid))
+            .map(|workspace| self.total_workspace_bonus_credits_remaining(workspace.uid))
             .unwrap_or(0)
     }
 

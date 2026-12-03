@@ -490,10 +490,9 @@ fn test_has_any_ai_remaining_true_with_workspace_bonus_credits() {
 }
 
 #[test]
-fn test_total_workspace_and_team_bonus_credits_counts_both_scopes() {
+fn test_total_workspace_bonus_credits_ignores_user_scope() {
     App::test((), |mut app| async move {
         let (uid, workspace) = create_test_workspace();
-        let other_uid = WorkspaceUid::from(crate::server::ids::ServerId::from(2_i64));
         add_user_workspaces_with_workspace(&mut app, workspace);
         let request_usage_model = add_request_usage_model(&mut app);
 
@@ -513,15 +512,10 @@ fn test_total_workspace_and_team_bonus_credits_counts_both_scopes() {
             };
             model.bonus_grants = vec![
                 make(BonusGrantScope::User, 5),
-                make(BonusGrantScope::Team(uid), 7),
                 make(BonusGrantScope::Workspace(uid), 11),
-                make(BonusGrantScope::Team(other_uid), 13),
             ];
 
-            assert_eq!(
-                model.total_workspace_and_team_bonus_credits_remaining(uid),
-                18
-            );
+            assert_eq!(model.total_workspace_bonus_credits_remaining(uid), 11);
             assert_eq!(model.total_user_interactive_bonus_credits_remaining(), 5);
         });
     });
@@ -560,12 +554,6 @@ fn test_bonus_usage_cents_remaining_sums_grants_with_dollar_values() {
                     Some(180.0),
                 ),
                 make(
-                    BonusGrantScope::Team(uid),
-                    BonusGrantType::Any,
-                    7,
-                    Some(12.5),
-                ),
-                make(
                     BonusGrantScope::Workspace(uid),
                     BonusGrantType::Any,
                     11,
@@ -574,8 +562,8 @@ fn test_bonus_usage_cents_remaining_sums_grants_with_dollar_values() {
             ];
 
             assert_eq!(
-                model.total_workspace_and_team_bonus_usage_cents_remaining(uid),
-                Some(32.25)
+                model.total_workspace_bonus_usage_cents_remaining(uid),
+                Some(19.75)
             );
             assert_eq!(
                 model.total_user_interactive_bonus_usage_cents_remaining(),
@@ -585,7 +573,7 @@ fn test_bonus_usage_cents_remaining_sums_grants_with_dollar_values() {
 
             // A grant without a dollar value makes its total fall back to credits.
             model.bonus_grants.push(make(
-                BonusGrantScope::Team(uid),
+                BonusGrantScope::Workspace(uid),
                 BonusGrantType::Any,
                 3,
                 None,
@@ -596,14 +584,8 @@ fn test_bonus_usage_cents_remaining_sums_grants_with_dollar_values() {
                 3,
                 None,
             ));
-            assert_eq!(
-                model.total_workspace_and_team_bonus_usage_cents_remaining(uid),
-                None
-            );
-            assert_eq!(
-                model.total_workspace_and_team_bonus_credits_remaining(uid),
-                21
-            );
+            assert_eq!(model.total_workspace_bonus_usage_cents_remaining(uid), None);
+            assert_eq!(model.total_workspace_bonus_credits_remaining(uid), 14);
             assert_eq!(model.ambient_only_usage_cents_remaining(), None);
             assert_eq!(model.ambient_only_credits_remaining(), Some(103));
         });
@@ -623,7 +605,7 @@ fn test_bonus_usage_cents_remaining_without_grants() {
             // An empty pool is a known zero-dollar balance, while "no ambient grants" stays
             // unknown like its credit counterpart.
             assert_eq!(
-                model.total_workspace_and_team_bonus_usage_cents_remaining(uid),
+                model.total_workspace_bonus_usage_cents_remaining(uid),
                 Some(0.0)
             );
             assert_eq!(
@@ -1038,7 +1020,7 @@ fn test_has_any_ai_remaining_true_with_byo_key_and_no_workspace() {
     App::test((), |mut app| async move {
         let _guard = FeatureFlag::SoloUserByok.override_enabled(true);
 
-        // No workspace — user is not on a team.
+        // No workspace at all.
         app.add_singleton_model(UserWorkspaces::default_mock);
         let request_usage_model = add_request_usage_model(&mut app);
 
@@ -1270,7 +1252,7 @@ fn test_out_of_credits_refined_by_local_byo_key() {
 fn test_server_managed_availability_trusted_without_local_keys() {
     App::test((), |mut app| async move {
         // `available` with no credit source now means a server-managed BYO
-        // path (team keys/endpoints or enterprise custom LLM) is configured;
+        // path (workspace keys/endpoints or enterprise custom LLM) is configured;
         // the server knows this for a fact, so no local key is required.
         app.add_singleton_model(UserWorkspaces::default_mock);
         let request_usage_model = add_request_usage_model(&mut app);
