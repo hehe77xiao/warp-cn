@@ -434,7 +434,7 @@ fn update_secret(ctx: &mut AppContext, args: UpdateSecretArgs) -> Result<()> {
                         }
                     };
 
-                    let secret_type = match find_secret_type(&secrets, &args.name, &secret_owner) {
+                    let secret_type = match find_secret_type(&secrets, &args.name) {
                         Some(t) => t,
                         None => {
                             super::report_fatal_error(
@@ -944,21 +944,11 @@ fn read_docker_registry_secret_value(
     )))
 }
 
-/// Finds the type of an existing secret by name and owner scope.
-fn find_secret_type(
-    secrets: &[ManagedSecret],
-    name: &str,
-    owner: &SecretOwner,
-) -> Option<ManagedSecretType> {
+/// Finds the type of an existing secret by name.
+fn find_secret_type(secrets: &[ManagedSecret], name: &str) -> Option<ManagedSecretType> {
     secrets
         .iter()
-        .find(|s| {
-            s.name == name
-                && match owner {
-                    SecretOwner::CurrentUser => matches!(s.owner.type_, SpaceType::User),
-                    SecretOwner::Team { .. } => false,
-                }
-        })
+        .find(|s| s.name == name && matches!(s.owner.type_, SpaceType::User))
         .map(|s| s.type_)
 }
 

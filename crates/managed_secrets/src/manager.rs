@@ -313,11 +313,6 @@ fn owner_public_key<'a>(
             .as_ref()
             .and_then(|config| config.public_key.as_deref())
             .ok_or_else(|| anyhow::anyhow!("No public key for user")),
-        SecretOwner::Team { team_uid } => configs
-            .team_secrets
-            .get(team_uid)
-            .and_then(|config| config.public_key.as_deref())
-            .ok_or_else(|| anyhow::anyhow!("No public key for team {team_uid}")),
     }
 }
 

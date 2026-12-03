@@ -59,7 +59,6 @@ impl ManagedSecretsClient for ServerApi {
         match response.user {
             UserResult::UserOutput(output) => Ok(ManagedSecretConfigs {
                 user_secrets: output.user.managed_secrets,
-                team_secrets: Default::default(),
             }),
             UserResult::UserFacingError(error) => {
                 Err(anyhow!(get_user_facing_error_message(error)))
@@ -83,9 +82,6 @@ impl ManagedSecretsClient for ServerApi {
                 type_: OwnerType::User,
                 uid: None,
             },
-            SecretOwner::Team { .. } => {
-                return Err(anyhow!("Team-scoped managed secrets are not supported"));
-            }
         };
 
         let variables = CreateManagedSecretVariables {
@@ -120,9 +116,6 @@ impl ManagedSecretsClient for ServerApi {
                 type_: OwnerType::User,
                 uid: None,
             },
-            SecretOwner::Team { .. } => {
-                return Err(anyhow!("Team-scoped managed secrets are not supported"));
-            }
         };
 
         let variables = DeleteManagedSecretVariables {
@@ -158,9 +151,6 @@ impl ManagedSecretsClient for ServerApi {
                 type_: OwnerType::User,
                 uid: None,
             },
-            SecretOwner::Team { .. } => {
-                return Err(anyhow!("Team-scoped managed secrets are not supported"));
-            }
         };
 
         let variables = UpdateManagedSecretVariables {

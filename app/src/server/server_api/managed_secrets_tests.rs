@@ -62,19 +62,15 @@ fn server_api() -> ServerApi {
     server_api
 }
 
-fn mock_graphql_request(operation: &str, team_uid: Option<&str>) -> Mock {
+fn mock_graphql_request(operation: &str) -> Mock {
     let mut server = warp_core::channel::ChannelState::mock_server();
-    let request = server
+    server
         .mock("POST", "/graphql/v2")
         .match_query(Matcher::UrlEncoded("op".to_string(), operation.to_string()))
         .with_status(200)
-        .with_body(r#"{"data":null}"#);
-    match team_uid {
-        Some(team_uid) => request.match_header(TEAM_UID_HEADER, team_uid).create(),
-        None => request
-            .match_header(TEAM_UID_HEADER, Matcher::Missing)
-            .create(),
-    }
+        .with_body(r#"{"data":null}"#)
+        .match_header(TEAM_UID_HEADER, Matcher::Missing)
+        .create()
 }
 
 fn assert_request_sent<T>(request: Mock, future: impl Future<Output = anyhow::Result<T>>) {
@@ -87,7 +83,7 @@ fn unscoped_managed_secret_list_omits_team_header() {
     let server_api = server_api();
 
     assert_request_sent(
-        mock_graphql_request("ListManagedSecrets", None),
+        mock_graphql_request("ListManagedSecrets"),
         server_api.list_secrets(),
     );
 }
@@ -97,11 +93,11 @@ fn unscoped_identity_token_and_task_secret_requests_omit_team_header() {
     let server_api = server_api();
 
     assert_request_sent(
-        mock_graphql_request("TaskSecrets", None),
+        mock_graphql_request("TaskSecrets"),
         server_api.get_task_secrets("task-id".to_string(), "workload-token".to_string()),
     );
     assert_request_sent(
-        mock_graphql_request("IssueTaskIdentityToken", None),
+        mock_graphql_request("IssueTaskIdentityToken"),
         server_api.issue_task_identity_token(IdentityTokenOptions {
             audience: "https://example.com".to_string(),
             requested_duration: Duration::from_secs(300),

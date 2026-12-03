@@ -175,9 +175,7 @@ impl AuthSecretSelector {
                     name,
                     owner,
                 } => {
-                    if me.secret_owner_is_visible(owner, ctx) {
-                        me.handle_secret_deleted(*harness, name.clone(), owner.clone(), ctx);
-                    }
+                    me.handle_secret_deleted(*harness, name.clone(), owner.clone(), ctx);
                 }
                 HarnessAvailabilityEvent::AuthSecretDeletionFailed {
                     harness,
@@ -226,14 +224,6 @@ impl AuthSecretSelector {
         me.refresh_menu(ctx);
         me.refresh_sidecar(ctx);
         me
-    }
-
-    fn secret_owner_is_visible(&self, owner: &SecretOwner, _ctx: &ViewContext<Self>) -> bool {
-        match owner {
-            // A team-scoped secret belongs to a team this client knows no member of.
-            SecretOwner::CurrentUser => true,
-            SecretOwner::Team { .. } => false,
-        }
     }
 
     fn handle_workspace_metadata_changed(&mut self, ctx: &mut ViewContext<Self>) {
