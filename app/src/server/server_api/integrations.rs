@@ -1,24 +1,11 @@
 use anyhow::{Result, anyhow};
 use async_trait::async_trait;
-use cynic::{MutationBuilder, QueryBuilder};
+use cynic::QueryBuilder;
 #[cfg(test)]
 use mockall::automock;
-use warp_graphql::mutations::create_simple_integration::{
-    CreateSimpleIntegration, CreateSimpleIntegrationOutput, CreateSimpleIntegrationResult,
-    CreateSimpleIntegrationVariables, SimpleIntegrationConfig,
-};
-use warp_graphql::queries::get_integrations_using_environment::{
-    GetIntegrationsUsingEnvironment, GetIntegrationsUsingEnvironmentInput,
-    GetIntegrationsUsingEnvironmentOutput, GetIntegrationsUsingEnvironmentResult,
-    GetIntegrationsUsingEnvironmentVariables,
-};
 use warp_graphql::queries::get_oauth_connect_tx_status::{
     GetOAuthConnectTxStatus, GetOAuthConnectTxStatusInput, GetOAuthConnectTxStatusResult,
     GetOAuthConnectTxStatusVariables, OauthConnectTxStatus,
-};
-use warp_graphql::queries::get_simple_integrations::{
-    SimpleIntegrations, SimpleIntegrationsInput, SimpleIntegrationsOutput,
-    SimpleIntegrationsResult, SimpleIntegrationsVariables,
 };
 use warp_graphql::queries::suggest_cloud_environment_image::{
     RepoInput as SuggestCloudEnvironmentImageRepoInput, SuggestCloudEnvironmentImage,
@@ -64,41 +51,6 @@ pub trait IntegrationsClient: 'static + IntegrationsClientBounds {
         repos: Vec<(String, String)>,
     ) -> Result<UserRepoAuthStatusOutput>;
 
-    /// Creates or updates a simple integration on the server.
-    ///
-    /// # Arguments
-    /// * `integration_type` - The type of integration (e.g. "github", "linear", "slack")
-    /// * `is_update` - Whether this is an update to an existing integration
-    /// * `environment_uid` - The UID of the environment to associate with this integration
-    /// * `base_prompt` - Optional base prompt for the integration
-    /// * `model_id` - Optional model ID for the integration
-    /// * `mcp_servers_json` - Optional JSON string encoding a map[string]MCPServerConfig (ambient agent spec)
-    /// * `remove_mcp_server_names` - Optional list of MCP server names to remove (applies on update)
-    /// * `worker_host` - Optional worker host ID for self-hosted workers
-    /// * `enabled` - Whether the integration should be enabled on creation
-    #[allow(clippy::too_many_arguments)]
-    async fn create_or_update_simple_integration(
-        &self,
-        integration_type: String,
-        is_update: bool,
-        environment_uid: Option<String>,
-        base_prompt: Option<String>,
-        model_id: Option<String>,
-        mcp_servers_json: Option<String>,
-        remove_mcp_server_names: Option<Vec<String>>,
-        worker_host: Option<String>,
-        enabled: bool,
-    ) -> Result<CreateSimpleIntegrationOutput>;
-
-    /// Lists simple integrations for a fixed set of provider slugs.
-    ///
-    /// The server will return one SimpleIntegration entry per requested provider,
-    /// regardless of whether the connection or integration currently exists.
-    async fn list_simple_integrations(
-        &self,
-        providers: Vec<String>,
-    ) -> Result<SimpleIntegrationsOutput>;
-
     /// Polls the status of an OAuth connect transaction.
     ///
     /// # Arguments
@@ -108,19 +60,6 @@ pub trait IntegrationsClient: 'static + IntegrationsClientBounds {
     /// * `Ok(OauthConnectTxStatus)` - The current status of the transaction
     /// * `Err` - If the transaction is not found or polling fails
     async fn poll_oauth_connect_status(&self, tx_id: String) -> Result<OauthConnectTxStatus>;
-
-    /// Gets the list of integration provider names that are using the specified environment.
-    ///
-    /// # Arguments
-    /// * `environment_id` - The ID of the environment to check
-    ///
-    /// # Returns
-    /// * `Ok(Vec<String>)` - List of provider names (e.g., ["linear", "slack"]) using this environment
-    /// * `Err` - If the query fails
-    async fn get_integrations_using_environment(
-        &self,
-        environment_id: String,
-    ) -> Result<GetIntegrationsUsingEnvironmentOutput>;
 
     /// Gets the user's GitHub connection info, including accessible repos.
     ///
@@ -161,95 +100,6 @@ impl IntegrationsClient for ServerApi {
             UserRepoAuthStatusResult::Unknown => Err(anyhow::anyhow!(
                 "Failed to check GitHub auth status: unknown response"
             )),
-        }
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    async fn create_or_update_simple_integration(
-        &self,
-        integration_type: String,
-        is_update: bool,
-        environment_uid: Option<String>,
-        base_prompt: Option<String>,
-        model_id: Option<String>,
-        mcp_servers_json: Option<String>,
-        remove_mcp_server_names: Option<Vec<String>>,
-        worker_host: Option<String>,
-        enabled: bool,
-    ) -> Result<CreateSimpleIntegrationOutput> {
-        let variables = CreateSimpleIntegrationVariables {
-            config: SimpleIntegrationConfig {
-                base_prompt,
-                environment_uid,
-                model_id,
-                mcp_servers_json,
-                remove_mcp_server_names,
-                worker_host,
-            },
-            enabled,
-            integration_type,
-            is_update,
-            request_context: get_request_context(),
-        };
-
-        let operation = CreateSimpleIntegration::build(variables);
-        let response = self.send_graphql_request(operation, None).await?;
-        match response.create_simple_integration {
-            CreateSimpleIntegrationResult::CreateSimpleIntegrationOutput(output) => Ok(output),
-            CreateSimpleIntegrationResult::UserFacingError(error) => {
-                Err(anyhow!(get_user_facing_error_message(error)))
-            }
-            CreateSimpleIntegrationResult::Unknown => {
-                Err(anyhow!("Unknown error while creating integration"))
-            }
-        }
-    }
-
-    async fn get_integrations_using_environment(
-        &self,
-        environment_id: String,
-    ) -> Result<GetIntegrationsUsingEnvironmentOutput> {
-        let variables = GetIntegrationsUsingEnvironmentVariables {
-            request_context: get_request_context(),
-            input: GetIntegrationsUsingEnvironmentInput { environment_id },
-        };
-
-        let operation = GetIntegrationsUsingEnvironment::build(variables);
-        let response = self.send_graphql_request(operation, None).await?;
-
-        match response.get_integrations_using_environment {
-            GetIntegrationsUsingEnvironmentResult::GetIntegrationsUsingEnvironmentOutput(
-                output,
-            ) => Ok(output),
-            GetIntegrationsUsingEnvironmentResult::UserFacingError(error) => {
-                Err(anyhow!(get_user_facing_error_message(error)))
-            }
-            GetIntegrationsUsingEnvironmentResult::Unknown => Err(anyhow!(
-                "Unknown error while getting integrations using environment"
-            )),
-        }
-    }
-
-    async fn list_simple_integrations(
-        &self,
-        providers: Vec<String>,
-    ) -> Result<SimpleIntegrationsOutput> {
-        let variables = SimpleIntegrationsVariables {
-            request_context: get_request_context(),
-            input: SimpleIntegrationsInput { providers },
-        };
-
-        let operation = SimpleIntegrations::build(variables);
-        let response = self.send_graphql_request(operation, None).await?;
-
-        match response.simple_integrations {
-            SimpleIntegrationsResult::SimpleIntegrationsOutput(output) => Ok(output),
-            SimpleIntegrationsResult::UserFacingError(error) => {
-                Err(anyhow!(get_user_facing_error_message(error)))
-            }
-            SimpleIntegrationsResult::Unknown => {
-                Err(anyhow!("Unknown error while listing simple integrations"))
-            }
         }
     }
 
