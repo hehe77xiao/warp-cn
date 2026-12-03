@@ -1,13 +1,12 @@
 use std::collections::BTreeMap;
 
 use anyhow::{Context as _, Result};
-use cloud_objects::ids::ServerId;
 use serde::de::DeserializeOwned;
 use warp_core::channel::ChannelState;
 use warp_errors::{ErrorExt, register_error};
 use warp_graphql::platform_error::{PlatformErrorInfo, PlatformErrorMessageFormat};
 
-use crate::base_client::{AmbientHeaderPolicy, BaseClient, TEAM_UID_HEADER};
+use crate::base_client::{AmbientHeaderPolicy, BaseClient};
 
 /// Typed error for HTTP operations so retry classifiers can inspect status failures.
 #[derive(Debug, thiserror::Error)]
@@ -104,14 +103,6 @@ impl BaseClient {
     /// Unlike [`get_public_api`], this does not attempt JSON deserialization on the
     /// response body, allowing the caller to decode it however they need.
     pub async fn get_public_api_response(&self, path: &str) -> Result<http_client::Response> {
-        self.get_public_api_response_for_team(path, None).await
-    }
-
-    pub async fn get_public_api_response_for_team(
-        &self,
-        path: &str,
-        team_uid: Option<ServerId>,
-    ) -> Result<http_client::Response> {
         let auth_token = self
             .get_or_refresh_access_token()
             .await
@@ -127,10 +118,6 @@ impl BaseClient {
         {
             request = request.header(name, value);
         }
-        if let Some(team_uid) = team_uid {
-            request = request.header(TEAM_UID_HEADER, team_uid.uid());
-        }
-
         let response = request
             .send()
             .await
@@ -159,20 +146,7 @@ impl BaseClient {
     where
         R: DeserializeOwned,
     {
-        self.get_public_api_for_team(path, None).await
-    }
-
-    pub async fn get_public_api_for_team<R>(
-        &self,
-        path: &str,
-        team_uid: Option<ServerId>,
-    ) -> Result<R>
-    where
-        R: DeserializeOwned,
-    {
-        let response = self
-            .get_public_api_response_for_team(path, team_uid)
-            .await?;
+        let response = self.get_public_api_response(path).await?;
         let response_url = response.url().clone();
         response
             .json::<R>()

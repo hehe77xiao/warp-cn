@@ -26,10 +26,9 @@ pub const CLOUD_AGENT_ID_HEADER: &str = "X-Warp-Cloud-Agent-ID";
 /// Header used to communicate the source of an agent run.
 pub const AGENT_SOURCE_HEADER: &str = "X-Oz-Api-Source";
 
-/// Header carrying the request-local team scope for an operation whose team is inferred
-/// from the current window rather than named explicitly in the request body. The server
-/// authenticates membership and rejects a header that disagrees with the request body or an
-/// existing resource; adding this header is not itself proof of membership.
+/// Header the server uses to carry a request-local team scope. This client never sends it;
+/// the name stays reserved so authenticated GraphQL decoration rejects a caller-supplied
+/// value instead of silently overriding it.
 pub const TEAM_UID_HEADER: &str = "X-Warp-Team-Uid";
 
 /// IDs in the staging database that were created specifically for evals.
