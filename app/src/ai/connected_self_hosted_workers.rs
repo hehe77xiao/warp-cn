@@ -43,7 +43,7 @@ impl ConnectedSelfHostedWorkersModel {
         });
 
         ctx.subscribe_to_model(&UserWorkspaces::handle(ctx), |me, _, event, ctx| {
-            if let UserWorkspacesEvent::TeamsChanged = event {
+            if let UserWorkspacesEvent::WorkspaceMetadataChanged = event {
                 me.clear_workers(ctx);
             }
         });

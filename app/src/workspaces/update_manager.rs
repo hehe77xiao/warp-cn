@@ -10,7 +10,7 @@ use warpui::{
     Entity, ModelContext, ModelHandle, RequestState, SingletonEntity, duration_with_jitter,
 };
 
-use super::team_tester::{TeamTesterStatus, TeamTesterStatusEvent};
+use super::data_poller_signal::{DataPollerSignal, DataPollerSignalEvent};
 use super::user_workspaces::{
     UserWorkspaces, WorkspacesMetadataResponse, WorkspacesMetadataWithPricing,
 };
@@ -24,17 +24,16 @@ use crate::server::retry_strategies::{
     OUT_OF_BAND_REQUEST_RETRY_STRATEGY, PERIODIC_POLL, PERIODIC_POLL_RETRY_STRATEGY,
 };
 use crate::server::server_api::ServerApiProvider;
-use crate::server::server_api::team::TeamClient;
+use crate::server::server_api::workspace_metadata::WorkspaceMetadataClient;
 
-/// TeamUpdateManager is a singleton model responsible for communicating with the server and local
-/// database regarding teams' metadata.
-/// It emits events that are later processed by UserWorkspaces model (which is an in-memory store for
-/// the workspace metadata).
-/// TeamUpdateManager is used when sending a team-related request to the server and processing the
-/// response, but also controls the periodic polling from the server (also controlled by calling
-/// `force_refresh` method).
-pub struct TeamUpdateManager {
-    team_client: Arc<dyn TeamClient>,
+/// WorkspaceUpdateManager is a singleton model responsible for communicating with the server and
+/// the local database regarding workspace metadata.
+/// It emits events that are later processed by the UserWorkspaces model (which is an in-memory
+/// store for the workspace metadata).
+/// It is used both when sending a workspace-metadata request to the server and processing the
+/// response, and for the periodic poll (also nudged by the `force_refresh` method).
+pub struct WorkspaceUpdateManager {
+    workspace_metadata_client: Arc<dyn WorkspaceMetadataClient>,
     model_event_sender: Option<SyncSender<ModelEvent>>,
     should_poll_for_workspace_metadata_updates: bool,
 
@@ -47,20 +46,20 @@ pub struct TeamUpdateManager {
     in_flight_request_abort_handle: Option<AbortHandle>,
 }
 
-impl TeamUpdateManager {
+impl WorkspaceUpdateManager {
     pub fn new(
-        team_client: Arc<dyn TeamClient>,
+        workspace_metadata_client: Arc<dyn WorkspaceMetadataClient>,
         model_event_sender: Option<SyncSender<ModelEvent>>,
         ctx: &mut ModelContext<Self>,
     ) -> Self {
         let network_status = NetworkStatus::handle(ctx);
         ctx.subscribe_to_model(&network_status, Self::handle_network_status_changed);
 
-        let team_tester_status = TeamTesterStatus::handle(ctx);
-        ctx.subscribe_to_model(&team_tester_status, Self::handle_team_tester_status_changed);
+        let data_poller_signal = DataPollerSignal::handle(ctx);
+        ctx.subscribe_to_model(&data_poller_signal, Self::handle_data_poller_signal_event);
 
         Self {
-            team_client,
+            workspace_metadata_client,
             model_event_sender,
             should_poll_for_workspace_metadata_updates: false,
             next_poll_abort_handle: None,
@@ -86,13 +85,13 @@ impl TeamUpdateManager {
         }
     }
 
-    fn handle_team_tester_status_changed(
+    fn handle_data_poller_signal_event(
         &mut self,
-        _: ModelHandle<TeamTesterStatus>,
-        event: &TeamTesterStatusEvent,
+        _: ModelHandle<DataPollerSignal>,
+        event: &DataPollerSignalEvent,
         ctx: &mut ModelContext<Self>,
     ) {
-        let TeamTesterStatusEvent::InitiateDataPollers { force_refresh } = event;
+        let DataPollerSignalEvent::InitiateDataPollers { force_refresh } = event;
         if *force_refresh {
             std::mem::drop(self.refresh_workspace_metadata(ctx));
         }
@@ -102,25 +101,27 @@ impl TeamUpdateManager {
 
     #[cfg(test)]
     pub fn mock(ctx: &mut ModelContext<Self>) -> Self {
-        use crate::server::server_api::team::MockTeamClient;
+        use crate::server::server_api::workspace_metadata::MockWorkspaceMetadataClient;
 
         // This mock API is used in test contexts where we don't care which teams the user is on.
-        // Since the mocked `TeamClient` is inaccessible to tests, stub the metadata polling to
+        // Since the mocked `WorkspaceMetadataClient` is inaccessible to tests, stub the metadata polling to
         // avoid noisy `No matching expectation found` errors.
-        let mut team_client = MockTeamClient::new();
-        team_client.expect_workspaces_metadata().returning(|| {
-            Ok(WorkspacesMetadataWithPricing {
-                metadata: WorkspacesMetadataResponse {
-                    workspaces: vec![],
-                    experiments: None,
-                    ai_credit_availability: None,
-                    user_tier: Default::default(),
-                },
-                pricing_info: None,
-            })
-        });
+        let mut workspace_metadata_client = MockWorkspaceMetadataClient::new();
+        workspace_metadata_client
+            .expect_workspaces_metadata()
+            .returning(|| {
+                Ok(WorkspacesMetadataWithPricing {
+                    metadata: WorkspacesMetadataResponse {
+                        workspaces: vec![],
+                        experiments: None,
+                        ai_credit_availability: None,
+                        user_tier: Default::default(),
+                    },
+                    pricing_info: None,
+                })
+            });
 
-        Self::new(Arc::new(team_client), Default::default(), ctx)
+        Self::new(Arc::new(workspace_metadata_client), Default::default(), ctx)
     }
 
     /// Starts a periodic poll for workspace metadata changes, if there isn't already
@@ -151,13 +152,13 @@ impl TeamUpdateManager {
             return rx;
         }
 
-        let team_client = self.team_client.clone();
+        let workspace_metadata_client = self.workspace_metadata_client.clone();
         let (tx, rx) = oneshot::channel::<Result<()>>();
         let mut tx = Some(tx);
         ctx.spawn_with_retry_on_error(
             move || {
-                let team_client = team_client.clone();
-                async move { team_client.workspaces_metadata().await }
+                let workspace_metadata_client = workspace_metadata_client.clone();
+                async move { workspace_metadata_client.workspaces_metadata().await }
             },
             OUT_OF_BAND_REQUEST_RETRY_STRATEGY,
             move |update_manager, request_state, ctx| {
@@ -206,13 +207,13 @@ impl TeamUpdateManager {
             return;
         }
 
-        let team_client = self.team_client.clone();
+        let workspace_metadata_client = self.workspace_metadata_client.clone();
         // We retry a few times here in case there are any transient network errors.
         let spawn_handle = ctx.spawn_with_retry_on_error(
             move || {
-                let team_client = team_client.clone();
+                let workspace_metadata_client = workspace_metadata_client.clone();
                 async move {
-                    team_client
+                    workspace_metadata_client
                         .workspaces_metadata()
                         .await
                         .context("Error polling for workspace metadata changes")
@@ -355,11 +356,11 @@ impl TeamUpdateManager {
     }
 }
 
-impl Entity for TeamUpdateManager {
+impl Entity for WorkspaceUpdateManager {
     type Event = ();
 }
 
-impl SingletonEntity for TeamUpdateManager {}
+impl SingletonEntity for WorkspaceUpdateManager {}
 
 #[cfg(test)]
 #[path = "update_manager_tests.rs"]

@@ -55,7 +55,7 @@ use crate::settings::{
 use crate::terminal::general_settings::GeneralSettings;
 use crate::terminal::shared_session::manager::Manager as SharedSessionManager;
 use crate::workspace::{Workspace, WorkspaceAction};
-use crate::workspaces::update_manager::TeamUpdateManager;
+use crate::workspaces::update_manager::WorkspaceUpdateManager;
 use crate::{
     GlobalResourceHandlesProvider, focus_running_window_and_show_native_modal, persistence,
     send_telemetry_sync_from_app_ctx,
@@ -316,7 +316,7 @@ pub fn log_out(app: &mut AppContext) {
     UpdateManager::handle(app).update(app, |manager, _| {
         manager.stop_polling_for_updated_objects();
     });
-    TeamUpdateManager::handle(app).update(app, |manager, _| {
+    WorkspaceUpdateManager::handle(app).update(app, |manager, _| {
         manager.stop_polling_for_workspace_metadata_updates();
     });
     remove_cloud_persisted_settings(app);

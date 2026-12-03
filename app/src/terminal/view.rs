@@ -3676,7 +3676,7 @@ impl TerminalView {
         );
 
         ctx.subscribe_to_model(&UserWorkspaces::handle(ctx), |me, _, event, ctx| {
-            if matches!(event, UserWorkspacesEvent::TeamsChanged) {
+            if matches!(event, UserWorkspacesEvent::WorkspaceMetadataChanged) {
                 me.update_focused_terminal_info(ctx);
                 ctx.notify();
             }

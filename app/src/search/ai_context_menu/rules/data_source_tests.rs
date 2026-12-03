@@ -24,7 +24,7 @@ use crate::server::server_api::workspace::MockWorkspaceClient;
 use crate::server::sync_queue::SyncQueue;
 use crate::settings::AISettings;
 use crate::system::SystemStats;
-use crate::workspaces::team_tester::TeamTesterStatus;
+use crate::workspaces::data_poller_signal::DataPollerSignal;
 use crate::workspaces::user_profiles::UserProfiles;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 
@@ -67,7 +67,7 @@ fn initialize_app(app: &mut App) {
     app.add_singleton_model(|_| SystemStats::new());
     let mock_workspace_client = Arc::new(MockWorkspaceClient::new());
     app.add_singleton_model(|ctx| UserWorkspaces::mock(mock_workspace_client.clone(), vec![], ctx));
-    app.add_singleton_model(TeamTesterStatus::new);
+    app.add_singleton_model(DataPollerSignal::new);
     app.add_singleton_model(SyncQueue::mock);
     app.add_singleton_model(CloudModel::mock);
     app.add_singleton_model(|ctx| UpdateManager::new(None, Arc::new(MockObjectClient::new()), ctx));

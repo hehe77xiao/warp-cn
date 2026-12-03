@@ -131,7 +131,7 @@ impl ApiKeyManager {
         ctx: &mut ModelContext<Self>,
     ) -> Option<oneshot::Receiver<GrokRefreshOutcome>> {
         // Keep the proactive-refresh policy mirror in sync with the freshly
-        // evaluated BYO policy (it can drift between `TeamsChanged` events). A
+        // evaluated BYO policy (it can drift between `WorkspaceMetadataChanged` events). A
         // disabled -> enabled transition re-arms the proactive refresh loop, so
         // a successful blocking refresh below also reschedules the next one
         // instead of leaving the token to expire again unrefreshed.

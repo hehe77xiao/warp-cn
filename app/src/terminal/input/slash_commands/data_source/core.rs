@@ -113,7 +113,7 @@ pub(super) fn subscribe_to_shared_dependencies<T>(
         if matches!(
             event,
             UserWorkspacesEvent::CodebaseContextEnablementChanged
-                | UserWorkspacesEvent::TeamsChanged
+                | UserWorkspacesEvent::WorkspaceMetadataChanged
         ) {
             recompute_active_commands(me, ctx);
         }

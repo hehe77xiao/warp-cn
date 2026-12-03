@@ -16,7 +16,7 @@ use crate::server::sync_queue::SyncQueue;
 use crate::settings::PrivacySettings;
 use crate::settings_view::keybindings::KeybindingChangedNotifier;
 use crate::test_util::settings::initialize_settings_for_tests;
-use crate::workspaces::team_tester::TeamTesterStatus;
+use crate::workspaces::data_poller_signal::DataPollerSignal;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 
 #[derive(Default)]
@@ -55,7 +55,7 @@ fn init_create_environment_modal_test_models(app: &mut App) {
     app.add_singleton_model(UserWorkspaces::default_mock);
     app.add_singleton_model(|_| NetworkStatus::new());
     app.add_singleton_model(PrivacySettings::mock);
-    app.add_singleton_model(TeamTesterStatus::mock);
+    app.add_singleton_model(DataPollerSignal::mock);
     app.add_singleton_model(SyncQueue::mock);
     app.add_singleton_model(UpdateManager::mock);
     app.add_singleton_model(|_| KeybindingChangedNotifier::new());

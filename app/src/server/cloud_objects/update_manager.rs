@@ -82,8 +82,8 @@ use crate::server::server_api::object::{GuestIdentifier, ObjectClient};
 use crate::server::sync_queue::{
     CreationFailureReason, GenericStringObjectToCreate, QueueItem, SyncQueue, SyncQueueEvent,
 };
-use crate::workspaces::team_tester::{TeamTesterStatus, TeamTesterStatusEvent};
-use crate::workspaces::update_manager::TeamUpdateManager;
+use crate::workspaces::data_poller_signal::{DataPollerSignal, DataPollerSignalEvent};
+use crate::workspaces::update_manager::WorkspaceUpdateManager;
 use crate::workspaces::user_profiles::{UserProfileWithUID, UserProfiles};
 use crate::workspaces::user_workspaces::UserWorkspaces;
 
@@ -205,8 +205,8 @@ impl UpdateManager {
             me.handle_network_status_changed(event, ctx);
         });
 
-        let team_tester_status = TeamTesterStatus::handle(ctx);
-        ctx.subscribe_to_model(&team_tester_status, Self::handle_team_tester_status_changed);
+        let data_poller_signal = DataPollerSignal::handle(ctx);
+        ctx.subscribe_to_model(&data_poller_signal, Self::handle_data_poller_signal_event);
 
         let sync_queue = SyncQueue::handle(ctx);
         ctx.subscribe_to_model(&sync_queue, |me, _, event, ctx| {
@@ -261,13 +261,13 @@ impl UpdateManager {
         }
     }
 
-    fn handle_team_tester_status_changed(
+    fn handle_data_poller_signal_event(
         &mut self,
-        _: ModelHandle<TeamTesterStatus>,
-        event: &TeamTesterStatusEvent,
+        _: ModelHandle<DataPollerSignal>,
+        event: &DataPollerSignalEvent,
         ctx: &mut ModelContext<Self>,
     ) {
-        let TeamTesterStatusEvent::InitiateDataPollers { force_refresh } = event;
+        let DataPollerSignalEvent::InitiateDataPollers { force_refresh } = event;
         if *force_refresh {
             self.refresh_updated_objects(ctx);
         }
@@ -1022,7 +1022,7 @@ impl UpdateManager {
 
     fn handle_team_memberships_changed(&mut self, ctx: &mut ModelContext<UpdateManager>) {
         // Immediately check for updates in workspace metadata
-        TeamUpdateManager::handle(ctx).update(ctx, |manager, ctx| {
+        WorkspaceUpdateManager::handle(ctx).update(ctx, |manager, ctx| {
             std::mem::drop(manager.refresh_workspace_metadata(ctx));
         });
         self.refresh_updated_objects(ctx);

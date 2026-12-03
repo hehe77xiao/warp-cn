@@ -1,6 +1,3 @@
-//! Unit tests for ambient agent CLI argument mapping and message helpers.
-use std::sync::Arc;
-
 use bytes::Bytes;
 use chrono::{TimeZone, Utc};
 use warp_cli::SortOrderArg;
@@ -9,23 +6,11 @@ use warp_cli::task::{
     ArtifactTypeArg, ExecutionLocationArg, ListTasksArgs, RunSortByArg, RunSourceArg, RunStateArg,
 };
 use warp_server_client::HttpStatusError;
-use warpui::App;
 
 use super::*;
-use crate::auth::AuthStateProvider;
-use crate::network::NetworkStatus;
 use crate::server::server_api::ai::{
     ArtifactType, ExecutionLocation, MockAIClient, RunSortBy, RunSortOrder,
 };
-use crate::server::server_api::team::{MockTeamClient, TeamClient};
-use crate::server::server_api::workspace::MockWorkspaceClient;
-use crate::settings::PrivacySettings;
-use crate::workspaces::team_tester::TeamTesterStatus;
-use crate::workspaces::update_manager::TeamUpdateManager;
-use crate::workspaces::user_workspaces::{
-    UserWorkspaces, WorkspacesMetadataResponse, WorkspacesMetadataWithPricing,
-};
-use crate::workspaces::workspace::{Workspace, WorkspaceUid};
 
 const TASK_ID: &str = "00000000-0000-0000-0000-000000000001";
 const OTHER_TASK_ID: &str = "00000000-0000-0000-0000-000000000002";

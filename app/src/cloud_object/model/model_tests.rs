@@ -35,7 +35,7 @@ use crate::server::server_api::workspace::MockWorkspaceClient;
 use crate::server::sync_queue::SyncQueue;
 use crate::server::telemetry::context_provider::AppTelemetryContextProvider;
 use crate::system::SystemStats;
-use crate::workspaces::team_tester::TeamTesterStatus;
+use crate::workspaces::data_poller_signal::DataPollerSignal;
 use crate::workspaces::user_profiles::UserProfiles;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::workspaces::workspace::{Workspace, WorkspaceUid};
@@ -81,7 +81,7 @@ fn initialize_app(
             ctx,
         )
     });
-    app.add_singleton_model(TeamTesterStatus::new);
+    app.add_singleton_model(DataPollerSignal::new);
     app.add_singleton_model(SyncQueue::mock);
     app.add_singleton_model(|_ctx| CloudModel::new(None, cached_objects, None));
     app.add_singleton_model(|ctx| UpdateManager::new(None, cloud_object_server_api_mock, ctx));
@@ -91,8 +91,8 @@ fn initialize_app(
 
     // The start of polling is normally triggered by authentication completion, but
     // we need to do it manually for tests.
-    TeamTesterStatus::handle(app).update(app, |team_tester, ctx| {
-        team_tester.initiate_data_pollers(false, ctx);
+    DataPollerSignal::handle(app).update(app, |data_poller_signal, ctx| {
+        data_poller_signal.initiate_data_pollers(false, ctx);
     });
 }
 

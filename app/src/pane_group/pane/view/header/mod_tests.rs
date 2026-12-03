@@ -19,7 +19,7 @@ use crate::settings_view::keybindings::KeybindingChangedNotifier;
 use crate::terminal::shared_session::permissions_manager::SessionPermissionsManager;
 use crate::test_util::settings::initialize_settings_for_tests;
 use crate::{
-    NetworkStatus, SyncQueue, TeamTesterStatus, UpdateManager, UserProfiles, UserWorkspaces,
+    DataPollerSignal, NetworkStatus, SyncQueue, UpdateManager, UserProfiles, UserWorkspaces,
 };
 
 /// A dummy view that is also a backing pane view for testing purposes.
@@ -113,7 +113,7 @@ fn initialize_app(app: &mut App) {
     let mock_workspace_client = Arc::new(MockWorkspaceClient::new());
     app.add_singleton_model(SyncQueue::mock);
     app.add_singleton_model(|ctx| UserWorkspaces::mock(mock_workspace_client.clone(), vec![], ctx));
-    app.add_singleton_model(TeamTesterStatus::new);
+    app.add_singleton_model(DataPollerSignal::new);
     app.add_singleton_model(|_| ServerApiProvider::new_for_test());
     app.add_singleton_model(|_| UserProfiles::new(Vec::new()));
     app.add_singleton_model(CloudModel::mock);

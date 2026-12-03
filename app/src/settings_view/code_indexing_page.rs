@@ -62,7 +62,7 @@ use crate::ui_components::icons::Icon;
 use crate::view_components::DismissibleToast;
 use crate::view_components::action_button::{ActionButton, SecondaryTheme};
 use crate::workspace::ToastStack;
-use crate::workspaces::update_manager::TeamUpdateManager;
+use crate::workspaces::update_manager::WorkspaceUpdateManager;
 use crate::{TelemetryEvent, send_telemetry_from_ctx};
 
 const MAIN_SECTION_MARGIN: f32 = 12.;
@@ -2327,7 +2327,7 @@ impl SettingsPageMeta for CodeIndexingPageView {
     fn on_page_selected(&mut self, _: bool, ctx: &mut ViewContext<Self>) {
         // We want to immediately see if the user is part of a workspace rather than wait for the next poll.
         std::mem::drop(
-            TeamUpdateManager::handle(ctx)
+            WorkspaceUpdateManager::handle(ctx)
                 .update(ctx, |manager, ctx| manager.refresh_workspace_metadata(ctx)),
         );
     }

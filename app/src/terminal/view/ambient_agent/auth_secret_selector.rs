@@ -204,9 +204,9 @@ impl AuthSecretSelector {
             me.refresh_sidecar(ctx);
         });
         ctx.subscribe_to_model(&UserWorkspaces::handle(ctx), |me, _, event, ctx| {
-            let affects_window = matches!(event, UserWorkspacesEvent::TeamsChanged);
+            let affects_window = matches!(event, UserWorkspacesEvent::WorkspaceMetadataChanged);
             if affects_window {
-                me.handle_team_scope_changed(ctx);
+                me.handle_workspace_metadata_changed(ctx);
             }
         });
 
@@ -236,7 +236,7 @@ impl AuthSecretSelector {
         }
     }
 
-    fn handle_team_scope_changed(&mut self, ctx: &mut ViewContext<Self>) {
+    fn handle_workspace_metadata_changed(&mut self, ctx: &mut ViewContext<Self>) {
         self.pending_deletes.clear();
         self.ambient_agent_model.update(ctx, |model, ctx| {
             model.set_harness_auth_secret_name(None, ctx);

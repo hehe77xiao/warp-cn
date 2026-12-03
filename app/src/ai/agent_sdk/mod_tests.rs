@@ -36,9 +36,9 @@ use crate::network::NetworkStatus;
 use crate::server::server_api::ServerApiProvider;
 use crate::server::server_api::ai::{AIClient, AgentConfigSnapshot, MockAIClient};
 use crate::server::server_api::managed_secrets::AppManagedSecretManager;
-use crate::server::server_api::team::MockTeamClient;
-use crate::workspaces::team_tester::TeamTesterStatus;
-use crate::workspaces::update_manager::TeamUpdateManager;
+use crate::server::server_api::workspace_metadata::MockWorkspaceMetadataClient;
+use crate::workspaces::data_poller_signal::DataPollerSignal;
+use crate::workspaces::update_manager::WorkspaceUpdateManager;
 
 const TASK_ID: &str = "00000000-0000-0000-0000-000000000001";
 
@@ -653,16 +653,18 @@ fn legacy_execution_launch_skips_bootstrap_and_reports_team_metadata_refresh_fai
     App::test((), |mut app| async move {
         let _execution_config = FeatureFlag::CloudAgentExecutionConfig.override_enabled(false);
         app.add_singleton_model(|_| NetworkStatus::new());
-        app.add_singleton_model(TeamTesterStatus::new);
+        app.add_singleton_model(DataPollerSignal::new);
         app.add_singleton_model(|_| AuthStateProvider::new_for_test());
         app.add_singleton_model(|_| ServerApiProvider::new_for_test());
 
-        let mut team_client = MockTeamClient::new();
-        team_client
+        let mut workspace_metadata_client = MockWorkspaceMetadataClient::new();
+        workspace_metadata_client
             .expect_workspaces_metadata()
             .times(4)
             .returning(|| Err(anyhow::anyhow!("workspace metadata unavailable")));
-        app.add_singleton_model(|ctx| TeamUpdateManager::new(Arc::new(team_client), None, ctx));
+        app.add_singleton_model(|ctx| {
+            WorkspaceUpdateManager::new(Arc::new(workspace_metadata_client), None, ctx)
+        });
         let mut ai_client = MockAIClient::new();
         ai_client
             .expect_post_agent_run_client_event()

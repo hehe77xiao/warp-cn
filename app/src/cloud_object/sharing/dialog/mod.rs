@@ -254,7 +254,8 @@ impl SharingDialog {
         event: &UserWorkspacesEvent,
         ctx: &mut ViewContext<Self>,
     ) {
-        let changes_this_windows_policy = matches!(event, UserWorkspacesEvent::TeamsChanged);
+        let changes_this_windows_policy =
+            matches!(event, UserWorkspacesEvent::WorkspaceMetadataChanged);
         if changes_this_windows_policy {
             ctx.notify();
         }

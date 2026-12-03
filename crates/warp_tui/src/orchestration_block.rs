@@ -268,9 +268,9 @@ impl TuiOrchestrationBlock {
         });
 
         ctx.subscribe_to_model(&UserWorkspaces::handle(ctx), |me, _, event, ctx| {
-            let affects_window = matches!(event, UserWorkspacesEvent::TeamsChanged);
+            let affects_window = matches!(event, UserWorkspacesEvent::WorkspaceMetadataChanged);
             if affects_window {
-                me.handle_team_scope_change(ctx);
+                me.handle_workspace_metadata_change(ctx);
             }
         });
 
@@ -409,7 +409,7 @@ impl TuiOrchestrationBlock {
         }
     }
 
-    fn handle_team_scope_change(&mut self, ctx: &mut ViewContext<Self>) {
+    fn handle_workspace_metadata_change(&mut self, ctx: &mut ViewContext<Self>) {
         let state = &mut self.orchestration_edit_state.orchestration_config_state;
         state.auth_secret_selection = AuthSecretSelection::Unset;
         state.revalidate_after_catalog_change(ctx);

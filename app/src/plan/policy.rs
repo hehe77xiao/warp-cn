@@ -68,10 +68,6 @@ pub fn is_byo_endpoint_enabled(app: &AppContext) -> bool {
         .is_anonymous_or_logged_out()
 }
 
-pub fn is_byo_endpoint_enabled_for_any_team(app: &AppContext) -> bool {
-    is_byo_endpoint_enabled(app)
-}
-
 /// No workspace tier means no member-configurable add-on purchases.
 pub fn purchase_policy() -> Option<PurchaseAddOnCreditsPolicy> {
     None

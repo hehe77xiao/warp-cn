@@ -1,5 +1,5 @@
+pub mod data_poller_signal;
 pub mod gql_convert;
-pub mod team_tester;
 pub mod update_manager;
 pub mod user_profiles;
 pub mod user_workspaces;

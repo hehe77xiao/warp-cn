@@ -19,7 +19,7 @@ use super::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::auth::AuthStateProvider;
 use crate::server::server_api::ServerApiProvider;
 use crate::user_config::{WarpConfig, WarpConfigUpdateEvent};
-use crate::workspaces::update_manager::TeamUpdateManager;
+use crate::workspaces::update_manager::WorkspaceUpdateManager;
 use crate::workspaces::user_workspaces::{UserWorkspaces, UserWorkspacesEvent};
 
 /// Checks if a user's' API key is being used for the given provider.
@@ -778,7 +778,7 @@ pub struct LLMPreferences {
 impl LLMPreferences {
     pub fn new(ctx: &mut ModelContext<Self>) -> Self {
         ctx.subscribe_to_model(&UserWorkspaces::handle(ctx), |me, _, event, ctx| {
-            if let UserWorkspacesEvent::TeamsChanged = event {
+            if let UserWorkspacesEvent::WorkspaceMetadataChanged = event {
                 me.sanitize_disabled_custom_model_preferences(ctx);
             }
         });
@@ -1207,7 +1207,7 @@ impl LLMPreferences {
     }
 
     fn custom_inference_enabled(app: &AppContext) -> bool {
-        crate::plan::policy::is_byo_endpoint_enabled_for_any_team(app)
+        crate::plan::policy::is_byo_endpoint_enabled(app)
     }
 
     /// Resolves a custom model router by its `config_key`/`LLMId`.
@@ -1811,7 +1811,7 @@ impl LLMPreferences {
         }
         // Team-scoped catalogs live on the workspace metadata, so refresh both.
         self.refresh_authed_models(ctx);
-        TeamUpdateManager::handle(ctx).update(ctx, |manager, ctx| {
+        WorkspaceUpdateManager::handle(ctx).update(ctx, |manager, ctx| {
             drop(manager.refresh_workspace_metadata(ctx));
         });
     }

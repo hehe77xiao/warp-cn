@@ -660,7 +660,7 @@ impl WarpAgentPageView {
 
         let workspace = UserWorkspaces::handle(ctx);
         ctx.subscribe_to_model(&workspace, |me, _workspace, event, ctx| {
-            if matches!(event, UserWorkspacesEvent::TeamsChanged) {
+            if matches!(event, UserWorkspacesEvent::WorkspaceMetadataChanged) {
                 me.sync_custom_endpoint_buttons(ctx);
                 ctx.notify();
             }
@@ -5074,7 +5074,7 @@ impl ApiKeysWidget {
                 });
                 let editor_clone = editor.clone();
                 ctx.subscribe_to_model(&workspace_handle, move |_, workspace, event, ctx| {
-                    if matches!(event, UserWorkspacesEvent::TeamsChanged) {
+                    if matches!(event, UserWorkspacesEvent::WorkspaceMetadataChanged) {
                         let is_any_ai_enabled =
                             AISettings::handle(ctx).as_ref(ctx).is_any_ai_enabled(ctx);
                         let is_byo_enabled = policy::is_byo_api_key_enabled(ctx);
@@ -5263,7 +5263,7 @@ impl ApiKeysWidget {
             chatgpt_disconnect_button.clone(),
         ];
         ctx.subscribe_to_model(&workspace_handle, move |_, workspace, event, ctx| {
-            if matches!(event, UserWorkspacesEvent::TeamsChanged) {
+            if matches!(event, UserWorkspacesEvent::WorkspaceMetadataChanged) {
                 let is_any_ai_enabled = AISettings::handle(ctx).as_ref(ctx).is_any_ai_enabled(ctx);
                 let is_byo_enabled = policy::is_byo_api_key_enabled(ctx);
                 let member_byo_keys_allowed = member_byo_keys_allowed_for_view();
@@ -5284,7 +5284,7 @@ impl ApiKeysWidget {
         // that mid-attempt.
         #[cfg(not(target_family = "wasm"))]
         ctx.subscribe_to_model(&workspace_handle, |me, _workspace, event, ctx| {
-            if matches!(event, UserWorkspacesEvent::TeamsChanged)
+            if matches!(event, UserWorkspacesEvent::WorkspaceMetadataChanged)
                 && !member_byo_keys_allowed_for_view()
             {
                 me.cancel_grok_oauth(ctx);

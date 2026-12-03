@@ -138,9 +138,9 @@ impl AuthSecretFtuxDropdown {
             me.refresh_menu(ctx);
         });
         ctx.subscribe_to_model(&UserWorkspaces::handle(ctx), |me, _, event, ctx| {
-            let affects_window = matches!(event, UserWorkspacesEvent::TeamsChanged);
+            let affects_window = matches!(event, UserWorkspacesEvent::WorkspaceMetadataChanged);
             if affects_window {
-                me.refresh_for_team_scope_change(ctx);
+                me.refresh_for_workspace_metadata_change(ctx);
             }
         });
 
@@ -159,7 +159,7 @@ impl AuthSecretFtuxDropdown {
         me
     }
 
-    fn refresh_for_team_scope_change(&mut self, ctx: &mut ViewContext<Self>) {
+    fn refresh_for_workspace_metadata_change(&mut self, ctx: &mut ViewContext<Self>) {
         self.refresh_menu(ctx);
         if self.is_menu_open {
             let harness = self.harness;

@@ -131,7 +131,7 @@ impl HarnessAvailabilityModel {
         });
 
         ctx.subscribe_to_model(&UserWorkspaces::handle(ctx), |me, _, event, ctx| {
-            if let UserWorkspacesEvent::TeamsChanged = event {
+            if let UserWorkspacesEvent::WorkspaceMetadataChanged = event {
                 me.invalidate_auth_secrets();
                 me.refresh(ctx);
             }

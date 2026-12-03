@@ -28,7 +28,7 @@ use crate::server::ids::{ServerId, SyncId};
 use crate::server::server_api::ServerApiProvider;
 use crate::server::sync_queue::SyncQueue;
 use crate::test_util::settings::initialize_settings_for_tests;
-use crate::workspaces::team_tester::TeamTesterStatus;
+use crate::workspaces::data_poller_signal::DataPollerSignal;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 fn environment_with_owner(
     sync_id: SyncId,
@@ -211,7 +211,7 @@ fn update_feature_model_choices_clears_unavailable_flag_after_failed_fetch() {
         app.add_singleton_model(|_| NetworkStatus::new());
         app.add_singleton_model(UserWorkspaces::default_mock);
         app.add_singleton_model(CloudModel::mock);
-        app.add_singleton_model(TeamTesterStatus::mock);
+        app.add_singleton_model(DataPollerSignal::mock);
         app.add_singleton_model(SyncQueue::mock);
         app.add_singleton_model(UpdateManager::mock);
         app.add_singleton_model(|_| TemplatableMCPServerManager::default());

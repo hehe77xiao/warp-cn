@@ -210,7 +210,7 @@ impl TuiHandoffModel {
                 }
             });
             ctx.subscribe_to_model(&UserWorkspaces::handle(ctx), |model, _, event, ctx| {
-                if matches!(event, UserWorkspacesEvent::TeamsChanged)
+                if matches!(event, UserWorkspacesEvent::WorkspaceMetadataChanged)
                     && model.is_editable()
                     && !AISettings::as_ref(ctx).is_cloud_handoff_enabled(ctx)
                 {

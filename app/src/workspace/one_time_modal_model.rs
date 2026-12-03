@@ -62,7 +62,7 @@ pub struct OneTimeModalModel {
     active_feature_intro: Option<FeatureIntroId>,
     /// Whether the initial one-time modal checks have run.
     has_completed_initial_modal_checks: bool,
-    /// Whether `UserWorkspaces` has emitted `TeamsChanged`, meaning workspace billing
+    /// Whether `UserWorkspaces` has emitted `WorkspaceMetadataChanged`, meaning workspace billing
     /// data reflects more than the local cache and "no workspace" can be trusted to
     /// mean a solo (Free) user rather than not-yet-loaded data.
     has_fetched_workspaces: bool,
@@ -79,7 +79,7 @@ impl OneTimeModalModel {
             |me, _, event, ctx| {
                 use crate::workspaces::user_workspaces::UserWorkspacesEvent;
                 match event {
-                    UserWorkspacesEvent::TeamsChanged => {
+                    UserWorkspacesEvent::WorkspaceMetadataChanged => {
                         me.has_fetched_workspaces = true;
                         me.maybe_recheck_free_ai_removal_modal(ctx);
                     }

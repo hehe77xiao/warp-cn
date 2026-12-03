@@ -234,7 +234,7 @@ impl Listener {
         match connection_event {
             ConnectionEvent::InitialConnection => {
                 // No out-of-band refresh needed for the initial connection. The periodic
-                // poll (started by TeamTesterStatus) already fetches cloud objects at
+                // poll (started by DataPollerSignal) already fetches cloud objects at
                 // startup, so an additional request here would be duplicative.
                 log::info!(
                     "Initial websocket connection established; skipping out-of-band refresh."

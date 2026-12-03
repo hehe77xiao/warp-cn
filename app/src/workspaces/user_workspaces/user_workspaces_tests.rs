@@ -40,16 +40,18 @@ use crate::features::FeatureFlag;
 use crate::network::NetworkStatus;
 use crate::server::cloud_objects::update_manager::UpdateManager;
 use crate::server::server_api::ServerApiProvider;
-use crate::server::server_api::team::{MockTeamClient, TeamClient};
+use crate::server::server_api::workspace_metadata::{
+    MockWorkspaceMetadataClient, WorkspaceMetadataClient,
+};
 use crate::server::sync_queue::SyncQueue;
 use crate::server::telemetry::context_provider::AppTelemetryContextProvider;
 use crate::settings::{AISettings, CodeSettings, FocusedTerminalInfo};
 use crate::system::SystemStats;
+use crate::workspaces::data_poller_signal::DataPollerSignal;
 use crate::workspaces::gql_convert::{
     PLACEHOLDER_WORKSPACE_UID, workspaces_metadata_response_from_gql,
 };
-use crate::workspaces::team_tester::TeamTesterStatus;
-use crate::workspaces::update_manager::TeamUpdateManager;
+use crate::workspaces::update_manager::WorkspaceUpdateManager;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::workspaces::workspace::{AdminEnablementSetting, PurchaseAddOnCreditsPolicy, Workspace};
 
@@ -61,13 +63,13 @@ struct CachedResources {
 fn initialize_app(
     app: &mut App,
     resources: CachedResources,
-    team_client: Arc<dyn TeamClient>,
+    workspace_metadata_client: Arc<dyn WorkspaceMetadataClient>,
     workspace_client: Arc<dyn WorkspaceClient>,
 ) {
     initialize_app_with_auth(
         app,
         resources,
-        team_client,
+        workspace_metadata_client,
         workspace_client,
         AuthStateProvider::new_for_test(),
     );
@@ -76,20 +78,22 @@ fn initialize_app(
 fn initialize_app_with_auth(
     app: &mut App,
     resources: CachedResources,
-    team_client: Arc<dyn TeamClient>,
+    workspace_metadata_client: Arc<dyn WorkspaceMetadataClient>,
     workspace_client: Arc<dyn WorkspaceClient>,
     auth_state_provider: AuthStateProvider,
 ) {
     // Add the necessary singleton models to the App
     app.add_singleton_model(|_| NetworkStatus::new());
     app.add_singleton_model(|_| SystemStats::new());
-    app.add_singleton_model(TeamTesterStatus::new);
+    app.add_singleton_model(DataPollerSignal::new);
     app.add_singleton_model(SyncQueue::mock);
     app.add_singleton_model(CloudModel::mock);
     app.add_singleton_model(|ctx| {
         UserWorkspaces::mock(workspace_client.clone(), resources.workspaces, ctx)
     });
-    app.add_singleton_model(|ctx| TeamUpdateManager::new(team_client.clone(), None, ctx));
+    app.add_singleton_model(|ctx| {
+        WorkspaceUpdateManager::new(workspace_metadata_client.clone(), None, ctx)
+    });
     app.add_singleton_model(UpdateManager::mock);
     app.add_singleton_model(PrivacySettings::mock);
     app.add_singleton_model(|_| ServerApiProvider::new_for_test());
@@ -109,8 +113,8 @@ fn initialize_app_with_auth(
 
     // The start of polling is normally triggered by authentication completion, but
     // we need to do it manually for tests.
-    TeamTesterStatus::handle(app).update(app, |team_tester, ctx| {
-        team_tester.initiate_data_pollers(false, ctx);
+    DataPollerSignal::handle(app).update(app, |data_poller_signal, ctx| {
+        data_poller_signal.initiate_data_pollers(false, ctx);
     });
 }
 
@@ -155,10 +159,10 @@ fn test_loading_all_spaces_after_switching_from_offline() {
         let mut team_sequence = Sequence::new();
 
         // Lets start by initializing the server api mock
-        let mut team_client = MockTeamClient::new();
+        let mut workspace_metadata_client = MockWorkspaceMetadataClient::new();
 
         // On first call to workspaces_metadata we return no workspaces (and expect it to be called just once)
-        team_client
+        workspace_metadata_client
             .expect_workspaces_metadata()
             .times(1)
             .in_sequence(&mut team_sequence)
@@ -175,7 +179,7 @@ fn test_loading_all_spaces_after_switching_from_offline() {
             });
 
         // Second call will return list of teams (one team specifically) and we also expect only 1
-        team_client
+        workspace_metadata_client
             .expect_workspaces_metadata()
             .times(1)
             .in_sequence(&mut team_sequence)
@@ -194,7 +198,7 @@ fn test_loading_all_spaces_after_switching_from_offline() {
         initialize_app(
             &mut app,
             CachedResources { workspaces: vec![] },
-            Arc::new(team_client),
+            Arc::new(workspace_metadata_client),
             Arc::new(MockWorkspaceClient::new()),
         );
 
@@ -232,7 +236,7 @@ fn test_codebase_context_enabled_with_no_workspace() {
         initialize_app(
             &mut app,
             CachedResources { workspaces: vec![] },
-            Arc::new(MockTeamClient::new()),
+            Arc::new(MockWorkspaceMetadataClient::new()),
             Arc::new(MockWorkspaceClient::new()),
         );
 
@@ -349,7 +353,7 @@ fn test_codebase_context_uses_workspace_setting_without_teams() {
             CachedResources {
                 workspaces: vec![workspace],
             },
-            Arc::new(MockTeamClient::new()),
+            Arc::new(MockWorkspaceMetadataClient::new()),
             Arc::new(MockWorkspaceClient::new()),
         );
 
@@ -512,7 +516,7 @@ fn gql_workspace(
     }
 }
 
-/// Applies a workspaces-metadata response the way `TeamUpdateManager` does in production.
+/// Applies a workspaces-metadata response the way `WorkspaceUpdateManager` does in production.
 fn apply_workspaces_metadata(app: &mut App, metadata: WorkspacesMetadataResponse) {
     if let Some(availability) = metadata.ai_credit_availability.clone() {
         AIRequestUsageModel::handle(app).update(app, |usage_model, ctx| {

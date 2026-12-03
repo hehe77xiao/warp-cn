@@ -275,7 +275,8 @@ impl EnvironmentSelector {
         });
         let user_workspaces = UserWorkspaces::handle(ctx);
         ctx.subscribe_to_model(&user_workspaces, |me, _, event, ctx| {
-            let affects_this_window = matches!(event, UserWorkspacesEvent::TeamsChanged);
+            let affects_this_window =
+                matches!(event, UserWorkspacesEvent::WorkspaceMetadataChanged);
             if affects_this_window {
                 me.reconcile_selection_and_refresh(ctx);
             }

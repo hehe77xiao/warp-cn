@@ -47,7 +47,7 @@ use crate::terminal::general_settings::GeneralSettings;
 use crate::terminal::shared_session::manager::Manager as SharedSessionManager;
 #[cfg(target_family = "wasm")]
 use crate::uri::browser_url_handler::{parse_current_url, update_browser_url};
-use crate::workspaces::team_tester::TeamTesterStatus;
+use crate::workspaces::data_poller_signal::DataPollerSignal;
 use crate::{
     GlobalResourceHandlesProvider, TelemetryEvent, persistence, send_telemetry_from_ctx,
     send_telemetry_sync_from_ctx,
@@ -455,7 +455,7 @@ impl AuthManager {
                 // Now that we have a user, start polling for team and cloud object information.
                 // The polling loop's first tick fires immediately, so there is no need for a
                 // separate out-of-band refresh here.
-                TeamTesterStatus::handle(ctx).update(ctx, |model, ctx| {
+                DataPollerSignal::handle(ctx).update(ctx, |model, ctx| {
                     model.initiate_data_pollers(false, ctx);
                 });
 

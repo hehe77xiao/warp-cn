@@ -86,7 +86,7 @@ use crate::terminal::model::session::active_session::ActiveSession;
 use crate::terminal::model::terminal_model::TerminalModel;
 use crate::terminal::view::inline_banner::ZeroStatePromptSuggestionType;
 use crate::workspace::OneTimeModalModel;
-use crate::workspaces::update_manager::TeamUpdateManager;
+use crate::workspaces::update_manager::WorkspaceUpdateManager;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 
 const AGENT_SHELL_INTERRUPT_GRACE_PERIOD: Duration = Duration::from_millis(750);
@@ -3670,11 +3670,11 @@ impl BlocklistAIController {
                         if matches!(e.as_ref(), AIApiError::QuotaLimit { .. }) {
                             // If the error is a quota limit, we want to refresh workspace metadata
                             // So the current state of AI overages is immediately up to date.
-                            TeamUpdateManager::handle(ctx).update(
+                            WorkspaceUpdateManager::handle(ctx).update(
                                 ctx,
-                                |team_update_manager, ctx| {
+                                |workspace_update_manager, ctx| {
                                     std::mem::drop(
-                                        team_update_manager.refresh_workspace_metadata(ctx),
+                                        workspace_update_manager.refresh_workspace_metadata(ctx),
                                     );
                                 },
                             );
@@ -3877,7 +3877,7 @@ impl BlocklistAIController {
 
                 if self.should_refresh_available_llms_on_stream_finish {
                     self.should_refresh_available_llms_on_stream_finish = false;
-                    TeamUpdateManager::handle(ctx).update(ctx, |manager, ctx| {
+                    WorkspaceUpdateManager::handle(ctx).update(ctx, |manager, ctx| {
                         drop(manager.refresh_workspace_metadata(ctx));
                     });
                 }
@@ -4114,7 +4114,7 @@ impl BlocklistAIController {
         }
 
         if finished_event.should_refresh_model_config {
-            TeamUpdateManager::handle(ctx).update(ctx, |manager, ctx| {
+            WorkspaceUpdateManager::handle(ctx).update(ctx, |manager, ctx| {
                 drop(manager.refresh_workspace_metadata(ctx));
             });
         }

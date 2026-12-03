@@ -99,7 +99,7 @@ use crate::workspace::view::OnboardingTutorial;
 use crate::workspace::{
     OneTimeModalModel, PaneViewLocator, Workspace, WorkspaceAction, WorkspaceRegistry,
 };
-use crate::workspaces::update_manager::TeamUpdateManager;
+use crate::workspaces::update_manager::WorkspaceUpdateManager;
 use crate::workspaces::user_workspaces::{UserWorkspaces, UserWorkspacesEvent};
 use crate::workspaces::workspace::FtueAccountClass;
 use crate::{
@@ -139,7 +139,7 @@ fn offer_variant_for_account_class(account_class: FtueAccountClass) -> Option<Of
 
 /// Whether the team selected in `ctx`'s window imposes any AI autonomy policy, which is
 /// what decides whether onboarding offers the user an autonomy choice at all.
-fn team_enforces_autonomy(ctx: &ViewContext<RootView>) -> bool {
+fn workspace_enforces_autonomy(ctx: &ViewContext<RootView>) -> bool {
     policy::ai_autonomy_settings().has_any_overrides()
 }
 
@@ -164,7 +164,7 @@ fn refresh_onboarding_account_state(ctx: &mut ViewContext<RootView>) {
     LLMPreferences::handle(ctx).update(ctx, |prefs, ctx| {
         prefs.refresh_available_models(ctx);
     });
-    TeamUpdateManager::handle(ctx).update(ctx, |manager, ctx| {
+    WorkspaceUpdateManager::handle(ctx).update(ctx, |manager, ctx| {
         drop(manager.refresh_workspace_metadata(ctx));
     });
 }
@@ -2004,7 +2004,7 @@ impl RootView {
         let themes = onboarding_theme_picker_themes();
         // Resolved against the root view rather than inside the closure below: the view being
         // constructed there is not in a window yet, so it cannot resolve its own team.
-        let enforces_autonomy = team_enforces_autonomy(ctx);
+        let enforces_autonomy = workspace_enforces_autonomy(ctx);
         let onboarding_view = ctx.add_typed_action_view(move |ctx| {
             let (models, default_model_id) =
                 build_onboarding_models(LLMPreferences::as_ref(ctx), ctx);
@@ -2183,7 +2183,7 @@ impl RootView {
             target: context.target,
         };
         self.account_first_refresh_in_flight = true;
-        let workspace_refresh = TeamUpdateManager::handle(ctx)
+        let workspace_refresh = WorkspaceUpdateManager::handle(ctx)
             .update(ctx, |manager, ctx| manager.refresh_workspace_metadata(ctx));
         let request_limit_refresh = AIRequestUsageModel::handle(ctx)
             .update(ctx, |model, ctx| model.refresh_request_usage(ctx));
@@ -2248,7 +2248,7 @@ impl RootView {
         event: &UserWorkspacesEvent,
         ctx: &mut ViewContext<Self>,
     ) {
-        if !matches!(event, UserWorkspacesEvent::TeamsChanged) {
+        if !matches!(event, UserWorkspacesEvent::WorkspaceMetadataChanged) {
             return;
         }
         let (account_class, upgrade_started) = match &self.auth_onboarding_state {
@@ -3217,7 +3217,7 @@ impl RootView {
                     self.auth_onboarding_state,
                     AuthOnboardingState::PostAuthOnboarding { .. }
                 ) {
-                    TeamUpdateManager::handle(ctx).update(ctx, |manager, ctx| {
+                    WorkspaceUpdateManager::handle(ctx).update(ctx, |manager, ctx| {
                         drop(manager.refresh_workspace_metadata(ctx));
                     });
                 } else if let AuthOnboardingState::Auth(_)

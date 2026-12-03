@@ -1,9 +1,9 @@
 use warpui::{Entity, ModelContext, SingletonEntity};
 
 #[derive(Clone)]
-pub struct TeamTesterStatus {}
+pub struct DataPollerSignal {}
 
-impl TeamTesterStatus {
+impl DataPollerSignal {
     pub fn new(_ctx: &mut ModelContext<Self>) -> Self {
         Self {}
     }
@@ -15,24 +15,22 @@ impl TeamTesterStatus {
 
     /// Emit an event to start or force-refresh the cloud object and workspace metadata pollers.
     /// Polling is started when a user logs in; this method is also called with
-    /// `force_refresh: true` when data is known to be invalidated (e.g. joining a team via an
-    /// intent link).
+    /// `force_refresh: true` when the data is known to be invalidated.
     pub fn initiate_data_pollers(&mut self, force_refresh: bool, ctx: &mut ModelContext<Self>) {
-        ctx.emit(TeamTesterStatusEvent::InitiateDataPollers { force_refresh })
+        ctx.emit(DataPollerSignalEvent::InitiateDataPollers { force_refresh })
     }
 }
 
-pub enum TeamTesterStatusEvent {
+pub enum DataPollerSignalEvent {
     InitiateDataPollers {
         /// If true, the subscriber should attempt to refresh any state
         /// immediately rather than just wait for the next poll.
-        /// Specifically used when a user joins a team via an intent link.
         force_refresh: bool,
     },
 }
 
-impl Entity for TeamTesterStatus {
-    type Event = TeamTesterStatusEvent;
+impl Entity for DataPollerSignal {
+    type Event = DataPollerSignalEvent;
 }
 
-impl SingletonEntity for TeamTesterStatus {}
+impl SingletonEntity for DataPollerSignal {}

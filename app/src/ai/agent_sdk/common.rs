@@ -24,7 +24,7 @@ use crate::server::cloud_objects::update_manager::UpdateManager;
 use crate::server::ids::{ServerId, SyncId};
 use crate::server::server_api::ServerApiProvider;
 use crate::server::server_api::ai::AIClient;
-use crate::workspaces::update_manager::TeamUpdateManager;
+use crate::workspaces::update_manager::WorkspaceUpdateManager;
 
 /// How long to wait for workspace metadata to refresh.
 pub const WORKSPACE_METADATA_REFRESH_TIMEOUT: Duration = Duration::from_secs(10);
@@ -134,7 +134,7 @@ pub fn refresh_workspace_metadata<C>(
 where
     C: GetSingletonModelHandle + UpdateModel,
 {
-    let refresh_future = TeamUpdateManager::handle(ctx).update(ctx, |manager, ctx| {
+    let refresh_future = WorkspaceUpdateManager::handle(ctx).update(ctx, |manager, ctx| {
         manager
             .refresh_workspace_metadata(ctx)
             .with_timeout(WORKSPACE_METADATA_REFRESH_TIMEOUT)

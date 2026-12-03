@@ -25,7 +25,7 @@ use crate::settings::{
 };
 use crate::test_util::settings::initialize_settings_for_tests;
 use crate::workspace::tab_settings::TabSettings;
-use crate::workspaces::team_tester::TeamTesterStatus;
+use crate::workspaces::data_poller_signal::DataPollerSignal;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::workspaces::workspace::FtueAccountClass;
 
@@ -70,7 +70,7 @@ fn apply_onboarding_settings_preserves_existing_cloud_profile_on_existing_user_l
         app.add_singleton_model(|_| AuthStateProvider::new_for_test());
         app.add_singleton_model(SyncQueue::mock);
         app.add_singleton_model(|_| NetworkStatus::new());
-        app.add_singleton_model(TeamTesterStatus::mock);
+        app.add_singleton_model(DataPollerSignal::mock);
         app.add_singleton_model(UpdateManager::mock);
         app.add_singleton_model(CloudModel::mock);
         app.add_singleton_model(|_| TemplatableMCPServerManager::default());
@@ -187,7 +187,7 @@ fn account_first_settings_enable_agent_for_authenticated_users_and_apply_ui_choi
         app.add_singleton_model(|_| AuthStateProvider::new_for_test());
         app.add_singleton_model(SyncQueue::mock);
         app.add_singleton_model(|_| NetworkStatus::new());
-        app.add_singleton_model(TeamTesterStatus::mock);
+        app.add_singleton_model(DataPollerSignal::mock);
         app.add_singleton_model(UpdateManager::mock);
         app.add_singleton_model(CloudModel::mock);
         app.add_singleton_model(|_| TemplatableMCPServerManager::default());
@@ -267,7 +267,7 @@ fn apply_onboarding_settings_pins_base_model_only_when_explicitly_selected() {
             app.add_singleton_model(|_| AuthStateProvider::new_for_test());
             app.add_singleton_model(SyncQueue::mock);
             app.add_singleton_model(|_| NetworkStatus::new());
-            app.add_singleton_model(TeamTesterStatus::mock);
+            app.add_singleton_model(DataPollerSignal::mock);
             app.add_singleton_model(UpdateManager::mock);
             app.add_singleton_model(CloudModel::mock);
             app.add_singleton_model(|_| TemplatableMCPServerManager::default());
@@ -305,7 +305,7 @@ fn apply_onboarding_settings_gates_third_party_ai_on_account() {
         app.add_singleton_model(|_| AuthStateProvider::new_for_test());
         app.add_singleton_model(SyncQueue::mock);
         app.add_singleton_model(|_| NetworkStatus::new());
-        app.add_singleton_model(TeamTesterStatus::mock);
+        app.add_singleton_model(DataPollerSignal::mock);
         app.add_singleton_model(UpdateManager::mock);
         app.add_singleton_model(CloudModel::mock);
         app.add_singleton_model(|_| TemplatableMCPServerManager::default());

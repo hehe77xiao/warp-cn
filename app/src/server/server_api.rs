@@ -10,10 +10,10 @@ pub mod managed_mcp;
 pub mod managed_secrets;
 pub mod object;
 pub(crate) mod presigned_upload;
-pub mod team;
 #[cfg(feature = "tui")]
 pub mod tui_onboarding;
 pub mod workspace;
+pub mod workspace_metadata;
 
 use std::ops::Deref;
 use std::path::Path;
@@ -34,7 +34,6 @@ use object::ObjectClient;
 use parking_lot::Mutex;
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
-use team::TeamClient;
 #[cfg(feature = "tui")]
 use tui_onboarding::TuiOnboardingClient;
 use url::Url;
@@ -52,6 +51,7 @@ use warp_server_client::network_logging::NetworkLogModel;
 use warpui::r#async::BoxFuture;
 use warpui::{Entity, ModelContext, SingletonEntity};
 use workspace::WorkspaceClient;
+use workspace_metadata::WorkspaceMetadataClient;
 
 use super::experiments::{ServerExperiment, ServerExperiments};
 use crate::ChannelState;
@@ -1485,7 +1485,7 @@ impl ServerApiProvider {
         self.server_api.clone()
     }
 
-    pub fn get_team_client(&self) -> Arc<dyn TeamClient> {
+    pub fn get_workspace_metadata_client(&self) -> Arc<dyn WorkspaceMetadataClient> {
         self.server_api.clone()
     }
     #[cfg(feature = "tui")]

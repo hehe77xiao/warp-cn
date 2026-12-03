@@ -849,7 +849,7 @@ impl ExecutionProfileEditorView {
 
         let workspace = UserWorkspaces::handle(ctx);
         ctx.subscribe_to_model(&workspace, |me, _, event, ctx| {
-            if let UserWorkspacesEvent::TeamsChanged = event {
+            if let UserWorkspacesEvent::WorkspaceMetadataChanged = event {
                 Self::update_all_editor_interaction_states(me, ctx);
                 me.update_mouse_state_handles(ctx);
                 ctx.notify();

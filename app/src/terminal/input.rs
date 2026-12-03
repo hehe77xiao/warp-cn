@@ -2401,7 +2401,8 @@ impl Input {
         ctx.subscribe_to_model(&UserWorkspaces::handle(ctx), move |_me, _, event, ctx| {
             // Windows are independent, so a sibling window switching team must not retarget
             // this one.
-            let affects_this_window = matches!(event, UserWorkspacesEvent::TeamsChanged);
+            let affects_this_window =
+                matches!(event, UserWorkspacesEvent::WorkspaceMetadataChanged);
             if !affects_this_window {
                 return;
             }

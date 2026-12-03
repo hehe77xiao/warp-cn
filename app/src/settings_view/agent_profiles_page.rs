@@ -144,7 +144,7 @@ impl AgentProfilesPageView {
         let workspace = UserWorkspaces::handle(ctx);
         let ai_autonomy_settings = policy::ai_autonomy_settings();
         ctx.subscribe_to_model(&workspace, |me, _workspace, event, ctx| {
-            if let UserWorkspacesEvent::TeamsChanged = event {
+            if let UserWorkspacesEvent::WorkspaceMetadataChanged = event {
                 me.refresh_all_execution_profile_ui(ctx);
                 me.reset_execution_profile_mouse_state_handles(ctx);
 

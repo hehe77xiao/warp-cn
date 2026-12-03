@@ -38,16 +38,16 @@ const STRIPE_SUBSCRIPTION_INTERVAL_PAGE_PREFIX: &str = "/upgrade";
 #[derive(Debug)]
 pub enum UserWorkspacesEvent {
     AiOveragesUpdated,
-    /// Fired whenever the set of teams the user is on changes.
-    TeamsChanged,
+    /// Fired whenever the workspace metadata this client holds changes.
+    WorkspaceMetadataChanged,
     /// Fired when the selected workspace actually changes to a different one.
     CurrentWorkspaceChanged,
     CodebaseContextEnablementChanged,
 }
 
 /// UserWorkspaces is a singleton model that holds workspace metadata (name, members, etc).
-/// It should be used for getting information about the workspaces, teams, current teams,
-/// and all other things related to operating on workspace and team data.
+/// It is the read path for the workspaces the user is on, the current workspace, and everything
+/// derived from that metadata.
 /// TODO: move other server_api calls to update_manager to correctly update sqlite.
 pub struct UserWorkspaces {
     current_workspace_uid: Tracked<Option<WorkspaceUid>>,
@@ -335,7 +335,7 @@ impl UserWorkspaces {
             );
         });
 
-        ctx.emit(UserWorkspacesEvent::TeamsChanged);
+        ctx.emit(UserWorkspacesEvent::WorkspaceMetadataChanged);
         ctx.emit(UserWorkspacesEvent::CodebaseContextEnablementChanged);
         ctx.notify();
     }

@@ -542,7 +542,8 @@ impl RunAgentsCardView {
             },
         );
         ctx.subscribe_to_model(&UserWorkspaces::handle(ctx), |me, _, event, ctx| {
-            let affects_this_window = matches!(event, UserWorkspacesEvent::TeamsChanged);
+            let affects_this_window =
+                matches!(event, UserWorkspacesEvent::WorkspaceMetadataChanged);
             if !affects_this_window {
                 return;
             }

@@ -12,8 +12,8 @@ use crate::cloud_object::{
     ServerWorkflow, WorkflowId,
 };
 use crate::server::ids::SyncId;
-use crate::server::server_api::team::MockTeamClient;
 use crate::server::server_api::workspace::{MockWorkspaceClient, WorkspaceClient};
+use crate::server::server_api::workspace_metadata::MockWorkspaceMetadataClient;
 use crate::server::sync_queue::SyncQueue;
 use crate::server::telemetry::context_provider::AppTelemetryContextProvider;
 use crate::settings::PrivacySettings;
@@ -28,7 +28,7 @@ fn initialize_app(
 ) {
     app.add_singleton_model(|_| NetworkStatus::new());
     app.add_singleton_model(|_| SystemStats::new());
-    app.add_singleton_model(TeamTesterStatus::new);
+    app.add_singleton_model(DataPollerSignal::new);
     app.add_singleton_model(|ctx| UserWorkspaces::mock(workspace_client.clone(), workspaces, ctx));
     app.add_singleton_model(SyncQueue::mock);
     app.add_singleton_model(CloudModel::mock);
@@ -72,7 +72,7 @@ fn mock_server_workflow(id: WorkflowId, owner: Owner) -> ServerWorkflow {
 #[test]
 fn test_workspace_metadata_piggyback_feeds_ai_credit_availability() {
     App::test((), |mut app| async move {
-        let team_client = Arc::new(MockTeamClient::new());
+        let workspace_metadata_client = Arc::new(MockWorkspaceMetadataClient::new());
         initialize_app(Arc::new(MockWorkspaceClient::new()), vec![], &mut app);
         if app
             .models_of_type::<settings::PrivatePreferences>()
@@ -83,11 +83,12 @@ fn test_workspace_metadata_piggyback_feeds_ai_credit_availability() {
         app.add_singleton_model(|ctx| {
             AIRequestUsageModel::new_for_test(ServerApiProvider::as_ref(ctx).get_ai_client(), ctx)
         });
-        let team_update_manager =
-            app.add_singleton_model(|ctx| TeamUpdateManager::new(team_client, None, ctx));
+        let workspace_update_manager = app.add_singleton_model(|ctx| {
+            WorkspaceUpdateManager::new(workspace_metadata_client, None, ctx)
+        });
 
         let availability = AICreditAvailability::unavailable(AICreditDenialReason::OutOfCredits);
-        team_update_manager.update(&mut app, |manager, ctx| {
+        workspace_update_manager.update(&mut app, |manager, ctx| {
             manager.on_workspaces_updated(
                 Ok(WorkspacesMetadataResponse {
                     workspaces: vec![],
@@ -108,14 +109,15 @@ fn test_workspace_metadata_piggyback_feeds_ai_credit_availability() {
 #[test]
 fn test_poll_path_apply_refreshes_user_tier() {
     App::test((), |mut app| async move {
-        let team_client = Arc::new(MockTeamClient::new());
+        let workspace_metadata_client = Arc::new(MockWorkspaceMetadataClient::new());
         let workspace_client = Arc::new(MockWorkspaceClient::new());
         initialize_app(workspace_client, vec![], &mut app);
 
-        let team_update_manager =
-            app.add_singleton_model(|ctx| TeamUpdateManager::new(team_client, None, ctx));
+        let workspace_update_manager = app.add_singleton_model(|ctx| {
+            WorkspaceUpdateManager::new(workspace_metadata_client, None, ctx)
+        });
 
-        // The periodic poll applies metadata through TeamUpdateManager's
+        // The periodic poll applies metadata through WorkspaceUpdateManager's
         // own on_workspaces_updated; it must refresh the stored user-level
         // tier.
         let response_with_tier = WorkspacesMetadataResponse {
@@ -130,7 +132,7 @@ fn test_poll_path_apply_refreshes_user_tier() {
                 }),
             },
         };
-        team_update_manager.update(&mut app, |manager, ctx| {
+        workspace_update_manager.update(&mut app, |manager, ctx| {
             manager.on_workspaces_updated(Ok(response_with_tier), ctx);
         });
         app.read(|ctx| {
@@ -151,7 +153,7 @@ fn test_poll_path_apply_refreshes_user_tier() {
             ai_credit_availability: None,
             user_tier: Default::default(),
         };
-        team_update_manager.update(&mut app, |manager, ctx| {
+        workspace_update_manager.update(&mut app, |manager, ctx| {
             manager.on_workspaces_updated(Ok(response_without_tier), ctx);
         });
         app.read(|ctx| {

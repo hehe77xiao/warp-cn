@@ -324,8 +324,8 @@ use crate::warp_managed_paths_watcher::{WarpManagedPathsWatcher, ensure_warp_wat
 use crate::workspace::{
     ActiveSession, OneTimeModalModel, PaneViewLocator, ToastStack, Workspace, WorkspaceAction,
 };
-use crate::workspaces::team_tester::TeamTesterStatus;
-use crate::workspaces::update_manager::TeamUpdateManager;
+use crate::workspaces::data_poller_signal::DataPollerSignal;
+use crate::workspaces::update_manager::WorkspaceUpdateManager;
 use crate::workspaces::user_profiles::UserProfiles;
 use crate::workspaces::user_workspaces::{UserWorkspaces, UserWorkspacesEvent};
 
@@ -1793,13 +1793,13 @@ pub(crate) fn initialize_app(
         // The Grok subscription refresher (`ai::grok_subscription`) has no
         // visibility into workspace policy, so wire the BYO API key policy in
         // here. The initial value resumes proactive refresh of any tokens
-        // restored from secure storage; TeamsChanged keeps the policy aligned
+        // restored from secure storage; WorkspaceMetadataChanged keeps the policy aligned
         // as team data loads or the workspace changes.
         #[cfg(not(target_family = "wasm"))]
         if FeatureFlag::SuperGrok.is_enabled() {
             use crate::workspaces::user_workspaces::UserWorkspacesEvent;
             ctx.subscribe_to_model(&UserWorkspaces::handle(ctx), |manager, _, event, ctx| {
-                if matches!(event, UserWorkspacesEvent::TeamsChanged) {
+                if matches!(event, UserWorkspacesEvent::WorkspaceMetadataChanged) {
                     let allowed = crate::plan::policy::is_byo_api_key_enabled(ctx);
                     manager.set_grok_refresh_allowed(allowed, ctx);
                 }
@@ -2323,11 +2323,13 @@ pub(crate) fn initialize_app(
 
     // This model has to be registered after the user workspaces model because it relies on it,
     // and before the UpdateManager models because they rely on the TeamTester model.
-    ctx.add_singleton_model(TeamTesterStatus::new);
+    ctx.add_singleton_model(DataPollerSignal::new);
 
     ctx.add_singleton_model(|ctx| {
-        TeamUpdateManager::new(
-            server_api_provider.as_ref(ctx).get_team_client(),
+        WorkspaceUpdateManager::new(
+            server_api_provider
+                .as_ref(ctx)
+                .get_workspace_metadata_client(),
             persistence_writer.sender(),
             ctx,
         )
@@ -2540,10 +2542,10 @@ pub(crate) fn initialize_app(
         });
         // Also revalidate when workspace/team data changes (e.g. voice toggled at
         // the org level). Billing metadata — including `warp_ai_policy.is_voice_enabled`
-        // — lives inside the team data, so `TeamsChanged` covers all policy updates.
+        // — lives inside the team data, so `WorkspaceMetadataChanged` covers all policy updates.
         let tip_model_handle_for_teams = tip_model_handle.clone();
         ctx.subscribe_to_model(&UserWorkspaces::handle(ctx), move |_, event, ctx| {
-            if matches!(event, UserWorkspacesEvent::TeamsChanged) {
+            if matches!(event, UserWorkspacesEvent::WorkspaceMetadataChanged) {
                 tip_model_handle_for_teams.update(ctx, |model, ctx| {
                     model.revalidate_tips(ctx);
                 });
