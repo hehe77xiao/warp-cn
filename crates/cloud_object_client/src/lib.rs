@@ -149,7 +149,6 @@ pub enum ObjectUpdateMessage {
     ObjectActionOccurred {
         history: ObjectActionHistory,
     },
-    TeamMembershipsChanged,
     AmbientTaskUpdated {
         task_id: String,
         timestamp: DateTime<Utc>,
@@ -166,7 +165,6 @@ impl ObjectUpdateMessage {
             ObjectContentChanged { .. } => "ObjectContentChanged",
             ObjectDeleted { .. } => "ObjectDeleted",
             ObjectActionOccurred { .. } => "ObjectActionOccurred",
-            TeamMembershipsChanged => "TeamMembershipsChanged",
             AmbientTaskUpdated { .. } => "AmbientTaskUpdated",
         }
     }

@@ -83,7 +83,6 @@ use crate::server::sync_queue::{
     CreationFailureReason, GenericStringObjectToCreate, QueueItem, SyncQueue, SyncQueueEvent,
 };
 use crate::workspaces::data_poller_signal::{DataPollerSignal, DataPollerSignalEvent};
-use crate::workspaces::update_manager::WorkspaceUpdateManager;
 use crate::workspaces::user_profiles::{UserProfileWithUID, UserProfiles};
 use crate::workspaces::user_workspaces::UserWorkspaces;
 
@@ -1020,14 +1019,6 @@ impl UpdateManager {
         }
     }
 
-    fn handle_team_memberships_changed(&mut self, ctx: &mut ModelContext<UpdateManager>) {
-        // Immediately check for updates in workspace metadata
-        WorkspaceUpdateManager::handle(ctx).update(ctx, |manager, ctx| {
-            std::mem::drop(manager.refresh_workspace_metadata(ctx));
-        });
-        self.refresh_updated_objects(ctx);
-    }
-
     fn handle_ambient_task_changed(
         &mut self,
         task_id: String,
@@ -1202,9 +1193,6 @@ impl UpdateManager {
             }
             ObjectUpdateMessage::ObjectActionOccurred { history } => {
                 self.handle_object_action_event(&history, ctx);
-            }
-            ObjectUpdateMessage::TeamMembershipsChanged => {
-                self.handle_team_memberships_changed(ctx);
             }
             ObjectUpdateMessage::AmbientTaskUpdated { task_id, timestamp } => {
                 if FeatureFlag::AmbientAgentsRTC.is_enabled() {

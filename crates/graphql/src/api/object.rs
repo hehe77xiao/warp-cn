@@ -77,8 +77,6 @@ pub enum CloudObjectEventEntrypoint {
     Onboarding,
     #[cynic(rename = "ResourceCenter")]
     ResourceCenter,
-    #[cynic(rename = "TeamSettings")]
-    TeamSettings,
     #[cynic(rename = "UniversalSearch")]
     UniversalSearch,
     #[cynic(rename = "Unknown")]

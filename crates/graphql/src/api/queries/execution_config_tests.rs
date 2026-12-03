@@ -35,7 +35,6 @@ fn bootstrap_fetches_all_task_data_in_one_operation() {
         assert_eq!(query.matches("task(").count(), 1);
         for field in [
             "mcpServersJson",
-            "teamId",
             "factorySkillDirs",
             "preserveOrigin",
             "cloneFrom",

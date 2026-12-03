@@ -57,25 +57,10 @@ impl ManagedSecretsClient for ServerApi {
         let response = self.send_graphql_request(operation, None).await?;
 
         match response.user {
-            UserResult::UserOutput(output) => {
-                let mut team_configs = HashMap::new();
-                for workspace in output.user.workspaces {
-                    for team in workspace.teams {
-                        if let Some(config) = team.managed_secrets {
-                            // DO NOT inline the `insert` call into the `debug_assert!` macro. It will get compiled out in release builds.
-                            let prior_config = team_configs.insert(team.uid.into_inner(), config);
-                            debug_assert!(
-                                prior_config.is_none(),
-                                "Duplicate team UID returned from server"
-                            );
-                        }
-                    }
-                }
-                Ok(ManagedSecretConfigs {
-                    user_secrets: output.user.managed_secrets,
-                    team_secrets: team_configs,
-                })
-            }
+            UserResult::UserOutput(output) => Ok(ManagedSecretConfigs {
+                user_secrets: output.user.managed_secrets,
+                team_secrets: Default::default(),
+            }),
             UserResult::UserFacingError(error) => {
                 Err(anyhow!(get_user_facing_error_message(error)))
             }

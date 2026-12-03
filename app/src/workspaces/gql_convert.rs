@@ -1167,9 +1167,6 @@ pub fn object_update_message_from_gql(value: WarpDriveUpdate) -> Result<ObjectUp
                 permissions: message.permissions.try_into()?,
             })
         }
-        WarpDriveUpdate::TeamMembershipsChanged(_) => {
-            Ok(ObjectUpdateMessage::TeamMembershipsChanged)
-        }
         WarpDriveUpdate::AmbientTaskUpdated(message) => {
             Ok(ObjectUpdateMessage::AmbientTaskUpdated {
                 task_id: message.task_id.inner().to_string(),

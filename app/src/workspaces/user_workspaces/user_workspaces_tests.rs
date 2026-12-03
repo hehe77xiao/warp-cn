@@ -430,8 +430,6 @@ fn gql_workspace(
         name: "workspace".to_string(),
         stripe_customer_id: None,
         members: vec![],
-        teams: vec![],
-        open_teams: vec![],
         billing_metadata: GqlBillingMetadata {
             customer_type: GqlCustomerType::Free,
             delinquency_status: GqlDelinquencyStatus::NoDelinquency,
@@ -604,7 +602,6 @@ fn gql_user_with_tier(
         billing_metadata: user_tier.map(|tier| UserPurchasePolicyBillingMetadata { tier }),
         workspaces,
         experiments: None,
-        discoverable_teams: vec![],
     }
 }
 

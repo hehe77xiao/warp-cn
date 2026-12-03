@@ -787,7 +787,6 @@ enum CloudObjectEventEntrypoint {
   ImportModal
   Onboarding
   ResourceCenter
-  TeamSettings
   UniversalSearch
   Unknown
   UpgradePage

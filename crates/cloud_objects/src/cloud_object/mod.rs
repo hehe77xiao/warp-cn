@@ -800,7 +800,6 @@ impl CloudObjectStatuses {
 // up with GraphQL enum of the same name.
 #[derive(Copy, Default, Clone, Debug, Eq, PartialEq)]
 pub enum CloudObjectEventEntrypoint {
-    TeamSettings,
     ResourceCenter,
     UniversalSearch,
     ManagementUI,
@@ -885,7 +884,6 @@ impl From<CloudObjectEventEntrypoint> for warp_graphql::object::CloudObjectEvent
     fn from(entrypoint: CloudObjectEventEntrypoint) -> Self {
         use warp_graphql::object::CloudObjectEventEntrypoint as GraphQLEntrypoint;
         match entrypoint {
-            CloudObjectEventEntrypoint::TeamSettings => GraphQLEntrypoint::TeamSettings,
             CloudObjectEventEntrypoint::ResourceCenter => GraphQLEntrypoint::ResourceCenter,
             CloudObjectEventEntrypoint::UniversalSearch => GraphQLEntrypoint::UniversalSearch,
             CloudObjectEventEntrypoint::ManagementUI => GraphQLEntrypoint::DriveIndex,
