@@ -3,10 +3,6 @@
 
 settings-cloud-title = Cloud platform
 
-settings-environments-no-match = No environments match your search.
-settings-environments-empty-title = You haven't set up any environments yet.
-settings-environments-setup-prompt = Choose how you'd like to set up your environment:
-
 settings-platform-api-key-deleted = API key deleted
 
 # Update environment form
@@ -22,34 +18,11 @@ settings-environments-form-configure-on-github = Configure access on GitHub
 settings-environments-form-no-repos-found = No repositories found
 
 # Environments page (list / empty state / cards)
-settings-environments-page-title = Environments
-settings-environments-page-description = Environments define where your ambient agents run. Set one up in minutes via GitHub (recommended), Warp-assisted setup, or manual configuration.
-settings-environments-list-search-placeholder = Search environments...
-settings-environments-empty-button-loading = Loading...
-settings-environments-empty-button-retry = Retry
-settings-environments-empty-button-authorize = Authorize
-settings-environments-empty-button-get-started = Get started
-settings-environments-empty-button-launch-agent = Launch agent
 settings-environments-empty-quick-setup-title = Quick setup
 settings-environments-empty-quick-setup-badge = Suggested
 settings-environments-empty-quick-setup-subtitle = Select the GitHub repositories you'd like to work with and we'll suggest a base image and config
 settings-environments-empty-use-agent-title = Use the agent
 settings-environments-empty-use-agent-subtitle = Choose a locally set up project and we'll help you set up an environment based on it
-settings-environments-section-personal = Personal
-settings-environments-card-env-id-prefix = Env ID
-settings-environments-card-image-prefix = Image
-settings-environments-card-repos-prefix = Repos
-settings-environments-card-setup-commands-prefix = Setup commands
-settings-environments-card-last-edited = Last edited: {$time}
-settings-environments-card-last-used = Last used: {$time}
-settings-environments-card-last-used-never = Last used: never
-settings-environments-card-tooltip-edit = Edit
-settings-environments-card-link-view-runs = View my runs
-settings-environments-toast-updated = Successfully updated environment
-settings-environments-toast-created = Successfully created environment
-settings-environments-toast-deleted = Environment deleted successfully
-settings-environments-toast-create-not-logged-in = Unable to create environment: not logged in.
-settings-environments-toast-save-not-exists = Unable to save: environment no longer exists.
 
 # update_environment_form.rs
 settings-environments-update-form-name-placeholder = Environment name

@@ -3,10 +3,6 @@
 
 settings-cloud-title = 云平台
 
-settings-environments-no-match = 没有匹配您搜索的环境。
-settings-environments-empty-title = 您尚未设置任何环境。
-settings-environments-setup-prompt = 选择您希望如何设置环境：
-
 settings-platform-api-key-deleted = API 密钥已删除
 
 # 环境表单
@@ -22,34 +18,11 @@ settings-environments-form-configure-on-github = 在 GitHub 上配置访问权�
 settings-environments-form-no-repos-found = 未找到仓库
 
 # 环境页（列表 / 空状态 / 卡片）
-settings-environments-page-title = 环境
-settings-environments-page-description = 环境定义了你的 ambient 智能体在何处运行。可在数分钟内通过 GitHub（推荐）、Warp 辅助设置或手动配置完成搭建。
-settings-environments-list-search-placeholder = 搜索环境...
-settings-environments-empty-button-loading = 加载中...
-settings-environments-empty-button-retry = 重试
-settings-environments-empty-button-authorize = 授权
-settings-environments-empty-button-get-started = 开始使用
-settings-environments-empty-button-launch-agent = 启动智能体
 settings-environments-empty-quick-setup-title = 快速设置
 settings-environments-empty-quick-setup-badge = 推荐
 settings-environments-empty-quick-setup-subtitle = 选择你想要使用的 GitHub 仓库，我们会为你推荐基础镜像和配置
 settings-environments-empty-use-agent-title = 使用智能体
 settings-environments-empty-use-agent-subtitle = 选择一个本地已配置的项目，我们将基于它帮你搭建环境
-settings-environments-section-personal = 个人
-settings-environments-card-env-id-prefix = 环境 ID
-settings-environments-card-image-prefix = 镜像
-settings-environments-card-repos-prefix = 仓库
-settings-environments-card-setup-commands-prefix = 设置命令
-settings-environments-card-last-edited = 上次编辑：{$time}
-settings-environments-card-last-used = 上次使用：{$time}
-settings-environments-card-last-used-never = 从未使用
-settings-environments-card-tooltip-edit = 编辑
-settings-environments-card-link-view-runs = 查看我的运行记录
-settings-environments-toast-updated = 已成功更新环境
-settings-environments-toast-created = 已成功创建环境
-settings-environments-toast-deleted = 已成功删除环境
-settings-environments-toast-create-not-logged-in = 无法创建环境：尚未登录。
-settings-environments-toast-save-not-exists = 无法保存：环境已不存在。
 
 # update_environment_form.rs
 settings-environments-update-form-name-placeholder = 环境名称

@@ -70,10 +70,6 @@ fn subpage_display_names_are_correct() {
         SettingsSection::EditorAndCodeReview.to_string(),
         "Editor and Code Review"
     );
-    assert_eq!(
-        SettingsSection::CloudEnvironments.to_string(),
-        "Environments"
-    );
 }
 
 // ── slug / from_slug ───────────────────────────────────────────────
@@ -98,7 +94,6 @@ const ALL_SECTIONS: &[SettingsSection] = &[
     SettingsSection::ThirdPartyCLIAgents,
     SettingsSection::CodeIndexing,
     SettingsSection::EditorAndCodeReview,
-    SettingsSection::CloudEnvironments,
 ];
 
 /// Sections whose user-facing Display label has deliberately diverged from the
@@ -126,8 +121,7 @@ fn all_sections_list_is_exhaustive() {
             | SettingsSection::Knowledge
             | SettingsSection::ThirdPartyCLIAgents
             | SettingsSection::CodeIndexing
-            | SettingsSection::EditorAndCodeReview
-            | SettingsSection::CloudEnvironments => section,
+            | SettingsSection::EditorAndCodeReview => section,
         };
         ALL_SECTIONS.contains(&known)
     }
@@ -214,10 +208,6 @@ fn from_slug_accepts_legacy_spellings() {
         SettingsSection::from_slug("EditorAndCodeReview"),
         Some(SettingsSection::EditorAndCodeReview)
     );
-    assert_eq!(
-        SettingsSection::from_slug("CloudEnvironments"),
-        Some(SettingsSection::CloudEnvironments)
-    );
 }
 
 #[test]
@@ -288,10 +278,6 @@ fn realistic_nav_items() -> Vec<SettingsNavItem> {
                 SettingsSection::EditorAndCodeReview,
             ],
         )),
-        SettingsNavItem::Umbrella(SettingsUmbrella::new(
-            "Cloud platform".to_string(),
-            vec![SettingsSection::CloudEnvironments],
-        )),
     ]
 }
 
@@ -312,9 +298,8 @@ fn collapsed_umbrella_is_a_single_nav_stop() {
     // All umbrellas default to collapsed.
     let stops = build_nav_stops(&nav_items, |_| true);
 
-    // Expect: Account, <Agents umbrella>, Appearance, <Code umbrella>,
-    // <Cloud platform umbrella>.
-    assert_eq!(stops.len(), 5);
+    // Expect: Account, <Agents umbrella>, Appearance, <Code umbrella>.
+    assert_eq!(stops.len(), 4);
     assert!(matches!(
         stops[0],
         NavStop::Section(SettingsSection::Account)
@@ -339,14 +324,6 @@ fn collapsed_umbrella_is_a_single_nav_stop() {
             last_subpage: SettingsSection::EditorAndCodeReview,
         }
     ));
-    assert!(matches!(
-        stops[4],
-        NavStop::CollapsedUmbrella {
-            nav_index: 4,
-            first_subpage: SettingsSection::CloudEnvironments,
-            last_subpage: SettingsSection::CloudEnvironments,
-        }
-    ));
 }
 
 #[test]
@@ -360,8 +337,7 @@ fn expanded_umbrella_produces_section_stop_per_subpage() {
     let stops = build_nav_stops(&nav_items, |_| true);
 
     // Expect: Account, WarpAgent, AgentProfiles, AgentMCPServers, Knowledge,
-    // ThirdPartyCLIAgents, Appearance, <Code umbrella>,
-    // <Cloud platform umbrella>.
+    // ThirdPartyCLIAgents, Appearance, <Code umbrella>.
     let sections: Vec<_> = stops
         .iter()
         .map(|s| match s {
@@ -380,7 +356,6 @@ fn expanded_umbrella_produces_section_stop_per_subpage() {
             "ThirdPartyCLIAgents",
             "Appearance",
             "Umbrella@3",
-            "Umbrella@4",
         ]
     );
 }
@@ -440,16 +415,11 @@ fn umbrella_with_no_visible_subpages_is_skipped_entirely() {
             .all(|s| !matches!(s, NavStop::CollapsedUmbrella { nav_index: 1, .. })),
         "Agents umbrella should not appear when none of its subpages are visible"
     );
-    // The still-visible Code / Cloud platform umbrellas remain as stops.
+    // The still-visible Code umbrella remains as a stop.
     assert!(
         stops
             .iter()
             .any(|s| matches!(s, NavStop::CollapsedUmbrella { nav_index: 3, .. }))
-    );
-    assert!(
-        stops
-            .iter()
-            .any(|s| matches!(s, NavStop::CollapsedUmbrella { nav_index: 4, .. }))
     );
 }
 
@@ -658,10 +628,10 @@ fn arrow_down_from_expanded_last_subpage_leaves_umbrella() {
 
 #[test]
 #[serial]
-fn arrow_down_across_adjacent_collapsed_umbrellas() {
+fn arrow_down_auto_expands_collapsed_umbrella_then_wraps() {
     ensure_en();
     let nav_items = realistic_nav_items();
-    // Both Code and Cloud platform umbrellas are collapsed.
+    // The Code umbrella is collapsed.
     let stops = build_nav_stops(&nav_items, |_| true);
 
     // From Appearance, Down should land on the first Code subpage
@@ -674,16 +644,15 @@ fn arrow_down_across_adjacent_collapsed_umbrellas() {
     );
     assert_eq!(next_after_appearance, SettingsSection::CodeIndexing);
 
-    // From the Code umbrella stop (i.e. the user is "on" CodeIndexing which
-    // maps back to the collapsed umbrella), pressing Down again should land
-    // on the Cloud platform umbrella's first subpage.
+    // The Code umbrella is the last stop, so pressing Down from it wraps to the
+    // first stop.
     let next_after_code = simulate_cycle(
         &nav_items,
         &stops,
         SettingsSection::CodeIndexing,
         CycleDirection::Down,
     );
-    assert_eq!(next_after_code, SettingsSection::CloudEnvironments);
+    assert_eq!(next_after_code, SettingsSection::Account);
 }
 
 #[test]

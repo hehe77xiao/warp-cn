@@ -47,7 +47,6 @@ command-open-settings-privacy = 打开设置：隐私
 command-open-settings-warpify = 打开设置：Warpify
 command-open-settings-ai = 打开设置：AI
 command-open-settings-code = 打开设置：代码
-command-open-settings-environments = 打开设置：环境
 command-open-settings-mcp-servers = 打开设置：MCP 服务器
 
 # 反馈 / 外部链接。

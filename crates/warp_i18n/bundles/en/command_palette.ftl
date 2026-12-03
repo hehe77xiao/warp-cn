@@ -47,7 +47,6 @@ command-open-settings-privacy = Open Settings: Privacy
 command-open-settings-warpify = Open Settings: Warpify
 command-open-settings-ai = Open Settings: AI
 command-open-settings-code = Open Settings: Code
-command-open-settings-environments = Open Settings: Environments
 command-open-settings-mcp-servers = Open Settings: MCP Servers
 
 # Feedback / external.

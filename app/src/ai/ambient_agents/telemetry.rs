@@ -77,8 +77,6 @@ pub enum CloudAgentTelemetryEvent {
         /// The ID of the selected environment, if available.
         environment_id: Option<ServerId>,
     },
-    /// User opened the environment management pane from the environment selector.
-    OpenedEnvironmentManagementPane,
     /// User created a new environment.
     EnvironmentCreated,
     /// User updated an existing environment.
@@ -167,7 +165,6 @@ impl TelemetryEvent for CloudAgentTelemetryEvent {
             CloudAgentTelemetryEvent::EnvironmentSelected { environment_id } => Some(json!({
                 "environment_id": environment_id.map(|id| id.to_string()),
             })),
-            CloudAgentTelemetryEvent::OpenedEnvironmentManagementPane => None,
             CloudAgentTelemetryEvent::EnvironmentCreated => None,
             CloudAgentTelemetryEvent::EnvironmentUpdated { environment_id } => Some(json!({
                 "environment_id": environment_id.map(|id| id.to_string()),
@@ -237,7 +234,6 @@ impl TelemetryEventDesc for CloudAgentTelemetryEventDiscriminants {
             Self::EnteredCloudMode => "AmbientAgent.CloudMode.Entered",
             Self::EnvironmentSelectorOpened => "AmbientAgent.CloudMode.EnvironmentSelector.Opened",
             Self::EnvironmentSelected => "AmbientAgent.CloudMode.EnvironmentSelector.Selected",
-            Self::OpenedEnvironmentManagementPane => "AmbientAgent.EnvironmentSettings.Opened",
             Self::EnvironmentCreated => "AmbientAgent.EnvironmentSettings.CreatedEnvironment",
             Self::EnvironmentUpdated => "AmbientAgent.EnvironmentSettings.UpdatedEnvironment",
             Self::EnvironmentDeleted => "AmbientAgent.EnvironmentSettings.DeletedEnvironment",
@@ -265,7 +261,6 @@ impl TelemetryEventDesc for CloudAgentTelemetryEventDiscriminants {
             Self::EnteredCloudMode => "User entered cloud agent view",
             Self::EnvironmentSelectorOpened => "User opened the environment selector menu",
             Self::EnvironmentSelected => "User selected an environment from the selector",
-            Self::OpenedEnvironmentManagementPane => "User opened the environment management pane",
             Self::EnvironmentCreated => "User created a new environment",
             Self::EnvironmentUpdated => "User updated an existing environment",
             Self::EnvironmentDeleted => "User deleted an environment",

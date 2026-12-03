@@ -17,7 +17,6 @@ settings-section-about = About
 # Umbrella labels.
 settings-umbrella-agents = Agents
 settings-umbrella-code = Code
-settings-umbrella-cloud-platform = Cloud platform
 
 # Umbrella subpage labels.
 settings-subpage-warp-agent = Warp Agent
@@ -27,7 +26,6 @@ settings-subpage-knowledge = Knowledge
 settings-subpage-third-party-cli-agents = Third party CLI agents
 settings-subpage-code-indexing = Indexing and projects
 settings-subpage-editor-code-review = Editor and Code Review
-settings-subpage-cloud-environments = Environments
 
 # Shared settings UI.
 settings-search-placeholder = Search settings

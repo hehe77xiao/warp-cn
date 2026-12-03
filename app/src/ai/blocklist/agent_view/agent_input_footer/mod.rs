@@ -298,9 +298,6 @@ impl AgentInputFooter {
                     ctx.emit(AgentInputFooterEvent::EnvironmentSelectorClosed);
                 }
             }
-            EnvironmentSelectorEvent::OpenEnvironmentManagementPane => {
-                ctx.emit(AgentInputFooterEvent::OpenEnvironmentManagementPane);
-            }
         });
         self.environment_selector = Some(environment_selector);
 
@@ -741,9 +738,6 @@ impl AgentInputFooter {
                     if !*open {
                         ctx.emit(AgentInputFooterEvent::EnvironmentSelectorClosed);
                     }
-                }
-                EnvironmentSelectorEvent::OpenEnvironmentManagementPane => {
-                    ctx.emit(AgentInputFooterEvent::OpenEnvironmentManagementPane);
                 }
             },
         );
@@ -2734,7 +2728,6 @@ pub enum AgentInputFooterEvent {
     ShowContextMenu {
         position: Vector2F,
     },
-    OpenEnvironmentManagementPane,
     PluginInstalled(CLIAgent),
     #[cfg(not(target_family = "wasm"))]
     OpenPluginInstructionsPane(CLIAgent, PluginModalKind),

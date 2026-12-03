@@ -1492,13 +1492,6 @@ fn add_open_setting_pages_as_editable_binding(app: &mut AppContext) {
         .with_group(bindings::BindingGroup::Settings.as_str())
         .with_context_predicate(id!("Workspace")),
         EditableBinding::new(
-            "workspace:show_settings_environments_page",
-            BindingDescription::new(t!("command-open-settings-environments")),
-            WorkspaceAction::ShowSettingsPage(SettingsSection::CloudEnvironments),
-        )
-        .with_group(bindings::BindingGroup::Settings.as_str())
-        .with_context_predicate(id!("Workspace")),
-        EditableBinding::new(
             "workspace:show_mcp_servers_settings_page",
             BindingDescription::new(t!("command-open-settings-mcp-servers")),
             WorkspaceAction::ShowSettingsPage(SettingsSection::AgentMCPServers),

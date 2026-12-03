@@ -123,7 +123,6 @@ pub struct EnvironmentSelector {
 
 pub enum EnvironmentSelectorEvent {
     MenuVisibilityChanged { open: bool },
-    OpenEnvironmentManagementPane,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -224,21 +223,6 @@ impl EnvironmentSelector {
         ctx.subscribe_to_view(&dropdown, |me, _, event, ctx| match event {
             PromptDisplayMenuEvent::MenuAction(generic_event) => {
                 // Check if this is the "New Environment" footer action
-                if generic_event
-                    .action_item
-                    .as_any()
-                    .downcast_ref::<NewEnvironmentMenuItem>()
-                    .is_some()
-                {
-                    send_telemetry_from_ctx!(
-                        CloudAgentTelemetryEvent::OpenedEnvironmentManagementPane,
-                        ctx
-                    );
-                    me.set_menu_visibility(false, ctx);
-                    ctx.emit(EnvironmentSelectorEvent::OpenEnvironmentManagementPane);
-                    return;
-                }
-
                 // Otherwise, it's an environment selection.
                 if let Some(env_item) = generic_event
                     .action_item
