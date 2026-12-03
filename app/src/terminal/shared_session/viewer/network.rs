@@ -18,8 +18,8 @@ use session_sharing_protocol::common::{
     ControlActionFailureReason, FeatureSupport, InputOperationId, InputOperationSeqNo, InputUpdate,
     LinkAccessLevelUpdateResponse, ParticipantId, ParticipantList, ParticipantPresenceUpdate,
     RemoveGuestResponse, Role, RoleRequestId, RoleRequestResponse, Selection, SelectionUpdate,
-    ServerConversationToken, SessionId, TeamAccessLevelUpdateResponse, TeamAclData,
-    TelemetryContext, UniversalDeveloperInputContext, UniversalDeveloperInputContextUpdate,
+    ServerConversationToken, SessionId, TeamAccessLevelUpdateResponse, TelemetryContext,
+    UniversalDeveloperInputContext, UniversalDeveloperInputContextUpdate,
     UpdatePendingUserRoleResponse, UserID, WindowSize, WriteToPtyFailureReason,
     WriteToPtyRequestId, WriteToPtySeqNo,
 };
@@ -746,10 +746,10 @@ impl Network {
             DownstreamMessage::LinkAccessLevelUpdated { role } => {
                 ctx.emit(NetworkEvent::LinkAccessLevelUpdated { role });
             }
-            // We don't use the `team_uid` field yet because currently, sessions
-            // can only have a single team ACL.
-            DownstreamMessage::TeamAccessLevelUpdated { team_acl, .. } => {
-                ctx.emit(NetworkEvent::TeamAccessLevelUpdated { team_acl });
+            // This fork has no team-scoped session sharing, so a team ACL change is
+            // only consumed to keep the downstream stream drained.
+            DownstreamMessage::TeamAccessLevelUpdated { .. } => {
+                ctx.emit(NetworkEvent::TeamAccessLevelUpdated);
             }
             DownstreamMessage::LinkAccessLevelUpdateResponse(response) => {
                 ctx.emit(NetworkEvent::LinkAccessLevelUpdateResponse { response });
@@ -1215,9 +1215,7 @@ pub enum NetworkEvent {
     LinkAccessLevelUpdated {
         role: Option<Role>,
     },
-    TeamAccessLevelUpdated {
-        team_acl: Option<TeamAclData>,
-    },
+    TeamAccessLevelUpdated,
     LinkAccessLevelUpdateResponse {
         response: LinkAccessLevelUpdateResponse,
     },

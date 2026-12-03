@@ -1,4 +1,4 @@
-use session_sharing_protocol::common::{Guest, PendingGuest, Role, SessionId, TeamAclData};
+use session_sharing_protocol::common::{Guest, PendingGuest, Role, SessionId};
 use warpui::{Entity, ModelContext, SingletonEntity};
 
 use crate::cloud_object::sharing::SharingAccessLevel;
@@ -35,20 +35,6 @@ impl SessionPermissionsManager {
             access_level,
         });
     }
-
-    /// Sets the team ACL for the given session. For now, this assumes that
-    /// sessions can have only one team ACL.
-    pub(crate) fn updated_team_permissions(
-        &mut self,
-        session_id: SessionId,
-        team_acl: Option<TeamAclData>,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        ctx.emit(SessionPermissionsEvent::TeamPermissionsUpdated {
-            session_id,
-            team_acl,
-        });
-    }
 }
 
 pub enum SessionPermissionsEvent {
@@ -60,10 +46,6 @@ pub enum SessionPermissionsEvent {
     LinkPermissionsUpdated {
         session_id: SessionId,
         access_level: Option<SharingAccessLevel>,
-    },
-    TeamPermissionsUpdated {
-        session_id: SessionId,
-        team_acl: Option<TeamAclData>,
     },
 }
 

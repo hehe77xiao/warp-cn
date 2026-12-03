@@ -1355,26 +1355,8 @@ impl TerminalManager {
                     );
                 });
             }
-            NetworkEvent::TeamAccessLevelUpdated { team_acl } => {
-                let Some(view) = weak_view_handle.upgrade(ctx) else {
-                    return;
-                };
-                view.update(ctx, |terminal_view, ctx| {
-                    let Some(session_id) = terminal_view.shared_session_id() else {
-                        return;
-                    };
-                    SessionPermissionsManager::handle(ctx).update(
-                        ctx,
-                        |permissions_manager, ctx| {
-                            permissions_manager.updated_team_permissions(
-                                *session_id,
-                                team_acl.clone(),
-                                ctx,
-                            );
-                        },
-                    );
-                });
-            }
+            // No team-scoped session-sharing state to update in this fork.
+            NetworkEvent::TeamAccessLevelUpdated => {}
             NetworkEvent::LinkAccessLevelUpdateResponse { response } => {
                 let Some(view) = weak_view_handle.upgrade(ctx) else {
                     return;
@@ -1409,21 +1391,8 @@ impl TerminalManager {
                     return;
                 };
                 view.update(ctx, |terminal_view, ctx| match response {
-                    TeamAccessLevelUpdateResponse::Success { team_acl, .. } => {
-                        let Some(session_id) = terminal_view.shared_session_id() else {
-                            return;
-                        };
-                        SessionPermissionsManager::handle(ctx).update(
-                            ctx,
-                            |permissions_manager, ctx| {
-                                permissions_manager.updated_team_permissions(
-                                    *session_id,
-                                    team_acl.clone(),
-                                    ctx,
-                                );
-                            },
-                        );
-                    }
+                    // No team-scoped session-sharing state to update in this fork.
+                    TeamAccessLevelUpdateResponse::Success { .. } => {}
                     TeamAccessLevelUpdateResponse::Error(_) => {
                         terminal_view.show_persistent_toast(
                             "Something went wrong. Please try again.".to_owned(),

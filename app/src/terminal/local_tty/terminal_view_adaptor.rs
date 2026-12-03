@@ -1653,21 +1653,8 @@ impl TerminalManager<TerminalView> {
             }
             NetworkEvent::TeamAccessLevelUpdateResponse { response } => {
                 terminal_view.update(ctx, |view, ctx| match response {
-                    TeamAccessLevelUpdateResponse::Success { team_acl, .. } => {
-                        let Some(session_id) = view.shared_session_id() else {
-                            return;
-                        };
-                        SessionPermissionsManager::handle(ctx).update(
-                            ctx,
-                            |permissions_manager, ctx| {
-                                permissions_manager.updated_team_permissions(
-                                    *session_id,
-                                    team_acl.clone(),
-                                    ctx,
-                                );
-                            },
-                        );
-                    }
+                    // No team-scoped session-sharing state to update in this fork.
+                    TeamAccessLevelUpdateResponse::Success { .. } => {}
                     TeamAccessLevelUpdateResponse::Error(_) => {
                         view.show_persistent_toast(
                             ACL_UPDATE_FAILURE_RESPONSE.to_owned(),
