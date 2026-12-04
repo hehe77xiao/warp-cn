@@ -35,7 +35,6 @@ mod editor_interaction;
 mod editor_view;
 mod exit_confirmation;
 mod grok_oauth;
-mod handoff;
 mod inline_menu;
 mod input_hints;
 mod input_mode_policy;

@@ -17,7 +17,7 @@ pub use config_state::{AuthSecretSelection, OrchestrationConfigState};
 pub use edit_state::OrchestrationEditState;
 pub use providers::{
     ORCHESTRATION_WARP_WORKER_HOST, resolve_auth_secret_selection_for_harness,
-    resolve_default_environment_id, resolve_default_host_slug,
+    resolve_default_host_slug,
 };
 pub(crate) use providers::{
     can_execute_with_auth_secret, persist_auth_secret_selection,

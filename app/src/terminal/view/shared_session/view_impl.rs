@@ -716,15 +716,9 @@ impl TerminalView {
         // if there's an active conversation, or fall back to the terminal_title (pwd).
         self.update_pane_configuration(ctx);
 
-        // Shared ambient agent sessions should auto-open the details panel once, except for
-        // local-to-cloud handoff panes where the user stays in the moved conversation by default.
-        let is_local_to_cloud_handoff = self
-            .ambient_agent_view_model
-            .as_ref()
-            .is_some_and(|model| model.as_ref(ctx).is_local_to_cloud_handoff());
+        // Shared ambient agent sessions should auto-open the details panel once.
         if FeatureFlag::CloudMode.is_enabled()
             && matches!(source_type, SessionSourceType::AmbientAgent { .. })
-            && !is_local_to_cloud_handoff
         {
             self.maybe_auto_open_conversation_details_panel(ctx);
         }

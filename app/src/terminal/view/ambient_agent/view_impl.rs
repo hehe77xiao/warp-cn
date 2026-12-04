@@ -99,7 +99,6 @@ impl TerminalView {
             AmbientAgentViewModelEvent::NeedsGithubAuth
             | AmbientAgentViewModelEvent::Cancelled
             | AmbientAgentViewModelEvent::HarnessCommandStarted { .. }
-            | AmbientAgentViewModelEvent::HandoffSnapshotUploadFailed { .. }
             | AmbientAgentViewModelEvent::FollowupSubmissionFailed { .. } => true,
             _ => false,
         };
@@ -389,14 +388,6 @@ impl TerminalView {
                 // whatever the sandbox PTY was sized to during setup.
                 self.force_report_viewer_terminal_size(ctx);
                 ctx.emit(TerminalViewEvent::TerminalViewStateChanged);
-                ctx.notify();
-            }
-            AmbientAgentViewModelEvent::PendingHandoffChanged => {
-                ctx.notify();
-            }
-            AmbientAgentViewModelEvent::HandoffSnapshotUploadFailed { .. } => {
-                // The toast is surfaced by `Input`'s subscription; this just
-                // triggers a re-render of pane chrome.
                 ctx.notify();
             }
             AmbientAgentViewModelEvent::UpdatedSetupCommandVisibility

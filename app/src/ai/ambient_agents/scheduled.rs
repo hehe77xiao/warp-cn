@@ -6,7 +6,6 @@ pub use cloud_object_models::{
 };
 use futures::FutureExt;
 use futures::channel::oneshot;
-use serde_json::{Map, Value};
 use warp_graphql::queries::get_scheduled_agent_history::ScheduledAgentHistory;
 use warpui::{AppContext, Entity, ModelContext, ModelHandle, SingletonEntity};
 
@@ -72,43 +71,6 @@ impl JsonModel for ScheduledAmbientAgent {
     fn json_object_type() -> JsonObjectType {
         JsonObjectType::ScheduledAmbientAgent
     }
-}
-
-/// Parameters for updating a scheduled ambient agent.
-pub struct UpdateScheduleParams {
-    /// The new name of the scheduled agent. If not provided, the name will not be updated.
-    pub name: Option<String>,
-    /// The new cron schedule of the scheduled agent. If not provided, the cron schedule will not be updated.
-    pub cron: Option<String>,
-    /// The new model ID of the scheduled agent. If not provided, the model ID will not be updated.
-    pub model_id: Option<String>,
-    /// The new environment ID of the scheduled agent.
-    /// If this is:
-    /// * `Some(Some(id))`, the environment ID will be updated to the given ID.
-    /// * `Some(None)`, the environment will be removed.
-    /// * `None`, the environment will not be updated.
-    pub environment_id: Option<Option<String>>,
-    /// The new base prompt to use for the scheduled agent's configuration.
-    /// If not provided, the base prompt will not be updated.
-    pub base_prompt: Option<String>,
-    /// The new prompt of the scheduled agent. If not provided, the prompt will not be updated.
-    pub prompt: Option<String>,
-    /// MCP servers to upsert into this schedule's agent config.
-    ///
-    /// Entries are merged by key, overwriting existing keys.
-    pub mcp_servers_upsert: Option<Map<String, Value>>,
-    /// MCP server names (keys) to remove from this schedule's agent config.
-    pub remove_mcp_server_names: Vec<String>,
-    /// The new skill spec for the scheduled agent.
-    /// If this is:
-    /// * `Some(Some(spec))`, the skill spec will be updated to the given value.
-    /// * `Some(None)`, the skill will be removed.
-    /// * `None`, the skill spec will not be updated.
-    pub skill_spec: Option<Option<String>>,
-    /// The new worker host for the scheduled agent.
-    /// If not provided, the worker host will not be updated.
-    /// Setting to "warp" or empty string reverts to Warp-hosted.
-    pub worker_host: Option<String>,
 }
 
 pub struct ScheduledAgentManager {
@@ -271,79 +233,6 @@ impl ScheduledAgentManager {
             schedule_id,
             "Failed to unpause schedule",
             |config| config.enabled = true,
-            ctx,
-        )
-    }
-
-    /// Update a scheduled ambient agent.
-    pub fn update_schedule(
-        &mut self,
-        schedule_id: SyncId,
-        params: UpdateScheduleParams,
-        ctx: &mut ModelContext<Self>,
-    ) -> impl Future<Output = anyhow::Result<()>> + Send + 'static + use<> {
-        self.modify_schedule(
-            schedule_id,
-            "Failed to update schedule",
-            move |config| {
-                if let Some(new_name) = params.name {
-                    config.name = new_name;
-                }
-                if let Some(new_cron) = params.cron {
-                    config.cron_schedule = new_cron;
-                }
-
-                if let Some(model_id) = params.model_id {
-                    config.agent_config.model_id = Some(model_id);
-                }
-
-                if let Some(environment_id) = params.environment_id {
-                    config.agent_config.environment_id = environment_id;
-                }
-
-                if let Some(base_prompt) = params.base_prompt {
-                    config.agent_config.base_prompt = Some(base_prompt);
-                }
-
-                if let Some(prompt) = params.prompt {
-                    config.prompt = prompt;
-                }
-
-                if let Some(skill_spec) = params.skill_spec {
-                    config.agent_config.skill_spec = skill_spec;
-                }
-
-                if let Some(worker_host) = params.worker_host {
-                    config.agent_config.worker_host = Some(worker_host);
-                }
-
-                for server_name in params.remove_mcp_server_names {
-                    let server_name = server_name.trim();
-                    if server_name.is_empty() {
-                        continue;
-                    }
-
-                    if let Some(mcp_servers) = config.agent_config.mcp_servers.as_mut() {
-                        mcp_servers.remove(server_name);
-                    }
-                }
-
-                if let Some(upsert) = params.mcp_servers_upsert {
-                    let mcp_servers = config.agent_config.mcp_servers.get_or_insert_with(Map::new);
-                    for (name, config_value) in upsert {
-                        mcp_servers.insert(name, config_value);
-                    }
-                }
-
-                if config
-                    .agent_config
-                    .mcp_servers
-                    .as_ref()
-                    .is_some_and(|mcp_servers| mcp_servers.is_empty())
-                {
-                    config.agent_config.mcp_servers = None;
-                }
-            },
             ctx,
         )
     }

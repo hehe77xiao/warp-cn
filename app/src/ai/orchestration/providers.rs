@@ -7,7 +7,6 @@ use warpui::{AppContext, SingletonEntity};
 
 use crate::LLMPreferences;
 use crate::ai::cloud_agent_settings::{AuthSecretPreference, CloudAgentSettings};
-use crate::ai::cloud_environments::CloudEnvironmentCatalog;
 use crate::ai::connected_self_hosted_workers::WARP_WORKER_HOST;
 use crate::ai::harness_availability::{AuthSecretFetchState, HarnessAvailabilityModel};
 use crate::ai::llms::LLMInfo;
@@ -104,15 +103,6 @@ pub fn harness_save_key(harness_type: &str) -> &str {
     } else {
         harness_type
     }
-}
-
-/// Resolves the orchestration GUI's default environment: first tries the
-/// user's last-selected environment, then preserves its existing
-/// most-recent-use and case-sensitive-name fallback.
-pub fn resolve_default_environment_id(ctx: &AppContext) -> Option<String> {
-    CloudEnvironmentCatalog::as_ref(ctx)
-        .orchestration_default_environment_id(ctx)
-        .map(|id| id.uid())
 }
 
 /// Returns the persisted last-selected secret name for this scope and harness, or

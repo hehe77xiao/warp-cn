@@ -28,7 +28,6 @@ use warpui_core::{Action, AppContext, TuiView};
 use crate::attachment_bar::TuiAttachmentBar;
 use crate::editor_interaction::{TuiEditorBindingTarget, TuiEditorCommand, editor_binding_specs};
 use crate::editor_view::{TuiEditorView, TuiEditorViewAction};
-use crate::handoff::TuiHandoffBlock;
 use crate::input::TuiInputView;
 use crate::input::view::{INLINE_MENU_CAN_CLEAR_SELECTED_FLAG, TuiInputAction};
 use crate::option_selector::TuiOptionSelector;
@@ -101,7 +100,6 @@ pub(crate) fn init(app: &mut AppContext) {
         TuiEditorViewAction::Command,
     );
     crate::orchestration_block::init(app);
-    crate::handoff::init(app);
     crate::tui_ask_question_view::init(app);
     crate::statusline_config_view::init(app);
     crate::tui_permission_prompt::init(app);
@@ -166,7 +164,6 @@ fn register_binding_validators(app: &mut AppContext) {
     app.register_tui_binding_validator::<TuiEditorView>(is_tui_owned_binding);
     app.register_tui_binding_validator::<TuiTranscriptView>(is_tui_owned_binding);
     app.register_tui_binding_validator::<TuiOrchestrationBlock>(is_tui_owned_binding);
-    app.register_tui_binding_validator::<TuiHandoffBlock>(is_tui_owned_binding);
     app.register_tui_binding_validator::<TuiOptionSelector>(is_tui_owned_binding);
 }
 

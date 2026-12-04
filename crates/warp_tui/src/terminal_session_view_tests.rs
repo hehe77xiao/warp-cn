@@ -6315,30 +6315,6 @@ fn copy_debugging_id_available_in_active_commands_at_zero_state() {
     });
 }
 
-/// Verifies that `/handoff` remains available for the TUI's blank active conversation.
-#[test]
-fn handoff_is_available_at_zero_state() {
-    App::test((), |mut app| async move {
-        let _oz_handoff = FeatureFlag::OzHandoff.override_enabled(true);
-        let _local_cloud = FeatureFlag::HandoffLocalCloud.override_enabled(true);
-        let fixture = focus_test_fixture(&mut app);
-        let (view, _) = add_focus_test_session(&mut app, &fixture, true);
-        view.read(&app, |view, ctx| {
-            let active_names: Vec<&str> = view
-                .slash_commands_source
-                .as_ref(ctx)
-                .active_commands()
-                .map(|(_, cmd)| cmd.name)
-                .collect();
-
-            assert!(
-                active_names.contains(&slash_commands::MOVE_TO_CLOUD.name),
-                "/handoff must be active at zero state",
-            );
-        });
-    });
-}
-
 /// Verifies that the full TUI session renders the no-token error hint in its footer.
 #[test]
 fn copy_debugging_id_footer_hint_renders_in_session() {

@@ -1,7 +1,6 @@
 use std::time::SystemTime;
 
 use ai::api_keys::{ApiKeyManager, ChatGPTConnection, ChatGPTConnectionStatus};
-use futures::FutureExt;
 use settings::Setting as _;
 use warp_core::features::FeatureFlag;
 use warpui::{App, SingletonEntity, WindowId};
@@ -112,30 +111,6 @@ fn chatgpt_plan_modal_respects_the_synced_seen_marker() {
 }
 
 #[test]
-fn chatgpt_plan_modal_defers_while_another_one_time_modal_is_open() {
-    App::test((), |mut app| async move {
-        let window_id = initialize_app_for_chatgpt_plan_modal(&mut app);
-        let _flag = FeatureFlag::ChatGPTSubscription.override_enabled(true);
-        set_chatgpt_connected(true, &mut app);
-
-        OneTimeModalModel::handle(&app).update(&mut app, |model, ctx| {
-            model.target_window_id = Some(window_id);
-            model.set_auto_handoff_sleep_modal_open(true, ctx);
-
-            assert!(!model.check_and_trigger_chatgpt_plan_modal(window_id, ctx));
-            // Deferred rather than consumed: the marker stays unset so a later re-check
-            // can still show it.
-            assert!(!*AISettings::as_ref(ctx).did_show_chatgpt_plan_modal);
-
-            model.mark_auto_handoff_sleep_modal_dismissed(ctx);
-            let shown = model.check_and_trigger_chatgpt_plan_modal(window_id, ctx);
-            assert!(*AISettings::as_ref(ctx).did_show_chatgpt_plan_modal);
-            assert_eq!(model.is_chatgpt_plan_modal_open, shown);
-        });
-    });
-}
-
-#[test]
 fn chatgpt_plan_modal_defers_while_the_onboarding_tutorial_is_active() {
     App::test((), |mut app| async move {
         let window_id = initialize_app_for_chatgpt_plan_modal(&mut app);
@@ -170,43 +145,6 @@ fn chatgpt_plan_modal_skipped_when_flag_disabled() {
             // The marker stays untouched so the modal can still be shown once the flag
             // is turned on.
             assert!(!*AISettings::as_ref(ctx).did_show_chatgpt_plan_modal);
-        });
-    });
-}
-
-#[test]
-fn wait_until_auto_handoff_sleep_modal_closed_tracks_modal_state() {
-    App::test((), |mut app| async move {
-        initialize_app_for_terminal_view(&mut app);
-        let terminal = add_window_with_terminal(&mut app, None);
-
-        terminal.update(&mut app, |_, ctx| {
-            OneTimeModalModel::handle(ctx).update(ctx, |model, ctx| {
-                // Resolves immediately while the modal is closed.
-                assert!(
-                    model
-                        .wait_until_auto_handoff_sleep_modal_closed()
-                        .now_or_never()
-                        .is_some()
-                );
-
-                // The auto-resume path creates its wait future before the
-                // modal opens (e.g. while offline during sleep); it must
-                // still observe the modal that opens later.
-                let pending_probe = model.wait_until_auto_handoff_sleep_modal_closed();
-                let resolving_waiter = model.wait_until_auto_handoff_sleep_modal_closed();
-
-                model.set_auto_handoff_sleep_modal_open(true, ctx);
-
-                // Pending while the modal is open, because the future reads
-                // live modal state at poll time.
-                assert!(pending_probe.now_or_never().is_none());
-
-                model.mark_auto_handoff_sleep_modal_dismissed(ctx);
-
-                // An existing waiter resolves once the modal closes.
-                assert!(resolving_waiter.now_or_never().is_some());
-            });
         });
     });
 }
