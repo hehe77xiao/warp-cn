@@ -360,33 +360,6 @@ impl InitialSnapshotToken {
     }
 }
 
-/// Request body for `POST /agent/handoff/upload-snapshot`. Used by the local-to-cloud
-/// handoff flow to allocate a token and presigned upload URLs scoped to
-/// `handoff/{token}/` before any task exists.
-#[derive(Debug, Clone, serde::Serialize)]
-pub struct UploadLocalHandoffSnapshotRequest {
-    pub files: Vec<SnapshotUploadFileInfo>,
-}
-
-/// Describes a single file the client wants to upload as part of a handoff snapshot.
-/// Wire-compatible with the server's `SnapshotUploadFileInfo` schema (also used by the
-/// existing harness-side `/harness-support/upload-snapshot` endpoint).
-#[derive(Debug, Clone, serde::Serialize)]
-pub struct SnapshotUploadFileInfo {
-    pub filename: String,
-    pub mime_type: String,
-}
-
-/// Response body for `POST /agent/handoff/upload-snapshot`. The `uploads` array is aligned
-/// by index with the request `files` array; the client matches each `UploadTarget` back
-/// to the requested filename by index.
-#[derive(Debug, Clone, serde::Deserialize)]
-pub struct UploadLocalHandoffSnapshotResponse {
-    pub initial_snapshot_token: InitialSnapshotToken,
-    pub expires_at: String,
-    pub uploads: Vec<UploadTarget>,
-}
-
 /// Request body for `POST /agent/conversations/{conversation_id}/fork`.
 #[derive(Debug, Clone, serde::Serialize)]
 pub(crate) struct ForkConversationRequest {
@@ -709,19 +682,6 @@ pub struct AttachmentDownloadInfo {
 #[derive(Debug, Clone, serde::Deserialize)]
 pub struct DownloadAttachmentsResponse {
     pub attachments: Vec<AttachmentDownloadInfo>,
-}
-
-#[derive(Debug, Clone, serde::Deserialize)]
-pub struct HandoffSnapshotAttachmentInfo {
-    pub attachment_id: String,
-    pub filename: String,
-    pub download_url: String,
-    pub mime_type: Option<String>,
-}
-
-#[derive(Debug, Clone, serde::Deserialize)]
-pub struct ListHandoffSnapshotAttachmentsResponse {
-    pub attachments: Vec<HandoffSnapshotAttachmentInfo>,
 }
 
 #[derive(Debug, Clone, serde::Deserialize)]
@@ -1374,13 +1334,6 @@ pub trait AIClient: 'static + Send + Sync {
         request: SpawnAgentRequest,
     ) -> anyhow::Result<SpawnAgentResponse, anyhow::Error>;
 
-    /// Allocate an initial snapshot token and presigned upload URLs for staging local-to-cloud
-    /// handoff snapshot files before the corresponding cloud task exists.
-    async fn upload_local_handoff_snapshot(
-        &self,
-        request: UploadLocalHandoffSnapshotRequest,
-    ) -> anyhow::Result<UploadLocalHandoffSnapshotResponse, anyhow::Error>;
-
     /// Materialize a server-side fork of a conversation.
     async fn fork_conversation(
         &self,
@@ -1629,11 +1582,6 @@ pub trait AIClient: 'static + Send + Sync {
         task_id: &AmbientAgentTaskId,
         attachment_ids: &[String],
     ) -> anyhow::Result<DownloadAttachmentsResponse, anyhow::Error>;
-
-    async fn get_handoff_snapshot_attachments(
-        &self,
-        task_id: &AmbientAgentTaskId,
-    ) -> anyhow::Result<Vec<TaskAttachment>, anyhow::Error>;
 
     // --- Orchestrations V2 messaging ---
 
@@ -2559,16 +2507,6 @@ impl AIClient for ServerApi {
             .await
     }
 
-    async fn upload_local_handoff_snapshot(
-        &self,
-        request: UploadLocalHandoffSnapshotRequest,
-    ) -> anyhow::Result<UploadLocalHandoffSnapshotResponse, anyhow::Error> {
-        let response: UploadLocalHandoffSnapshotResponse = self
-            .post_public_api("agent/handoff/upload-snapshot", &request)
-            .await?;
-        Ok(response)
-    }
-
     async fn fork_conversation(
         &self,
         conversation_id: String,
@@ -3233,29 +3171,6 @@ impl AIClient for ServerApi {
             )
             .await?;
         Ok(response)
-    }
-
-    #[tracing::instrument(skip_all, err, fields(tags.cloud_agent = true))]
-    async fn get_handoff_snapshot_attachments(
-        &self,
-        task_id: &AmbientAgentTaskId,
-    ) -> anyhow::Result<Vec<TaskAttachment>, anyhow::Error> {
-        let response: ListHandoffSnapshotAttachmentsResponse = self
-            .get_public_api(&format!("agent/runs/{task_id}/handoff/attachments"))
-            .await?;
-
-        Ok(response
-            .attachments
-            .into_iter()
-            .map(|attachment| TaskAttachment {
-                file_id: attachment.attachment_id,
-                filename: attachment.filename,
-                download_url: attachment.download_url,
-                mime_type: attachment
-                    .mime_type
-                    .unwrap_or_else(|| "application/octet-stream".to_string()),
-            })
-            .collect())
     }
 
     #[cfg(not(target_family = "wasm"))]

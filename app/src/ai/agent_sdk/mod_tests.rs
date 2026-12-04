@@ -220,7 +220,6 @@ fn deferred_capability_bootstrap_subprocess() {
         .create();
     App::test((), |mut app| async move {
         let _refresh = FeatureFlag::GitCredentialRefresh.override_enabled(true);
-        let _handoff = FeatureFlag::OzHandoff.override_enabled(false);
         let capability =
             FeatureFlag::FactoryDeferredRepositories.override_enabled(use_factory_repositories);
         let provider = app.add_singleton_model(|_| ServerApiProvider::new_for_test());
@@ -269,7 +268,6 @@ fn deferred_capability_bootstrap_subprocess() {
 #[test]
 fn paired_task_data_downloads_listed_attachment_without_refetching_it() {
     let _images = FeatureFlag::AmbientAgentsImageUpload.override_enabled(true);
-    let _handoff = FeatureFlag::OzHandoff.override_enabled(false);
     let working_dir = tempfile::TempDir::new().unwrap();
     let mut server = Server::new();
     let download = server
@@ -292,9 +290,6 @@ fn paired_task_data_downloads_listed_attachment_without_refetching_it() {
             .build()
             .unwrap();
         let _enter = runtime.enter();
-        let mut ai_client = MockAIClient::new();
-        ai_client.expect_get_task_attachments().times(0);
-        let ai_client: Arc<dyn AIClient> = Arc::new(ai_client);
         let mut options = agent_driver_options();
         options.working_dir = working_dir.path().to_path_buf();
         let mut task = Task {
@@ -309,8 +304,6 @@ fn paired_task_data_downloads_listed_attachment_without_refetching_it() {
         };
         AgentDriverRunner::prepare_execution_task_data(
             server_api,
-            &ai_client,
-            TASK_ID.parse().unwrap(),
             std::collections::HashMap::from([(
                 "API_KEY".to_owned(),
                 warp_managed_secrets::ManagedSecretValue::raw_value("secret"),
@@ -464,10 +457,6 @@ pub(crate) fn agent_driver_options() -> AgentDriverOptions {
         selected_harness: Harness::Oz,
         harness_transport: HarnessTransport::Pty,
         third_party_harness_model_config: None,
-        snapshot_disabled: None,
-        snapshot_upload_timeout: None,
-        snapshot_script_timeout: None,
-        checkpoint_interval: None,
         skip_initial_turn: false,
         strict_mcp_startup: false,
         mcp_startup_timeout: None,
@@ -534,7 +523,6 @@ fn factory_experiment_bootstrap_subprocess() {
     };
     App::test((), |mut app| async move {
         let _attachments = FeatureFlag::AmbientAgentsImageUpload.override_enabled(false);
-        let _handoff = FeatureFlag::OzHandoff.override_enabled(false);
         let provider = ServerApiProvider::new_for_test();
         let managed_secrets_client = provider.get_managed_secrets_client();
         app.add_singleton_model(|_| provider);

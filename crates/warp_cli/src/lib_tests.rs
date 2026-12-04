@@ -41,7 +41,6 @@ fn execution_config_launch_accepts_legacy_settings() {
         "legacy-environment",
         "--share",
         "team:edit",
-        "--no-snapshot",
         "--skill",
         "legacy-skill",
         "--mcp",
@@ -61,39 +60,6 @@ fn execution_config_launch_accepts_legacy_settings() {
         "--remove-repository-origins",
     ])
     .expect("legacy settings must remain compatible with execution bootstrap");
-}
-
-#[test]
-fn execution_config_launch_accepts_operational_timeouts_without_restricting_legacy() {
-    Args::try_parse_from([
-        "warp",
-        "agent",
-        "run",
-        "--task-id",
-        "task",
-        "--execution-id",
-        "execution",
-        "--snapshot-upload-timeout",
-        "2m",
-        "--snapshot-script-timeout",
-        "30s",
-    ])
-    .unwrap();
-    Args::try_parse_from([
-        "warp",
-        "agent",
-        "run",
-        "--task-id",
-        "task",
-        "--model",
-        "auto",
-        "--no-snapshot",
-    ])
-    .unwrap();
-    Args::try_parse_from([
-        "warp", "agent", "run", "--prompt", "hello", "--model", "auto",
-    ])
-    .unwrap();
 }
 
 #[test]
@@ -1019,43 +985,6 @@ fn agent_run_rejects_skip_initial_turn_without_task_id() {
     );
 }
 
-#[test]
-fn agent_run_accepts_snapshot_flags() {
-    let args = Args::try_parse_from([
-        "warp",
-        "agent",
-        "run",
-        "--prompt",
-        "hello",
-        "--no-snapshot",
-        "--snapshot-upload-timeout",
-        "90s",
-        "--snapshot-script-timeout",
-        "45s",
-    ])
-    .unwrap();
-
-    let Some(Command::CommandLine(boxed_cmd)) = args.command else {
-        panic!("Expected `warp agent run` command");
-    };
-    let CliCommand::Agent(AgentCommand::Run(run_args)) = boxed_cmd.as_ref() else {
-        panic!("Expected `warp agent run` command");
-    };
-
-    assert!(run_args.snapshot.no_snapshot);
-    assert_eq!(
-        run_args.snapshot.snapshot_upload_timeout,
-        Some(humantime::Duration::from(std::time::Duration::from_secs(
-            90
-        )))
-    );
-    assert_eq!(
-        run_args.snapshot.snapshot_script_timeout,
-        Some(humantime::Duration::from(std::time::Duration::from_secs(
-            45
-        )))
-    );
-}
 #[test]
 fn agent_update_rejects_conflicting_remove_flags() {
     let result = Args::try_parse_from([

@@ -550,8 +550,6 @@ pub struct RunAgentArgs {
     #[arg(long = "legacy-idle-on-fail-env", env = "OZ_IDLE_ON_FAIL", hide = true)]
     pub idle_on_fail_env: Option<humantime::Duration>,
 
-    #[command(flatten)]
-    pub snapshot: SnapshotArgs,
     /// Identifier for the task that spawned this agent, used to report progress.
     ///
     /// When `--conversation` is omitted, the conversation id is read off the server-side
@@ -647,21 +645,6 @@ impl RunAgentArgs {
         specs.extend(self.mcp_servers.iter().cloned().map(MCPSpec::Uuid));
         specs
     }
-}
-
-#[derive(Debug, Clone, Args)]
-pub struct SnapshotArgs {
-    /// Disable the end-of-run workspace snapshot upload.
-    #[arg(long = "no-snapshot")]
-    pub no_snapshot: bool,
-
-    /// Maximum time to wait for the end-of-run snapshot upload.
-    #[arg(long = "snapshot-upload-timeout", value_name = "DURATION")]
-    pub snapshot_upload_timeout: Option<humantime::Duration>,
-
-    /// Maximum time to wait for the declarations script before uploading the snapshot.
-    #[arg(long = "snapshot-script-timeout", value_name = "DURATION")]
-    pub snapshot_script_timeout: Option<humantime::Duration>,
 }
 
 /// Arguments for listing available agent skills.

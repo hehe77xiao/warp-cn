@@ -94,8 +94,6 @@ mod profiles;
 pub(crate) mod retry;
 pub(crate) mod setup_observability;
 mod telemetry;
-#[cfg(test)]
-mod test_support;
 mod text_layout;
 
 pub(crate) fn run_environment_checkout(
@@ -540,10 +538,6 @@ fn build_execution_task_and_options(
         selected_harness,
         harness_transport: args.harness_transport.unwrap_or_default(),
         third_party_harness_model_config,
-        snapshot_disabled: Some(config.snapshot_disabled),
-        snapshot_upload_timeout: args.snapshot.snapshot_upload_timeout.map(Into::into),
-        snapshot_script_timeout: args.snapshot.snapshot_script_timeout.map(Into::into),
-        checkpoint_interval: None,
         skip_initial_turn: config.skip_initial_turn,
         strict_mcp_startup: args.strict_mcp_startup,
         mcp_startup_timeout: args.mcp_startup_timeout.map(Into::into),
@@ -1178,16 +1172,14 @@ impl AgentDriverRunner {
                 })
                 .await?
                 .map_err(AgentDriverError::ConfigBuildFailed)?;
-            let task_id = options
-                .task_id
-                .ok_or(AgentDriverError::InvalidRuntimeState)?;
+            if options.task_id.is_none() {
+                return Err(AgentDriverError::InvalidRuntimeState);
+            }
             setup_events
                 .record_result(
                     SetupStep::TaskDataFetch,
                     Self::prepare_execution_task_data(
                         execution_server_api,
-                        server_api,
-                        task_id,
                         secrets,
                         attachments,
                         &mut options,
@@ -1254,16 +1246,6 @@ impl AgentDriverRunner {
                     selected_harness: args.harness,
                     harness_transport: args.harness_transport.unwrap_or_default(),
                     third_party_harness_model_config,
-                    snapshot_disabled: args.snapshot.no_snapshot.then_some(true),
-                    snapshot_upload_timeout: args
-                        .snapshot
-                        .snapshot_upload_timeout
-                        .map(|duration| duration.into()),
-                    snapshot_script_timeout: args
-                        .snapshot
-                        .snapshot_script_timeout
-                        .map(|duration| duration.into()),
-                    checkpoint_interval: None,
                     skip_initial_turn: args.skip_initial_turn,
                     strict_mcp_startup: args.strict_mcp_startup,
                     mcp_startup_timeout: args.mcp_startup_timeout.map(|duration| duration.into()),
@@ -1382,11 +1364,9 @@ impl AgentDriverRunner {
         Ok(())
     }
 
-    /// Downloads regular and handoff attachments independently before the run begins.
+    /// Downloads the execution's task attachments before the run begins.
     async fn prepare_execution_task_data(
         server_api: Arc<ServerApi>,
-        ai_client: &Arc<dyn AIClient>,
-        task_id: AmbientAgentTaskId,
         secrets: HashMap<String, ManagedSecretValue>,
         attachments: anyhow::Result<Vec<TaskAttachment>>,
         driver_options: &mut AgentDriverOptions,
@@ -1406,19 +1386,7 @@ impl AgentDriverRunner {
                 Err(error) => Err(error),
             }
         };
-        let handoff = async {
-            if !FeatureFlag::OzHandoff.is_enabled() {
-                return Ok(None);
-            }
-            driver::attachments::fetch_and_download_handoff_snapshot_attachments(
-                ai_client.clone(),
-                server_api.http_client(),
-                task_id,
-                attachments_dir.clone(),
-            )
-            .await
-        };
-        let (regular_result, handoff_result) = futures::join!(regular, handoff);
+        let regular_result = regular.await;
         let mut attachments_dir = match regular_result {
             Ok(dir) => dir,
             Err(error) => {
@@ -1426,13 +1394,6 @@ impl AgentDriverRunner {
                 None
             }
         };
-        match handoff_result {
-            Ok(Some(dir)) => {
-                attachments_dir.get_or_insert(dir);
-            }
-            Ok(None) => {}
-            Err(error) => log::warn!("Failed to fetch handoff snapshot attachments: {error:#}"),
-        }
         driver_options.secrets = secrets;
         if let AgentRunPrompt::ServerSide {
             attachments_dir: ref mut dir,
@@ -1481,9 +1442,7 @@ impl AgentDriverRunner {
         // during setup can still be reported with cloud-agent context.
         Self::set_ambient_agent_task_id(foreground, parsed_task_id).await?;
 
-        // Fetch secrets, task metadata, regular attachments, and handoff snapshot
-        // attachments in parallel. The handoff snapshot fetch is independent of the
-        // other three calls and only shares the download dir (a cloned PathBuf).
+        // Fetch secrets, task metadata and regular attachments in parallel.
         let attachments_download_dir = attachments_download_dir(&driver_options.working_dir);
         let task_ai_client = ai_client.clone();
         let task_metadata = async {
@@ -1496,29 +1455,7 @@ impl AgentDriverRunner {
             }
         };
 
-        // Handoff snapshot attachments for follow-up executions are written to
-        // {attachments_dir}/handoff/{filename} so the server-side rehydration prompt
-        // references resolve to real files.
-        let handoff_snapshot_ai_client = ai_client.clone();
-        let handoff_snapshot_server_api = server_api.clone();
-        let handoff_snapshot_download_dir = attachments_download_dir.clone();
-        let handoff_snapshot = async move {
-            if !FeatureFlag::OzHandoff.is_enabled() {
-                return Ok(None);
-            }
-            let Some(task_id_parsed) = parsed_task_id else {
-                return Ok(None);
-            };
-            driver::attachments::fetch_and_download_handoff_snapshot_attachments(
-                handoff_snapshot_ai_client,
-                handoff_snapshot_server_api.http_client(),
-                task_id_parsed,
-                handoff_snapshot_download_dir,
-            )
-            .await
-        };
-
-        let (secrets_result, attachments_result, task_metadata_result, handoff_snapshot_result) = futures::join!(
+        let (secrets_result, attachments_result, task_metadata_result) = futures::join!(
             task_secrets,
             driver::attachments::fetch_and_download_attachments(
                 ai_client.clone(),
@@ -1527,7 +1464,6 @@ impl AgentDriverRunner {
                 attachments_download_dir.clone(),
             ),
             task_metadata,
-            handoff_snapshot,
         );
 
         // Extract attachments_dir from successful result, log errors
@@ -1538,18 +1474,6 @@ impl AgentDriverRunner {
                 None
             }
         };
-
-        match handoff_snapshot_result {
-            Ok(Some(dir)) => {
-                // Ensure attachments_dir is set so it's passed to the server even when
-                // there were no regular task attachments.
-                attachments_dir.get_or_insert(dir);
-            }
-            Ok(None) => {}
-            Err(e) => {
-                log::warn!("Failed to fetch handoff snapshot attachments: {e:#}");
-            }
-        }
 
         let secrets = match secrets_result {
             Ok(secrets) => secrets,

@@ -8121,9 +8121,8 @@ impl TerminalView {
         &self.ai_input_model
     }
 
-    /// Used by [`crate::ai::agent_sdk::driver::checkpoint_coordinator`] to check whether the
-    /// terminal's conversation has any pending or running actions before starting a periodic
-    /// checkpoint attempt.
+    /// The terminal's conversation action model, used to check for pending or running
+    /// actions.
     pub fn ai_action_model(&self) -> &ModelHandle<BlocklistAIActionModel> {
         &self.ai_action_model
     }

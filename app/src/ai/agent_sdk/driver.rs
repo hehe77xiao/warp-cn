@@ -42,9 +42,8 @@ use warpui::{
 
 use crate::ai::agent::conversation::{AIConversationId, ConversationStatus};
 use crate::ai::agent::{
-    AIAgentActionResultType, AIAgentExchange, AIAgentInput, AIAgentOutput, AIAgentOutputStatus,
-    CancellationReason, FinishedAIAgentOutput, RenderableAIError, RequestFileEditsResult,
-    TransientNetworkErrorKind,
+    AIAgentExchange, AIAgentInput, AIAgentOutput, AIAgentOutputStatus, CancellationReason,
+    FinishedAIAgentOutput, RenderableAIError, TransientNetworkErrorKind,
 };
 use crate::ai::agent_sdk::driver::harness::exit_escalation::{
     ExitEscalation, ExitEscalationAction, ExitEscalationEvent, driver_result_after_harness_run,
@@ -109,7 +108,6 @@ use crate::workspaces::workspace::BillingMetadata;
 pub(crate) mod attachments;
 #[cfg(feature = "local_fs")]
 pub(crate) mod cache_setup;
-mod checkpoint_coordinator;
 pub(crate) mod cloud_provider;
 pub(crate) mod environment;
 #[cfg(feature = "local_fs")]
@@ -122,7 +120,6 @@ pub(crate) mod harness;
 mod harness_output_monitor;
 mod mcp_startup;
 pub(super) mod output;
-mod snapshot;
 pub(crate) mod terminal;
 mod termination;
 
@@ -660,14 +657,6 @@ pub struct AgentDriverOptions {
     pub harness_transport: HarnessTransport,
     /// Model config for the selected harness. Only used for non-Oz harnesses.
     pub third_party_harness_model_config: Option<HarnessModelConfig>,
-    /// Whether to skip end-of-run snapshot upload.
-    pub snapshot_disabled: Option<bool>,
-    /// End-of-run snapshot upload timeout override.
-    pub snapshot_upload_timeout: Option<Duration>,
-    /// Declarations script timeout override.
-    pub snapshot_script_timeout: Option<Duration>,
-    /// Periodic checkpoint cadence override. Only used when `FeatureFlag::PeriodicHandoffCheckpoints` is enabled.
-    pub checkpoint_interval: Option<Duration>,
     /// Skip the initial `StartFromAmbientRunPrompt` so the agent waits for a
     /// follow-up instead of hallucinating an empty turn. Sourced from the
     /// `--skip-initial-turn` CLI flag, which the worker emits when the
@@ -750,14 +739,6 @@ pub struct AgentDriver {
     has_deferred_repositories: bool,
     computer_use_configured: bool,
 
-    // End-of-run snapshot upload controls.
-    snapshot_disabled: bool,
-    snapshot_upload_timeout: Duration,
-    snapshot_script_timeout: Duration,
-
-    /// Periodic workspace-handoff checkpoint coordinator; `None` unless both handoff flags are enabled and the run has a cloud task id.
-    checkpoint_coordinator: Option<checkpoint_coordinator::CheckpointCoordinatorHandle>,
-
     /// Conversation ID this driver is running. Set at construction for
     /// resumed runs and on `ConversationServerTokenAssigned` for fresh
     /// runs; consumed by `unregister_streamer_consumer` at end of run.
@@ -769,12 +750,6 @@ pub struct AgentDriver {
     /// streamer recognizes the child role in driver-hosted processes.
     parent_run_id: Option<String>,
     third_party_harness_model_config: Option<HarnessModelConfig>,
-
-    /// Async writer that records `file` declarations for paths the agent creates or edits
-    /// via `RequestFileEdits`. `Some` only when `FeatureFlag::OzHandoff` is enabled, the run
-    /// has a cloud task id, and `--no-snapshot` was not set; `None` keeps the observer a
-    /// pure no-op for local and disabled runs.
-    snapshot_file_writer: Option<snapshot::DeclarationsWriterHandle>,
 
     /// Whether the driver should skip dispatching the initial
     /// `StartFromAmbientRunPrompt`. Mirror of `AgentDriverOptions::skip_initial_turn`,
@@ -1142,10 +1117,6 @@ impl AgentDriver {
             selected_harness,
             harness_transport,
             third_party_harness_model_config,
-            snapshot_disabled,
-            snapshot_upload_timeout,
-            snapshot_script_timeout,
-            checkpoint_interval,
             skip_initial_turn,
             strict_mcp_startup,
             mcp_startup_timeout,
@@ -1281,51 +1252,6 @@ impl AgentDriver {
             run_conversation_id = Some(conv_id);
         }
 
-        // Spawn the async declarations writer only when the snapshot pipeline will actually
-        // read what it produces: feature enabled, cloud task run, and --no-snapshot not set.
-        let snapshot_disabled_value = snapshot_disabled.unwrap_or(false);
-        let snapshot_file_writer = match task_id {
-            Some(id) if FeatureFlag::OzHandoff.is_enabled() && !snapshot_disabled_value => {
-                let background = ctx.background_executor();
-                Some(snapshot::DeclarationsWriterHandle::new(
-                    id,
-                    working_dir.clone(),
-                    &background,
-                ))
-            }
-            _ => None,
-        };
-
-        // Spawn the periodic checkpoint coordinator under the same gates as the
-        // declarations writer above, plus the dedicated rollout flag. `None` keeps
-        // `run_snapshot_upload` on the legacy one-shot upload path unchanged.
-        let checkpoint_coordinator = match task_id {
-            Some(id)
-                if FeatureFlag::OzHandoff.is_enabled()
-                    && FeatureFlag::PeriodicHandoffCheckpoints.is_enabled()
-                    && !snapshot_disabled_value =>
-            {
-                let client = ServerApiProvider::as_ref(ctx).get_harness_support_client();
-                Some(checkpoint_coordinator::CheckpointCoordinatorHandle::new(
-                    client,
-                    id,
-                    working_dir.clone(),
-                    // Shared with the history subscription so every attempt can drain
-                    // queued `file` appends before the declarations script runs, exactly
-                    // as `run_snapshot_upload` does on the legacy path.
-                    snapshot_file_writer.clone(),
-                    ctx.spawner(),
-                    checkpoint_interval
-                        .unwrap_or(checkpoint_coordinator::DEFAULT_CHECKPOINT_INTERVAL),
-                    snapshot_script_timeout
-                        .unwrap_or(snapshot::DEFAULT_DECLARATIONS_SCRIPT_TIMEOUT),
-                    snapshot_upload_timeout.unwrap_or(snapshot::DEFAULT_SNAPSHOT_UPLOAD_TIMEOUT),
-                    ctx.background_executor(),
-                ))
-            }
-            _ => None,
-        };
-
         Ok(Self {
             terminal_driver,
             harness_working_dir: working_dir.clone(),
@@ -1348,16 +1274,9 @@ impl AgentDriver {
             skill_dirs,
             has_deferred_repositories,
             computer_use_configured,
-            snapshot_disabled: snapshot_disabled_value,
-            snapshot_upload_timeout: snapshot_upload_timeout
-                .unwrap_or(snapshot::DEFAULT_SNAPSHOT_UPLOAD_TIMEOUT),
-            snapshot_script_timeout: snapshot_script_timeout
-                .unwrap_or(snapshot::DEFAULT_DECLARATIONS_SCRIPT_TIMEOUT),
-            checkpoint_coordinator,
             run_conversation_id,
             parent_run_id: parent_run_id_for_self,
             third_party_harness_model_config,
-            snapshot_file_writer,
             skip_initial_turn,
             strict_mcp_startup,
             mcp_startup_timeout: mcp_startup_timeout.unwrap_or(MCP_SERVER_STARTUP_TIMEOUT),
@@ -1402,14 +1321,9 @@ impl AgentDriver {
             skill_dirs: parse_skills_dirs_env(),
             has_deferred_repositories: false,
             computer_use_configured: false,
-            snapshot_disabled: false,
-            snapshot_upload_timeout: snapshot::DEFAULT_SNAPSHOT_UPLOAD_TIMEOUT,
-            snapshot_script_timeout: snapshot::DEFAULT_DECLARATIONS_SCRIPT_TIMEOUT,
-            checkpoint_coordinator: None,
             run_conversation_id: None,
             parent_run_id: None,
             third_party_harness_model_config: None,
-            snapshot_file_writer: None,
             skip_initial_turn: false,
             strict_mcp_startup: false,
             mcp_startup_timeout: MCP_SERVER_STARTUP_TIMEOUT,
@@ -1520,7 +1434,7 @@ impl AgentDriver {
         // Docker Sandbox and Namespace. The sandbox deadline is set to
         // MaxInstanceRuntime + SandboxShutdownWarningWindow (5 min); this timer
         // fires SandboxShutdownWarningWindow before that hard kill, giving the
-        // normal AgentDriver teardown path — snapshot then recording — time to
+        // normal AgentDriver teardown path — recording finalization — time to
         // complete while the agent is still running.
         //
         // Secondary: SIGTERM / SIGINT detection (Unix only).
@@ -1532,7 +1446,7 @@ impl AgentDriver {
         // active it fires 5 minutes earlier and wins this race, but SIGTERM is
         // the primary signal whenever WARP_SANDBOX_DEADLINE is absent or the
         // shutdown was not deadline-driven. SIGINT (Ctrl-C) uses the same killed
-        // path so a handoff snapshot can be saved before default terminate. A
+        // path so recording finalization runs before default terminate. A
         // second SIGINT/SIGTERM emulates the default action immediately.
         //
         // When WARP_SANDBOX_DEADLINE is absent and no interrupt arrives,
@@ -1591,7 +1505,7 @@ impl AgentDriver {
     /// state was confirmed delivered — reports `SUCCEEDED` directly (see
     /// `flush_task_status_before_exit`), so a graceful exit never leaves the
     /// server task `IN_PROGRESS`. Abrupt exits (SIGKILL, panics, Unix SIGINT/
-    /// SIGTERM after a best-effort handoff snapshot and re-raise — which
+    /// SIGTERM after a best-effort recording finalization and re-raise — which
     /// terminate the process without resolving this future — and aborts before
     /// the task id is known) are NOT covered and rely on server-side stale-task
     /// cleanup.
@@ -1648,25 +1562,19 @@ impl AgentDriver {
                     }
                     RunEndCause::Signal(Interrupt::Terminate) => {
                         log::warn!(
-                            "SIGTERM received; aborting run_internal to save a handoff snapshot \
+                            "SIGTERM received; aborting run_internal to finalize recording \
                              before remaining teardown (limited grace period before SIGKILL)"
                         );
                     }
                     RunEndCause::Signal(Interrupt::Interrupt) => {
                         log::warn!(
-                            "SIGINT received; aborting run_internal to save a handoff snapshot \
+                            "SIGINT received; aborting run_internal to finalize recording \
                              before restoring default terminate"
                         );
                     }
                     RunEndCause::Completed => {}
                 }
 
-                let snapshot_disabled = foreground
-                    .spawn(|me, _| me.snapshot_disabled)
-                    .await
-                    .unwrap_or(true);
-                let snapshot_allowed =
-                    FeatureFlag::OzHandoff.is_enabled() && task_id.is_some() && !snapshot_disabled;
                 // Dropping `run_internal` bypasses `run_harness`'s final-save path. Normal completion
                 // already finished these saves inside `run_harness`. If the harness completed normally,
                 // we don't want to force-terminate and re-save its state here.
@@ -1678,14 +1586,14 @@ impl AgentDriver {
                     RunEndCause::Signal(signal) => {
                         eprintln!("Received {signal}; shutting down...");
                         // Keep handlers registered so a second SIGINT/SIGTERM can still
-                        // emulate default terminate if snapshot/recording gets stuck.
-                        Self::save_run_artifacts(&foreground, snapshot_allowed).await;
+                        // emulate default terminate if recording finalization gets stuck.
+                        Self::finalize_run_recording(&foreground).await;
                         interrupt_watch.terminate(signal);
                     }
                     RunEndCause::Completed | RunEndCause::SandboxDeadline => {
                         interrupt_watch.disarm();
                         Self::unregister_end_of_run_consumers(&foreground).await;
-                        Self::save_run_artifacts(&foreground, snapshot_allowed).await;
+                        Self::finalize_run_recording(&foreground).await;
                         if let Some(task_id) = task_id {
                             Self::flush_task_status_before_exit(
                                 task_id,
@@ -3919,24 +3827,6 @@ impl AgentDriver {
                         .write_exchange_inputs(exchange)
                         .context("Failed to write exchange inputs"));
 
-                    // Forward any successful file-edit paths from this exchange's inputs to the
-                    // snapshot declarations writer so the end-of-run upload covers files written
-                    // outside any declared repo.
-                    if let Some(writer) = me.snapshot_file_writer.as_ref() {
-                        let mut paths = Vec::new();
-                        for input in &exchange.input {
-                            if let AIAgentInput::ActionResult { result, .. } = input
-                                && let AIAgentActionResultType::RequestFileEdits(
-                                    RequestFileEditsResult::Success { updated_files, .. },
-                                ) = &result.result
-                                {
-                                    for updated in updated_files {
-                                        paths.push(updated.file_context.file_name.clone());
-                                    }
-                                }
-                        }
-                        writer.append(paths);
-                    }
 
                     // Reset the idle timer only if we've already scheduled one.
                     // This handles the case where a follow-up query creates new exchanges after
@@ -4772,15 +4662,6 @@ impl AgentDriver {
             .await;
     }
 
-    async fn save_run_artifacts(foreground: &ModelSpawner<Self>, snapshot_allowed: bool) {
-        let snapshot_upload = async {
-            if snapshot_allowed {
-                Self::run_snapshot_upload(foreground).await;
-            }
-        };
-        futures::join!(snapshot_upload, Self::finalize_run_recording(foreground));
-    }
-
     async fn finalize_run_recording(foreground: &ModelSpawner<Self>) {
         if let Ok(Some(finalization)) = foreground
             .spawn(|me, ctx| {
@@ -4799,95 +4680,6 @@ impl AgentDriver {
             log::info!(
                 "Recording finalization completed before agent driver exit \
                  (reason={actual_reason:?}): {finalization_result:?}"
-            );
-        }
-    }
-
-    /// Invoke the end-of-run snapshot upload pipeline if the feature flag is enabled and this
-    /// driver is associated with a cloud task. Errors are logged internally; this helper always
-    /// returns so cleanup can proceed.
-    #[tracing::instrument(skip_all, fields(tags.cloud_agent = true))]
-    async fn run_snapshot_upload(spawner: &ModelSpawner<Self>) {
-        let oz_handoff_enabled = FeatureFlag::OzHandoff.is_enabled();
-
-        // Snapshot upload is only meaningful for cloud task runs, so short-circuit before
-        // pulling the rest of the context onto this task.
-        let Ok((
-            task_id,
-            snapshot_disabled,
-            upload_timeout,
-            script_timeout,
-            checkpoint_coordinator,
-        )) = spawner
-            .spawn(|me, _| {
-                (
-                    me.task_id,
-                    me.snapshot_disabled,
-                    me.snapshot_upload_timeout,
-                    me.snapshot_script_timeout,
-                    me.checkpoint_coordinator.clone(),
-                )
-            })
-            .await
-        else {
-            return;
-        };
-        let Some(task_id) = task_id.filter(|_| oz_handoff_enabled) else {
-            return;
-        };
-        if snapshot_disabled {
-            log::info!("Skipping snapshot upload because --no-snapshot was specified");
-            return;
-        }
-
-        // An active coordinator replaces the legacy upload below. Budget must come from
-        // `finalize_budget`: the coordinator's floor is `script_timeout + upload_timeout`,
-        // so a smaller budget silently skips the final attempt.
-        if let Some(coordinator) = checkpoint_coordinator {
-            coordinator
-                .finalize(checkpoint_coordinator::finalize_budget(
-                    script_timeout,
-                    upload_timeout,
-                ))
-                .await;
-            return;
-        }
-
-        let Ok((working_dir, client)) = spawner
-            .spawn(|me, ctx| {
-                let client = ServerApiProvider::as_ref(ctx).get_harness_support_client();
-                (me.working_dir.clone(), client)
-            })
-            .await
-        else {
-            report_error!(
-                "Unable to retrieve snapshot upload context for cleanup",
-                extra: { "task_id" => %task_id }
-            );
-            return;
-        };
-
-        // Drain any pending declarations writes from the history subscription before the
-        // declarations script runs. This guarantees no driver-side `file` append is still in
-        // flight when the bash script appends its `repo` entries.
-        if let Ok(Some(writer)) = spawner.spawn(|me, _| me.snapshot_file_writer.clone()).await {
-            writer.flush().await;
-        }
-
-        // Regenerate the declarations file so the upload pipeline sees the latest workspace
-        // state. The helper swallows its own errors at ERROR level; we just proceed.
-        snapshot::run_declarations_script(&working_dir, &task_id, script_timeout).await;
-
-        // Cap the upload so a pathological slow upload cannot wedge cleanup.
-        // On timeout we surface via report_error! so Sentry captures the incident and on-call
-        // alerting can fire, then let cloud-provider teardown continue.
-        if let Err(TimeoutError) = snapshot::upload_snapshot_from_declarations(client, &task_id)
-            .with_timeout(upload_timeout)
-            .await
-        {
-            report_error!(
-                "Snapshot upload timed out; continuing with cleanup",
-                extra: { "timeout" => ?upload_timeout, "task_id" => %task_id }
             );
         }
     }
