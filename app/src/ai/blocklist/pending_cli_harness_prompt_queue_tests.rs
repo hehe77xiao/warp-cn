@@ -9,6 +9,17 @@ fn fixed_task_id() -> AmbientAgentTaskId {
         .expect("valid task id")
 }
 
+fn enqueue(queue: &mut PendingCliHarnessPromptQueue, task_id: AmbientAgentTaskId, prompt: &str) {
+    queue
+        .pending
+        .entry(task_id)
+        .or_default()
+        .push(QueuedCliHarnessPrompt {
+            prompt: prompt.to_string(),
+            participant_id: ParticipantId::new(),
+        });
+}
+
 #[test]
 fn drain_on_empty_queue_returns_empty_vec() {
     let mut queue = PendingCliHarnessPromptQueue::default();
@@ -20,20 +31,8 @@ fn queued_prompts_are_drained_in_fifo_order() {
     let mut queue = PendingCliHarnessPromptQueue::default();
     let task_id = fixed_task_id();
 
-    queue.queue(
-        task_id,
-        QueuedCliHarnessPrompt {
-            prompt: "first".to_string(),
-            participant_id: ParticipantId::new(),
-        },
-    );
-    queue.queue(
-        task_id,
-        QueuedCliHarnessPrompt {
-            prompt: "second".to_string(),
-            participant_id: ParticipantId::new(),
-        },
-    );
+    enqueue(&mut queue, task_id, "first");
+    enqueue(&mut queue, task_id, "second");
 
     let drained = queue.drain(task_id);
     assert_eq!(drained.len(), 2);
@@ -54,13 +53,7 @@ fn queues_for_different_tasks_are_independent() {
         .parse()
         .expect("valid task id");
 
-    queue.queue(
-        task_a,
-        QueuedCliHarnessPrompt {
-            prompt: "for a".to_string(),
-            participant_id: ParticipantId::new(),
-        },
-    );
+    enqueue(&mut queue, task_a, "for a");
 
     assert!(queue.drain(task_b).is_empty());
     let drained_a = queue.drain(task_a);
@@ -73,13 +66,7 @@ fn clear_drops_queued_prompts_without_delivering() {
     let mut queue = PendingCliHarnessPromptQueue::default();
     let task_id = fixed_task_id();
 
-    queue.queue(
-        task_id,
-        QueuedCliHarnessPrompt {
-            prompt: "dropped".to_string(),
-            participant_id: ParticipantId::new(),
-        },
-    );
+    enqueue(&mut queue, task_id, "dropped");
     queue.clear(task_id);
 
     assert!(queue.drain(task_id).is_empty());

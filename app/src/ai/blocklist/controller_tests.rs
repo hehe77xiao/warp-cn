@@ -74,7 +74,6 @@ fn register_mock_response_stream(
                         coding_model_id: LLMId::from("test-coding-model"),
                         cli_agent_model_id: LLMId::from("test-cli-agent-model"),
                         computer_use_model_id: LLMId::from("test-computer-use-model"),
-                        shared_session_response_initiator: None,
                         request_start_ts: Local::now(),
                         supported_tools_override: None,
                     },
@@ -583,7 +582,6 @@ fn fail_conversation_due_to_shell_exit_reports_error_and_survives_manual_cancel(
                                 coding_model_id: LLMId::from("test-coding-model"),
                                 cli_agent_model_id: LLMId::from("test-cli-agent-model"),
                                 computer_use_model_id: LLMId::from("test-computer-use-model"),
-                                shared_session_response_initiator: None,
                                 request_start_ts: Local::now(),
                                 supported_tools_override: None,
                             },
@@ -672,7 +670,6 @@ fn fail_conversation_due_to_session_loss_reports_error_and_survives_manual_cance
                                 coding_model_id: LLMId::from("test-coding-model"),
                                 cli_agent_model_id: LLMId::from("test-cli-agent-model"),
                                 computer_use_model_id: LLMId::from("test-computer-use-model"),
-                                shared_session_response_initiator: None,
                                 request_start_ts: Local::now(),
                                 supported_tools_override: None,
                             },
@@ -751,7 +748,6 @@ fn session_lost_conversation_rejects_follow_up_sends() {
                                 coding_model_id: LLMId::from("test-coding-model"),
                                 cli_agent_model_id: LLMId::from("test-cli-agent-model"),
                                 computer_use_model_id: LLMId::from("test-computer-use-model"),
-                                shared_session_response_initiator: None,
                                 request_start_ts: Local::now(),
                                 supported_tools_override: None,
                             },
@@ -788,7 +784,6 @@ fn session_lost_conversation_rejects_follow_up_sends() {
                 controller.send_user_query_in_conversation(
                     "follow up on the remote box".to_string(),
                     conversation_id,
-                    None,
                     ctx,
                 );
             });
@@ -842,7 +837,6 @@ fn optimistic_cli_subagent_completion_with_in_flight_stream_reports_success() {
                                 coding_model_id: LLMId::from("test-coding-model"),
                                 cli_agent_model_id: LLMId::from("test-cli-agent-model"),
                                 computer_use_model_id: LLMId::from("test-computer-use-model"),
-                                shared_session_response_initiator: None,
                                 request_start_ts: Local::now(),
                                 supported_tools_override: None,
                             },

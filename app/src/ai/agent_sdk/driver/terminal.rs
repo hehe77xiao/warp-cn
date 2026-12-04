@@ -3,20 +3,14 @@ use std::ffi::OsString;
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
-use std::sync::Arc;
 use std::task::{Context, Poll};
 use std::time::Duration;
 
-use anyhow::Context as _;
 use futures::channel::oneshot;
 use instant::Instant;
-use session_sharing_protocol::common::SessionId;
-use session_sharing_protocol::sharer::SessionRetentionReason;
 use uuid::Uuid;
 use warp_completer::completer::CommandOutput;
 use warp_core::command::ExitCode;
-use warp_core::features::FeatureFlag;
-use warp_errors::report_if_error;
 use warp_terminal::model::grid::Dimensions;
 use warp_util::path::ShellFamily;
 use warpui::r#async::FutureExt;
@@ -35,9 +29,8 @@ use crate::terminal::model::grid::RespectDisplayedOutput;
 use crate::terminal::model::index::Point;
 use crate::terminal::model::session::ExecuteCommandOptions;
 use crate::terminal::model::terminal_model::ShellProcessInfo;
-use crate::terminal::shared_session::{self, IsSharedSessionCreator, SharedSessionSource};
 use crate::terminal::shell::ShellType;
-use crate::terminal::view::{ConversationRestorationInNewPaneType, Event};
+use crate::terminal::view::ConversationRestorationInNewPaneType;
 use crate::terminal::{ShellLaunchData, TerminalView};
 
 /// Describes why a terminal session bootstrap failed.
@@ -82,37 +75,12 @@ impl std::fmt::Display for BootstrapError {
 
 impl std::error::Error for BootstrapError {}
 
-/// Describes why an agent's session-sharing request failed.
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum ShareSessionError {
-    /// Connection to the session-sharing server failed.
-    #[error("Internal error")]
-    Internal(#[source] Arc<anyhow::Error>),
-    /// The server rejected the session-sharing request.
-    #[error("{0}")]
-    Failed(String),
-    /// Session sharing is disabled for this user or team.
-    #[error(
-        "Session sharing is not enabled. This is likely because an administrator has disabled session sharing for your team."
-    )]
-    Disabled,
-    /// The session-sharing request timed out.
-    #[error("Timed out waiting for session sharing to start")]
-    Timeout,
-    /// The session-sharing channel was dropped before completing.
-    #[error("Session sharing was interrupted")]
-    Interrupted,
-}
-
 const TERMINAL_SESSION_BOOTSTRAP_TIMEOUT: Duration = Duration::from_secs(60);
-/// The total time to wait for session sharing to start, including retries.
-const TERMINAL_SESSION_SHARE_DELAY: Duration = Duration::from_secs(20);
 
 /// Options for creating the terminal view before constructing a [`TerminalDriver`].
 pub(crate) struct TerminalDriverOptions {
     pub working_dir: PathBuf,
     pub env_vars: HashMap<OsString, OsString>,
-    pub should_share: bool,
     pub task_id: Option<AmbientAgentTaskId>,
     pub conversation_restoration: Option<ConversationRestorationInNewPaneType>,
 }
@@ -121,21 +89,12 @@ pub(crate) struct TerminalDriverOptions {
 pub(crate) enum TerminalDriverEvent {
     /// Terminal bootstrap is taking unusually long.
     SlowBootstrap,
-    /// The terminal session has established a shared session.
-    EstablishedSharedSession {
-        session_id: session_sharing_protocol::common::SessionId,
-        join_url: String,
-    },
-    /// A shared-session viewer sent input into this session: a command run in it, raw PTY bytes,
-    /// or an edit to the shared input. Emitted regardless of whether anything is listening.
-    SharedSessionViewerInput,
 }
 
 /// Manages the terminal session lifecycle for the agent driver.
 ///
 /// Responsibilities:
 /// - Monitoring for terminal bootstrapping to be done
-/// - Configuring session sharing and applying guest requests
 /// - Executing commands in the session
 /// - Detecting block completion
 pub(crate) struct TerminalDriver {
@@ -146,12 +105,6 @@ pub(crate) struct TerminalDriver {
     bootstrap_tx: Option<oneshot::Sender<Result<(), BootstrapError>>>,
     /// Receiver half consumed by `wait_for_session_bootstrapped`.
     bootstrap_rx: Option<oneshot::Receiver<Result<(), BootstrapError>>>,
-    /// The session ID once sharing has been established.
-    shared_session_id: Option<SessionId>,
-    /// Receiver for the session sharing result. Present when sharing is expected
-    /// and `wait_for_session_shared` has not yet been called.
-    session_share_rx: Option<oneshot::Receiver<Result<(), ShareSessionError>>>,
-    session_share_failure_rx: Option<oneshot::Receiver<ShareSessionError>>,
     /// Resolves the in-flight command's exit status. Sent `Ok` when the
     /// command's block completes, or
     /// `Err(AgentDriverError::SetupCommandExitedShell)` if the shell process
@@ -193,18 +146,9 @@ fn create_terminal_view(
     options: TerminalDriverOptions,
     ctx: &mut AppContext,
 ) -> Result<ViewHandle<TerminalView>, AgentDriverError> {
-    let is_shared_session_creator = if options.should_share {
-        IsSharedSessionCreator::Yes {
-            source: SharedSessionSource::ambient_agent(options.task_id.map(|t| t.to_string())),
-        }
-    } else {
-        IsSharedSessionCreator::No
-    };
-
     let (_, root_view) = open_new_with_workspace_source(
         NewWorkspaceSource::Session {
             options: Box::new(NewTerminalOptions {
-                is_shared_session_creator,
                 initial_directory: Some(options.working_dir),
                 env_vars: options.env_vars,
                 conversation_restoration: options.conversation_restoration,
@@ -231,63 +175,31 @@ impl TerminalDriver {
         options: TerminalDriverOptions,
         ctx: &mut AppContext,
     ) -> Result<ModelHandle<Self>, AgentDriverError> {
-        let should_share = options.should_share;
         let task_id = options.task_id;
         let working_dir = options.working_dir.clone();
         let terminal_view = create_terminal_view(options, ctx)?;
-        Ok(ctx.add_model(|ctx| Self::new(terminal_view, should_share, task_id, working_dir, ctx)))
+        Ok(ctx.add_model(|ctx| Self::new(terminal_view, task_id, working_dir, ctx)))
     }
 
     /// Wrap an already-created terminal view in a new `TerminalDriver` model.
     ///
     /// Unlike [`Self::create`], this does not open a new window — it reuses an
-    /// existing view (e.g. a docker sandbox pane). Session sharing is disabled
-    /// and no task ID is associated.
+    /// existing view (e.g. a docker sandbox pane). No task ID is associated.
     pub(crate) fn create_from_existing_view(
         terminal_view: ViewHandle<TerminalView>,
         ctx: &mut AppContext,
     ) -> ModelHandle<Self> {
-        ctx.add_model(|ctx| Self::new(terminal_view, false, None, PathBuf::default(), ctx))
+        ctx.add_model(|ctx| Self::new(terminal_view, None, PathBuf::default(), ctx))
     }
 
-    /// Set up event subscriptions and session-sharing conditions for an
-    /// already-created terminal view.
+    /// Set up event subscriptions for an already-created terminal view.
     fn new(
         terminal_view: ViewHandle<TerminalView>,
-        should_share: bool,
         task_id: Option<AmbientAgentTaskId>,
         working_dir: PathBuf,
         ctx: &mut ModelContext<Self>,
     ) -> Self {
-        // Create a oneshot channel for session sharing when sharing is expected.
-        // When sharing is disabled (or running against ngrok), leave both halves
-        // as None so that `wait_for_session_shared` returns immediately.
-        let sharing_expected =
-            should_share && !warp_core::channel::ChannelState::server_root_url().contains("ngrok");
-        let (mut session_share_tx, session_share_rx) = if sharing_expected {
-            if !FeatureFlag::CreatingSharedSessions.is_enabled() {
-                // Session sharing was requested but the feature is not enabled for this
-                // user/team (typically an enterprise/admin setting). Fail immediately
-                // with a clear error rather than waiting for a timeout.
-                log::warn!(
-                    "Session sharing requested but the CreatingSharedSessions feature flag \
-                     is not enabled. This is likely due to a team administrator disabling \
-                     session sharing."
-                );
-                let (tx, rx) = oneshot::channel();
-                let _ = tx.send(Err(ShareSessionError::Disabled));
-                (None, Some(rx))
-            } else {
-                log::info!("Waiting for requested session sharing to start");
-                let (tx, rx) = oneshot::channel();
-                (Some(tx), Some(rx))
-            }
-        } else {
-            (None, None)
-        };
-
-        // Set the task_id and attachments download dir on the AI controller right away
-        // so they're available for session sharing and file downloads.
+        // Set the task_id and attachments download dir on the AI controller right away.
         // Only set the download dir when a task_id is present (cloud mode),
         // since attachments require a task to fetch presigned URLs.
         if let Some(tid) = task_id {
@@ -300,15 +212,8 @@ impl TerminalDriver {
             });
         }
 
-        let (session_share_failure_tx, session_share_failure_rx) = oneshot::channel();
-        let mut session_share_failure_tx = Some(session_share_failure_tx);
         ctx.subscribe_to_view(&terminal_view, move |me, _, event, ctx| {
-            me.handle_terminal_view_event(
-                event,
-                &mut session_share_tx,
-                &mut session_share_failure_tx,
-                ctx,
-            );
+            me.handle_terminal_view_event(event, ctx);
         });
 
         let (bootstrap_tx_inner, bootstrap_rx) = oneshot::channel::<Result<(), BootstrapError>>();
@@ -333,9 +238,6 @@ impl TerminalDriver {
             terminal_view,
             bootstrap_tx,
             bootstrap_rx: Some(bootstrap_rx),
-            shared_session_id: None,
-            session_share_rx,
-            session_share_failure_rx: Some(session_share_failure_rx),
             waiting_command: None,
             pending_command_start: None,
             shell_exited: false,
@@ -520,10 +422,7 @@ impl TerminalDriver {
         let command_string = command.to_string();
         let command_id = Uuid::new_v4();
         let submitted_at = Instant::now();
-        let session_id = self.shared_session_id;
-        log::info!(
-            "Terminal command lifecycle: event=submitted command_id={command_id} session_id={session_id:?}"
-        );
+        log::info!("Terminal command lifecycle: event=submitted command_id={command_id}");
         // Store a secret-redacted copy for shell-exit attribution: the text
         // flows into error reports (server task status, Sentry) if the shell
         // dies, so never retain the raw command here.
@@ -541,7 +440,7 @@ impl TerminalDriver {
                 .await
                 .map_err(|_| AgentDriverError::InvalidRuntimeState)??;
             log::info!(
-                "Terminal command lifecycle: event=started command_id={command_id} session_id={session_id:?} block_id={block_id:?} elapsed_ms={}",
+                "Terminal command lifecycle: event=started command_id={command_id} block_id={block_id:?} elapsed_ms={}",
                 submitted_at.elapsed().as_millis()
             );
             Ok(CommandHandle {
@@ -549,7 +448,6 @@ impl TerminalDriver {
                 block_id,
                 command_id,
                 submitted_at,
-                session_id,
             })
         })
     }
@@ -669,78 +567,6 @@ impl TerminalDriver {
             }
         }
     }
-
-    /// Returns a future that resolves when (optional) session sharing has started.
-    ///
-    /// This is separate from `wait_for_session_bootstrapped` so that callers can:
-    /// - wait for terminal bootstrap early (e.g. before starting MCP servers)
-    /// - wait for session sharing later (e.g. right before running visible commands)
-    pub fn wait_for_session_shared(
-        &mut self,
-    ) -> impl Future<Output = Result<(), AgentDriverError>> + use<> {
-        let rx = self.session_share_rx.take();
-
-        async move {
-            let Some(rx) = rx else {
-                // Sharing is disabled or already resolved.
-                return Ok(());
-            };
-
-            match rx.with_timeout(TERMINAL_SESSION_SHARE_DELAY).await {
-                Ok(Ok(Ok(()))) => Ok(()),
-                Ok(Ok(Err(error))) => Err(AgentDriverError::ShareSessionFailed { error }),
-                Ok(Err(_canceled)) => Err(AgentDriverError::ShareSessionFailed {
-                    error: ShareSessionError::Interrupted,
-                }),
-                Err(_timeout) => Err(AgentDriverError::ShareSessionFailed {
-                    error: ShareSessionError::Timeout,
-                }),
-            }
-        }
-    }
-
-    pub fn wait_for_session_share_failure(
-        &mut self,
-    ) -> impl Future<Output = AgentDriverError> + use<> {
-        let rx = self.session_share_failure_rx.take();
-
-        async move {
-            let error = match rx {
-                Some(rx) => match rx.await {
-                    Ok(error) => error,
-                    Err(_) => std::future::pending().await,
-                },
-                None => std::future::pending().await,
-            };
-            AgentDriverError::ShareSessionFailed { error }
-        }
-    }
-    pub fn extend_shared_session_retention(
-        &mut self,
-        reason: SessionRetentionReason,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        let result = self.terminal_view.try_update(ctx, |terminal, ctx| {
-            if !terminal
-                .model
-                .lock()
-                .shared_session_status()
-                .is_active_sharer()
-            {
-                log::warn!(
-                    "Tried to extend shared session retention before sharing was active: {reason:?}"
-                );
-                return;
-            }
-
-            log::info!("Emitting request to extend shared session retention: {reason:?}");
-            ctx.emit(Event::ExtendSessionRetention { reason });
-        });
-        report_if_error!(
-            result.context("Could not extend shared session retention"),
-            extra: { "retention_reason" => ?reason }
-        );
-    }
 }
 
 /// The first DFA match returned by
@@ -766,7 +592,6 @@ pub(crate) struct CommandHandle {
     block_id: BlockId,
     command_id: Uuid,
     submitted_at: Instant,
-    session_id: Option<SessionId>,
 }
 
 impl CommandHandle {
@@ -788,9 +613,8 @@ impl Future for CommandHandle {
             });
         if let Poll::Ready(status) = &result {
             log::info!(
-                "Terminal command lifecycle: event=finished command_id={} session_id={:?} block_id={:?} elapsed_ms={} exit_code={:?} exit_status_received={}",
+                "Terminal command lifecycle: event=finished command_id={} block_id={:?} elapsed_ms={} exit_code={:?} exit_status_received={}",
                 self.command_id,
-                self.session_id,
                 self.block_id,
                 self.submitted_at.elapsed().as_millis(),
                 status.as_ref().ok().map(|code| code.value()),
@@ -806,8 +630,6 @@ impl TerminalDriver {
     fn handle_terminal_view_event(
         &mut self,
         event: &crate::terminal::view::Event,
-        session_share_tx: &mut Option<oneshot::Sender<Result<(), ShareSessionError>>>,
-        session_share_failure_tx: &mut Option<oneshot::Sender<ShareSessionError>>,
         ctx: &mut ModelContext<Self>,
     ) {
         match event {
@@ -815,9 +637,6 @@ impl TerminalDriver {
                 if let Some(tx) = self.bootstrap_tx.take() {
                     let _ = tx.send(Ok(()));
                 }
-            }
-            crate::terminal::view::Event::SharedSessionViewerInput => {
-                ctx.emit(TerminalDriverEvent::SharedSessionViewerInput);
             }
             crate::terminal::view::Event::PtySpawnFailed { reason } => {
                 // Signal the bootstrap waiter immediately so it doesn't wait
@@ -831,8 +650,7 @@ impl TerminalDriver {
             }
             crate::terminal::view::Event::Exited => {
                 log::warn!(
-                    "Terminal command lifecycle: event=shell_exited session_id={:?} pending_start={} waiting_exit={}",
-                    self.shared_session_id,
+                    "Terminal command lifecycle: event=shell_exited pending_start={} waiting_exit={}",
                     self.pending_command_start.is_some(),
                     self.waiting_command.is_some()
                 );
@@ -858,31 +676,6 @@ impl TerminalDriver {
             }
             crate::terminal::view::Event::SlowBootstrap => {
                 ctx.emit(TerminalDriverEvent::SlowBootstrap);
-            }
-            crate::terminal::view::Event::EstablishedSharedSession { session_id } => {
-                self.shared_session_id = Some(*session_id);
-                if let Some(tx) = session_share_tx.take() {
-                    let _ = tx.send(Ok(()));
-                }
-
-                ctx.emit(TerminalDriverEvent::EstablishedSharedSession {
-                    session_id: *session_id,
-                    join_url: shared_session::join_link(session_id),
-                });
-            }
-            crate::terminal::view::Event::FailedToShareSession { reason, cause } => {
-                if let Some(tx) = session_share_tx.take() {
-                    let error = match cause {
-                        Some(cause) => ShareSessionError::Internal(cause.clone()),
-                        None => ShareSessionError::Failed(reason.clone()),
-                    };
-                    let _ = tx.send(Err(error));
-                }
-            }
-            crate::terminal::view::Event::SharedSessionFailed { reason } => {
-                if let Some(tx) = session_share_failure_tx.take() {
-                    let _ = tx.send(ShareSessionError::Failed(reason.clone()));
-                }
             }
             crate::terminal::view::Event::ExecuteCommand(event) => {
                 if let Some((_expected_command, sender)) = self

@@ -7,7 +7,6 @@ error-report = 报告问题
 
 # 斜杠命令失败提示
 error-no-active-conversation = 当前没有可导出的会话
-error-session-already-shared = 该会话已被分享
 error-slash-command-requires-ai = { $command } 需要先启用 AI
 error-cannot-start-conversation-terminal-running = 终端命令运行中，无法开启新会话
 error-rename-tab-missing-name = 请在 /rename-tab 后提供标签页名称

@@ -7,7 +7,7 @@ use crate::ai::ambient_agents::AmbientAgentTaskId;
 
 /// A shared-session-injected prompt queued for a task whose CLI-harness session is registered
 /// (see `LocalAgentTaskSyncModel::register_cli_session`) but hasn't started a live PTY yet.
-/// File attachments are not supported here — see `PendingCliHarnessPromptQueue::queue`.
+/// File attachments are not supported here.
 ///
 /// CLI-harness sessions only exist on local/native builds, so this whole type is unread on wasm.
 #[cfg_attr(target_family = "wasm", allow(dead_code))]
@@ -40,17 +40,6 @@ pub(crate) enum PendingCliHarnessPromptQueueEvent {}
 impl PendingCliHarnessPromptQueue {
     pub fn new(_ctx: &mut ModelContext<Self>) -> Self {
         Self::default()
-    }
-
-    /// Queues `prompt` for `task_id`'s not-yet-started CLI-harness session.
-    #[cfg_attr(target_family = "wasm", allow(dead_code))]
-    pub(crate) fn queue(&mut self, task_id: AmbientAgentTaskId, prompt: QueuedCliHarnessPrompt) {
-        log::info!(
-            "PendingCliHarnessPromptQueue: queuing shared-session prompt for task {task_id} \
-             pending CLI-harness session start (participant_id={:?})",
-            prompt.participant_id
-        );
-        self.pending.entry(task_id).or_default().push(prompt);
     }
 
     /// Removes and returns any prompts queued for `task_id`, in FIFO order. Called once the

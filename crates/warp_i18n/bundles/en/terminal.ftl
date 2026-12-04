@@ -50,7 +50,6 @@ terminal-scroll-top-block = Scroll to top of block
 terminal-scroll-top-blocks = Scroll to top of blocks
 terminal-scroll-bottom-block = Scroll to bottom of block
 terminal-scroll-bottom-blocks = Scroll to bottom of blocks
-terminal-share = Share...
 terminal-share-block-menu = Share block...
 terminal-fork-last-query = Fork from last query
 terminal-fork-query = Fork from "{ $query }"
@@ -87,8 +86,6 @@ terminal-ssh-dont-ask-again = Don't ask me this again
 # SSH remote-server failed banner
 terminal-ssh-failed-banner-title = Couldn't connect to the Warp SSH extension
 terminal-ssh-failed-banner-body = While advanced features like file browsing and code review are currently disabled, the rest of your Warpified experience is fully available.
-terminal-shared-snapshot-title = You're viewing a snapshot
-terminal-shared-snapshot-desc = This shared conversation shows the state when you opened it. If the agent is still running, refresh to see the latest progress.
 terminal-init-env-mode-prompt = Choose how you'd like to set up your environment
 terminal-init-env-suggested = Suggested
 terminal-thinking = Thinking...

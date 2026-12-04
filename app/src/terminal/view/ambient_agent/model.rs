@@ -294,16 +294,6 @@ impl AmbientAgentViewModel {
         self.set_setup_command_group_visibility(group_id, is_visible, ctx);
     }
 
-    /// Tear down the active "Running setup commands…" chip in response to the
-    /// `CloudModeSetupPhaseEnded` shared-session marker. Idempotent: the inner
-    /// `finish_setup_command_group` no-ops when the group is not running, and
-    /// `set_setup_command_group_visibility(false)` no-ops when already collapsed.
-    pub(crate) fn tear_down_active_setup_command_group(&mut self, ctx: &mut ModelContext<Self>) {
-        let group_id = self.setup_commands_state.current_group_id();
-        self.finish_setup_command_group(group_id, ctx);
-        self.set_setup_command_group_visibility(group_id, false, ctx);
-    }
-
     /// Handles CloudModel events to keep environment_id in sync.
     fn handle_cloud_model_event(&mut self, event: &CloudModelEvent, ctx: &mut ModelContext<Self>) {
         match event {
@@ -501,12 +491,6 @@ impl AmbientAgentViewModel {
     /// Returns the task ID for the current cloud agent task, if one has been spawned.
     pub fn task_id(&self) -> Option<AmbientAgentTaskId> {
         self.task_id
-    }
-
-    pub(in crate::terminal::view) fn blocks_cloud_followups(&self) -> bool {
-        self.source
-            .as_ref()
-            .is_some_and(AgentSource::blocks_cloud_followups)
     }
 
     /// Whether or not this terminal session is in the setup state (first-time environment creation).
@@ -789,17 +773,8 @@ impl AmbientAgentViewModel {
             return;
         };
 
-        let previous_session_id = self
-            .active_execution_session_id
-            .or(self.last_ended_execution_session_id);
         let ai_client = ServerApiProvider::as_ref(ctx).get_ai_client();
-        let stream = submit_run_followup(
-            prompt.clone(),
-            task_id,
-            previous_session_id,
-            ai_client,
-            None,
-        );
+        let stream = submit_run_followup(prompt.clone(), task_id, ai_client, None);
 
         if self.pending_followup_prompt.is_some() {
             log::warn!("event=viewer_followup_slot_replaced task_id={task_id} route=run_followup",);
@@ -1111,43 +1086,6 @@ impl AmbientAgentViewModel {
                             self.handle_spawn_error(error, ctx);
                         }
                     }
-                }
-            }
-            AmbientAgentEvent::SessionStarted { session_join_info } => {
-                if ignore_events {
-                    return;
-                }
-
-                if let Some(session_id) = session_join_info.session_id {
-                    self.stop_progress_timer();
-                    let event_session_id = session_id;
-                    let event = match &self.status {
-                        Status::WaitingForSession {
-                            kind: SessionStartupKind::InitialRun,
-                            ..
-                        } => AmbientAgentViewModelEvent::SessionReady {
-                            session_id: event_session_id,
-                        },
-                        Status::WaitingForSession {
-                            kind: SessionStartupKind::Followup,
-                            ..
-                        }
-                        | Status::AgentRunning => {
-                            AmbientAgentViewModelEvent::ExecutionSessionReady {
-                                session_id: event_session_id,
-                            }
-                        }
-                        Status::Setup
-                        | Status::Composing
-                        | Status::Failed { .. }
-                        | Status::NeedsGithubAuth { .. }
-                        | Status::Cancelled { .. } => return,
-                    };
-                    self.active_execution_session_id = Some(session_id);
-                    self.last_ended_execution_session_id = None;
-                    self.pending_followup_prompt = None;
-                    self.status = Status::AgentRunning;
-                    ctx.emit(event);
                 }
             }
             AmbientAgentEvent::AtCapacity => {

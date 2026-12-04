@@ -353,63 +353,6 @@ fn agent_run_rejects_empty_or_padded_repository_head_branch() {
 }
 
 #[test]
-fn run_cloud_help_lists_harness_and_auth_secret_flags() {
-    use clap::CommandFactory;
-    let mut cmd = <Args as CommandFactory>::command();
-    let sub = cmd
-        .find_subcommand_mut("agent")
-        .expect("agent subcommand exists")
-        .find_subcommand_mut("run-cloud")
-        .expect("run-cloud subcommand exists");
-    let help = sub.render_long_help().to_string();
-
-    assert!(
-        help.contains("--harness"),
-        "help should list --harness:\n{help}"
-    );
-    assert!(
-        help.contains("--claude-auth-secret"),
-        "help should list --claude-auth-secret:\n{help}"
-    );
-    assert!(
-        help.contains("--codex-auth-secret"),
-        "help should list --codex-auth-secret:\n{help}"
-    );
-    assert!(
-        help.contains("oz secret create claude api-key"),
-        "--claude-auth-secret help should explain how to create a secret:\n{help}"
-    );
-    assert!(
-        help.contains("oz secret create codex api-key"),
-        "--codex-auth-secret help should explain how to create a secret:\n{help}"
-    );
-
-    // Only GA cloud harnesses are surfaced; gemini/opencode are hidden.
-    assert!(
-        !help.contains("opencode"),
-        "help should not surface the opencode harness (not GA for cloud):\n{help}"
-    );
-    assert!(
-        !help.contains("gemini"),
-        "help should not surface the gemini harness (not GA for cloud):\n{help}"
-    );
-
-    // Surfaced harness values keep their per-value descriptions.
-    assert!(
-        help.contains("Use Warp's built-in MAA infrastructure"),
-        "help should describe the oz harness value:\n{help}"
-    );
-    assert!(
-        help.contains("Delegate to the `claude` CLI"),
-        "help should describe the claude harness value:\n{help}"
-    );
-    assert!(
-        help.contains("Delegate to the `codex` CLI"),
-        "help should describe the codex harness value:\n{help}"
-    );
-}
-
-#[test]
 #[serial_test::serial]
 fn help_hides_api_key_env_value() {
     const API_KEY: &str = "warp-cli-test-api-key-NOT-REAL";
@@ -1514,21 +1457,6 @@ fn agent_run_accepts_task_id_with_conversation_for_worker_followups() {
 
     assert_eq!(run_args.task_id.as_deref(), Some("task-123"));
     assert_eq!(run_args.conversation.as_deref(), Some("conv-123"));
-}
-
-#[test]
-fn agent_run_cloud_rejects_both_computer_use_flags() {
-    let result = Args::try_parse_from([
-        "warp",
-        "agent",
-        "run-cloud",
-        "--prompt",
-        "hello",
-        "--computer-use",
-        "--no-computer-use",
-    ]);
-
-    assert!(result.is_err());
 }
 
 #[test]

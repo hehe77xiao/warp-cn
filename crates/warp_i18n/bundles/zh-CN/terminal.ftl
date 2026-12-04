@@ -50,7 +50,6 @@ terminal-scroll-top-block = 滚动到区块顶部
 terminal-scroll-top-blocks = 滚动到区块顶部
 terminal-scroll-bottom-block = 滚动到区块底部
 terminal-scroll-bottom-blocks = 滚动到区块底部
-terminal-share = 分享...
 terminal-share-block-menu = 分享区块...
 terminal-fork-last-query = 从上一条提问 fork
 terminal-fork-query = 从“{ $query }”fork
@@ -87,8 +86,6 @@ terminal-ssh-dont-ask-again = 不再询问
 # SSH 远程服务端启动失败横幅
 terminal-ssh-failed-banner-title = 无法连接到 Warp SSH 扩展
 terminal-ssh-failed-banner-body = 文件浏览、代码审查等高级功能暂不可用，但 Warpify 体验的其他部分仍完全可用。
-terminal-shared-snapshot-title = 你正在查看快照
-terminal-shared-snapshot-desc = 此共享会话显示打开时的状态。若智能体仍在运行，请刷新以查看最新进度。
 terminal-init-env-mode-prompt = 选择你希望如何设置环境
 terminal-init-env-suggested = 建议
 terminal-thinking = 思考中...

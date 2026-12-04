@@ -59,9 +59,7 @@ onboarding-feature-oz-cloud = Hand off agent work to cloud agents
 onboarding-feature-auto-fix-errors = Automatically diagnose and fix terminal errors
 onboarding-feature-agentic-control = Agentic control of long-running commands and TUIs
 onboarding-feature-code-review = Review code diffs and send comments directly to agents
-onboarding-feature-remote-control = Remote control for Claude Code, Codex, and other agents
 onboarding-feature-warp-drive = Warp Drive
-onboarding-feature-session-sharing = Session Sharing
 
 # Free user - no AI
 onboarding-free-no-ai-header = Let's get started.

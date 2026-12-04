@@ -15,7 +15,6 @@ use parking_lot::Mutex;
 use pathfinder_geometry::rect::RectF;
 use pathfinder_geometry::vector::{Vector2F, vec2f};
 use serde::{Deserialize, Serialize};
-use session_sharing_protocol::common::SessionId;
 use settings::Setting as _;
 use url::Url;
 use warp_core::context_flag::ContextFlag;
@@ -362,17 +361,6 @@ pub fn init(app: &mut AppContext) {
         RootView::toggle_maximize_window,
     );
     app.add_action("root_view:toggle_fullscreen", RootView::toggle_fullscreen);
-
-    if FeatureFlag::ViewingSharedSessions.is_enabled() {
-        app.add_global_action(
-            "root_view:join_shared_session",
-            open_shared_session_as_viewer,
-        );
-        app.add_action(
-            "root_view:join_shared_session_in_existing_window",
-            RootView::join_shared_session_in_existing_window,
-        );
-    }
 
     app.add_global_action(
         "root_view:open_conversation_viewer",
@@ -896,16 +884,6 @@ pub(crate) fn open_new_from_path(
     )
 }
 
-/// Opens a new window and tries to join session identified by the session ID.
-fn open_shared_session_as_viewer(session_id: &SessionId, ctx: &mut AppContext) {
-    open_new_with_workspace_source(
-        NewWorkspaceSource::SharedSessionAsViewer {
-            session_id: *session_id,
-        },
-        ctx,
-    );
-}
-
 /// Opens a new window to view a persisted view-only cloud conversation.
 /// The conversation data is loaded via GraphQL API.
 fn open_conversation_viewer(conversation_id: &ServerConversationToken, ctx: &mut AppContext) {
@@ -1406,9 +1384,6 @@ pub enum NewWorkspaceSource {
     Session {
         options: Box<NewTerminalOptions>,
     },
-    SharedSessionAsViewer {
-        session_id: SessionId,
-    },
     FromCloudConversationId {
         conversation_id: ServerConversationToken,
     },
@@ -1468,11 +1443,7 @@ impl NewWorkspaceSource {
     /// conversation) that a new window should reach directly, rather than being deferred
     /// behind product onboarding.
     pub(crate) fn is_content_deep_link(&self) -> bool {
-        matches!(
-            self,
-            NewWorkspaceSource::SharedSessionAsViewer { .. }
-                | NewWorkspaceSource::FromCloudConversationId { .. }
-        )
+        matches!(self, NewWorkspaceSource::FromCloudConversationId { .. })
     }
 }
 
@@ -2811,29 +2782,6 @@ impl RootView {
         true
     }
 
-    pub fn join_shared_session_in_existing_window(
-        &mut self,
-        session_id: &SessionId,
-        ctx: &mut ViewContext<Self>,
-    ) -> bool {
-        if let AuthOnboardingState::Terminal(handle) = &self.auth_onboarding_state {
-            handle.update(ctx, |workspace, ctx| {
-                // Generic session link: ambient-ness (if any) is discovered at SessionJoined.
-                workspace.add_tab_for_joining_shared_session(*session_id, false, ctx);
-            });
-        } else if !self
-            .auth_onboarding_state
-            .retarget_pending_workspace_for_shared_session(*session_id)
-        {
-            log::warn!("Auth not complete before trying to join shared session");
-            return false;
-        }
-        let window_id = ctx.window_id();
-        ctx.windows().show_window_and_focus_app(window_id);
-        ctx.notify();
-        true
-    }
-
     /// Opens a cloud conversation in an existing window.
     /// If the user owns the conversation, restores or navigates to it directly.
     /// Otherwise, opens a read-only transcript viewer.
@@ -3462,20 +3410,20 @@ impl View for RootView {
         }
 
         cfg_if::cfg_if! {
-            if #[cfg(feature = "voice_input")] {
-                use warpui::elements::{EventHandler, DispatchEventResult};
-                EventHandler::new(stack.finish())
-                    .on_modifier_state_changed(|ctx, _app, key_code, key_state| {
-                        if matches!(key_state, warpui::event::KeyState::Released) {
-                            ctx.dispatch_action("root_view:maybe_stop_active_voice_input", *key_code);
-                        }
-                        DispatchEventResult::PropagateToParent
-                    })
-                    .finish()
-            } else {
-                stack.finish()
-            }
-        }
+                    if #[cfg(feature = "voice_input")] {
+        use warpui::elements::{EventHandler, DispatchEventResult};
+                        EventHandler::new(stack.finish())
+                            .on_modifier_state_changed(|ctx, _app, key_code, key_state| {
+                                if matches!(key_state, warpui::event::KeyState::Released) {
+                                    ctx.dispatch_action("root_view:maybe_stop_active_voice_input", *key_code);
+                                }
+                                DispatchEventResult::PropagateToParent
+                            })
+                            .finish()
+                    } else {
+                        stack.finish()
+                    }
+                }
     }
 
     fn keymap_context(&self, app: &AppContext) -> warpui::keymap::Context {
@@ -3726,34 +3674,6 @@ impl AuthOnboardingState {
                 ctx.emit(RootViewEvent::AuthOnboardingStateChanged);
             }
         }
-    }
-
-    /// Redirects a workspace that has not yet been created to join `session_id`.
-    fn retarget_pending_workspace_for_shared_session(&mut self, session_id: SessionId) -> bool {
-        let workspace_args = match self {
-            AuthOnboardingState::Auth(args) | AuthOnboardingState::ConfirmIncomingAuth(args) => {
-                args
-            }
-            AuthOnboardingState::Onboarding { target, .. }
-            | AuthOnboardingState::LoginSlide { target, .. }
-            | AuthOnboardingState::PostAuthOnboarding { target, .. }
-            | AuthOnboardingState::NeedsSsoLink(target) => {
-                let AuthOnboardingTarget::Workspace(args) = target else {
-                    return false;
-                };
-                args
-            }
-            #[cfg(target_family = "wasm")]
-            AuthOnboardingState::WebImport(target) => {
-                let AuthOnboardingTarget::Workspace(args) = target else {
-                    return false;
-                };
-                args
-            }
-            AuthOnboardingState::Terminal(_) => return false,
-        };
-        workspace_args.workspace_setting = NewWorkspaceSource::SharedSessionAsViewer { session_id };
-        true
     }
 }
 

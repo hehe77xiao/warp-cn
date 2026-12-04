@@ -133,7 +133,6 @@ binding-terminal-view-debug-onboarding-modality-no-project = [调试] 引导提�
 binding-terminal-view-debug-onboarding-modality-terminal = [调试] 引导提示：模式 - 终端
 binding-terminal-view-import-external-settings = 导入外部设置
 binding-terminal-view-share-current-session = 分享当前会话
-binding-terminal-view-stop-sharing-current-session = 停止分享当前会话
 binding-terminal-view-toggle-block-filter = 切换所选或最后一个块的块过滤
 binding-terminal-view-toggle-snackbar = 切换当前窗格的常驻命令头
 binding-terminal-view-toggle-autoexecute-mode = 切换自动执行模式

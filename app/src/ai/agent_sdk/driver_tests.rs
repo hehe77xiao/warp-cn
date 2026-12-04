@@ -370,21 +370,9 @@ fn debug_window_controller_finish_of_unknown_turn_is_a_no_op() {
 }
 
 #[test]
-fn debug_window_controller_refresh_is_inert_while_pinned() {
-    // Both refresh entry points — the viewer-input keystroke path and the general re-arm path —
-    // must be no-ops while a debug turn is pinning the window, for the same reason: neither may
-    // move a deadline that finish_turn is about to race by re-arming the full interval anyway.
-    let (tx, _rx) = oneshot::channel::<()>();
-    let controller = DebugWindowController::new(IdleTimeoutSender::new(tx));
-
-    controller.refresh_idle((), Duration::from_secs(60));
-    controller.pin_for_turn(AIConversationId::new());
-    assert_eq!(
-        controller.refresh_from_last_armed(),
-        None,
-        "a viewer-input refresh must not move the deadline while a debug turn is pinning it"
-    );
-
+fn debug_window_controller_refresh_idle_is_inert_while_pinned() {
+    // The re-arm must be a no-op while a debug turn is pinning the window: it must not move a
+    // deadline that finish_turn is about to race by re-arming the full interval anyway.
     let controller = DebugWindowController::new(IdleTimeoutSender::new(oneshot::channel::<()>().0));
     controller.pin_for_turn(AIConversationId::new());
     assert!(
@@ -533,53 +521,9 @@ fn retained_setup_failure_includes_markdown_output_and_recovery_hint() {
 }
 
 #[test]
-fn debug_window_refresh_uses_the_most_recently_armed_outcome() {
-    // A run can fail, be resumed, and fail again. The refresh subscription is installed once and
-    // outlives each individual failure, so refreshing must reschedule the *current* outcome; an
-    // outcome captured at first arm would exit the run reporting the earlier failure.
-    let (tx, rx) = oneshot::channel::<SDKConversationOutputStatus>();
-    let idle_timeout = IdleTimeoutSender::new(tx);
-
-    idle_timeout.arm_refreshable(Duration::from_secs(15 * 60), error_status());
-    idle_timeout.arm_refreshable(
-        Duration::ZERO,
-        SDKConversationOutputStatus::Blocked {
-            blocked_action: "second failure".to_string(),
-        },
-    );
-
-    assert_eq!(
-        idle_timeout.refresh(),
-        Some(Duration::ZERO),
-        "refresh should reschedule using the window most recently armed"
-    );
-
-    // Awaited rather than polled: the reschedule completes on a timer task, so a `try_recv` here
-    // races it and only passes when the machine is idle.
-    let blocked_action = match block_on(rx) {
-        Ok(SDKConversationOutputStatus::Blocked { blocked_action }) => Some(blocked_action),
-        _ => None,
-    };
-    assert_eq!(
-        blocked_action.as_deref(),
-        Some("second failure"),
-        "refresh rescheduled a stale outcome instead of the most recent failure"
-    );
-}
-
-#[test]
-fn debug_window_refresh_is_inert_before_anything_is_armed() {
-    let (tx, _rx) = oneshot::channel::<SDKConversationOutputStatus>();
-    let idle_timeout = IdleTimeoutSender::new(tx);
-
-    assert_eq!(idle_timeout.refresh(), None);
-}
-
-#[test]
-fn cancelling_the_idle_timeout_stops_a_later_refresh_from_resurrecting_it() {
-    // A follow-up cancels the pending exit, but the viewer-input subscription outlives that
-    // cancellation. Without clearing the armed outcome, typing in the session afterwards would
-    // reschedule the old failure and exit the run mid-follow-up.
+fn cancelling_the_idle_timeout_prevents_the_armed_expiry() {
+    // A follow-up cancels the pending exit, so the armed timer must not fire afterwards and
+    // end the run mid-follow-up.
     let (tx, mut rx) = oneshot::channel::<SDKConversationOutputStatus>();
     let idle_timeout = IdleTimeoutSender::new(tx);
 
@@ -588,11 +532,6 @@ fn cancelling_the_idle_timeout_stops_a_later_refresh_from_resurrecting_it() {
     idle_timeout.arm_refreshable(Duration::from_secs(60), error_status());
     idle_timeout.cancel_idle_timeout();
 
-    assert_eq!(
-        idle_timeout.refresh(),
-        None,
-        "a cancelled debug window must not be refreshable"
-    );
     assert!(
         matches!(rx.try_recv(), Ok(None)),
         "the run must not have been ended by the cancelled window"
@@ -634,15 +573,6 @@ fn failed_cli_harness_session_defers_by_idle_on_fail() {
             idle_on_fail
         ),
         None
-    );
-    assert_eq!(
-        idle_window_for_cli_session_status(
-            &CLIAgentSessionStatus::Cancelled,
-            idle_on_complete,
-            idle_on_fail
-        ),
-        idle_on_complete,
-        "a Ctrl-C cancellation is a non-error completion, like Success or Blocked"
     );
 }
 
@@ -1642,7 +1572,6 @@ fn conversation_with_in_progress_mock_stream(
                     coding_model_id: LLMId::from("test-coding-model"),
                     cli_agent_model_id: LLMId::from("test-cli-agent-model"),
                     computer_use_model_id: LLMId::from("test-computer-use-model"),
-                    shared_session_response_initiator: None,
                     request_start_ts: Local::now(),
                     supported_tools_override: None,
                 },
@@ -1925,55 +1854,6 @@ fn native_startup_queue_prevents_exit_until_a_local_row_is_removed() {
         });
         OrchestrationEventService::handle(&app).read(&app, |service, _| {
             assert!(service.is_conversation_exiting(id));
-        });
-    });
-}
-
-#[test]
-fn native_promptless_setup_dispatches_only_the_head_queued_prompt() {
-    App::test((), |mut app| async move {
-        initialize_app_for_terminal_view(&mut app);
-        let terminal = add_window_with_terminal(&mut app, None);
-        let controller = terminal.read(&app, |terminal, _| terminal.ai_controller().clone());
-        let id = controller.update(&mut app, |controller, ctx| {
-            let id = controller.bind_native_prompt_conversation(None, ctx);
-            controller.execute_warp_agent_prompt_from_shared_session_injection(
-                "first".into(),
-                None,
-                vec![],
-                ParticipantId::new(),
-                None,
-                ctx,
-            );
-            controller.execute_warp_agent_prompt_from_shared_session_injection(
-                "second".into(),
-                None,
-                vec![],
-                ParticipantId::new(),
-                None,
-                ctx,
-            );
-            id
-        });
-        let _driver = driver_wired_for_terminal(&mut app, terminal, None);
-        // Only the head ("first") is sent as soon as setup finishes; "second" stays queued for
-        // the next natural request boundary (a tool-result follow-up) or the conversation going
-        // idle, rather than being dispatched right away and interrupting "first"'s barely-started
-        // stream before it produces any output.
-        BlocklistAIHistoryModel::handle(&app).read(&app, |history, _| {
-            let conversation = history.conversation(&id).unwrap();
-            assert_eq!(conversation.exchange_count(), 1);
-            assert_eq!(conversation.status(), &ConversationStatus::InProgress);
-        });
-        QueuedQueryModel::handle(&app).read(&app, |queue, _| {
-            assert_eq!(
-                queue
-                    .queue(id)
-                    .iter()
-                    .map(QueuedQuery::text)
-                    .collect::<Vec<_>>(),
-                vec!["second"],
-            );
         });
     });
 }

@@ -105,7 +105,7 @@ async fn per_file_failure_is_skipped_while_others_still_download() {
     .await;
 
     assert_eq!(downloaded.len(), 1);
-    assert_eq!(downloaded[0].file_id, "ok-uuid");
+    assert_eq!(downloaded[0].file_name, "ok.txt");
     assert_eq!(
         std::fs::read_to_string(&downloaded[0].file_path).unwrap(),
         "present"

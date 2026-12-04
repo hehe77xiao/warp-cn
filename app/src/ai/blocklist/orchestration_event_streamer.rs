@@ -1303,17 +1303,6 @@ impl OrchestrationEventStreamer {
         }
     }
 
-    #[cfg(test)]
-    pub(crate) fn viewer_mode_consumer_count_for_test(
-        &self,
-        parent_task_id: AmbientAgentTaskId,
-    ) -> usize {
-        self.viewer_mode_orchestrators
-            .get(&parent_task_id)
-            .map(|entry| entry.consumers.len())
-            .unwrap_or(0)
-    }
-
     // ---- Ancestor SSE consumer (viewer-mode driver wiring) -----------
 
     /// One-shot `?ancestor_run_id=` REST fetch that seeds the per-

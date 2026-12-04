@@ -1442,7 +1442,7 @@ impl TuiTerminalSessionView {
         ctx.notify();
 
         let dispatched = self.ai_controller.update(ctx, |controller, ctx| {
-            controller.send_user_query_in_conversation(prompt.clone(), conversation_id, None, ctx)
+            controller.send_user_query_in_conversation(prompt.clone(), conversation_id, ctx)
         });
         if !dispatched {
             self.cli_subagent_controller.update(ctx, |controller, ctx| {
@@ -1898,12 +1898,7 @@ impl TuiTerminalSessionView {
                 text,
             } => {
                 view.ai_controller.update(ctx, |controller, ctx| {
-                    controller.send_user_query_in_conversation(
-                        text.clone(),
-                        *conversation_id,
-                        None,
-                        ctx,
-                    );
+                    controller.send_user_query_in_conversation(text.clone(), *conversation_id, ctx);
                 });
             }
         });
@@ -3318,7 +3313,7 @@ impl TuiTerminalSessionView {
             return;
         }
         if let Some(persistence_event) =
-            maybe_build_ai_query_upsert_event(event, self.terminal_surface_id, false, ctx)
+            maybe_build_ai_query_upsert_event(event, self.terminal_surface_id, ctx)
             && let Some(model_event_sender) = PersistenceWriter::handle(ctx).as_ref(ctx).sender()
         {
             let _ = ctx.spawn(
@@ -3965,7 +3960,7 @@ impl TuiTerminalSessionView {
             return;
         };
         let dispatched = self.ai_controller.update(ctx, |controller, ctx| {
-            controller.send_user_query_in_conversation(prompt.clone(), conversation_id, None, ctx)
+            controller.send_user_query_in_conversation(prompt.clone(), conversation_id, ctx)
         });
         if dispatched && let Some(publisher) = &self.cli_agent_osc_event_publisher {
             publisher
@@ -4783,7 +4778,6 @@ impl TuiTerminalSessionView {
             | SlashCommandKind::ForkAndCompact
             | SlashCommandKind::ForkFrom
             | SlashCommandKind::ContinueLocally
-            | SlashCommandKind::RemoteControl
             | SlashCommandKind::Prompts
             | SlashCommandKind::Rewind => {
                 debug_assert!(

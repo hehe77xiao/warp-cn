@@ -1709,20 +1709,7 @@ impl ProfileModelSelector {
         let theme = appearance.theme();
         let llm_preferences = LLMPreferences::as_ref(app);
 
-        // Allow editing if composing an ambient agent query, or if the user has edit access
-        // in a shared session (i.e., not a viewer, or is an executor).
-        let is_composing_ambient_agent =
-            self.ambient_agent_view_model
-                .as_ref()
-                .is_some_and(|ambient_agent_model| {
-                    ambient_agent_model
-                        .as_ref(app)
-                        .is_configuring_ambient_agent()
-                });
         let terminal_model = self.terminal_model.lock();
-        let has_edit_access = is_composing_ambient_agent
-            || !terminal_model.shared_session_status().is_viewer()
-            || terminal_model.shared_session_status().is_executor();
         let is_lrc = FeatureFlag::InlineMenuHeaders.is_enabled()
             && terminal_model
                 .block_list()
@@ -1804,10 +1791,9 @@ impl ProfileModelSelector {
 
         content = content.with_child(model_text);
 
-        // Only show chevron icon if the user can click to open the menu (i.e. has edit access)
-        // and the InlineMenuHeaders feature flag is not enabled
+        // Only show the chevron icon when the InlineMenuHeaders feature flag is not enabled
         // (when enabled, clicking opens the inline model selector instead of a dropdown).
-        if has_edit_access && !FeatureFlag::InlineMenuHeaders.is_enabled() {
+        if !FeatureFlag::InlineMenuHeaders.is_enabled() {
             content = content.with_child(
                 Container::new(chip_icon(Icon::ChevronDown))
                     .with_margin_left(ICON_SPACING)
@@ -1826,7 +1812,7 @@ impl ProfileModelSelector {
         let is_locked_for_followup = self.is_locked_for_cloud_followup(app);
         let is_locked_for_non_oz = self.is_locked_for_non_oz_run(app);
         let is_locked = is_locked_for_followup || is_locked_for_non_oz;
-        let can_interact = has_edit_access && !is_locked;
+        let can_interact = !is_locked;
         let interactive_tooltip = if is_using_chatgpt_subscription {
             t!("ai-ui-model-uses-chatgpt-subscription").to_string()
         } else {
@@ -2295,19 +2281,11 @@ impl View for ProfileModelSelector {
         let profiles_model = AIExecutionProfilesModel::as_ref(app);
         let has_multiple_profiles = profiles_model.has_multiple_profiles();
 
-        // Check if user is a viewer in a shared session
-        let is_viewer = self
-            .terminal_model
-            .lock()
-            .shared_session_status()
-            .is_viewer();
-
         let mut compact_row = Flex::row().with_cross_axis_alignment(CrossAxisAlignment::Center);
 
-        // Only add profile button to compact layout if there are multiple profiles
-        // and the user is not a viewer (we currently don't support profiles in shared sessions).
+        // Only add the profile button to the compact layout when there are multiple profiles.
         let is_ambient_agent = self.ambient_agent_view_model.is_some();
-        let should_show_profile_section = has_multiple_profiles && !is_viewer && !is_ambient_agent;
+        let should_show_profile_section = has_multiple_profiles && !is_ambient_agent;
         if should_show_profile_section {
             let profile_button_with_save_position = SavePosition::new(
                 ChildView::new(&self.profile_compact_button).finish(),

@@ -2,6 +2,7 @@ mod auth_secret_ftux_dropdown;
 mod auth_secret_ftux_view;
 pub(crate) mod auth_secret_selector;
 mod block;
+pub(crate) mod cloud_conversation_continuation;
 mod delete_auth_secret_confirmation_dialog;
 mod first_time_setup;
 mod footer;
@@ -42,120 +43,41 @@ use warpui::{AppContext, ModelHandle, ViewHandle, WindowId};
 
 use crate::ai::blocklist::agent_view::{AgentViewController, AgentViewState};
 use crate::pane_group::TerminalViewResources;
-use crate::terminal::{TerminalManager, TerminalModel, TerminalView, shared_session};
+use crate::terminal::shell::{ShellName, ShellType};
+use crate::terminal::{
+    MockTerminalManager, ShellLaunchState, TerminalManager, TerminalModel, TerminalView,
+};
 
 /// Creates a cloud mode terminal view and manager for ambient agent sessions.
-/// See `viewer::TerminalManager::enable_orchestration_polling` for the flag.
 pub fn create_cloud_mode_view(
     resources: TerminalViewResources,
     view_bounds_size: Vector2F,
     window_id: WindowId,
-    enable_orchestration_polling: bool,
     ctx: &mut AppContext,
 ) -> (
     ViewHandle<TerminalView>,
     ModelHandle<Box<dyn TerminalManager>>,
 ) {
-    // In Cloud Mode, ambient agent prompts are composed in an uninitialized session-sharing
-    // viewer pane. This lets us reuse the terminal input without a backing session, and
-    // then join the ambient agent session once it's ready.
-    let terminal_init = shared_session::viewer::TerminalManager::new_deferred(
+    let terminal_init = MockTerminalManager::create_model(
+        ShellLaunchState::ShellSpawned {
+            available_shell: None,
+            display_name: ShellName::blank(),
+            shell_type: ShellType::Zsh,
+        },
         resources,
+        None, // No restored blocks
+        None, // No conversation restoration
         view_bounds_size,
         window_id,
-        enable_orchestration_polling,
+        true, // is_ambient_agent
         ctx,
     );
-    let viewer_manager = terminal_init.manager;
-    let terminal_view = terminal_init.view;
-    let terminal_manager: ModelHandle<Box<dyn TerminalManager>> =
-        ctx.add_model(|_ctx| Box::new(viewer_manager) as Box<dyn TerminalManager>);
 
-    // Subscribe to the ambient agent view model to join the session once it's ready.
-    // This ensures that we use the manager corresponding to this specific view.
-    let Some(view_model) = terminal_view
-        .as_ref(ctx)
-        .ambient_agent_view_model()
-        .cloned()
-    else {
-        log::warn!("Cloud mode view was created without an ambient agent view model");
-        return (terminal_view, terminal_manager);
-    };
-    wire_ambient_agent_session_events(&terminal_manager, &view_model, ctx);
-
-    (terminal_view, terminal_manager)
+    (terminal_init.view, terminal_init.manager)
 }
 
-/// Wires an [`AmbientAgentViewModel`]'s session lifecycle events to the viewer
-/// [`shared_session::viewer::TerminalManager`] so the viewer connects/attaches to
-/// the right shared session as runs come and go:
-/// - [`AmbientAgentViewModelEvent::SessionReady`]: a freshly spawned run's session is
-///   ready, so connect the viewer to it (initial run).
-/// - [`AmbientAgentViewModelEvent::ExecutionSessionReady`]: a follow-up run started on a
-///   new VM after the previous one ended, so re-attach the viewer to the new session.
-///
-/// Shared by the compose path ([`create_cloud_mode_view`]) and the shared-session viewer
-/// path (`PaneGroup::create_shared_session_viewer`) so every ambient viewer re-attaches on
-/// follow-up runs — including a raw `shared_session` link join whose model is created lazily
-/// at `SessionJoined`.
-pub fn wire_ambient_agent_session_events(
-    terminal_manager: &ModelHandle<Box<dyn TerminalManager>>,
-    view_model: &ModelHandle<AmbientAgentViewModel>,
-    ctx: &mut AppContext,
-) {
-    let view_model = view_model.clone();
-    terminal_manager.update(ctx, |_, ctx| {
-        ctx.subscribe_to_model(&view_model, move |manager, _view_model, event, ctx| {
-            let Some(manager) = manager
-                .as_any_mut()
-                .downcast_mut::<shared_session::viewer::TerminalManager>()
-            else {
-                return;
-            };
-            match event {
-                AmbientAgentViewModelEvent::SessionReady { session_id } => {
-                    if manager.connect_to_session(*session_id, false, ctx) {
-                        manager.start_cloud_mode_setup_command_tracking();
-                    }
-                }
-                AmbientAgentViewModelEvent::ExecutionSessionReady { session_id } => {
-                    // Returns false when the viewer is mid-connect, in which case the pane stays
-                    // on its current session. Recoverable, but silent otherwise: the attach is
-                    // driven by an event, so the caller that requested it has already returned.
-                    if !manager.attach_execution_session(*session_id, ctx) {
-                        log::warn!(
-                            "Ambient viewer could not re-attach to execution session {session_id}"
-                        );
-                    }
-                }
-                AmbientAgentViewModelEvent::EnteredSetupState
-                | AmbientAgentViewModelEvent::EnteredComposingState
-                | AmbientAgentViewModelEvent::DispatchedAgent
-                | AmbientAgentViewModelEvent::FollowupDispatched
-                | AmbientAgentViewModelEvent::ProgressUpdated
-                | AmbientAgentViewModelEvent::EnvironmentSelected
-                | AmbientAgentViewModelEvent::Failed { .. }
-                | AmbientAgentViewModelEvent::ShowCloudAgentCapacityModal
-                | AmbientAgentViewModelEvent::ShowAICreditModal
-                | AmbientAgentViewModelEvent::NeedsGithubAuth
-                | AmbientAgentViewModelEvent::Cancelled
-                | AmbientAgentViewModelEvent::HarnessSelected
-                | AmbientAgentViewModelEvent::ViewerHarnessResolved
-                | AmbientAgentViewModelEvent::HostSelected
-                | AmbientAgentViewModelEvent::HarnessModelSelected
-                | AmbientAgentViewModelEvent::HarnessCommandStarted { .. }
-                | AmbientAgentViewModelEvent::UpdatedSetupCommandVisibility
-                | AmbientAgentViewModelEvent::AuthSecretSelected
-                | AmbientAgentViewModelEvent::RunLifecycleChanged
-                | AmbientAgentViewModelEvent::FollowupSubmissionFailed { .. } => {}
-            }
-        });
-    });
-}
-
-/// Returns `true` when a cloud agent shared session is in any pre-first-exchange phase —
-/// either still spawning (loading screen) or running setup commands before the first
-/// agent turn. In this state, we hide the interactive input and render a loading footer.
+/// Returns `true` when a cloud agent session is in any pre-first-exchange phase — either
+/// still spawning (loading screen) or running setup commands before the first agent turn. In this state, we hide the interactive input and render a loading footer.
 pub fn is_cloud_agent_pre_first_exchange(
     ambient_agent_view_model: Option<&ModelHandle<AmbientAgentViewModel>>,
     agent_view_controller: &ModelHandle<AgentViewController>,
@@ -190,7 +112,7 @@ pub fn is_cloud_agent_pre_first_exchange(
     // `SharedSessionSelection` / `ThirdPartyCloudAgent`, so `is_shared_ambient_agent_session()` is
     // the authoritative signal for that path — e.g. a post-death cloud follow-up spinning up a new
     // VM must still count as pre-first-exchange so the setup progress + prompt-queuing UI render.
-    if !origin.is_cloud_agent() && !terminal_model.is_shared_ambient_agent_session() {
+    if !origin.is_cloud_agent() {
         return false;
     }
 

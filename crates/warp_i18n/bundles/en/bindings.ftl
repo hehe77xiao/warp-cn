@@ -133,7 +133,6 @@ binding-terminal-view-debug-onboarding-modality-no-project = [Debug] Onboarding 
 binding-terminal-view-debug-onboarding-modality-terminal = [Debug] Onboarding Callout: Modality - Terminal
 binding-terminal-view-import-external-settings = Import External Settings
 binding-terminal-view-share-current-session = Share current session
-binding-terminal-view-stop-sharing-current-session = Stop sharing current session
 binding-terminal-view-toggle-block-filter = Toggle block filter on selected or last block
 binding-terminal-view-toggle-snackbar = Toggle Sticky Command Header in Active Pane
 binding-terminal-view-toggle-autoexecute-mode = Toggle Auto-execute Mode

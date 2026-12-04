@@ -1,4 +1,3 @@
-use self::parse_url_paths::{WarpWebLink, get_item_data_from_warp_link};
 use super::*;
 use crate::ChannelState;
 use crate::launch_configs::launch_config::make_mock_single_window_launch_config;
@@ -201,28 +200,6 @@ fn test_remove_extension() {
 }
 
 #[test]
-fn test_warp_web_link_session() {
-    assert_eq!(
-        get_item_data_from_warp_link(
-            &Url::parse(&format!(
-                "{}/session/317d0686-7a0b-4b67-806b-aaa3e9df501b?
-                pwd=6f727249-af9f-4025-a240-59df40a4c64b",
-                ChannelState::server_root_url()
-            ))
-            .unwrap()
-        ),
-        Some(WarpWebLink::Session)
-    );
-}
-
-#[test]
-fn test_warp_web_link_failure() {
-    assert_eq!(
-        get_item_data_from_warp_link(&Url::parse("https://google.com").unwrap()),
-        None
-    );
-}
-#[test]
 fn test_app_web_link_rewrites_to_new_cloud_agent_conversation() {
     let url = Url::parse(&format!("{}/app", ChannelState::server_root_url())).unwrap();
     let intent = web_intent_parser::maybe_rewrite_web_url_to_intent(&url).unwrap();
@@ -236,9 +213,8 @@ fn test_app_web_link_rewrites_to_new_cloud_agent_conversation() {
     );
 }
 
-// `resolve_browser_url` is what both browser-URL write paths
-// (`PaneGroup::focus` and the `JoinedSession` handler) delegate to, so
-// testing it here covers both.
+// `resolve_browser_url` is what the browser-URL write path (`PaneGroup::focus`)
+// delegates to, so testing it here covers it.
 
 #[test]
 fn resolve_browser_url_keeps_parent_conversation_view_when_child_pane_has_its_own_link() {
@@ -247,15 +223,15 @@ fn resolve_browser_url_keeps_parent_conversation_view_when_child_pane_has_its_ow
         ChannelState::server_root_url()
     ))
     .unwrap();
-    let child_session_url = Url::parse(&format!(
-        "{}/session/317d0686-7a0b-4b67-806b-aaa3e9df501b",
+    let child_url = Url::parse(&format!(
+        "{}/drive/notebook/child-notebook?focused_folder_id=abc",
         ChannelState::server_root_url()
     ))
     .unwrap();
 
     let resolved = browser_url_resolution::resolve_browser_url(
         Some(parent_url.clone()),
-        Some(child_session_url),
+        Some(child_url),
         false,
     );
 
@@ -280,7 +256,7 @@ fn resolve_browser_url_keeps_parent_conversation_view_when_focused_pane_has_no_l
 fn resolve_browser_url_uses_requested_url_outside_the_viewer() {
     let base_app_url = Url::parse(&format!("{}/app", ChannelState::server_root_url())).unwrap();
     let requested_url = Url::parse(&format!(
-        "{}/session/317d0686-7a0b-4b67-806b-aaa3e9df501b",
+        "{}/drive/notebook/child-notebook?focused_folder_id=abc",
         ChannelState::server_root_url()
     ))
     .unwrap();

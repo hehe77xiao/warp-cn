@@ -514,7 +514,6 @@ fn build_execution_task_and_options(
         use_factory_repositories,
         experimental: None,
         parent_run_id: config.parent_run_id.map(|id| id.into_inner()),
-        should_share: FeatureFlag::AgentSharedSessions.is_enabled(),
         idle_on_complete,
         idle_on_fail,
         secrets: Default::default(),
@@ -1222,9 +1221,6 @@ impl AgentDriverRunner {
                     build_merged_config_and_task(&args, &resolved_skill, &prompt_clone, ctx)?;
 
                 let task_id = args.task_id.as_ref().and_then(|s| s.parse().ok());
-                let should_share = (args.share.is_shared() || args.task_id.is_some())
-                    && FeatureFlag::AgentSharedSessions.is_enabled();
-
                 let third_party_harness_model_config = merged_config
                     .harness
                     .as_ref()
@@ -1235,7 +1231,6 @@ impl AgentDriverRunner {
                     use_factory_repositories: false,
                     experimental: None,
                     parent_run_id: None,
-                    should_share,
                     idle_on_complete: args.idle_on_complete.map(|d| d.into()),
                     idle_on_fail: args.effective_idle_on_fail().map(|d| d.into()),
                     secrets: Default::default(),

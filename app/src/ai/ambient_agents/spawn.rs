@@ -1,20 +1,17 @@
 //! Stream-based API for spawning and monitoring ambient agents.
 #![cfg_attr(target_family = "wasm", expect(dead_code))]
 
-use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::anyhow;
 use futures::{FutureExt, Stream, StreamExt, select};
-use session_sharing_protocol::common::SessionId;
 
-use super::{AmbientAgentTask, AmbientAgentTaskId, AmbientAgentTaskState};
+use super::{AmbientAgentTaskId, AmbientAgentTaskState};
 use crate::server::retry_strategies::with_bounded_retry;
 use crate::server::server_api::ai::{
     AIClient, RunFollowupRequest, SpawnAgentRequest, TaskStatusMessage,
 };
-use crate::terminal::shared_session;
 
 #[cfg(not(test))]
 const TASK_STATUS_POLL_INTERVAL: Duration = Duration::from_secs(3);
@@ -29,34 +26,6 @@ const TASK_STATUS_POLL_INTERVAL: Duration = Duration::from_millis(1);
 /// worker claim latency.
 const MAX_STALE_POLLS_BEFORE_FAILURE: usize = 10;
 
-/// Information about a session join link for an ambient agent task.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SessionJoinInfo {
-    pub session_id: Option<SessionId>,
-    pub session_link: String,
-}
-
-impl SessionJoinInfo {
-    pub fn from_task(task: &AmbientAgentTask) -> Option<Self> {
-        let run_execution = task.active_run_execution();
-        // The cloud-mode pane joins on `session_id`; a standalone `session_link` isn't
-        // actionable without it.
-        let session_id_str = run_execution.session_id?;
-        let session_id = SessionId::from_str(session_id_str).ok()?;
-
-        // Prefer the server-provided `session_link`; fall back to constructing one from
-        // `session_id`. `active_run_execution()` already filters out empty links.
-        let session_link = run_execution
-            .session_link
-            .map(String::from)
-            .unwrap_or_else(|| shared_session::join_link(&session_id));
-        Some(Self {
-            session_id: Some(session_id),
-            session_link,
-        })
-    }
-}
-
 /// Lifecycle events during ambient agent startup.
 #[derive(Debug)]
 pub enum AmbientAgentEvent {
@@ -70,8 +39,6 @@ pub enum AmbientAgentEvent {
         state: AmbientAgentTaskState,
         status_message: Option<TaskStatusMessage>,
     },
-    /// Session started and join information became available.
-    SessionStarted { session_join_info: SessionJoinInfo },
     /// Timed out waiting for the agent session to be ready.
     TimedOut,
     /// Cloud agent capacity limit has been reached. This does not block
@@ -81,9 +48,7 @@ pub enum AmbientAgentEvent {
 
 enum RunPollMode {
     InitialRun,
-    Followup {
-        previous_session_id: Option<SessionId>,
-    },
+    Followup,
 }
 
 /// Spawns an ambient agent task and monitors its state.
@@ -159,7 +124,6 @@ pub fn monitor_spawned_task(
 pub fn submit_run_followup(
     message: String,
     run_id: AmbientAgentTaskId,
-    previous_session_id: Option<SessionId>,
     ai_client: Arc<dyn AIClient>,
     timeout: Option<Duration>,
 ) -> impl Stream<Item = Result<AmbientAgentEvent, anyhow::Error>> {
@@ -173,9 +137,7 @@ pub fn submit_run_followup(
         let mut stream = Box::pin(poll_run_until_joinable_session(
             run_id,
             ai_client,
-            RunPollMode::Followup {
-                previous_session_id,
-            },
+            RunPollMode::Followup,
             timeout,
         ));
         while let Some(event) = stream.next().await {
@@ -274,7 +236,7 @@ fn poll_run_until_joinable_session(
                             }
 
                             if task.state.is_terminal() {
-                                if matches!(&mode, RunPollMode::Followup { .. }) {
+                                if matches!(&mode, RunPollMode::Followup) {
                                     let exhausted_stale_skips = !seen_working_state
                                         && skipped_stale_polls >= MAX_STALE_POLLS_BEFORE_FAILURE;
                                     let message = if exhausted_stale_skips {
@@ -296,27 +258,6 @@ fn poll_run_until_joinable_session(
                                 return;
                             }
 
-                            if task.state == AmbientAgentTaskState::InProgress
-                                && let Some(session_join_info) = SessionJoinInfo::from_task(&task) {
-                                    let has_new_session = match &mode {
-                                        RunPollMode::InitialRun
-                                        | RunPollMode::Followup {
-                                            previous_session_id: None,
-                                        } => true,
-                                        RunPollMode::Followup {
-                                            previous_session_id: Some(previous_session_id),
-                                        } => session_join_info
-                                            .session_id
-                                            .as_ref()
-                                            .is_some_and(|session_id| session_id != previous_session_id),
-                                    };
-                                    if has_new_session {
-                                        yield Ok(AmbientAgentEvent::SessionStarted {
-                                            session_join_info,
-                                        });
-                                        return;
-                                    }
-                                }
                         }
                         Err(err) => {
                             yield Err(err);

@@ -446,7 +446,6 @@ pub(crate) fn agent_driver_options() -> AgentDriverOptions {
         use_factory_repositories: false,
         experimental: None,
         parent_run_id: None,
-        should_share: false,
         idle_on_complete: None,
         idle_on_fail: None,
         secrets: Default::default(),

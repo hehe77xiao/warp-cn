@@ -37,15 +37,6 @@ pub enum AgentManagementTelemetryEvent {
     },
     /// User clicked an artifact button
     ArtifactClicked { artifact_type: ArtifactType },
-    /// User copied a conversation link
-    /// User copied a session link
-    /// User clicked an artifact in the tombstone view
-    TombstoneArtifactClicked { artifact_type: ArtifactType },
-    /// User clicked "Continue locally" in the tombstone
-    #[cfg(not(target_family = "wasm"))]
-    TombstoneContinueLocally,
-    /// User clicked "Continue" in the tombstone to start a cloud follow-up.
-    TombstoneContinueInCloud { task_id: String },
     /// User clicked "Continue locally" in the details panel
     #[cfg(not(target_family = "wasm"))]
     DetailsPanelContinueLocally,
@@ -85,14 +76,6 @@ impl TelemetryEvent for AgentManagementTelemetryEvent {
             AgentManagementTelemetryEvent::ArtifactClicked { artifact_type } => {
                 Some(json!({ "artifact_type": artifact_type }))
             }
-            AgentManagementTelemetryEvent::TombstoneArtifactClicked { artifact_type } => {
-                Some(json!({ "artifact_type": artifact_type }))
-            }
-            #[cfg(not(target_family = "wasm"))]
-            AgentManagementTelemetryEvent::TombstoneContinueLocally => None,
-            AgentManagementTelemetryEvent::TombstoneContinueInCloud { task_id } => Some(json!({
-                "task_id": task_id,
-            })),
             #[cfg(not(target_family = "wasm"))]
             AgentManagementTelemetryEvent::DetailsPanelContinueLocally => None,
             #[cfg(not(target_family = "wasm"))]
@@ -131,10 +114,6 @@ impl TelemetryEventDesc for AgentManagementTelemetryEventDiscriminants {
             Self::ConversationOpened => "AgentManagement.ConversationOpened",
             Self::CloudRunOpened => "AgentManagement.CloudRunOpened",
             Self::ArtifactClicked => "AgentManagement.ArtifactClicked",
-            Self::TombstoneArtifactClicked => "AgentManagement.TombstoneArtifactClicked",
-            #[cfg(not(target_family = "wasm"))]
-            Self::TombstoneContinueLocally => "AgentManagement.TombstoneContinueLocally",
-            Self::TombstoneContinueInCloud => "AgentManagement.TombstoneContinueInCloud",
             #[cfg(not(target_family = "wasm"))]
             Self::DetailsPanelContinueLocally => "AgentManagement.DetailsPanelContinueLocally",
             #[cfg(not(target_family = "wasm"))]
@@ -151,12 +130,6 @@ impl TelemetryEventDesc for AgentManagementTelemetryEventDiscriminants {
             Self::ConversationOpened => "User opened a conversation",
             Self::CloudRunOpened => "User opened a cloud run",
             Self::ArtifactClicked => "User clicked an artifact button",
-            Self::TombstoneArtifactClicked => "User clicked an artifact in the tombstone view",
-            #[cfg(not(target_family = "wasm"))]
-            Self::TombstoneContinueLocally => "User clicked Continue locally in the tombstone",
-            Self::TombstoneContinueInCloud => {
-                "User clicked Continue in the tombstone to start a cloud follow-up"
-            }
             #[cfg(not(target_family = "wasm"))]
             Self::DetailsPanelContinueLocally => {
                 "User clicked Continue locally in the details panel"

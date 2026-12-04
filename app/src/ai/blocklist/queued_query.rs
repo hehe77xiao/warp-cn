@@ -55,6 +55,7 @@ enum QueuedQueryKind {
     /// An agent prompt, with any image/file attachments captured from the input when it was
     /// queued. The attachments fire with the prompt and are dropped when the row is removed.
     Prompt { attachments: Vec<PendingAttachment> },
+    #[allow(dead_code)]
     SharedSessionPrompt {
         participant_id: ParticipantId,
         attachments: Vec<AgentAttachment>,
@@ -78,6 +79,7 @@ pub struct QueuedQuery {
 }
 
 impl QueuedQuery {
+    #[cfg(test)]
     pub(crate) fn new_shared_session_prompt(
         text: String,
         participant_id: ParticipantId,
@@ -453,6 +455,7 @@ impl QueuedQueryModel {
     }
 
     /// Settles attachment preparation once; stale completions never recreate removed rows.
+    #[cfg(test)]
     pub(crate) fn complete_preparation(
         &mut self,
         conversation_id: AIConversationId,
@@ -964,6 +967,7 @@ impl QueuedQueryModel {
     }
 
     /// Restores a fired row when submission fails after the row was removed.
+    #[cfg(test)]
     pub(crate) fn restore_fired_row(
         &mut self,
         conversation_id: AIConversationId,

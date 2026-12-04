@@ -127,7 +127,6 @@ command-slash-fork-and-compact-desc = fork 当前会话，并在副本中压缩�
 command-slash-fork-from-desc = 从指定查询 fork 会话
 command-slash-continue-locally-desc = 在本地继续此云端会话
 command-slash-usage-desc = 查看账户与积分用量
-command-slash-remote-control-desc = 为此会话启动远程控制
 command-slash-cost-desc = 切换额度用量详情
 command-slash-conversations-desc = 打开会话历史
 command-slash-prompts-desc = 搜索已保存的提示词

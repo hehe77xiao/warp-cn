@@ -64,7 +64,7 @@ use crate::terminal::input::{
 };
 #[cfg(feature = "local_fs")]
 use crate::terminal::model::session::Session;
-use crate::terminal::view::{AIQueryRouting, TerminalAction, resolve_ai_query_routing};
+use crate::terminal::view::TerminalAction;
 use crate::ui_components::color_dot;
 use crate::view_components::DismissibleToast;
 use crate::workspace::{ForkedConversationDestination, ToastStack, WorkspaceAction};
@@ -507,39 +507,6 @@ impl Input {
                     return true;
                 }
 
-                // REMOTE-2661: a retained setup-failure session has no local conversation to
-                // start into, so route it through the same authenticated follow-up path plain
-                // input already uses for this pane, rather than `EnterAgentView` below.
-                let retained_setup_failure_debug_task_id = {
-                    let model = self.model.lock();
-                    match resolve_ai_query_routing(
-                        self.terminal_view_id,
-                        self.ambient_agent_view_model(),
-                        &model,
-                        ctx,
-                    ) {
-                        AIQueryRouting::RetainedSetupFailureDebug { task_id } => Some(task_id),
-                        _ => None,
-                    }
-                };
-                if let Some(task_id) = retained_setup_failure_debug_task_id {
-                    let prompt = argument
-                        .map(|argument| argument.trim().to_owned())
-                        .filter(|prompt| !prompt.is_empty());
-                    let Some(prompt) = prompt else {
-                        show_error_toast(
-                            format!(
-                                "{} needs a message to debug this session, e.g. \"{} why did my setup fail\"",
-                                command.name, command.name
-                            ),
-                            ctx,
-                        );
-                        return true;
-                    };
-                    ctx.emit(Event::SubmitSetupFailureDebugFollowup { task_id, prompt });
-                    return true;
-                }
-
                 if !self
                     .ai_context_model
                     .as_ref(ctx)
@@ -978,23 +945,6 @@ impl Input {
             }
             SlashCommandKind::Rewind => {
                 self.open_rewind_menu(ctx);
-            }
-            SlashCommandKind::RemoteControl => {
-                if !FeatureFlag::CreatingSharedSessions.is_enabled()
-                    || !FeatureFlag::HOARemoteControl.is_enabled()
-                {
-                    return false;
-                }
-                if self
-                    .model
-                    .lock()
-                    .shared_session_status()
-                    .is_sharer_or_viewer()
-                {
-                    show_error_toast(t!("error-session-already-shared"), ctx);
-                    return true;
-                }
-                ctx.emit(Event::StartRemoteControl);
             }
             SlashCommandKind::Cost => {
                 let history = BlocklistAIHistoryModel::handle(ctx);

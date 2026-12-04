@@ -6,10 +6,7 @@ use crate::ai::agent::conversation::{
     AIAgentHarness, AIConversationId, ServerAIConversationMetadata,
 };
 use crate::ai::agent_conversations_model::AgentConversationsModel;
-use crate::ai::ambient_agents::{
-    AmbientAgentTask, AmbientAgentTaskId, AmbientConversationStatus,
-    conversation_output_status_from_conversation,
-};
+use crate::ai::ambient_agents::{AmbientAgentTask, AmbientAgentTaskId};
 use crate::ai::blocklist::BlocklistAIHistoryModel;
 use crate::auth::AuthStateProvider;
 use crate::cloud_object::sharing::SharingAccessLevel;
@@ -34,10 +31,7 @@ pub(in crate::terminal::view) enum CloudConversationContinuationUiState {
 /// agent input footer live-VM indicator.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum AIQueryRouting {
-    /// Connected as a live shared-session viewer; the follow-up is forwarded to the sharer.
-    /// `is_executor` gates whether this viewer may submit. `ambient_agent_task_id` is `None`
-    /// for a shared local session, so the footer's live-VM indicator stays hidden for those.
-    /// Also covers a disconnected pane whose owned run has an execution we can't attach to.
+    /// A disconnected pane whose owned run still has an execution we can't attach to.
     LiveRemoteVm {
         is_executor: bool,
         ambient_agent_task_id: Option<AmbientAgentTaskId>,
@@ -69,7 +63,6 @@ impl AIQueryRouting {
         matches!(self, Self::Local)
     }
 
-    /// Live-VM requires an ambient task id so shared local session viewers stay unmarked.
     pub(crate) fn cloud_routing_indicator(&self) -> Option<CloudRoutingIndicator> {
         match self {
             Self::LiveRemoteVm {
@@ -79,7 +72,7 @@ impl AIQueryRouting {
             Self::NewCloudVm { .. } => Some(CloudRoutingIndicator::NewCloudVm),
             // A debug follow-up lands on the still-retained session, not a new VM.
             Self::RetainedSetupFailureDebug { .. } => Some(CloudRoutingIndicator::LiveSession),
-            // Shared *local* session viewers (no ambient task) and non-live panes show no indicator.
+            // Non-live panes show no indicator.
             Self::LiveRemoteVm {
                 ambient_agent_task_id: None,
                 ..
@@ -98,12 +91,6 @@ pub(in crate::terminal::view) enum CloudConversationContinuationError {
     MissingServerConversationMetadata,
     UnknownHarness,
     UnknownConversationAccess,
-}
-
-impl CloudConversationContinuationError {
-    pub(in crate::terminal::view) fn should_fallback_to_tombstone(self) -> bool {
-        !matches!(self, Self::ActiveTaskExecution)
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -213,16 +200,14 @@ pub(crate) fn resolve_ai_query_routing(
     terminal_model: &TerminalModel,
     app: &AppContext,
 ) -> AIQueryRouting {
-    let status = terminal_model.shared_session_status();
-    let is_ambient = terminal_model.is_shared_ambient_agent_session()
-        || ambient_agent_view_model.is_some_and(|model| model.as_ref(app).is_ambient_agent());
+    let is_ambient =
+        ambient_agent_view_model.is_some_and(|model| model.as_ref(app).is_ambient_agent());
     let is_transcript_viewer = terminal_model.is_conversation_transcript_viewer();
-    // `None` for a shared *local* session, hiding the footer's live-VM indicator for it.
     let ambient_agent_task_id =
         resolve_ambient_agent_task_id(ambient_agent_view_model, terminal_model, app);
 
-    // Takes priority over live-viewer routing below: an already-attached viewer must still
-    // submit through the authenticated follow-up service, not the direct viewer prompt path.
+    // Takes priority over the disconnected routing below: a retained debug session must
+    // submit through the authenticated follow-up service.
     if let Some(task_id) = ambient_agent_task_id
         && let Some(task) = AgentConversationsModel::as_ref(app).get_task_data(&task_id)
         && is_retained_setup_failure_debug_editable(&task, app)
@@ -230,20 +215,8 @@ pub(crate) fn resolve_ai_query_routing(
         return AIQueryRouting::RetainedSetupFailureDebug { task_id };
     }
 
-    // A live shared-session viewer forwards its follow-up to the sharer via the viewer prompt
-    // path, whether the shared session is an ambient cloud run or a shared local session.
-    if status.is_active_viewer() {
-        return AIQueryRouting::LiveRemoteVm {
-            is_executor: status.is_executor(),
-            ambient_agent_task_id,
-        };
-    }
-
-    // Ordinary local pane, or a sharer running locally (e.g. a local orchestration child).
+    // Ordinary local pane, or a run driven locally (e.g. a local orchestration child).
     if !is_ambient && !is_transcript_viewer {
-        return AIQueryRouting::Local;
-    }
-    if status.is_active_sharer() {
         return AIQueryRouting::Local;
     }
 
@@ -432,20 +405,6 @@ fn task_harness(task: &AmbientAgentTask) -> AIAgentHarness {
     }
 }
 
-pub(in crate::terminal::view) fn conversation_failed_before_task_creation(
-    terminal_view_id: EntityId,
-    history_model: &BlocklistAIHistoryModel,
-) -> bool {
-    if history_model.is_terminal_surface_conversation_transcript_viewer(terminal_view_id) {
-        return false;
-    }
-    history_model
-        .all_live_conversations_for_terminal_surface(terminal_view_id)
-        .next()
-        .and_then(conversation_output_status_from_conversation)
-        .is_some_and(|status| matches!(status, AmbientConversationStatus::Error { .. }))
-}
-
 fn local_conversation_id_for_local_continuation(
     terminal_view_id: EntityId,
     conversation_token: &ServerConversationToken,
@@ -457,7 +416,3 @@ fn local_conversation_id_for_local_continuation(
         .map(|conversation| conversation.id())
         .or_else(|| history_model.find_conversation_id_by_server_token(conversation_token))
 }
-
-#[cfg(test)]
-#[path = "cloud_conversation_continuation_tests.rs"]
-mod tests;

@@ -7,7 +7,6 @@ error-report = Report issue
 
 # Slash command failures
 error-no-active-conversation = No active conversation to export
-error-session-already-shared = Session is already being shared
 error-slash-command-requires-ai = { $command } requires AI to be enabled
 error-cannot-start-conversation-terminal-running = cannot start new conversation while terminal command is running
 error-rename-tab-missing-name = Please provide a tab name after /rename-tab

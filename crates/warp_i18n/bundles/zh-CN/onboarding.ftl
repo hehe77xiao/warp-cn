@@ -59,9 +59,7 @@ onboarding-feature-oz-cloud = 将智能体任务交给云端智能体处理
 onboarding-feature-auto-fix-errors = 自动诊断并修复终端错误
 onboarding-feature-agentic-control = 智能体化控制长时间运行的命令与 TUI
 onboarding-feature-code-review = 审查代码差异并将评论直接发送给智能体
-onboarding-feature-remote-control = 远程控制 Claude Code、Codex 及其他智能体
 onboarding-feature-warp-drive = Warp Drive
-onboarding-feature-session-sharing = 会话共享
 
 # 免费用户 - 无 AI
 onboarding-free-no-ai-header = 让我们开始吧。

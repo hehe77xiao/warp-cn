@@ -128,7 +128,6 @@ command-slash-fork-and-compact-desc = Fork current conversation and compact it i
 command-slash-fork-from-desc = Fork conversation from a specific query
 command-slash-continue-locally-desc = Continue this cloud conversation locally
 command-slash-usage-desc = View account and credit usage
-command-slash-remote-control-desc = Start remote control for this session
 command-slash-cost-desc = Toggle credit usage details
 command-slash-conversations-desc = Open conversation history
 command-slash-prompts-desc = Search saved prompts

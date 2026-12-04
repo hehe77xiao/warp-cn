@@ -30,7 +30,6 @@ settings-features-desktop-notifications = 接收 Warp 桌面通知
 settings-features-in-app-agent-notifications = 显示应用内代理通知
 settings-features-default-shell = 新会话默认 shell
 settings-features-working-directory = 新会话工作目录
-settings-features-confirm-close-shared = 关闭共享会话前确认
 settings-features-extra-meta-left-option = 左侧 Option 键作为 Meta
 settings-features-extra-meta-right-option = 右侧 Option 键作为 Meta
 settings-features-extra-meta-left-alt = 左侧 Alt 键作为 Meta

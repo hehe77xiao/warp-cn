@@ -188,7 +188,6 @@ pub(crate) enum SetupStep {
     CloudProviderSetup,
     McpServerStartup,
     AgentProfileConfiguration,
-    SharedSessionEstablishment,
     GlobalSkillResolution,
     GlobalSkillRepoClone,
     EnvironmentRepoClone,
@@ -248,9 +247,6 @@ impl SetupStep {
             }
             Self::AgentProfileConfiguration => {
                 span_and_name!("setup_agent_profile_configuration")
-            }
-            Self::SharedSessionEstablishment => {
-                span_and_name!("setup_shared_session_establishment")
             }
             Self::GlobalSkillResolution => {
                 span_and_name!("setup_global_skill_resolution")

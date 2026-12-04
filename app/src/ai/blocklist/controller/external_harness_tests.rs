@@ -1,6 +1,5 @@
 use std::time::SystemTime;
 
-use session_sharing_protocol::common::AgentAttachment;
 use uuid::Uuid;
 use warp_multi_agent_api::client_action::{AddMessagesToTask, CreateTask};
 use warp_multi_agent_api::message::tool_call::{RunShellCommand, Tool};
@@ -18,8 +17,6 @@ use warpui::{App, AppContext};
 use super::*;
 use crate::ai::agent::conversation::{ConversationDriver, ConversationStatus};
 use crate::ai::agent::{AIAgentActionId, AIAgentInput};
-use crate::ai::blocklist::QueuedQueryModel;
-use crate::ai::blocklist::controller::ParticipantId;
 use crate::test_util::terminal::{add_window_with_terminal, initialize_app_for_terminal_view};
 
 fn done() -> ResponseEvent {
@@ -129,56 +126,6 @@ fn status(ctx: &AppContext, id: AIConversationId) -> ConversationStatus {
         .unwrap()
         .status()
         .clone()
-}
-
-#[test]
-fn shared_session_injections_go_to_the_prompt_sink_instead_of_the_queue() {
-    App::test((), |mut app| async move {
-        initialize_app_for_terminal_view(&mut app);
-        let terminal = add_window_with_terminal(&mut app, None);
-        let (sink, prompts) = async_channel::unbounded();
-        terminal.update(&mut app, |terminal, ctx| {
-            terminal.ai_controller().update(ctx, |controller, ctx| {
-                let id = controller.bind_native_prompt_conversation(None, ctx);
-                controller.set_external_harness_prompt_sink(sink);
-                controller.execute_warp_agent_prompt_from_shared_session_injection(
-                    "follow-up".into(),
-                    None,
-                    vec![AgentAttachment::PlainText {
-                        content: "selected text".into(),
-                    }],
-                    ParticipantId::new(),
-                    None,
-                    ctx,
-                );
-                let relayed = prompts.try_recv().unwrap();
-                assert_eq!(relayed.text, "follow-up");
-                assert!(
-                    matches!(
-                        relayed.attachments.as_slice(),
-                        [AgentAttachment::PlainText { content }] if content == "selected text"
-                    ),
-                    "attachments must reach the harness alongside the prompt: {:?}",
-                    relayed.attachments
-                );
-                assert!(!QueuedQueryModel::as_ref(ctx).has_queue(id));
-                assert_eq!(
-                    BlocklistAIHistoryModel::as_ref(ctx)
-                        .conversation(&id)
-                        .unwrap()
-                        .exchange_count(),
-                    0,
-                    "the harness owns the turn; nothing is sent to Warp's agent"
-                );
-
-                controller.unbind_native_prompt_conversation(ctx);
-                assert!(
-                    prompts.is_closed(),
-                    "unbinding must drop the sink so the harness sees the channel close"
-                );
-            });
-        });
-    });
 }
 
 #[test]

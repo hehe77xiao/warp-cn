@@ -24,7 +24,6 @@ use crate::terminal::input::{
 };
 use crate::terminal::model::escape_sequences::{self, EscCodes};
 use crate::terminal::model::selection::SelectionDirection;
-use crate::terminal::shared_session::{SharedSessionActionSource, SharedSessionStatus};
 use crate::terminal::view::passive_suggestions::PromptSuggestionResolution;
 use crate::terminal::view::{
     LONG_RUNNING_AGENT_REQUESTED_COMMAND_CONTEXT_KEY,
@@ -868,9 +867,7 @@ pub fn init(app: &mut AppContext) {
         .with_enabled(|| {
             FeatureFlag::AgentOnboarding.is_enabled() && ChannelState::enable_debug_features()
         })
-        .with_context_predicate(
-            id!("Terminal") & id!(SharedSessionStatus::NotShared.as_keymap_context()),
-        ),
+        .with_context_predicate(id!("Terminal")),
         EditableBinding::new(
             "terminal:agent_onboarding_flow_universal_input_no_project",
             BindingDescription::fluent(
@@ -883,9 +880,7 @@ pub fn init(app: &mut AppContext) {
         .with_enabled(|| {
             FeatureFlag::AgentOnboarding.is_enabled() && ChannelState::enable_debug_features()
         })
-        .with_context_predicate(
-            id!("Terminal") & id!(SharedSessionStatus::NotShared.as_keymap_context()),
-        ),
+        .with_context_predicate(id!("Terminal")),
         // AgentModality callout debug bindings
         EditableBinding::new(
             "terminal:agent_onboarding_flow_modality_project",
@@ -900,9 +895,7 @@ pub fn init(app: &mut AppContext) {
         .with_enabled(|| {
             FeatureFlag::AgentOnboarding.is_enabled() && ChannelState::enable_debug_features()
         })
-        .with_context_predicate(
-            id!("Terminal") & id!(SharedSessionStatus::NotShared.as_keymap_context()),
-        ),
+        .with_context_predicate(id!("Terminal")),
         EditableBinding::new(
             "terminal:agent_onboarding_flow_modality_no_project",
             BindingDescription::fluent(
@@ -918,9 +911,7 @@ pub fn init(app: &mut AppContext) {
         .with_enabled(|| {
             FeatureFlag::AgentOnboarding.is_enabled() && ChannelState::enable_debug_features()
         })
-        .with_context_predicate(
-            id!("Terminal") & id!(SharedSessionStatus::NotShared.as_keymap_context()),
-        ),
+        .with_context_predicate(id!("Terminal")),
         EditableBinding::new(
             "terminal:agent_onboarding_flow_modality_terminal",
             BindingDescription::fluent("binding-terminal-view-debug-onboarding-modality-terminal"),
@@ -934,9 +925,7 @@ pub fn init(app: &mut AppContext) {
         .with_enabled(|| {
             FeatureFlag::AgentOnboarding.is_enabled() && ChannelState::enable_debug_features()
         })
-        .with_context_predicate(
-            id!("Terminal") & id!(SharedSessionStatus::NotShared.as_keymap_context()),
-        ),
+        .with_context_predicate(id!("Terminal")),
     ]);
 
     app.register_editable_bindings([EditableBinding::new(
@@ -945,17 +934,6 @@ pub fn init(app: &mut AppContext) {
         TerminalAction::ImportSettings,
     )
     .with_context_predicate(id!("Terminal") & id!(flags::HAS_SETTINGS_TO_IMPORT_FLAG))]);
-
-    app.register_editable_bindings([EditableBinding::new(
-        "terminal:stop_sharing_current_session",
-        BindingDescription::fluent("binding-terminal-view-stop-sharing-current-session"),
-        TerminalAction::StopSharingCurrentSession {
-            source: SharedSessionActionSource::CommandPalette,
-        },
-    )
-    .with_context_predicate(
-        id!("Terminal") & id!(SharedSessionStatus::ActiveSharer.as_keymap_context()),
-    )]);
 
     app.register_editable_bindings([EditableBinding::new(
         TOGGLE_BLOCK_FILTER_KEYBINDING,

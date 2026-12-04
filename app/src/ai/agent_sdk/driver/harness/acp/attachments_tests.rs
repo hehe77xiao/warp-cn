@@ -6,7 +6,6 @@ use super::*;
 
 fn downloaded(file_name: &str, file_path: &Path) -> DownloadedAttachment {
     DownloadedAttachment {
-        file_id: "att-1".to_owned(),
         file_name: file_name.to_owned(),
         file_path: file_path.to_string_lossy().into_owned(),
     }

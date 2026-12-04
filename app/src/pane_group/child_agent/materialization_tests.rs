@@ -67,25 +67,6 @@ fn terminal_task_with_stale_session_id_loads_transcript() {
 }
 
 #[test]
-fn attachable_task_attaches_live_with_session_id() {
-    let task = task(
-        AmbientAgentTaskState::InProgress,
-        true,
-        Some("22222222-2222-2222-2222-222222222222"),
-        // A conversation_id is present but must be ignored in favor of the
-        // live session.
-        Some("server-token-irrelevant-for-attach"),
-    );
-
-    assert_eq!(
-        decide_child_pane_materialization(&task),
-        ChildPaneMaterialization::AttachLive {
-            session_id: "22222222-2222-2222-2222-222222222222".parse().unwrap(),
-        },
-    );
-}
-
-#[test]
 fn terminal_task_with_conversation_id_loads_transcript() {
     let task = task(
         AmbientAgentTaskState::Succeeded,

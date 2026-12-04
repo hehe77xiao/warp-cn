@@ -74,7 +74,6 @@ impl BlocklistAIController {
             vec![],
             root_task_id,
             &self.active_session,
-            self.get_current_response_initiator(),
             conversation_id,
             self.terminal_surface_id,
             ctx,

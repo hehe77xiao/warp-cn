@@ -30,7 +30,6 @@ settings-features-desktop-notifications = Receive desktop notifications from War
 settings-features-in-app-agent-notifications = Show in-app agent notifications
 settings-features-default-shell = Default shell for new sessions
 settings-features-working-directory = Working directory for new sessions
-settings-features-confirm-close-shared = Confirm before closing shared session
 settings-features-extra-meta-left-option = Left Option key is Meta
 settings-features-extra-meta-right-option = Right Option key is Meta
 settings-features-extra-meta-left-alt = Left Alt key is Meta

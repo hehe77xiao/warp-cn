@@ -34,14 +34,10 @@ pub const AI_FEATURES: &[&str] = &[
     "onboarding-feature-auto-fix-errors",
     "onboarding-feature-agentic-control",
     "onboarding-feature-code-review",
-    "onboarding-feature-remote-control",
 ];
 
 /// i18n keys for Warp Drive features. Render via `warp_i18n::tr!(key)`.
-pub const WARP_DRIVE_FEATURES: &[&str] = &[
-    "onboarding-feature-warp-drive",
-    "onboarding-feature-session-sharing",
-];
+pub const WARP_DRIVE_FEATURES: &[&str] = &["onboarding-feature-warp-drive"];
 
 cfg_if::cfg_if! {
     if #[cfg(feature = "bin")] {

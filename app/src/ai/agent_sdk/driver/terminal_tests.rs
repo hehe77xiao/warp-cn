@@ -1,17 +1,12 @@
-use std::cell::RefCell;
-use std::rc::Rc;
-
 use regex::Regex;
 use serial_test::serial;
-use session_sharing_protocol::sharer::SessionRetentionReason;
 use warpui::App;
 
-use super::{ShareSessionError, TerminalDriver};
+use super::TerminalDriver;
 use crate::ai::agent_sdk::driver::AgentDriverError;
 use crate::terminal::model::ansi::{Handler, PreexecValue};
 use crate::terminal::model::block::BlockState;
 use crate::terminal::model::secrets::set_user_and_enterprise_secret_regexes;
-use crate::terminal::shared_session::SharedSessionStatus;
 use crate::terminal::view::Event;
 use crate::test_util::add_window_with_terminal;
 use crate::test_util::terminal::initialize_app_for_terminal_view;
@@ -52,81 +47,6 @@ fn block_plaintext_exposes_continuation_prompt_until_preexec() {
             app.read(|ctx| driver.as_ref(ctx).block_output_plaintext(&block_id, ctx)),
             Some("executed".to_owned())
         );
-    });
-}
-
-#[test]
-fn extend_shared_session_retention_emits_event_for_active_sharer() {
-    App::test((), |mut app| async move {
-        initialize_app_for_terminal_view(&mut app);
-
-        let terminal_view = add_window_with_terminal(&mut app, None);
-        let terminal_driver =
-            app.update(|ctx| TerminalDriver::create_from_existing_view(terminal_view.clone(), ctx));
-        let emitted_reasons = Rc::new(RefCell::new(Vec::new()));
-
-        app.update(|ctx| {
-            let emitted_reasons = emitted_reasons.clone();
-            ctx.subscribe_to_view(&terminal_view, move |_, event, _| {
-                if let Event::ExtendSessionRetention { reason } = event {
-                    emitted_reasons.borrow_mut().push(*reason);
-                }
-            });
-        });
-
-        terminal_driver.update(&mut app, |driver, ctx| {
-            driver.extend_shared_session_retention(SessionRetentionReason::SetupFailed, ctx);
-        });
-
-        assert!(
-            emitted_reasons.borrow().is_empty(),
-            "retention should not be extended before session sharing is active"
-        );
-
-        terminal_view.update(&mut app, |view, _| {
-            view.model
-                .lock()
-                .set_shared_session_status(SharedSessionStatus::ActiveSharer);
-        });
-
-        terminal_driver.update(&mut app, |driver, ctx| {
-            driver.extend_shared_session_retention(SessionRetentionReason::SetupFailed, ctx);
-        });
-
-        let emitted_reasons = emitted_reasons.borrow();
-        assert_eq!(emitted_reasons.len(), 1);
-        assert!(matches!(
-            emitted_reasons[0],
-            SessionRetentionReason::SetupFailed
-        ));
-    });
-}
-
-#[test]
-fn shared_session_failure_propagates_to_agent_driver_error() {
-    App::test((), |mut app| async move {
-        initialize_app_for_terminal_view(&mut app);
-
-        let terminal_view = add_window_with_terminal(&mut app, None);
-        let terminal_driver =
-            app.update(|ctx| TerminalDriver::create_from_existing_view(terminal_view.clone(), ctx));
-        let failure = terminal_driver.update(&mut app, |driver, _| {
-            driver.wait_for_session_share_failure()
-        });
-
-        let reason = "Reached maximum number of session sharing reconnection attempts without making ordered event progress";
-        terminal_view.update(&mut app, |_, ctx| {
-            ctx.emit(Event::SharedSessionFailed {
-                reason: reason.to_string(),
-            });
-        });
-
-        match failure.await {
-            AgentDriverError::ShareSessionFailed {
-                error: ShareSessionError::Failed(actual_reason),
-            } => assert_eq!(actual_reason, reason),
-            other => panic!("expected fatal session sharing failure, got {other:?}"),
-        }
     });
 }
 
