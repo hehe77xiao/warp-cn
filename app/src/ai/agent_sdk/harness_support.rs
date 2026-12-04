@@ -1,7 +1,6 @@
 //! `warp harness-support` CLI dispatch and the singleton model all subcommands run async work on.
 //!
 //! Subcommands:
-//! - [`ping`] — fetches the current run by task ID and prints its info.
 //! - [`report_artifact`] — reports an artifact (e.g. a PR) back to the Oz platform.
 
 use anyhow::Result;
@@ -18,7 +17,6 @@ use warpui::platform::TerminationMode;
 use warpui::{AppContext, ModelHandle, SingletonEntity};
 
 use super::common::set_ambient_task_context_from_run_id;
-use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::ai::artifacts::Artifact;
 use crate::server::server_api::ServerApiProvider;
 
@@ -33,11 +31,10 @@ pub fn run(
     }
 
     // Store the run ID so that it's included on all server requests, along with a workload token.
-    let task_id = set_ambient_task_context_from_run_id(ctx, &args.run_id)?;
+    set_ambient_task_context_from_run_id(ctx, &args.run_id)?;
     let runner = ctx.add_singleton_model(|_| HarnessSupportRunner);
 
     match args.command {
-        HarnessSupportCommand::Ping => ping(ctx, runner, task_id, global_options.output_format),
         HarnessSupportCommand::ReportArtifact(report_args) => {
             report_artifact(ctx, runner, report_args, global_options.output_format)
         }
@@ -54,46 +51,6 @@ pub fn run(
             report_shutdown(ctx, runner, shutdown_args, global_options.output_format)
         }
     }
-}
-
-/// Fetch the current run by ID and print its info.
-fn ping(
-    ctx: &mut AppContext,
-    runner: ModelHandle<HarnessSupportRunner>,
-    task_id: AmbientAgentTaskId,
-    output_format: OutputFormat,
-) -> Result<()> {
-    runner.update(ctx, |_, ctx| {
-        let ai_client = ServerApiProvider::as_ref(ctx).get_ai_client();
-
-        ctx.spawn(
-            async move {
-                let task = ai_client.get_ambient_agent_task(&task_id).await?;
-                Ok(task)
-            },
-            move |_, result, ctx| match result {
-                Ok(task) => {
-                    match output_format {
-                        OutputFormat::Json | OutputFormat::Ndjson => {
-                            let json = serde_json::to_string(&task).unwrap_or_else(|e| {
-                                serde_json::json!({"error": e.to_string()}).to_string()
-                            });
-                            println!("{json}");
-                        }
-                        OutputFormat::Pretty | OutputFormat::Text => {
-                            super::ambient::print_tasks(&[task]);
-                        }
-                    }
-                    ctx.terminate_app(TerminationMode::ForceTerminate, None);
-                }
-                Err(err) => {
-                    super::report_fatal_error(err, ctx);
-                }
-            },
-        );
-    });
-
-    Ok(())
 }
 
 /// Report an artifact back to the Oz platform.

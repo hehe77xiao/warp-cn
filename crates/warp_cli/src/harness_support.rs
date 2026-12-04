@@ -17,7 +17,6 @@ pub struct HarnessSupportArgs {
 impl HarnessSupportCommand {
     pub(crate) fn as_str_for_tracing(&self) -> &'static str {
         match self {
-            HarnessSupportCommand::Ping => "harness-support ping",
             HarnessSupportCommand::ReportArtifact(_) => "harness-support report-artifact",
             HarnessSupportCommand::ReportExternalReference(_) => {
                 "harness-support report-external-reference"
@@ -31,10 +30,6 @@ impl HarnessSupportCommand {
 
 #[derive(Debug, Clone, Subcommand)]
 pub enum HarnessSupportCommand {
-    /// Verify connectivity by fetching and displaying the current run.
-    #[command(hide = true)]
-    Ping,
-
     /// Report an artifact back to the Oz platform.
     ReportArtifact(ReportArtifactArgs),
 

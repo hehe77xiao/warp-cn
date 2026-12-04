@@ -17,20 +17,8 @@ pub(super) enum CliTelemetryEvent {
         /// Which execution harness was selected (e.g. "oz", "claude").
         harness: String,
     },
-    /// Executing `warp agent run-ambient`
-    AgentRunAmbient,
     /// Executing `warp agent profile list`
     AgentProfileList,
-    /// Executing `warp agent list`
-    AgentList,
-    /// Executing `warp agent get`
-    AgentGet,
-    /// Executing `warp agent create`
-    AgentCreate,
-    /// Executing `warp agent update`
-    AgentUpdate,
-    /// Executing `warp agent delete`
-    AgentDelete,
     /// Executing `warp agent skills`
     AgentSkills,
     EnvironmentCheckout,
@@ -38,34 +26,6 @@ pub(super) enum CliTelemetryEvent {
     MCPList,
     /// Executing `warp model list`
     ModelList,
-    /// Executing `warp task list`
-    TaskList,
-    /// Executing `warp task get`
-    TaskGet,
-    /// Executing `warp run conversation get`
-    ConversationGet,
-    /// Executing `warp run get <id> --conversation`
-    RunConversationGet,
-    /// Executing `warp run message watch`
-    RunMessageWatch {
-        harness: &'static str,
-    },
-    /// Executing `warp run message send`
-    RunMessageSend {
-        harness: &'static str,
-    },
-    /// Executing `warp run message list`
-    RunMessageList {
-        harness: &'static str,
-    },
-    /// Executing `warp run message read`
-    RunMessageRead {
-        harness: &'static str,
-    },
-    /// Executing `warp run message mark-delivered`
-    RunMessageMarkDelivered {
-        harness: &'static str,
-    },
     /// Executing `warp login`
     Login,
     /// Executing `warp logout`
@@ -78,8 +38,6 @@ pub(super) enum CliTelemetryEvent {
     ArtifactGet,
     /// Executing `warp artifact download`
     ArtifactDownload,
-    /// Executing `warp harness-support ping`
-    HarnessSupportPing,
     /// Executing `warp harness-support report-artifact`
     HarnessSupportReportArtifact {
         artifact_type: &'static str,
@@ -114,35 +72,17 @@ impl TelemetryEvent for CliTelemetryEvent {
                 "task_id": task_id,
                 "harness": harness,
             })),
-            CliTelemetryEvent::AgentRunAmbient => None,
             CliTelemetryEvent::AgentProfileList => None,
-            CliTelemetryEvent::AgentList => None,
-            CliTelemetryEvent::AgentGet => None,
-            CliTelemetryEvent::AgentCreate => None,
-            CliTelemetryEvent::AgentUpdate => None,
-            CliTelemetryEvent::AgentDelete => None,
             CliTelemetryEvent::AgentSkills => None,
             CliTelemetryEvent::EnvironmentCheckout => None,
             CliTelemetryEvent::MCPList => None,
             CliTelemetryEvent::ModelList => None,
-            CliTelemetryEvent::TaskList => None,
-            CliTelemetryEvent::TaskGet => None,
-            CliTelemetryEvent::ConversationGet => None,
-            CliTelemetryEvent::RunConversationGet => None,
-            CliTelemetryEvent::RunMessageWatch { harness } => Some(json!({ "harness": harness })),
-            CliTelemetryEvent::RunMessageSend { harness } => Some(json!({ "harness": harness })),
-            CliTelemetryEvent::RunMessageList { harness } => Some(json!({ "harness": harness })),
-            CliTelemetryEvent::RunMessageRead { harness } => Some(json!({ "harness": harness })),
-            CliTelemetryEvent::RunMessageMarkDelivered { harness } => {
-                Some(json!({ "harness": harness }))
-            }
             CliTelemetryEvent::Login => None,
             CliTelemetryEvent::Logout => None,
             CliTelemetryEvent::Whoami => None,
             CliTelemetryEvent::ArtifactUpload => None,
             CliTelemetryEvent::ArtifactGet => None,
             CliTelemetryEvent::ArtifactDownload => None,
-            CliTelemetryEvent::HarnessSupportPing => None,
             CliTelemetryEvent::HarnessSupportReportArtifact { artifact_type } => {
                 Some(json!({ "artifact_type": artifact_type }))
             }
@@ -175,39 +115,19 @@ impl TelemetryEventDesc for CliTelemetryEventDiscriminants {
     fn name(&self) -> &'static str {
         match self {
             CliTelemetryEventDiscriminants::AgentRun => "CLI.Execute.Agent.Run",
-            CliTelemetryEventDiscriminants::AgentRunAmbient => "CLI.Execute.Agent.RunAmbient",
             CliTelemetryEventDiscriminants::AgentProfileList => "CLI.Execute.Agent.Profile.List",
-            CliTelemetryEventDiscriminants::AgentList => "CLI.Execute.Agent.List",
-            CliTelemetryEventDiscriminants::AgentGet => "CLI.Execute.Agent.Get",
-            CliTelemetryEventDiscriminants::AgentCreate => "CLI.Execute.Agent.Create",
-            CliTelemetryEventDiscriminants::AgentUpdate => "CLI.Execute.Agent.Update",
-            CliTelemetryEventDiscriminants::AgentDelete => "CLI.Execute.Agent.Delete",
             CliTelemetryEventDiscriminants::AgentSkills => "CLI.Execute.Agent.Skills",
             CliTelemetryEventDiscriminants::EnvironmentCheckout => {
                 "CLI.Execute.EnvironmentCheckout"
             }
             CliTelemetryEventDiscriminants::MCPList => "CLI.Execute.MCP.List",
             CliTelemetryEventDiscriminants::ModelList => "CLI.Execute.Model.List",
-            CliTelemetryEventDiscriminants::TaskList => "CLI.Execute.Task.List",
-            CliTelemetryEventDiscriminants::TaskGet => "CLI.Execute.Task.Get",
-            CliTelemetryEventDiscriminants::ConversationGet => "CLI.Execute.Conversation.Get",
-            CliTelemetryEventDiscriminants::RunConversationGet => {
-                "CLI.Execute.Run.Conversation.Get"
-            }
-            CliTelemetryEventDiscriminants::RunMessageWatch => "CLI.Execute.Run.Message.Watch",
-            CliTelemetryEventDiscriminants::RunMessageSend => "CLI.Execute.Run.Message.Send",
-            CliTelemetryEventDiscriminants::RunMessageList => "CLI.Execute.Run.Message.List",
-            CliTelemetryEventDiscriminants::RunMessageRead => "CLI.Execute.Run.Message.Read",
-            CliTelemetryEventDiscriminants::RunMessageMarkDelivered => {
-                "CLI.Execute.Run.Message.MarkDelivered"
-            }
             CliTelemetryEventDiscriminants::Login => "CLI.Execute.Login",
             CliTelemetryEventDiscriminants::Logout => "CLI.Execute.Logout",
             CliTelemetryEventDiscriminants::Whoami => "CLI.Execute.Whoami",
             CliTelemetryEventDiscriminants::ArtifactUpload => "CLI.Execute.Artifact.Upload",
             CliTelemetryEventDiscriminants::ArtifactGet => "CLI.Execute.Artifact.Get",
             CliTelemetryEventDiscriminants::ArtifactDownload => "CLI.Execute.Artifact.Download",
-            CliTelemetryEventDiscriminants::HarnessSupportPing => "CLI.Execute.HarnessSupport.Ping",
             CliTelemetryEventDiscriminants::HarnessSupportReportArtifact => {
                 "CLI.Execute.HarnessSupport.ReportArtifact"
             }
@@ -226,46 +146,15 @@ impl TelemetryEventDesc for CliTelemetryEventDiscriminants {
     fn description(&self) -> &'static str {
         match self {
             CliTelemetryEventDiscriminants::AgentRun => "Ran an agent from the Warp CLI",
-            CliTelemetryEventDiscriminants::AgentRunAmbient => {
-                "Ran an ambient agent from the Warp CLI"
-            }
             CliTelemetryEventDiscriminants::AgentProfileList => {
                 "Listed agent profiles from the Warp CLI"
             }
-            CliTelemetryEventDiscriminants::AgentList => "Listed agents from the Warp CLI",
-            CliTelemetryEventDiscriminants::AgentGet => "Got agent details from the Warp CLI",
-            CliTelemetryEventDiscriminants::AgentCreate => "Created an agent from the Warp CLI",
-            CliTelemetryEventDiscriminants::AgentUpdate => "Updated an agent from the Warp CLI",
-            CliTelemetryEventDiscriminants::AgentDelete => "Deleted an agent from the Warp CLI",
             CliTelemetryEventDiscriminants::AgentSkills => "Listed agent skills from the Warp CLI",
             CliTelemetryEventDiscriminants::EnvironmentCheckout => {
                 "Prepared structured environment checkouts"
             }
             CliTelemetryEventDiscriminants::MCPList => "Listed MCP servers from the Warp CLI",
             CliTelemetryEventDiscriminants::ModelList => "Listed models from the Warp CLI",
-            CliTelemetryEventDiscriminants::TaskList => "Listed tasks from the Warp CLI",
-            CliTelemetryEventDiscriminants::TaskGet => "Got status of task from the Warp CLI",
-            CliTelemetryEventDiscriminants::ConversationGet => {
-                "Got conversation by ID from the Warp CLI"
-            }
-            CliTelemetryEventDiscriminants::RunConversationGet => {
-                "Got run conversation from the Warp CLI"
-            }
-            CliTelemetryEventDiscriminants::RunMessageWatch => {
-                "Watched run messages from the Warp CLI"
-            }
-            CliTelemetryEventDiscriminants::RunMessageSend => {
-                "Sent a run message from the Warp CLI"
-            }
-            CliTelemetryEventDiscriminants::RunMessageList => {
-                "Listed run messages from the Warp CLI"
-            }
-            CliTelemetryEventDiscriminants::RunMessageRead => {
-                "Read a run message from the Warp CLI"
-            }
-            CliTelemetryEventDiscriminants::RunMessageMarkDelivered => {
-                "Marked a run message as delivered from the Warp CLI"
-            }
             CliTelemetryEventDiscriminants::Login => "Logged in via the Warp CLI",
             CliTelemetryEventDiscriminants::Logout => "Logged out via the Warp CLI",
             CliTelemetryEventDiscriminants::Whoami => "Printed current user info from the Warp CLI",
@@ -277,9 +166,6 @@ impl TelemetryEventDesc for CliTelemetryEventDiscriminants {
             }
             CliTelemetryEventDiscriminants::ArtifactDownload => {
                 "Downloaded an artifact from the Warp CLI"
-            }
-            CliTelemetryEventDiscriminants::HarnessSupportPing => {
-                "Pinged harness-support from the Warp CLI"
             }
             CliTelemetryEventDiscriminants::HarnessSupportReportArtifact => {
                 "Reported an artifact via harness-support from the Warp CLI"
@@ -298,18 +184,12 @@ impl TelemetryEventDesc for CliTelemetryEventDiscriminants {
 
     fn enablement_state(&self) -> EnablementState {
         match self {
-            Self::HarnessSupportPing
-            | Self::HarnessSupportReportArtifact
+            Self::HarnessSupportReportArtifact
             | Self::HarnessSupportNotifyUser
             | Self::HarnessSupportFinishTask => EnablementState::Flag(FeatureFlag::AgentHarness),
             Self::ArtifactUpload | Self::ArtifactGet | Self::ArtifactDownload => {
                 EnablementState::Flag(FeatureFlag::ArtifactCommand)
             }
-            Self::RunMessageWatch
-            | Self::RunMessageSend
-            | Self::RunMessageList
-            | Self::RunMessageRead
-            | Self::RunMessageMarkDelivered => EnablementState::Always,
             _ => EnablementState::Always,
         }
     }

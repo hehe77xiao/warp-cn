@@ -15,21 +15,16 @@ mod process_handle;
 
 pub mod artifact;
 pub mod skill;
-mod sort_order;
-pub use sort_order::SortOrderArg;
 
 pub mod agent;
 pub mod completions;
 pub mod config_file;
-mod date_time;
 pub mod environment_checkout;
 pub mod harness_support;
-pub mod json_filter;
 pub mod local_control;
 pub mod mcp;
 pub mod model;
 pub mod share;
-pub mod task;
 // Each of these variables is injected under both its `OZ_` and its `WARP_` name, carrying the
 // identical value. Read sites still use the `OZ_` names.
 pub const OZ_RUN_ID_ENV: &str = "OZ_RUN_ID";
@@ -243,32 +238,8 @@ impl Args {
         // Hide the --conversation flag from help text
         if !FeatureFlag::CloudConversations.is_enabled() {
             command = command.mut_subcommand("agent", |agent_cmd| {
-                agent_cmd
-                    .mut_subcommand("run", |run_cmd| {
-                        run_cmd.mut_arg("conversation", |arg| arg.hide(true))
-                    })
-                    .mut_subcommand("run-cloud", |cloud_cmd| {
-                        cloud_cmd.mut_arg("conversation", |arg| arg.hide(true))
-                    })
-            });
-        }
-
-        if !FeatureFlag::AmbientAgentsCommandLine.is_enabled() {
-            command = command.mut_subcommand("agent", |agent_cmd| {
-                agent_cmd.mut_subcommand("run-cloud", |c| c.hide(true))
-            });
-        }
-
-        // Hide the third-party harness flags on `run-cloud` when the harness
-        // feature is off, so `--help` matches the runtime gating (a non-oz
-        // `--harness` is rejected unless AgentHarness is enabled).
-        if !FeatureFlag::AgentHarness.is_enabled() {
-            command = command.mut_subcommand("agent", |agent_cmd| {
-                agent_cmd.mut_subcommand("run-cloud", |cloud_cmd| {
-                    cloud_cmd
-                        .mut_arg("harness", |arg| arg.hide(true))
-                        .mut_arg("claude_auth_secret", |arg| arg.hide(true))
-                        .mut_arg("codex_auth_secret", |arg| arg.hide(true))
+                agent_cmd.mut_subcommand("run", |run_cmd| {
+                    run_cmd.mut_arg("conversation", |arg| arg.hide(true))
                 })
             });
         }
@@ -276,17 +247,6 @@ impl Args {
         // Hide the harness-support subcommand from help text.
         if !FeatureFlag::AgentHarness.is_enabled() {
             command = command.mut_subcommand("harness-support", |c| c.hide(true));
-        }
-
-        // Hide the conversation subcommand and --conversation flag from help text.
-        if !FeatureFlag::ConversationApi.is_enabled() {
-            command = command.mut_subcommand("run", |run_cmd| {
-                run_cmd
-                    .mut_subcommand("conversation", |c| c.hide(true))
-                    .mut_subcommand("get", |get_cmd| {
-                        get_cmd.mut_arg("conversation", |arg| arg.hide(true))
-                    })
-            });
         }
 
         // Hide the artifact subcommand from help text.
@@ -440,10 +400,6 @@ pub enum CliCommand {
     #[command(subcommand)]
     MCP(crate::mcp::MCPCommand),
 
-    /// Manage runs.
-    #[command(subcommand, alias = "task")]
-    Run(crate::task::TaskCommand),
-
     /// Manage available models.
     #[command(subcommand)]
     Model(crate::model::ModelCommand),
@@ -471,7 +427,6 @@ impl CliCommand {
             CliCommand::Agent(command) => command.as_str_for_tracing(),
             CliCommand::EnvironmentCheckout(_) => "environment_checkout",
             CliCommand::MCP(command) => command.as_str_for_tracing(),
-            CliCommand::Run(command) => command.as_str_for_tracing(),
             CliCommand::Model(command) => command.as_str_for_tracing(),
             CliCommand::Login => "login",
             CliCommand::Logout => "logout",

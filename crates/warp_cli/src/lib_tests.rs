@@ -4,12 +4,11 @@ use clap::Parser;
 
 use super::*;
 use crate::agent::{
-    AgentCommand, Harness, HarnessTransport, OutputFormat, RepositoryForge, RepositoryHeadRef,
+    AgentCommand, Harness, HarnessTransport, RepositoryForge, RepositoryHeadRef,
     RepositoryPreparationOverride,
 };
 use crate::artifact::ArtifactCommand;
 use crate::harness_support::{HarnessSupportCommand, TaskStatus};
-use crate::task::{MessageCommand, TaskCommand};
 
 #[test]
 fn identifies_worker_subcommands() {
@@ -367,20 +366,6 @@ fn oz_and_warp_env_var_constants_name_the_same_variables() {
     }
 }
 
-fn parse_run_cloud(args: &[&str]) -> crate::agent::RunCloudArgs {
-    let full: Vec<&str> = std::iter::once("warp")
-        .chain(args.iter().copied())
-        .collect();
-    let parsed = Args::try_parse_from(full).expect("run-cloud args should parse");
-    let Some(Command::CommandLine(boxed)) = parsed.command else {
-        panic!("Expected a CLI command");
-    };
-    match *boxed {
-        CliCommand::Agent(AgentCommand::RunCloud(args)) => args,
-        _ => panic!("Expected `agent run-cloud` command"),
-    }
-}
-
 #[test]
 fn agent_run_rejects_empty_or_padded_repository_head_branch() {
     for invalid_branch in ["", " main", "main "] {
@@ -487,74 +472,6 @@ fn help_hides_api_key_env_value() {
         );
     }
     assert_eq!(args.api_key().map(String::as_str), Some(API_KEY));
-}
-
-#[test]
-fn run_cloud_accepts_claude_auth_secret() {
-    let args = parse_run_cloud(&[
-        "agent",
-        "run-cloud",
-        "--prompt",
-        "hi",
-        "--harness",
-        "claude",
-        "--claude-auth-secret",
-        "my-secret",
-    ]);
-    assert_eq!(args.harness, Harness::Claude);
-    assert_eq!(args.claude_auth_secret.as_deref(), Some("my-secret"));
-    args.validate_auth_secrets()
-        .expect("claude secret with claude harness is valid");
-}
-
-#[test]
-fn run_cloud_accepts_codex_auth_secret() {
-    let args = parse_run_cloud(&[
-        "agent",
-        "run-cloud",
-        "--prompt",
-        "hi",
-        "--harness",
-        "codex",
-        "--codex-auth-secret",
-        "my-secret",
-    ]);
-    assert_eq!(args.harness, Harness::Codex);
-    assert_eq!(args.codex_auth_secret.as_deref(), Some("my-secret"));
-    args.validate_auth_secrets()
-        .expect("codex secret with codex harness is valid");
-}
-
-#[test]
-fn run_cloud_rejects_claude_auth_secret_without_claude_harness() {
-    let args = parse_run_cloud(&[
-        "agent",
-        "run-cloud",
-        "--prompt",
-        "hi",
-        "--claude-auth-secret",
-        "my-secret",
-    ]);
-    let err = args
-        .validate_auth_secrets()
-        .expect_err("claude secret requires --harness claude");
-    assert!(err.contains("--claude-auth-secret"), "got: {err}");
-}
-
-#[test]
-fn run_cloud_rejects_codex_auth_secret_without_codex_harness() {
-    let args = parse_run_cloud(&[
-        "agent",
-        "run-cloud",
-        "--prompt",
-        "hi",
-        "--codex-auth-secret",
-        "my-secret",
-    ]);
-    let err = args
-        .validate_auth_secrets()
-        .expect_err("codex secret requires --harness codex");
-    assert!(err.contains("--codex-auth-secret"), "got: {err}");
 }
 
 fn set_env_var(name: &str, value: &str) -> Option<OsString> {
@@ -1140,119 +1057,6 @@ fn agent_run_accepts_snapshot_flags() {
     );
 }
 #[test]
-fn agent_run_cloud_accepts_file_short_flag() {
-    let args = Args::try_parse_from([
-        "warp",
-        "agent",
-        "run-cloud",
-        "--prompt",
-        "hello",
-        "-f",
-        "config.json",
-    ])
-    .unwrap();
-
-    let Some(Command::CommandLine(boxed_cmd)) = args.command else {
-        panic!("Expected `warp agent run-cloud` command");
-    };
-    let CliCommand::Agent(AgentCommand::RunCloud(run_args)) = boxed_cmd.as_ref() else {
-        panic!("Expected `warp agent run-cloud` command");
-    };
-
-    assert_eq!(
-        run_args.config_file.file.as_ref().and_then(|p| p.to_str()),
-        Some("config.json")
-    );
-}
-
-#[test]
-fn agent_run_cloud_accepts_model() {
-    let args = Args::try_parse_from([
-        "warp",
-        "agent",
-        "run-cloud",
-        "--prompt",
-        "hello",
-        "--model",
-        "gpt-4o",
-    ])
-    .unwrap();
-
-    let Some(Command::CommandLine(boxed_cmd)) = args.command else {
-        panic!("Expected `warp agent run-cloud` command");
-    };
-    let CliCommand::Agent(AgentCommand::RunCloud(run_args)) = boxed_cmd.as_ref() else {
-        panic!("Expected `warp agent run-cloud` command");
-    };
-
-    assert_eq!(run_args.model.model.as_deref(), Some("gpt-4o"));
-}
-
-#[test]
-fn agent_run_cloud_accepts_agent_flag() {
-    let args = Args::try_parse_from([
-        "warp",
-        "agent",
-        "run-cloud",
-        "--prompt",
-        "hello",
-        "--agent",
-        "agent_123",
-    ])
-    .unwrap();
-
-    let Some(Command::CommandLine(boxed_cmd)) = args.command else {
-        panic!("Expected `warp agent run-cloud` command");
-    };
-    let CliCommand::Agent(AgentCommand::RunCloud(run_args)) = boxed_cmd.as_ref() else {
-        panic!("Expected `warp agent run-cloud` command");
-    };
-
-    assert_eq!(run_args.agent_uid.as_deref(), Some("agent_123"));
-}
-
-#[test]
-fn agent_run_cloud_accepts_mcp() {
-    let uuid = uuid::Uuid::parse_str("550e8400-e29b-41d4-a716-446655440000").unwrap();
-
-    let args = Args::try_parse_from([
-        "warp",
-        "agent",
-        "run-cloud",
-        "--prompt",
-        "hello",
-        "--mcp",
-        "550e8400-e29b-41d4-a716-446655440000",
-    ])
-    .unwrap();
-
-    let Some(Command::CommandLine(boxed_cmd)) = args.command else {
-        panic!("Expected `warp agent run-cloud` command");
-    };
-    let CliCommand::Agent(AgentCommand::RunCloud(run_args)) = boxed_cmd.as_ref() else {
-        panic!("Expected `warp agent run-cloud` command");
-    };
-
-    assert!(matches!(
-        run_args.mcp_specs.as_slice(),
-        [crate::mcp::MCPSpec::Uuid(parsed_uuid)] if *parsed_uuid == uuid
-    ));
-}
-
-#[test]
-fn agent_run_cloud_accepts_run_ambient_alias() {
-    // Ensure backwards compatibility: run-ambient should still work as an alias
-    let args = Args::try_parse_from(["warp", "agent", "run-ambient", "--prompt", "hello"]).unwrap();
-
-    let Some(Command::CommandLine(boxed_cmd)) = args.command else {
-        panic!("Expected `warp agent run-ambient` (alias) command");
-    };
-    let CliCommand::Agent(AgentCommand::RunCloud(_)) = boxed_cmd.as_ref() else {
-        panic!("Expected `warp agent run-ambient` to parse as RunCloud");
-    };
-}
-
-#[test]
 fn agent_update_rejects_conflicting_remove_flags() {
     let result = Args::try_parse_from([
         "warp",
@@ -1280,66 +1084,6 @@ fn agent_update_rejects_prompt_and_remove_prompt() {
     ]);
 
     assert!(result.is_err());
-}
-
-fn parse_agent_update(args: &[&str]) -> crate::agent::AgentUpdateArgs {
-    let full: Vec<&str> = std::iter::once("warp")
-        .chain(std::iter::once("agent"))
-        .chain(std::iter::once("update"))
-        .chain(args.iter().copied())
-        .collect();
-    let parsed = Args::try_parse_from(full).expect("agent update args should parse");
-    let Some(Command::CommandLine(boxed)) = parsed.command else {
-        panic!("Expected a CLI command");
-    };
-    match *boxed {
-        CliCommand::Agent(AgentCommand::Update(args)) => args,
-        _ => panic!("Expected `agent update` command"),
-    }
-}
-
-#[test]
-fn agent_update_accepts_prompt_replacement() {
-    let args = parse_agent_update(&["agent_123", "--prompt", "new prompt"]);
-    assert_eq!(args.prompt.as_deref(), Some("new prompt"));
-    assert!(!args.remove_prompt);
-}
-
-#[test]
-fn agent_update_accepts_remove_prompt() {
-    let args = parse_agent_update(&["agent_123", "--remove-prompt"]);
-    assert!(args.prompt.is_none());
-    assert!(args.remove_prompt);
-}
-
-#[test]
-fn agent_update_leaves_prompt_unset_when_neither_flag_passed() {
-    let args = parse_agent_update(&["agent_123", "--name", "renamed"]);
-    assert!(args.prompt.is_none());
-    assert!(!args.remove_prompt);
-}
-
-#[test]
-fn agent_create_accepts_prompt() {
-    let parsed = Args::try_parse_from([
-        "warp",
-        "agent",
-        "create",
-        "--name",
-        "agent",
-        "--prompt",
-        "base prompt",
-    ])
-    .unwrap();
-    let Some(Command::CommandLine(boxed)) = parsed.command else {
-        panic!("Expected a CLI command");
-    };
-    let CliCommand::Agent(AgentCommand::Create(args)) = boxed.as_ref() else {
-        panic!("Expected `agent create` command");
-    };
-
-    assert_eq!(args.name, "agent");
-    assert_eq!(args.prompt.as_deref(), Some("base prompt"));
 }
 
 #[test]
@@ -1615,29 +1359,6 @@ fn artifact_help_hides_upload_but_keeps_download_visible() {
 }
 
 #[test]
-fn raw_command_keeps_message_visible_before_runtime_help_customization() {
-    let mut command = <Args as clap::CommandFactory>::command();
-    command.build();
-
-    let run = command
-        .find_subcommand("run")
-        .expect("run subcommand should exist");
-    let message = run
-        .find_subcommand("message")
-        .expect("message subcommand should exist");
-
-    assert!(!message.is_hide_set());
-
-    let visible_subcommands: Vec<_> = run
-        .get_subcommands()
-        .filter(|subcommand| !subcommand.is_hide_set())
-        .map(|subcommand| subcommand.get_name())
-        .collect();
-
-    assert!(visible_subcommands.contains(&"message"));
-}
-
-#[test]
 fn artifact_upload_accepts_run_id_and_description() {
     let args = Args::try_parse_from([
         "warp",
@@ -1843,44 +1564,6 @@ fn agent_run_defaults_to_no_computer_use_override() {
     assert_eq!(run_args.computer_use.computer_use_override(), None);
 }
 #[test]
-fn agent_run_cloud_accepts_snapshot_flags() {
-    let args = Args::try_parse_from([
-        "warp",
-        "agent",
-        "run-cloud",
-        "--prompt",
-        "hello",
-        "--no-snapshot",
-        "--snapshot-upload-timeout",
-        "2m",
-        "--snapshot-script-timeout",
-        "1m",
-    ])
-    .unwrap();
-
-    let Some(Command::CommandLine(boxed_cmd)) = args.command else {
-        panic!("Expected `warp agent run-cloud` command");
-    };
-    let CliCommand::Agent(AgentCommand::RunCloud(run_args)) = boxed_cmd.as_ref() else {
-        panic!("Expected `warp agent run-cloud` command");
-    };
-
-    assert!(run_args.snapshot.no_snapshot);
-    assert_eq!(
-        run_args.snapshot.snapshot_upload_timeout,
-        Some(humantime::Duration::from(std::time::Duration::from_secs(
-            120
-        )))
-    );
-    assert_eq!(
-        run_args.snapshot.snapshot_script_timeout,
-        Some(humantime::Duration::from(std::time::Duration::from_secs(
-            60
-        )))
-    );
-}
-
-#[test]
 fn agent_run_accepts_task_id_with_conversation_for_worker_followups() {
     let args = Args::try_parse_from([
         "warp",
@@ -1905,54 +1588,6 @@ fn agent_run_accepts_task_id_with_conversation_for_worker_followups() {
 }
 
 #[test]
-fn agent_run_cloud_accepts_computer_use_flag() {
-    let args = Args::try_parse_from([
-        "warp",
-        "agent",
-        "run-cloud",
-        "--prompt",
-        "hello",
-        "--computer-use",
-    ])
-    .unwrap();
-
-    let Some(Command::CommandLine(boxed_cmd)) = args.command else {
-        panic!("Expected `warp agent run-cloud` command");
-    };
-    let CliCommand::Agent(AgentCommand::RunCloud(run_args)) = boxed_cmd.as_ref() else {
-        panic!("Expected `warp agent run-cloud` command");
-    };
-
-    assert!(run_args.computer_use.computer_use);
-    assert!(!run_args.computer_use.no_computer_use);
-    assert_eq!(run_args.computer_use.computer_use_override(), Some(true));
-}
-
-#[test]
-fn agent_run_cloud_accepts_no_computer_use_flag() {
-    let args = Args::try_parse_from([
-        "warp",
-        "agent",
-        "run-cloud",
-        "--prompt",
-        "hello",
-        "--no-computer-use",
-    ])
-    .unwrap();
-
-    let Some(Command::CommandLine(boxed_cmd)) = args.command else {
-        panic!("Expected `warp agent run-cloud` command");
-    };
-    let CliCommand::Agent(AgentCommand::RunCloud(run_args)) = boxed_cmd.as_ref() else {
-        panic!("Expected `warp agent run-cloud` command");
-    };
-
-    assert!(!run_args.computer_use.computer_use);
-    assert!(run_args.computer_use.no_computer_use);
-    assert_eq!(run_args.computer_use.computer_use_override(), Some(false));
-}
-
-#[test]
 fn agent_run_cloud_rejects_both_computer_use_flags() {
     let result = Args::try_parse_from([
         "warp",
@@ -1965,59 +1600,6 @@ fn agent_run_cloud_rejects_both_computer_use_flags() {
     ]);
 
     assert!(result.is_err());
-}
-
-#[test]
-fn agent_run_cloud_defaults_to_no_computer_use_override() {
-    let args = Args::try_parse_from(["warp", "agent", "run-cloud", "--prompt", "hello"]).unwrap();
-
-    let Some(Command::CommandLine(boxed_cmd)) = args.command else {
-        panic!("Expected `warp agent run-cloud` command");
-    };
-    let CliCommand::Agent(AgentCommand::RunCloud(run_args)) = boxed_cmd.as_ref() else {
-        panic!("Expected `warp agent run-cloud` command");
-    };
-
-    assert!(!run_args.computer_use.computer_use);
-    assert!(!run_args.computer_use.no_computer_use);
-    assert_eq!(run_args.computer_use.computer_use_override(), None);
-}
-
-#[test]
-fn agent_run_cloud_accepts_harness_flag() {
-    let args = Args::try_parse_from([
-        "warp",
-        "agent",
-        "run-cloud",
-        "--prompt",
-        "hello",
-        "--harness",
-        "claude",
-    ])
-    .unwrap();
-
-    let Some(Command::CommandLine(boxed_cmd)) = args.command else {
-        panic!("Expected `warp agent run-cloud` command");
-    };
-    let CliCommand::Agent(AgentCommand::RunCloud(run_args)) = boxed_cmd.as_ref() else {
-        panic!("Expected `warp agent run-cloud` command");
-    };
-
-    assert_eq!(run_args.harness, Harness::Claude);
-}
-
-#[test]
-fn agent_run_cloud_defaults_harness_to_oz() {
-    let args = Args::try_parse_from(["warp", "agent", "run-cloud", "--prompt", "hello"]).unwrap();
-
-    let Some(Command::CommandLine(boxed_cmd)) = args.command else {
-        panic!("Expected `warp agent run-cloud` command");
-    };
-    let CliCommand::Agent(AgentCommand::RunCloud(run_args)) = boxed_cmd.as_ref() else {
-        panic!("Expected `warp agent run-cloud` command");
-    };
-
-    assert_eq!(run_args.harness, Harness::Oz);
 }
 
 #[test]
@@ -2058,191 +1640,6 @@ fn harness_parse_local_child_harness_accepts_codex() {
 }
 
 #[test]
-fn agent_run_cloud_accepts_claude_auth_secret_with_harness() {
-    let args = Args::try_parse_from([
-        "warp",
-        "agent",
-        "run-cloud",
-        "--prompt",
-        "hello",
-        "--harness",
-        "claude",
-        "--claude-auth-secret",
-        "my-key",
-    ])
-    .unwrap();
-
-    let Some(Command::CommandLine(boxed_cmd)) = args.command else {
-        panic!("Expected `warp agent run-cloud` command");
-    };
-    let CliCommand::Agent(AgentCommand::RunCloud(run_args)) = boxed_cmd.as_ref() else {
-        panic!("Expected `warp agent run-cloud` command");
-    };
-
-    assert_eq!(run_args.harness, Harness::Claude);
-    assert_eq!(run_args.claude_auth_secret.as_deref(), Some("my-key"));
-}
-
-#[test]
-fn agent_run_cloud_claude_auth_secret_without_harness_parses() {
-    // Clap parsing succeeds; runtime validation (in mod.rs) rejects this combination.
-    let args = Args::try_parse_from([
-        "warp",
-        "agent",
-        "run-cloud",
-        "--prompt",
-        "hello",
-        "--claude-auth-secret",
-        "my-key",
-    ])
-    .unwrap();
-
-    let Some(Command::CommandLine(boxed_cmd)) = args.command else {
-        panic!("Expected `warp agent run-cloud` command");
-    };
-    let CliCommand::Agent(AgentCommand::RunCloud(run_args)) = boxed_cmd.as_ref() else {
-        panic!("Expected `warp agent run-cloud` command");
-    };
-
-    assert_eq!(run_args.harness, Harness::Oz);
-    assert_eq!(run_args.claude_auth_secret.as_deref(), Some("my-key"));
-}
-
-#[test]
-fn run_message_send_parses() {
-    let args = Args::try_parse_from([
-        "warp",
-        "run",
-        "message",
-        "send",
-        "--to",
-        "run-1",
-        "--to",
-        "run-2",
-        "--subject",
-        "Build update",
-        "--body",
-        "Done",
-        "--sender-run-id",
-        "sender-1",
-    ])
-    .unwrap();
-
-    let Some(Command::CommandLine(boxed_cmd)) = args.command else {
-        panic!("Expected `warp run message send` command");
-    };
-    let CliCommand::Run(TaskCommand::Message(MessageCommand::Send(send_args))) = boxed_cmd.as_ref()
-    else {
-        panic!("Expected `warp run message send` command");
-    };
-
-    assert_eq!(send_args.to, vec!["run-1".to_string(), "run-2".to_string()]);
-    assert_eq!(send_args.subject, "Build update");
-    assert_eq!(send_args.body, "Done");
-    assert_eq!(send_args.sender_run_id, "sender-1");
-}
-
-#[test]
-fn run_message_list_parses_filters() {
-    let args = Args::try_parse_from([
-        "warp",
-        "run",
-        "message",
-        "list",
-        "run-123",
-        "--unread",
-        "--since",
-        "2026-04-09T20:00:00Z",
-        "--limit",
-        "25",
-    ])
-    .unwrap();
-
-    let Some(Command::CommandLine(boxed_cmd)) = args.command else {
-        panic!("Expected `warp run message list` command");
-    };
-    let CliCommand::Run(TaskCommand::Message(MessageCommand::List(list_args))) = boxed_cmd.as_ref()
-    else {
-        panic!("Expected `warp run message list` command");
-    };
-
-    assert_eq!(list_args.run_id, "run-123");
-    assert!(list_args.unread);
-    assert_eq!(list_args.since.as_deref(), Some("2026-04-09T20:00:00Z"));
-    assert_eq!(list_args.limit, 25);
-}
-
-#[test]
-fn run_message_list_rejects_non_positive_limit() {
-    assert!(
-        Args::try_parse_from(["warp", "run", "message", "list", "run-123", "--limit", "0",])
-            .is_err()
-    );
-}
-
-#[test]
-fn run_message_watch_parses() {
-    let args = Args::try_parse_from([
-        "warp",
-        "run",
-        "message",
-        "watch",
-        "--output-format",
-        "ndjson",
-        "run-123",
-        "--since-sequence",
-        "7",
-    ])
-    .unwrap();
-
-    assert_eq!(args.global_options.output_format, OutputFormat::Ndjson);
-
-    let Some(Command::CommandLine(boxed_cmd)) = args.command else {
-        panic!("Expected `warp run message watch` command");
-    };
-    let CliCommand::Run(TaskCommand::Message(MessageCommand::Watch(watch_args))) =
-        boxed_cmd.as_ref()
-    else {
-        panic!("Expected `warp run message watch` command");
-    };
-
-    assert_eq!(watch_args.run_id, "run-123");
-    assert_eq!(watch_args.since_sequence, 7);
-}
-
-#[test]
-fn run_message_read_parses() {
-    let args = Args::try_parse_from(["warp", "run", "message", "read", "message-123"]).unwrap();
-
-    let Some(Command::CommandLine(boxed_cmd)) = args.command else {
-        panic!("Expected `warp run message read` command");
-    };
-    let CliCommand::Run(TaskCommand::Message(MessageCommand::Read(read_args))) = boxed_cmd.as_ref()
-    else {
-        panic!("Expected `warp run message read` command");
-    };
-
-    assert_eq!(read_args.message_id, "message-123");
-}
-
-#[test]
-fn run_message_mark_delivered_parses() {
-    let args =
-        Args::try_parse_from(["warp", "run", "message", "mark-delivered", "message-456"]).unwrap();
-
-    let Some(Command::CommandLine(boxed_cmd)) = args.command else {
-        panic!("Expected `warp run message mark-delivered` command");
-    };
-    let CliCommand::Run(TaskCommand::Message(MessageCommand::MarkDelivered(delivered_args))) =
-        boxed_cmd.as_ref()
-    else {
-        panic!("Expected `warp run message mark-delivered` command");
-    };
-
-    assert_eq!(delivered_args.message_id, "message-456");
-}
-
-#[test]
 #[serial_test::serial]
 fn hidden_server_overrides_parse_from_env() {
     let previous_server_root = set_env_var(SERVER_ROOT_URL_OVERRIDE_ENV, "http://localhost:8080");
@@ -2267,23 +1664,6 @@ fn hidden_server_overrides_parse_from_env() {
         args.session_sharing_server_url(),
         Some("ws://127.0.0.1:8081")
     );
-}
-
-#[test]
-fn run_message_delivered_alias_parses() {
-    let args =
-        Args::try_parse_from(["warp", "run", "message", "delivered", "message-456"]).unwrap();
-
-    let Some(Command::CommandLine(boxed_cmd)) = args.command else {
-        panic!("Expected `warp run message delivered` command");
-    };
-    let CliCommand::Run(TaskCommand::Message(MessageCommand::MarkDelivered(delivered_args))) =
-        boxed_cmd.as_ref()
-    else {
-        panic!("Expected `warp run message delivered` command");
-    };
-
-    assert_eq!(delivered_args.message_id, "message-456");
 }
 
 #[test]

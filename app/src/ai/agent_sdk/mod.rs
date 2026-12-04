@@ -25,8 +25,7 @@ use warp_cli::harness_support::{HarnessSupportCommand, ReportArtifactCommand, Ta
 use warp_cli::mcp::MCPCommand;
 use warp_cli::model::ModelCommand;
 use warp_cli::skill::SkillSpec;
-use warp_cli::task::{MessageCommand, TaskCommand};
-use warp_cli::{CliCommand, GlobalOptions, OZ_HARNESS_ENV};
+use warp_cli::{CliCommand, GlobalOptions};
 use warp_core::features::FeatureFlag;
 use warp_errors::report_error;
 use warp_graphql::queries::execution_config::ExecutionConfiguration;
@@ -76,8 +75,6 @@ use crate::terminal::view::ConversationRestorationInNewPaneType;
 
 mod admin;
 mod agent_config;
-mod agent_management;
-mod ambient;
 mod artifact;
 pub(crate) mod artifact_upload;
 mod common;
@@ -140,7 +137,6 @@ fn dispatch_command(
         CliCommand::Agent(agent_cmd) => run_agent(ctx, global_options, agent_cmd),
         CliCommand::EnvironmentCheckout(args) => run_environment_checkout(&args),
         CliCommand::MCP(mcp_cmd) => mcp::run(ctx, global_options, mcp_cmd),
-        CliCommand::Run(task_cmd) => run_task(ctx, global_options, task_cmd),
         CliCommand::Model(model_cmd) => model::run(ctx, global_options, model_cmd),
         CliCommand::Login => admin::login(ctx),
         CliCommand::Logout => admin::logout(ctx),
@@ -250,39 +246,7 @@ fn run_agent(
 
             Ok(())
         }
-        AgentCommand::RunCloud(args) => {
-            if args.conversation.is_some() && !FeatureFlag::CloudConversations.is_enabled() {
-                return Err(anyhow::anyhow!(
-                    "unexpected argument '--conversation' found"
-                ));
-            }
-            if args.harness != Harness::Oz && !FeatureFlag::AgentHarness.is_enabled() {
-                return Err(anyhow::anyhow!("unexpected argument '--harness' found"));
-            }
-            if let Err(msg) = args.validate_auth_secrets() {
-                return Err(anyhow::anyhow!(msg));
-            }
-            if args.runner.is_some() && !FeatureFlag::CloudRunners.is_enabled() {
-                return Err(anyhow::anyhow!("unexpected argument '--runner' found"));
-            }
-            ambient::run_ambient_agent(ctx, args)
-        }
         AgentCommand::Profile(sub) => profiles::run(ctx, global_options, sub),
-        AgentCommand::List(args) => {
-            agent_management::list_agents(ctx, global_options.output_format, args)
-        }
-        AgentCommand::Get(args) => {
-            agent_management::get_agent(ctx, global_options.output_format, args)
-        }
-        AgentCommand::Create(args) => {
-            agent_management::create_agent(ctx, global_options.output_format, args)
-        }
-        AgentCommand::Update(args) => {
-            agent_management::update_agent(ctx, global_options.output_format, args)
-        }
-        AgentCommand::Delete(args) => {
-            agent_management::delete_agent(ctx, global_options.output_format, args)
-        }
         AgentCommand::Skills(args) => agent_config::list_skills(ctx, args),
     }
 }
@@ -655,42 +619,6 @@ fn resolve_prompt(prompt: &Prompt, ctx: &AppContext) -> Result<String, AgentDriv
             };
             Ok(query.to_owned())
         }
-    }
-}
-
-/// Run the task with the provided command.
-fn run_task(
-    ctx: &mut AppContext,
-    global_options: GlobalOptions,
-    command: TaskCommand,
-) -> anyhow::Result<()> {
-    match command {
-        TaskCommand::List(args) => ambient::list_ambient_agent_tasks(ctx, global_options, args),
-        TaskCommand::Get(args) => {
-            if args.conversation {
-                if !FeatureFlag::ConversationApi.is_enabled() {
-                    return Err(anyhow::anyhow!(
-                        "The --conversation flag is not available in this build"
-                    ));
-                }
-                ambient::get_run_conversation(ctx, args.task_id)
-            } else {
-                ambient::get_ambient_agent_task_status(ctx, global_options, args)
-            }
-        }
-        TaskCommand::Conversation(conv_cmd) => {
-            if !FeatureFlag::ConversationApi.is_enabled() {
-                return Err(anyhow::anyhow!(
-                    "The 'conversation' subcommand is not available in this build"
-                ));
-            }
-            match conv_cmd {
-                warp_cli::task::ConversationCommand::Get(args) => {
-                    ambient::get_conversation(ctx, args.conversation_id)
-                }
-            }
-        }
-        TaskCommand::Message(message_cmd) => ambient::run_message(ctx, global_options, message_cmd),
     }
 }
 
@@ -1899,25 +1827,13 @@ fn command_requires_auth(command: &CliCommand) -> bool {
     match command {
         CliCommand::Agent(agent_cmd) => match agent_cmd {
             AgentCommand::Run { .. } => true,
-            AgentCommand::RunCloud { .. } => true,
             AgentCommand::Profile(sub) => match sub {
                 AgentProfileCommand::List => true,
             },
-            AgentCommand::List(_) => true,
-            AgentCommand::Get(_) => true,
-            AgentCommand::Create(_) => true,
-            AgentCommand::Update(_) => true,
-            AgentCommand::Delete(_) => true,
             AgentCommand::Skills(_) => true,
         },
         CliCommand::MCP(mcp_cmd) => match mcp_cmd {
             MCPCommand::List => true,
-        },
-        CliCommand::Run(task_cmd) => match task_cmd {
-            TaskCommand::List { .. } => true,
-            TaskCommand::Get { .. } => true,
-            TaskCommand::Conversation { .. } => true,
-            TaskCommand::Message { .. } => true,
         },
         CliCommand::Model(model_cmd) => match model_cmd {
             ModelCommand::List(_) => true,
@@ -2055,14 +1971,6 @@ fn authenticate_and_dispatch(
     });
 }
 
-/// Check if we're running within Warp (for example, if this is an invocation of the Warp CLI
-/// within a Warp terminal session).
-pub fn is_running_in_warp() -> bool {
-    std::env::var("TERM_PROGRAM")
-        .map(|v| v == "WarpTerminal")
-        .unwrap_or(false)
-}
-
 /// Report a fatal error and terminate the app.
 fn report_fatal_error(err: anyhow::Error, ctx: &mut AppContext) {
     let mut message = err.to_string();
@@ -2087,20 +1995,6 @@ fn report_fatal_error(err: anyhow::Error, ctx: &mut AppContext) {
     ctx.terminate_app(TerminationMode::ForceTerminate, Some(Err(error)));
 }
 
-fn resolve_orchestration_harness_label() -> &'static str {
-    let Ok(raw) = std::env::var(OZ_HARNESS_ENV) else {
-        return "unknown";
-    };
-    match Harness::parse_orchestration_harness(&raw) {
-        Some(Harness::Oz) => "oz",
-        Some(Harness::Claude) => "claude",
-        Some(Harness::OpenCode) => "opencode",
-        Some(Harness::Gemini) => "gemini",
-        Some(Harness::Codex) => "codex",
-        Some(Harness::Unknown) | None => "unknown",
-    }
-}
-
 /// Map each CLI command into a telemetry event to emit when it's executed.
 fn command_to_telemetry_event(command: &CliCommand) -> CliTelemetryEvent {
     match command {
@@ -2111,50 +2005,17 @@ fn command_to_telemetry_event(command: &CliCommand) -> CliTelemetryEvent {
             task_id: args.task_id.clone(),
             harness: args.harness.to_string(),
         },
-        CliCommand::Agent(AgentCommand::RunCloud(_)) => CliTelemetryEvent::AgentRunAmbient,
         CliCommand::Agent(AgentCommand::Profile(sub)) => match sub {
             AgentProfileCommand::List => CliTelemetryEvent::AgentProfileList,
         },
-        CliCommand::Agent(AgentCommand::List(_)) => CliTelemetryEvent::AgentList,
-        CliCommand::Agent(AgentCommand::Get(_)) => CliTelemetryEvent::AgentGet,
-        CliCommand::Agent(AgentCommand::Create(_)) => CliTelemetryEvent::AgentCreate,
-        CliCommand::Agent(AgentCommand::Update(_)) => CliTelemetryEvent::AgentUpdate,
-        CliCommand::Agent(AgentCommand::Delete(_)) => CliTelemetryEvent::AgentDelete,
         CliCommand::Agent(AgentCommand::Skills(_)) => CliTelemetryEvent::AgentSkills,
         CliCommand::MCP(MCPCommand::List) => CliTelemetryEvent::MCPList,
         CliCommand::EnvironmentCheckout(_) => CliTelemetryEvent::EnvironmentCheckout,
-        CliCommand::Run(TaskCommand::List(_)) => CliTelemetryEvent::TaskList,
-        CliCommand::Run(TaskCommand::Get(args)) => {
-            if args.conversation {
-                CliTelemetryEvent::RunConversationGet
-            } else {
-                CliTelemetryEvent::TaskGet
-            }
-        }
-        CliCommand::Run(TaskCommand::Conversation(_)) => CliTelemetryEvent::ConversationGet,
-        CliCommand::Run(TaskCommand::Message(message_cmd)) => match message_cmd {
-            MessageCommand::Watch(_) => CliTelemetryEvent::RunMessageWatch {
-                harness: resolve_orchestration_harness_label(),
-            },
-            MessageCommand::Send(_) => CliTelemetryEvent::RunMessageSend {
-                harness: resolve_orchestration_harness_label(),
-            },
-            MessageCommand::List(_) => CliTelemetryEvent::RunMessageList {
-                harness: resolve_orchestration_harness_label(),
-            },
-            MessageCommand::Read(_) => CliTelemetryEvent::RunMessageRead {
-                harness: resolve_orchestration_harness_label(),
-            },
-            MessageCommand::MarkDelivered(_) => CliTelemetryEvent::RunMessageMarkDelivered {
-                harness: resolve_orchestration_harness_label(),
-            },
-        },
         CliCommand::Model(ModelCommand::List(_)) => CliTelemetryEvent::ModelList,
         CliCommand::Login => CliTelemetryEvent::Login,
         CliCommand::Logout => CliTelemetryEvent::Logout,
         CliCommand::Whoami => CliTelemetryEvent::Whoami,
         CliCommand::HarnessSupport(args) => match &args.command {
-            HarnessSupportCommand::Ping => CliTelemetryEvent::HarnessSupportPing,
             HarnessSupportCommand::ReportArtifact(report_args) => match &report_args.command {
                 ReportArtifactCommand::PullRequest(_) => {
                     CliTelemetryEvent::HarnessSupportReportArtifact {
