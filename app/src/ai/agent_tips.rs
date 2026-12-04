@@ -206,13 +206,6 @@ static DEFAULT_TIPS: LazyLock<Vec<AgentTip>> = LazyLock::new(|| {
             kind: AgentTipKind::Mcp,
         },
         AgentTip {
-            description_key: "ai-ui-agent-tip-create-environment",
-            link: Some("https://docs.warp.dev/reference/cli/integration-setup".to_string()),
-            binding_name: None,
-            action: None,
-            kind: AgentTipKind::General,
-        },
-        AgentTip {
             description_key: "ai-ui-agent-tip-add-rule",
             link: Some("https://docs.warp.dev/agents/capabilities/rules".to_string()),
             binding_name: None,

@@ -109,7 +109,6 @@ ai-ui-agent-tip-interactive-tools = 可以提示智能体控制 node、python、
 ai-ui-agent-tip-code-review-panel = 使用 <keybinding> 打开代码审查面板，审查智能体的更改。
 ai-ui-agent-tip-add-mcp = 使用 `/add-mcp` 将 MCP 服务器添加到工作区。
 ai-ui-agent-tip-open-mcp-servers = 使用 `/open-mcp-servers` 查看 MCP 服务器，并与团队共享。
-ai-ui-agent-tip-create-environment = 使用 `/create-environment` 将仓库变成智能体可运行的远程 Docker 环境。
 ai-ui-agent-tip-add-prompt = 使用 `/add-prompt` 创建可复用提示词，用于重复工作流。
 ai-ui-agent-tip-add-rule = 使用 `/add-rule` 创建全局智能体规则。
 ai-ui-agent-tip-fork-command = 使用 `/fork` 创建当前对话的新副本，也可以附带新的提示词。

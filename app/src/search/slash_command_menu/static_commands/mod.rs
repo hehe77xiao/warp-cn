@@ -67,7 +67,6 @@ pub enum SlashCommandKind {
     Theme,
     Exit,
     Logout,
-    CreateEnvironment,
     CreateDockerSandbox,
     CreateNewProject,
     EditSkill,

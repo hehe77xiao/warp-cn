@@ -92,7 +92,6 @@ command-slash-agent-desc = 开始新会话
 command-slash-cloud-agent-desc = 开始新的云智能体会话
 command-slash-add-mcp-desc = 通过 MCP 设置页添加新的 MCP 服务器
 command-slash-pr-comments-desc = 拉取 GitHub PR 评审评论
-command-slash-create-environment-desc = 通过向导创建 Oz 环境（Docker 镜像 + 代码仓库）
 command-slash-docker-sandbox-desc = 创建新的 Docker 沙箱终端会话
 command-slash-create-new-project-desc = 让 Oz 引导你创建新的编码项目
 command-slash-open-skill-desc = 在 Warp 内置编辑器中打开技能的 Markdown 文件

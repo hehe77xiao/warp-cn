@@ -109,7 +109,6 @@ ai-ui-agent-tip-interactive-tools = Prompt the agent to control interactive tool
 ai-ui-agent-tip-code-review-panel = <keybinding> to open the code review panel and review the agent's changes.
 ai-ui-agent-tip-add-mcp = `/add-mcp` to add an MCP server to your workspace.
 ai-ui-agent-tip-open-mcp-servers = `/open-mcp-servers` to view and share MCP servers with your team.
-ai-ui-agent-tip-create-environment = `/create-environment` to turn a repo into a remote Docker environment an agent can run in.
 ai-ui-agent-tip-add-prompt = `/add-prompt` to create a reusable prompt for repeatable workflows.
 ai-ui-agent-tip-add-rule = `/add-rule` to create a global agent rule.
 ai-ui-agent-tip-fork-command = `/fork` to create a fresh copy of the current conversation, optionally with a new prompt.

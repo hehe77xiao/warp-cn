@@ -93,7 +93,6 @@ command-slash-agent-desc = Start a new conversation
 command-slash-cloud-agent-desc = Start a new cloud agent conversation
 command-slash-add-mcp-desc = Add a new MCP server via the MCP settings page
 command-slash-pr-comments-desc = Pull GitHub PR review comments
-command-slash-create-environment-desc = Create an Oz environment (Docker image + repos) via guided setup
 command-slash-docker-sandbox-desc = Create a new docker sandbox terminal session
 command-slash-create-new-project-desc = Have Oz walk you through creating a new coding project
 command-slash-open-skill-desc = Open a skill's markdown file in Warp's built-in editor

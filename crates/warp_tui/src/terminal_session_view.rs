@@ -4780,7 +4780,6 @@ impl TuiTerminalSessionView {
             }
             SlashCommandKind::CloudAgent
             | SlashCommandKind::AddMcp
-            | SlashCommandKind::CreateEnvironment
             | SlashCommandKind::CreateDockerSandbox
             | SlashCommandKind::EditSkill
             | SlashCommandKind::AddPrompt
