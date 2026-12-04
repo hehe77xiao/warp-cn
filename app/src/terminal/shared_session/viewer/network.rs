@@ -685,9 +685,7 @@ impl Network {
             DownstreamMessage::ParticipantPresenceUpdated(update) => {
                 ctx.emit(NetworkEvent::ParticipantPresenceUpdated(update));
             }
-            DownstreamMessage::RoleRequestInFlight(role_request_id) => {
-                ctx.emit(NetworkEvent::RoleRequestInFlight(role_request_id));
-            }
+            DownstreamMessage::RoleRequestInFlight(_) => {}
             DownstreamMessage::RoleRequestResponse(role_request_response) => {
                 ctx.emit(NetworkEvent::RoleRequestResponse(role_request_response));
             }
@@ -1194,7 +1192,6 @@ pub enum NetworkEvent {
         block_id: BlockId,
         operations: Vec<CrdtOperation>,
     },
-    RoleRequestInFlight(RoleRequestId),
     RoleRequestResponse(RoleRequestResponse),
     CommandExecutionRequestFailed {
         reason: CommandExecutionFailureReason,

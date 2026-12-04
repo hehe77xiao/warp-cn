@@ -43,7 +43,6 @@ use crate::terminal::block_list_viewport::ScrollPositionUpdate;
 use crate::terminal::model::blocks::BlockListPoint;
 use crate::terminal::model::index::Point;
 use crate::terminal::model::terminal_model::WithinBlock;
-use crate::terminal::session_settings::SessionSettings;
 #[cfg(target_family = "wasm")]
 use crate::terminal::shared_session::join_link;
 use crate::terminal::shared_session::participant_avatar_view::{
@@ -51,9 +50,6 @@ use crate::terminal::shared_session::participant_avatar_view::{
 };
 use crate::terminal::shared_session::presence_manager::{
     Event as PresenceManagerEvent, PresenceManager,
-};
-use crate::terminal::shared_session::role_change_modal::{
-    RoleChangeCloseSource, RoleChangeOpenSource,
 };
 use crate::terminal::shared_session::settings::SharedSessionSettings;
 use crate::terminal::shared_session::{
@@ -312,30 +308,11 @@ impl TerminalView {
                     return;
                 }
 
-                let should_confirm_shared_session_edit_access =
-                    *SessionSettings::as_ref(ctx).should_confirm_shared_session_edit_access;
-
-                // If we're changing the role to reader or there's no confirmation, then
-                // just update the role.
-                if matches!(role, Role::Reader) || !should_confirm_shared_session_edit_access {
-                    shared_session.update_participant_role(participant_id, *role, ctx);
-                    ctx.emit(Event::UpdateRole {
-                        participant_id: participant_id.clone(),
-                        role: *role,
-                    });
-                } else {
-                    // Otherwise we're changing to an executor and there should be a confirmation.
-                    let show_accent_border = self
-                        .focus_handle()
-                        .map(|fh| fh.is_in_split_pane(ctx))
-                        .unwrap_or(false);
-                    self.set_show_pane_accent_border(show_accent_border, ctx);
-                    ctx.emit(Event::OpenSharedSessionRoleChangeModal {
-                        source: RoleChangeOpenSource::SharerGrant {
-                            participant_id: participant_id.clone(),
-                        },
-                    })
-                }
+                shared_session.update_participant_role(participant_id, *role, ctx);
+                ctx.emit(Event::UpdateRole {
+                    participant_id: participant_id.clone(),
+                    role: *role,
+                });
             }
             ParticipantAvatarEvent::MenuOpened { participant_id } => {
                 // Ensure only one context menu is open at a time
@@ -442,20 +419,6 @@ impl TerminalView {
                 );
             });
         }
-
-        let show_accent_border = self
-            .focus_handle()
-            .map(|fh| fh.is_in_split_pane(ctx))
-            .unwrap_or(false);
-        self.set_show_pane_accent_border(show_accent_border, ctx);
-
-        ctx.emit(Event::OpenSharedSessionRoleChangeModal {
-            source: RoleChangeOpenSource::SharerResponse {
-                participant_id: participant_id.clone(),
-                role_request_id: role_request_id.clone(),
-                role,
-            },
-        });
     }
 
     pub fn on_role_request_cancelled(
@@ -1282,37 +1245,6 @@ impl TerminalView {
         ctx.emit(Event::MakeAllParticipantsReaders { reason });
     }
 
-    pub fn close_shared_session_role_change_modal(
-        &mut self,
-        source: RoleChangeCloseSource,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        ctx.emit(Event::CloseSharedSessionRoleChangeModal(source));
-
-        if let Some(viewer) = self.shared_session_viewer_mut() {
-            viewer.pending_role_request = false;
-        }
-    }
-
-    fn open_shared_session_viewer_request_modal(
-        &mut self,
-        role: Role,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        let show_accent_border = self
-            .focus_handle()
-            .map(|fh| fh.is_in_split_pane(ctx))
-            .unwrap_or(false);
-        self.set_show_pane_accent_border(show_accent_border, ctx);
-
-        ctx.emit(Event::OpenSharedSessionRoleChangeModal {
-            source: RoleChangeOpenSource::ViewerRequest { role },
-        });
-        if let Some(viewer) = self.shared_session_viewer_mut() {
-            viewer.pending_role_request = true;
-        }
-    }
-
     pub fn request_shared_session_role(&mut self, role: Role, ctx: &mut ViewContext<Self>) {
         if let Some(old_role) = self
             .shared_session_presence_manager()
@@ -1326,11 +1258,6 @@ impl TerminalView {
         };
 
         ctx.emit(Event::RequestSharedSessionRole(role));
-
-        // If we are requesting a role downgrade, don't open modal
-        if matches!(role, Role::Executor) {
-            self.open_shared_session_viewer_request_modal(role, ctx);
-        }
     }
 
     pub fn open_shared_session_on_desktop(
@@ -1353,17 +1280,6 @@ impl TerminalView {
         }
 
         send_telemetry_from_ctx!(TelemetryEvent::WebSessionOpenedOnDesktop { source }, ctx);
-    }
-
-    // Called when viewer receives acknowledgment from server
-    // on role request status (in flight, or failed)
-    pub fn on_shared_session_viewer_role_request_in_flight(
-        &mut self,
-        role_request_id: RoleRequestId,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        // TODO: handle both success and failure (if role not in flight, display error instead)
-        ctx.emit(Event::RoleRequestInFlight { role_request_id });
     }
 
     pub fn cancel_shared_session_role_request(
@@ -1442,8 +1358,6 @@ impl TerminalView {
             shared_session.update_participant_role(&self_id, new_role, ctx);
             self.on_self_role_updated(new_role, ctx);
         }
-
-        self.close_shared_session_role_change_modal(RoleChangeCloseSource::ViewerRequest, ctx);
     }
 
     fn insert_shared_session_started_banner(
@@ -1568,10 +1482,6 @@ impl TerminalView {
             };
             if is_self {
                 self.on_self_role_updated(new_role, ctx);
-                self.close_shared_session_role_change_modal(
-                    RoleChangeCloseSource::SharerGrant,
-                    ctx,
-                );
             }
         }
     }

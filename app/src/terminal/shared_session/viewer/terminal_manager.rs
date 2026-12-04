@@ -1258,18 +1258,6 @@ impl TerminalManager {
                     view.apply_viewer_shared_session_input_update(block_id, operations.clone(), ctx);
                 })
             }
-            NetworkEvent::RoleRequestInFlight(role_request_id) => {
-                let Some(view) = weak_view_handle.upgrade(ctx) else {
-                    return;
-                };
-
-                view.update(ctx, |view, ctx| {
-                    view.on_shared_session_viewer_role_request_in_flight(
-                        role_request_id.clone(),
-                        ctx,
-                    );
-                });
-            }
             NetworkEvent::RoleRequestResponse(role_request_response) => {
                 let Some(view) = weak_view_handle.upgrade(ctx) else {
                     return;
