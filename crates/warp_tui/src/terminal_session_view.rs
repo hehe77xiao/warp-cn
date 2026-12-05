@@ -4746,8 +4746,7 @@ impl TuiTerminalSessionView {
             SlashCommandKind::Theme => {
                 self.toggle_theme(command.name, argument.map(String::as_str), ctx);
             }
-            SlashCommandKind::CloudAgent
-            | SlashCommandKind::AddMcp
+            SlashCommandKind::AddMcp
             | SlashCommandKind::CreateDockerSandbox
             | SlashCommandKind::EditSkill
             | SlashCommandKind::AddPrompt
@@ -4766,8 +4765,6 @@ impl TuiTerminalSessionView {
             | SlashCommandKind::Feedback
             | SlashCommandKind::OpenRepo
             | SlashCommandKind::OpenRules
-            | SlashCommandKind::Host
-            | SlashCommandKind::Harness
             | SlashCommandKind::Profile
             | SlashCommandKind::CompactAnd
             | SlashCommandKind::Queue

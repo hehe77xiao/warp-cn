@@ -109,7 +109,6 @@ menu-workspace-search-tabs = Search tabs...
 menu-workspace-rearrange-toolbar-items = Re-arrange toolbar items
 menu-workspace-agent = Agent
 menu-workspace-terminal = Terminal
-menu-workspace-cloud-oz = Cloud Oz
 menu-workspace-local-docker-sandbox = Local Docker Sandbox
 menu-workspace-new-worktree-config = New worktree config
 menu-workspace-new-tab-config = New tab config

@@ -918,7 +918,10 @@ impl AgentViewController {
         );
     }
 
-    /// Exits the active agent view without any confirmation.
+    /// Exits the active agent view without any confirmation, bypassing the in-progress prompt that
+    /// [`Self::exit_agent_view`] may raise. Test-only: the cloud-mode start path was its sole
+    /// production caller.
+    #[cfg(test)]
     pub(crate) fn exit_agent_view_without_confirmation(&mut self, ctx: &mut ModelContext<Self>) {
         self.exit_agent_view_internal(
             ExitAgentViewOptions {

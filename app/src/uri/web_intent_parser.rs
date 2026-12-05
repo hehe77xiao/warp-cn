@@ -14,7 +14,6 @@ pub enum WebIntent {
     DriveObject(Url),
     SettingsView(Url),
     Home(Url),
-    CloudAgentHome(Url),
     Action(Url),
 }
 
@@ -41,11 +40,6 @@ impl WebIntent {
                 ))?));
             } else {
                 match segments[0] {
-                    "app" => {
-                        return Ok(WebIntent::CloudAgentHome(Url::parse(&format!(
-                            "{url_scheme}://action/new_cloud_agent_conversation?source=web_home"
-                        ))?));
-                    }
                     // For conversations, we expect the URL to be in the format: {scheme}/conversation/{conversation_id}
                     "conversation" => {
                         if segments.len() != 2 {
@@ -101,7 +95,7 @@ impl WebIntent {
                         let action_type = segments[1];
                         // Allowlist of valid actions,
                         // since we shouldn't expose all Warp actions as web URLs.
-                        const ALLOWED_ACTIONS: &[&str] = &["open-repo", "focus_cloud_mode"];
+                        const ALLOWED_ACTIONS: &[&str] = &["open-repo"];
                         if !ALLOWED_ACTIONS.contains(&action_type) {
                             return Err(anyhow!("Unknown action type in url: {}", action_type));
                         }
@@ -125,7 +119,6 @@ impl WebIntent {
             WebIntent::DriveObject(url) => url,
             WebIntent::SettingsView(url) => url,
             WebIntent::Home(url) => url,
-            WebIntent::CloudAgentHome(url) => url,
             WebIntent::Action(url) => url,
         }
     }
@@ -152,7 +145,6 @@ pub fn open_url_on_desktop(url: &Url) {
     match WebIntent::try_from_url(url) {
         Ok(WebIntent::ConversationView(intent))
         | Ok(WebIntent::DriveObject(intent))
-        | Ok(WebIntent::CloudAgentHome(intent))
         | Ok(WebIntent::Action(intent)) => {
             crate::platform::wasm::emit_event(crate::platform::wasm::WarpEvent::OpenOnNative {
                 url: intent.into(),
@@ -171,7 +163,6 @@ fn set_context_flags_from_url(url: Url) {
         Ok(WebIntent::DriveObject(_)) => ContextFlag::set_warp_drive_link_only(),
         Ok(WebIntent::SettingsView(_)) => ContextFlag::set_settings_link_only(),
         Ok(WebIntent::Home(_)) => ContextFlag::set_warp_home_link_only(),
-        Ok(WebIntent::CloudAgentHome(_)) => {}
         Ok(WebIntent::Action(_)) => {} // No special context flag for actions
         _ => {}
     }

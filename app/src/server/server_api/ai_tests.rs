@@ -5,17 +5,15 @@ use serde_json::{Value, json};
 use warp_graphql::ai::PlatformErrorCode;
 use warp_graphql::platform_error::{PlatformErrorInfo, PlatformErrorMessageFormat};
 use warp_graphql::queries::execution_config::CodeForge;
-use warp_server_client::base_client::{CLOUD_AGENT_ID_HEADER, TEAM_UID_HEADER};
+use warp_server_client::base_client::CLOUD_AGENT_ID_HEADER;
 
 use super::super::ServerApi;
 use super::{
-    AIClient, AgentSource, AmbientAgentTaskState, Artifact, ArtifactType,
-    CONNECTED_SELF_HOSTED_WORKERS_PATH, ConnectedSelfHostedWorker, ExecutionLocation,
-    ForkConversationResponse, ListConnectedSelfHostedWorkersResponse, ListRunsResponse,
-    RunFollowupRequest, RunSortBy, RunSortOrder, SpawnAgentRequest, TaskGitCredentialsError,
-    TaskListFilter, TaskStatusUpdate, UserQueryMode, agent_task_status_message_input,
-    build_fork_conversation_url, build_list_agent_runs_url, build_run_followup_url,
-    is_unknown_git_credential_schema_error,
+    AIClient, AgentSource, AmbientAgentTaskState, Artifact, ArtifactType, ExecutionLocation,
+    ForkConversationResponse, ListRunsResponse, RunFollowupRequest, RunSortBy, RunSortOrder,
+    SpawnAgentRequest, TaskGitCredentialsError, TaskListFilter, TaskStatusUpdate, UserQueryMode,
+    agent_task_status_message_input, build_fork_conversation_url, build_list_agent_runs_url,
+    build_run_followup_url, is_unknown_git_credential_schema_error,
 };
 
 fn execution_bootstrap_response() -> Value {
@@ -393,24 +391,6 @@ fn task_status_message_input_preserves_full_platform_error() {
 }
 
 #[test]
-fn list_agents_omits_team_header_for_personal_scope() {
-    let _request = {
-        let mut server = warp_core::channel::ChannelState::mock_server();
-        server
-            .mock("GET", "/api/v1/agent/identities")
-            .match_header(TEAM_UID_HEADER, Matcher::Missing)
-            .with_status(200)
-            .with_body(r#"{"agents":[]}"#)
-            .create()
-    };
-    let server_api = ServerApi::new_for_test();
-
-    let agents = block_on(server_api.list_agents()).unwrap();
-
-    assert!(agents.is_empty());
-}
-
-#[test]
 fn ambient_agent_headers_for_task_overrides_existing_cloud_agent_header() {
     let server_api = ServerApi::new_for_test();
     let ambient_task_id = "550e8400-e29b-41d4-a716-446655440000".parse().unwrap();
@@ -489,54 +469,6 @@ fn spawn_agent_request_serializes_agent_uid_as_agent_identity_uid() {
         Some("agent_123")
     );
     assert!(value.get("agent_uid").is_none());
-}
-
-#[test]
-fn connected_self_hosted_workers_path_uses_public_api_route() {
-    assert_eq!(
-        CONNECTED_SELF_HOSTED_WORKERS_PATH,
-        "agent/connected-self-hosted-workers"
-    );
-}
-
-#[test]
-fn deserialize_connected_self_hosted_workers_response() {
-    let json = r#"{
-        "workers": [
-            {
-                "worker_host": "worker-2",
-                "connection_count": 2,
-                "connected_at": "2026-05-18T19:00:00Z",
-                "last_seen_at": "2026-05-18T19:05:00Z"
-            },
-            {
-                "worker_host": "worker-1",
-                "connection_count": 1,
-                "connected_at": "2026-05-18T18:00:00Z",
-                "last_seen_at": "2026-05-18T18:05:00Z"
-            }
-        ]
-    }"#;
-
-    let response: ListConnectedSelfHostedWorkersResponse = serde_json::from_str(json).unwrap();
-
-    assert_eq!(
-        response.workers,
-        vec![
-            ConnectedSelfHostedWorker {
-                worker_host: "worker-2".to_string(),
-                connection_count: 2,
-                connected_at: "2026-05-18T19:00:00Z".to_string(),
-                last_seen_at: "2026-05-18T19:05:00Z".to_string(),
-            },
-            ConnectedSelfHostedWorker {
-                worker_host: "worker-1".to_string(),
-                connection_count: 1,
-                connected_at: "2026-05-18T18:00:00Z".to_string(),
-                last_seen_at: "2026-05-18T18:05:00Z".to_string(),
-            },
-        ]
-    );
 }
 
 #[test]

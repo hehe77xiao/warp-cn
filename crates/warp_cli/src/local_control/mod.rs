@@ -804,7 +804,6 @@ pub struct KeybindingGetArgs {
 pub enum CliTabType {
     Terminal,
     Agent,
-    CloudAgent,
     Default,
 }
 
@@ -813,7 +812,6 @@ impl From<CliTabType> for local_control::protocol::TabType {
         match value {
             CliTabType::Terminal => Self::Terminal,
             CliTabType::Agent => Self::Agent,
-            CliTabType::CloudAgent => Self::CloudAgent,
             CliTabType::Default => Self::Default,
         }
     }

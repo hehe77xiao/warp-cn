@@ -5,7 +5,6 @@
 command-new-tab = Create new tab
 command-new-terminal-tab = New Terminal Tab
 command-new-agent-tab = New Agent Tab
-command-new-cloud-agent-tab = New Cloud Agent Tab
 command-close-window = Close Window
 command-move-tab-left = Move tab left
 command-move-tab-right = Move tab right
@@ -90,7 +89,6 @@ command-attach-selection-as-agent-context-mac = Attach Selection as Agent Contex
 
 # Static slash command descriptions.
 command-slash-agent-desc = Start a new conversation
-command-slash-cloud-agent-desc = Start a new cloud agent conversation
 command-slash-add-mcp-desc = Add a new MCP server via the MCP settings page
 command-slash-pr-comments-desc = Pull GitHub PR review comments
 command-slash-docker-sandbox-desc = Create a new docker sandbox terminal session
@@ -116,8 +114,6 @@ command-slash-open-repo-desc = Switch to another indexed repository
 command-slash-open-rules-desc = View all of your global and project rules
 command-slash-new-desc = Start a new conversation (alias for /agent)
 command-slash-model-desc = Switch the base agent model
-command-slash-host-desc = Switch the cloud agent execution host
-command-slash-harness-desc = Switch the cloud agent harness
 command-slash-profile-desc = Switch the active execution profile
 command-slash-plan-desc = Prompt the agent to do some research and create a plan for a task
 command-slash-orchestrate-desc = Break a task into subtasks and run them in parallel with multiple agents

@@ -26,7 +26,7 @@ fn safe_browser_open_url_accepts_warp_channel_urls() {
         "warposs",
         "warpintegration",
     ] {
-        let url = format!("{scheme}://action/focus_cloud_mode");
+        let url = format!("{scheme}://action/new_agent_conversation");
         assert_eq!(safe_browser_open_url(&url).as_deref(), Some(url.as_str()));
     }
 }

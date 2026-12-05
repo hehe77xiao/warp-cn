@@ -22,7 +22,6 @@ pub mod environment_checkout;
 pub mod local_control;
 pub mod mcp;
 pub mod model;
-pub mod share;
 // Each of these variables is injected under both its `OZ_` and its `WARP_` name, carrying the
 // identical value. Read sites still use the `OZ_` names.
 pub const OZ_RUN_ID_ENV: &str = "OZ_RUN_ID";

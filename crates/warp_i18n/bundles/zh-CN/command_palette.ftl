@@ -5,7 +5,6 @@
 command-new-tab = 新建标签页
 command-new-terminal-tab = 新建终端标签页
 command-new-agent-tab = 新建 Agent 标签页
-command-new-cloud-agent-tab = 新建云 Agent 标签页
 command-close-window = 关闭窗口
 command-move-tab-left = 标签页左移
 command-move-tab-right = 标签页右移
@@ -89,7 +88,6 @@ command-attach-selection-as-agent-context-mac = 将所选内容附加为 Agent �
 
 # 静态斜杠命令描述。
 command-slash-agent-desc = 开始新会话
-command-slash-cloud-agent-desc = 开始新的云智能体会话
 command-slash-add-mcp-desc = 通过 MCP 设置页添加新的 MCP 服务器
 command-slash-pr-comments-desc = 拉取 GitHub PR 评审评论
 command-slash-docker-sandbox-desc = 创建新的 Docker 沙箱终端会话
@@ -115,8 +113,6 @@ command-slash-open-repo-desc = 切换到另一个已索引代码仓库
 command-slash-open-rules-desc = 查看你的全局规则和项目规则
 command-slash-new-desc = 开始新会话（/agent 的别名）
 command-slash-model-desc = 切换基础智能体模型
-command-slash-host-desc = 切换云智能体执行主机
-command-slash-harness-desc = 切换云智能体执行框架
 command-slash-profile-desc = 切换当前执行配置
 command-slash-plan-desc = 让智能体先调研并为任务创建计划
 command-slash-orchestrate-desc = 将任务拆成子任务，并用多个智能体并行运行

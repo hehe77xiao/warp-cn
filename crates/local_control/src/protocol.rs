@@ -30,7 +30,6 @@ pub enum Direction {
 pub enum TabType {
     Terminal,
     Agent,
-    CloudAgent,
     Default,
 }
 

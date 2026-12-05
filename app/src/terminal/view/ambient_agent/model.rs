@@ -14,7 +14,6 @@ use super::AmbientAgentProgressUIState;
 use crate::ai::active_agent_views_model::ActiveAgentViewsModel;
 use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent::extract_user_query_mode;
-use crate::ai::ambient_agents::github_auth_notifier::{GitHubAuthEvent, GitHubAuthNotifier};
 use crate::ai::ambient_agents::spawn::{AmbientAgentEvent, spawn_task, submit_run_followup};
 use crate::ai::ambient_agents::task::{HarnessAuthSecretsConfig, HarnessConfig};
 use crate::ai::ambient_agents::telemetry::CloudAgentTelemetryEvent;
@@ -188,12 +187,6 @@ impl AmbientAgentViewModel {
                 me.validate_selected_harness(ctx);
             },
         );
-
-        ctx.subscribe_to_model(&GitHubAuthNotifier::handle(ctx), |me, _, event, ctx| {
-            if matches!(event, GitHubAuthEvent::AuthCompleted) {
-                me.handle_github_auth_completed(ctx);
-            }
-        });
 
         // Validate the default environment once Warp Drive sync completes.
         // The environment ID may be restored from settings before environments are synced,
@@ -1237,16 +1230,6 @@ impl AmbientAgentViewModel {
         self.pending_followup_prompt = None;
 
         ctx.emit(AmbientAgentViewModelEvent::NeedsGithubAuth);
-    }
-
-    fn handle_github_auth_completed(&mut self, ctx: &mut ModelContext<Self>) {
-        if !matches!(self.status, Status::NeedsGithubAuth { .. }) {
-            return;
-        }
-        let Some(request) = self.request.clone() else {
-            return;
-        };
-        self.spawn_internal(request, ctx);
     }
 
     /// Handles cancellation by transitioning to the Cancelled state.

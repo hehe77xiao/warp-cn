@@ -217,7 +217,7 @@ fn window_create(
     let params = decode_params::<TabCreateParams>(params)?;
     match params.tab_type {
         None | Some(TabType::Terminal | TabType::Default) => {}
-        Some(TabType::Agent | TabType::CloudAgent) => {
+        Some(TabType::Agent) => {
             return Err(ControlError::new(
                 ErrorCode::UnsupportedAction,
                 "window.create only supports terminal or default window types",

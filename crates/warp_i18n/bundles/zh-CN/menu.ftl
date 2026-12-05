@@ -109,7 +109,6 @@ menu-workspace-search-tabs = 搜索标签页...
 menu-workspace-rearrange-toolbar-items = 重新排列工具栏项目
 menu-workspace-agent = 智能体
 menu-workspace-terminal = 终端
-menu-workspace-cloud-oz = 云端 Oz
 menu-workspace-local-docker-sandbox = 本地 Docker 沙盒
 menu-workspace-new-worktree-config = 新建工作树配置
 menu-workspace-new-tab-config = 新建标签页配置
