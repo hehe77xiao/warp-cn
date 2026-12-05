@@ -30,9 +30,7 @@ use crate::terminal::cli_agent_sessions::{
 /// `BlocklistAIHistoryEvent::UpdatedConversationStatus` (state transitions)
 /// and `BlocklistAIHistoryEvent::ConversationServerTokenAssigned` (so the
 /// server conversation token is persisted as soon as the streamed `Init`
-/// event arrives). It also handles
-/// `BlocklistAIHistoryEvent::LocalSharedSessionEstablished` to link
-/// shared session IDs to the task row.
+/// event arrives).
 ///
 /// For third-party harnesses (e.g. Claude Code), status is derived from
 /// `CLIAgentSessionsModelEvent::StatusChanged`. Because these sessions do
@@ -258,12 +256,6 @@ impl LocalAgentTaskSyncModel {
             } => {
                 self.on_conversation_status_updated(*conversation_id, ctx);
             }
-            BlocklistAIHistoryEvent::LocalSharedSessionEstablished {
-                conversation_id,
-                session_id,
-            } => {
-                self.on_local_shared_session_established(*conversation_id, *session_id, ctx);
-            }
             BlocklistAIHistoryEvent::RemoveConversation { run_id, .. }
             | BlocklistAIHistoryEvent::DeletedConversation { run_id, .. } => {
                 self.remove_queued_update_state_for_run_id(run_id.as_deref());
@@ -342,24 +334,6 @@ impl LocalAgentTaskSyncModel {
                     status_message,
                     ..LocalTaskUpdate::default()
                 })
-            })
-        else {
-            return;
-        };
-
-        self.enqueue_update(task_id, update, ctx);
-    }
-
-    fn on_local_shared_session_established(
-        &mut self,
-        conversation_id: AIConversationId,
-        session_id: SessionId,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        let Some((task_id, update)) =
-            with_local_conversation(conversation_id, ctx, |_| LocalTaskUpdate {
-                session_id: Some(session_id),
-                ..LocalTaskUpdate::default()
             })
         else {
             return;

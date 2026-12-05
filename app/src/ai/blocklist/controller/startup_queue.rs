@@ -2,9 +2,7 @@ use warpui::{ModelContext, SingletonEntity};
 
 use super::BlocklistAIController;
 use crate::ai::agent::conversation::AIConversationId;
-use crate::ai::blocklist::{
-    BlocklistAIHistoryModel, QueuedPromptDeliveryMode, QueuedQueryId, QueuedQueryModel,
-};
+use crate::ai::blocklist::{BlocklistAIHistoryModel, QueuedPromptDeliveryMode, QueuedQueryModel};
 
 impl BlocklistAIController {
     /// Binds this controller to the native conversation that owns this run's queued prompts
@@ -65,11 +63,10 @@ impl BlocklistAIController {
         });
     }
 
-    /// Sends a prepared queued prompt. An explicit ID may interrupt; automatic sends preserve FIFO.
+    /// Sends the ready head of a native conversation's queue.
     pub(crate) fn dispatch_queued_warp_agent_prompt(
         &mut self,
         conversation_id: AIConversationId,
-        query_id: Option<QueuedQueryId>,
         ctx: &mut ModelContext<Self>,
     ) {
         let has_active_subagent = BlocklistAIHistoryModel::as_ref(ctx)
@@ -81,13 +78,10 @@ impl BlocklistAIController {
             );
             return;
         }
-        let queue = QueuedQueryModel::as_ref(ctx);
-        let row = match query_id {
-            Some(query_id) => queue.ready_query(conversation_id, query_id),
-            None => queue.ready_head(conversation_id),
-        }
-        .filter(|row| !row.is_command())
-        .cloned();
+        let row = QueuedQueryModel::as_ref(ctx)
+            .ready_head(conversation_id)
+            .filter(|row| !row.is_command())
+            .cloned();
         let Some(row) = row else {
             return;
         };

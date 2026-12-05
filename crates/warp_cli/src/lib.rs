@@ -13,14 +13,12 @@ use crate::agent::OutputFormat;
 #[cfg(windows)]
 mod process_handle;
 
-pub mod artifact;
 pub mod skill;
 
 pub mod agent;
 pub mod completions;
 pub mod config_file;
 pub mod environment_checkout;
-pub mod harness_support;
 pub mod local_control;
 pub mod mcp;
 pub mod model;
@@ -205,15 +203,6 @@ impl Args {
                     }
                 }
 
-                if !FeatureFlag::ArtifactCommand.is_enabled() {
-                    let args: Vec<String> = env::args().collect();
-                    if args.len() > 1 && args[1] == "artifact" {
-                        eprintln!("error: unrecognized subcommand 'artifact'\n");
-                        eprintln!("For more information, try '--help'");
-                        std::process::exit(2);
-                    }
-                }
-
                 let command = Self::clap_command();
 
                 command.try_get_matches()
@@ -242,16 +231,6 @@ impl Args {
                     run_cmd.mut_arg("conversation", |arg| arg.hide(true))
                 })
             });
-        }
-
-        // Hide the harness-support subcommand from help text.
-        if !FeatureFlag::AgentHarness.is_enabled() {
-            command = command.mut_subcommand("harness-support", |c| c.hide(true));
-        }
-
-        // Hide the artifact subcommand from help text.
-        if !FeatureFlag::ArtifactCommand.is_enabled() {
-            command = command.mut_subcommand("artifact", |c| c.hide(true));
         }
 
         // Wire up `--version` / `-V` using the same version metadata used elsewhere in the
@@ -410,14 +389,6 @@ pub enum CliCommand {
     Logout,
     /// Print information about the logged-in user.
     Whoami,
-
-    /// Support commands for agent harnesses to integrate with Oz.
-    #[command(hide = true)]
-    HarnessSupport(crate::harness_support::HarnessSupportArgs),
-
-    /// Manage artifacts.
-    #[command(subcommand)]
-    Artifact(crate::artifact::ArtifactCommand),
 }
 
 impl CliCommand {
@@ -431,8 +402,6 @@ impl CliCommand {
             CliCommand::Login => "login",
             CliCommand::Logout => "logout",
             CliCommand::Whoami => "whoami",
-            CliCommand::HarnessSupport(args) => args.command.as_str_for_tracing(),
-            CliCommand::Artifact(command) => command.as_str_for_tracing(),
         }
     }
 }

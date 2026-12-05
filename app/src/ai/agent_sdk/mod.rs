@@ -13,15 +13,13 @@ use anyhow::Context;
 use cloud_object_models::Workflow;
 pub use driver::AgentDriver;
 use driver::AgentDriverError;
-pub(crate) use driver::harness::{ClaudeHarness, task_env_vars, validate_cli_installed};
+pub(crate) use driver::harness::{task_env_vars, validate_cli_installed};
 use telemetry::CliTelemetryEvent;
 use tracing::Instrument as _;
 use warp_cli::agent::{
     AgentCommand, AgentProfileCommand, Harness, HarnessTransport, OutputFormat, Prompt,
     RunAgentArgs,
 };
-use warp_cli::artifact::ArtifactCommand;
-use warp_cli::harness_support::{HarnessSupportCommand, ReportArtifactCommand, TaskStatus};
 use warp_cli::mcp::MCPCommand;
 use warp_cli::model::ModelCommand;
 use warp_cli::skill::SkillSpec;
@@ -75,14 +73,11 @@ use crate::terminal::view::ConversationRestorationInNewPaneType;
 
 mod admin;
 mod agent_config;
-mod artifact;
-pub(crate) mod artifact_upload;
 mod common;
 mod config_file;
 pub(crate) mod driver;
 pub(crate) mod environment_snapshot;
 mod execution_config;
-mod harness_support;
 #[cfg(not(target_family = "wasm"))]
 #[cfg(not(target_family = "wasm"))]
 mod mcp;
@@ -139,18 +134,6 @@ fn dispatch_command(
         CliCommand::Login => admin::login(ctx),
         CliCommand::Logout => admin::logout(ctx),
         CliCommand::Whoami => admin::whoami(ctx, global_options.output_format),
-        CliCommand::HarnessSupport(args) => {
-            if !FeatureFlag::AgentHarness.is_enabled() {
-                return Err(anyhow::anyhow!("invalid value 'harness-support'"));
-            }
-            harness_support::run(ctx, global_options, args)
-        }
-        CliCommand::Artifact(artifact_cmd) => {
-            if !FeatureFlag::ArtifactCommand.is_enabled() {
-                return Err(anyhow::anyhow!("invalid value 'artifact'"));
-            }
-            artifact::run(ctx, global_options, artifact_cmd)
-        }
     }
 }
 
@@ -1577,10 +1560,7 @@ impl AgentDriverRunner {
     /// conversation's metadata up-front by [`common::fetch_and_validate_conversation_harness`]).
     ///
     /// For the Oz harness, fetches the full conversation and returns a [`driver::ResumeOptions::Oz`].
-    /// For third-party harnesses, delegates to [`ThirdPartyHarness::fetch_resume_payload`] and
-    /// wraps the returned payload (if any) in [`driver::ResumeOptions::ThirdParty`]; each harness
-    /// owns its server call and error mapping. Returns `None` if a third-party harness has no
-    /// resume payload to surface.
+    /// Third-party harnesses return `None`: their resumable state lives in the CLI's own session.
     #[tracing::instrument(skip_all, err, fields(tags.cloud_agent = true, conversation_id = conversation_id))]
     async fn load_conversation_information(
         foreground: &ModelSpawner<Self>,
@@ -1621,17 +1601,9 @@ impl AgentDriverRunner {
                     },
                 ))))
             }
-            HarnessKind::ThirdParty(h) => {
-                let harness_support_client = foreground
-                    .spawn(|_, ctx| ServerApiProvider::as_ref(ctx).get_harness_support_client())
-                    .await?;
-                let resume_conversation_id = ServerConversationToken::new(conversation_id.clone());
-                Ok(
-                    h.fetch_resume_payload(&resume_conversation_id, harness_support_client)
-                        .await?
-                        .map(|payload| driver::ResumeOptions::ThirdParty(Box::new(payload))),
-                )
-            }
+            // A third-party harness keeps its own session state in its CLI; there is no
+            // server-side transcript to hydrate a new run from.
+            HarnessKind::ThirdParty(_) => Ok(None),
             HarnessKind::Unsupported(harness) => Err(AgentDriverError::HarnessSetupFailed {
                 harness: harness.to_string(),
                 reason: format!(
@@ -1761,8 +1733,6 @@ fn command_requires_auth(command: &CliCommand) -> bool {
         CliCommand::Login => false,
         CliCommand::Logout => false,
         CliCommand::Whoami => true,
-        CliCommand::HarnessSupport(_) => true,
-        CliCommand::Artifact(_) => true,
     }
 }
 
@@ -1934,34 +1904,6 @@ fn command_to_telemetry_event(command: &CliCommand) -> CliTelemetryEvent {
         CliCommand::Login => CliTelemetryEvent::Login,
         CliCommand::Logout => CliTelemetryEvent::Logout,
         CliCommand::Whoami => CliTelemetryEvent::Whoami,
-        CliCommand::HarnessSupport(args) => match &args.command {
-            HarnessSupportCommand::ReportArtifact(report_args) => match &report_args.command {
-                ReportArtifactCommand::PullRequest(_) => {
-                    CliTelemetryEvent::HarnessSupportReportArtifact {
-                        artifact_type: "pull_request",
-                    }
-                }
-            },
-            HarnessSupportCommand::ReportExternalReference(_) => {
-                CliTelemetryEvent::HarnessSupportReportArtifact {
-                    artifact_type: "external_reference",
-                }
-            }
-            HarnessSupportCommand::NotifyUser(_) => CliTelemetryEvent::HarnessSupportNotifyUser,
-            HarnessSupportCommand::FinishTask(finish_args) => {
-                CliTelemetryEvent::HarnessSupportFinishTask {
-                    success: finish_args.status == TaskStatus::Success,
-                }
-            }
-            HarnessSupportCommand::ReportShutdown(_) => {
-                CliTelemetryEvent::HarnessSupportReportShutdown
-            }
-        },
-        CliCommand::Artifact(artifact_cmd) => match artifact_cmd {
-            ArtifactCommand::Upload(_) => CliTelemetryEvent::ArtifactUpload,
-            ArtifactCommand::Get(_) => CliTelemetryEvent::ArtifactGet,
-            ArtifactCommand::Download(_) => CliTelemetryEvent::ArtifactDownload,
-        },
     }
 }
 

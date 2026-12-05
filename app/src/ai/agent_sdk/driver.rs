@@ -35,9 +35,7 @@ use warp_managed_secrets::ManagedSecretValue;
 use warp_util::local_or_remote_path::LocalOrRemotePath;
 use warpui::r#async::executor::Background;
 use warpui::r#async::{FutureExt, TimeoutError, Timer};
-use warpui::{
-    AppContext, Entity, EntityId, ModelContext, ModelHandle, ModelSpawner, SingletonEntity,
-};
+use warpui::{AppContext, Entity, ModelContext, ModelHandle, ModelSpawner, SingletonEntity};
 
 use crate::ai::agent::conversation::{AIConversationId, ConversationStatus};
 use crate::ai::agent::{
@@ -48,9 +46,8 @@ use crate::ai::agent_sdk::driver::harness::exit_escalation::{
     ExitEscalation, ExitEscalationAction, ExitEscalationEvent, driver_result_after_harness_run,
 };
 use crate::ai::agent_sdk::driver::harness::{
-    HarnessCleanupDisposition, HarnessKind, HarnessRunner, ResumePayload, SavePoint,
-    ThirdPartyHarness, ThirdPartyHarnessTelemetryEvent, harness_model_env_vars, renders_natively,
-    task_env_vars,
+    HarnessCleanupDisposition, HarnessKind, HarnessRunner, ThirdPartyHarness,
+    ThirdPartyHarnessTelemetryEvent, harness_model_env_vars, renders_natively, task_env_vars,
 };
 use crate::ai::agent_sdk::environment_snapshot::{
     EnvironmentSnapshot, EnvironmentSnapshotReporter,
@@ -65,14 +62,9 @@ use crate::ai::ambient_agents::{
 use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
 use crate::ai::blocklist::block::FinishReason;
 use crate::ai::blocklist::local_agent_task_sync_model::LocalAgentTaskSyncModel;
-use crate::ai::blocklist::orchestration_event_streamer::{
-    register_agent_event_consumer, unregister_agent_event_consumer,
-};
-use crate::ai::blocklist::orchestration_events::OrchestrationEventService;
-use crate::ai::blocklist::pending_cli_harness_prompt_queue::PendingCliHarnessPromptQueue;
 use crate::ai::blocklist::{
-    BlocklistAIHistoryEvent, BlocklistAIHistoryModel, ConversationStatusUpdate, FinalizeReason,
-    QueuedQueryEvent, QueuedQueryModel, finalize_recording_for_conversation,
+    BlocklistAIHistoryEvent, BlocklistAIHistoryModel, ConversationStatusUpdate, QueuedQueryEvent,
+    QueuedQueryModel,
 };
 use crate::ai::cloud_environments::{CloudAmbientAgentEnvironment, GithubRepo, SourceRepo};
 use crate::ai::document::ai_document_model::{AIDocumentModel, AIDocumentModelEvent};
@@ -160,7 +152,6 @@ where
     }
 }
 
-const HARNESS_SAVE_INTERVAL: Duration = Duration::from_secs(5 * 60);
 /// Delay after the initial exit request before retrying with the harness's
 /// follow-up input (e.g. Claude's confirmation-dialog dismissal). Sent
 /// unconditionally, without waiting to see whether it's needed.
@@ -176,18 +167,6 @@ const HARNESS_EXIT_FORCE_KILL_DELAY: Duration = Duration::from_secs(14);
 const TASK_STATUS_FLUSH_TIMEOUT: Duration = Duration::from_secs(5);
 /// Timeout for individual harness auth preflight commands.
 const PREFLIGHT_CHECK_TIMEOUT: Duration = Duration::from_secs(30);
-/// Last-resort bound for draining `PendingCliHarnessPromptQueue` when the CLI-harness plugin
-/// never reports `CLIAgentSessionsModelEvent::StatusChanged` with `CLIAgentSessionStatus::InProgress`
-/// — the normal drain signal. Finding anything still queued once this window elapses is not a
-/// routine race: a healthy plugin reports `InProgress` almost immediately after the harness
-/// starts processing its turn, so hitting this fallback indicates a broken or missing plugin
-/// integration (e.g. a Codex session on the OSC 9 fallback, whose notifications only ever map
-/// to `Success`, never `InProgress`). Draining is idempotent, so this is a silent no-op in the
-/// healthy case where the normal drain already ran. Set below the ~10 minutes the server allows
-/// before it expects the agent to have started working after a run is claimed, so this fallback
-/// still has a chance to recover queued prompts before the server considers the run stalled.
-const PENDING_CLI_HARNESS_PROMPT_QUEUE_FALLBACK_DRAIN_TIMEOUT: Duration =
-    Duration::from_secs(8 * 60);
 pub(crate) const WARP_DRIVE_SYNC_TIMEOUT: Duration = Duration::from_secs(60);
 /// Maximum time to wait for an automatic error resume before propagating the error.
 /// If no follow-up status arrives within this window, the driver terminates with the
@@ -222,21 +201,6 @@ const LEGACY_OZ_PARENT_LISTENER_MANAGED_EXTERNALLY_ENV: &str =
     "OZ_PARENT_LISTENER_MANAGED_EXTERNALLY";
 const LEGACY_OZ_PARENT_STATE_ROOT_ENV: &str = "OZ_PARENT_STATE_ROOT";
 
-/// Abstraction over how [`IdleTimeoutSender::end_run_after`] waits out its deadline, so tests
-/// can substitute a controllable wait for a real, wall-clock-dependent `thread::sleep` and
-/// deterministically exercise the moment the timer commits to firing.
-trait IdleWait: Send + Sync {
-    fn wait(&self, duration: Duration);
-}
-
-struct RealIdleWait;
-
-impl IdleWait for RealIdleWait {
-    fn wait(&self, duration: Duration) {
-        thread::sleep(duration);
-    }
-}
-
 /// IdleTimeoutSender is wrapper around a sender that signals when a run is done after
 /// an idle timeout. Used for both Oz runs and third-party harnesses.
 ///
@@ -256,14 +220,6 @@ struct IdleTimeoutSender<T: Send + 'static> {
     /// Most recent [`Self::arm_refreshable`] call. Held here rather than by the caller so a
     /// long-lived refresher cannot re-arm with a superseded outcome.
     pending: Arc<Mutex<Option<(T, Duration)>>>,
-    wait: Arc<dyn IdleWait>,
-    /// Invoked synchronously, on whichever thread wins the race to complete the run,
-    /// immediately before the value is sent — including on `end_run_after`'s background
-    /// timer thread, before it ever touches the oneshot. Lets a caller commit
-    /// externally-observable state (e.g. "this conversation's ambient run is exiting") at the
-    /// exact moment of commitment, rather than only after the completion reaches the model
-    /// thread via the oneshot and any further async plumbing (QUALITY-1801).
-    on_commit: Arc<dyn Fn() + Send + Sync>,
 }
 
 // Hand-written so cloning does not require `T: Clone`. Every field is a shared handle, so
@@ -274,8 +230,6 @@ impl<T: Send + 'static> Clone for IdleTimeoutSender<T> {
             tx_cell: Arc::clone(&self.tx_cell),
             generation: Arc::clone(&self.generation),
             pending: Arc::clone(&self.pending),
-            wait: Arc::clone(&self.wait),
-            on_commit: Arc::clone(&self.on_commit),
         }
     }
 }
@@ -286,16 +240,7 @@ impl<T: Send + 'static> IdleTimeoutSender<T> {
             tx_cell: Arc::new(Mutex::new(Some(tx))),
             generation: Arc::new(AtomicUsize::new(0)),
             pending: Arc::new(Mutex::new(None)),
-            wait: Arc::new(RealIdleWait),
-            on_commit: Arc::new(|| {}),
         }
-    }
-
-    /// Registers `on_commit` to run synchronously, on whichever thread performs it, immediately
-    /// before every future completion send.
-    fn with_on_commit(mut self, on_commit: impl Fn() + Send + Sync + 'static) -> Self {
-        self.on_commit = Arc::new(on_commit);
-        self
     }
 
     /// End the run by sending `value` immediately.
@@ -303,7 +248,6 @@ impl<T: Send + 'static> IdleTimeoutSender<T> {
         if let Ok(mut guard) = self.tx_cell.lock()
             && let Some(sender) = guard.take()
         {
-            (self.on_commit)();
             let _ = sender.send(value);
         }
     }
@@ -315,13 +259,11 @@ impl<T: Send + 'static> IdleTimeoutSender<T> {
         let current_gen = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
         let tx_cell = Arc::clone(&self.tx_cell);
         let generation = Arc::clone(&self.generation);
-        let wait = Arc::clone(&self.wait);
-        let on_commit = Arc::clone(&self.on_commit);
 
         // Spawn a background thread that will complete the oneshot after the idle timeout,
         // unless a follow-up query resets the timer (by bumping the generation counter).
         thread::spawn(move || {
-            wait.wait(timeout);
+            thread::sleep(timeout);
 
             // Check if our timer generation is still current. If not, a follow-up
             // query or other activity has "cancelled" this timer by bumping the generation.
@@ -331,10 +273,6 @@ impl<T: Send + 'static> IdleTimeoutSender<T> {
             if let Ok(mut guard) = tx_cell.lock()
                 && let Some(sender) = guard.take()
             {
-                // Commit before sending: this is the only signal the model layer ever gets
-                // that a deferred window has elapsed, so it must land before the completion
-                // is observable at all (QUALITY-1801).
-                on_commit();
                 let _ = sender.send(value);
             }
         });
@@ -592,11 +530,9 @@ fn cli_session_status_log_outcome(status: &CLIAgentSessionStatus) -> &'static st
 /// How to resume an existing conversation when starting an agent run.
 ///
 /// The Oz harness restores the full conversation transcript into the terminal pane and treats
-/// any new prompt as a follow-up; third-party harnesses round-trip a harness-specific payload
-/// (see [`ResumePayload`]) instead.
+/// any new prompt as a follow-up.
 pub enum ResumeOptions {
     Oz(Box<ConversationRestorationInNewPaneType>),
-    ThirdParty(Box<ResumePayload>),
 }
 
 /// Options for initializing the agent driver.
@@ -618,9 +554,8 @@ pub struct AgentDriverOptions {
     /// all. Set by the cloud worker from the environment's post-failure session retention policy
     /// so the failed run's shared session stays attachable for debugging.
     pub idle_on_fail: Option<Duration>,
-    /// If set, resume an existing conversation instead of starting fresh. The variant
-    /// determines which harness-specific path is taken (Oz transcript restore vs.
-    /// third-party-harness payload rehydration).
+    /// If set, resume an existing conversation instead of starting fresh. Only the
+    /// Oz harness has a restoration path.
     pub resume: Option<ResumeOptions>,
     /// Cloud providers to configure within the agent's session.
     pub cloud_providers: Vec<Box<dyn cloud_provider::CloudProvider>>,
@@ -702,10 +637,6 @@ pub struct AgentDriver {
     // The conversation ID to continue (if provided).
     restored_conversation_id: Option<AIConversationId>,
 
-    /// If set, a third-party-harness conversation to resume. Consumed when
-    /// preparing the harness runner and cleared afterward.
-    resume_payload: Option<ResumePayload>,
-
     /// Cloud providers set up within this driver session.
     cloud_providers: Vec<Box<dyn cloud_provider::CloudProvider>>,
 
@@ -715,8 +646,7 @@ pub struct AgentDriver {
     computer_use_configured: bool,
 
     /// Conversation ID this driver is running. Set at construction for
-    /// resumed runs and on `ConversationServerTokenAssigned` for fresh
-    /// runs; consumed by `unregister_streamer_consumer` at end of run.
+    /// resumed runs and on `ConversationServerTokenAssigned` for fresh runs.
     run_conversation_id: Option<AIConversationId>,
 
     /// Parent agent run's `run_id` from the server task metadata, when
@@ -937,14 +867,6 @@ pub enum AgentDriverError {
         expected: String,
         got: String,
     },
-    #[error(
-        "Conversation {conversation_id} has no stored transcript for the {harness} harness. \
-         The prior run may have crashed before saving any state."
-    )]
-    ConversationResumeStateMissing {
-        harness: String,
-        conversation_id: String,
-    },
     #[error("Harness command exited with code {exit_code}")]
     HarnessCommandFailed {
         exit_code: i32,
@@ -1091,13 +1013,11 @@ impl AgentDriver {
             mcp_startup_timeout,
         } = options;
 
-        // Split the unified resume option into the two internal slots that the rest of
-        // the driver consumes: terminal-driven Oz transcript restoration vs. third-party
-        // harness payload rehydration.
-        let (conversation_restoration, resume_payload) = match resume {
-            Some(ResumeOptions::Oz(restoration)) => (Some(*restoration), None),
-            Some(ResumeOptions::ThirdParty(payload)) => (None, Some(*payload)),
-            None => (None, None),
+        // Split the unified resume option into the internal slot that the rest of the driver
+        // consumes: terminal-driven Oz transcript restoration.
+        let conversation_restoration = match resume {
+            Some(ResumeOptions::Oz(restoration)) => Some(*restoration),
+            None => None,
         };
 
         safe_info!(
@@ -1215,7 +1135,6 @@ impl AgentDriver {
         // as the first child is registered.
         if let Some(conv_id) = restored_conversation_id {
             stamp_parent_agent_id_if_some(conv_id, parent_run_id_for_self.as_deref(), ctx);
-            register_agent_event_consumer(conv_id, ctx.model_id(), ctx);
             run_conversation_id = Some(conv_id);
         }
 
@@ -1235,7 +1154,6 @@ impl AgentDriver {
             debug_window_refresh_installed: false,
             last_published_debug_deadline: None,
             restored_conversation_id,
-            resume_payload,
             cloud_providers,
             workspace: Some(workspace),
             skill_dirs,
@@ -1282,7 +1200,6 @@ impl AgentDriver {
             debug_window_refresh_installed: false,
             last_published_debug_deadline: None,
             restored_conversation_id: None,
-            resume_payload: None,
             cloud_providers: Vec::new(),
             workspace: Some(environment::WorkspaceConfiguration::default()),
             skill_dirs: parse_skills_dirs_env(),
@@ -1297,9 +1214,8 @@ impl AgentDriver {
         }
     }
 
-    /// Pair to the registration in `new` / `execute_run`. No-op when
-    /// nothing was registered.
-    fn unregister_streamer_consumer(&self, ctx: &mut ModelContext<Self>) {
+    /// Reverses the per-run terminal state set up in `new` / `execute_run`.
+    fn clear_run_scoped_state(&self, ctx: &mut ModelContext<Self>) {
         if self.computer_use_configured {
             let terminal_view_id = self.terminal_driver.as_ref(ctx).terminal_view().id();
             AIExecutionProfilesModel::handle(ctx).update(ctx, |profiles, ctx| {
@@ -1315,10 +1231,6 @@ impl AgentDriver {
                 controller.unbind_native_prompt_conversation(ctx);
             });
         });
-        let Some(conversation_id) = self.run_conversation_id else {
-            return;
-        };
-        unregister_agent_event_consumer(conversation_id, ctx.model_id(), ctx);
     }
 
     pub fn set_output_format(&mut self, output_format: OutputFormat) {
@@ -1523,25 +1435,24 @@ impl AgentDriver {
                     RunEndCause::Completed => {}
                 }
 
-                // Dropping `run_internal` bypasses `run_harness`'s final-save path. Normal completion
-                // already finished these saves inside `run_harness`. If the harness completed normally,
-                // we don't want to force-terminate and re-save its state here.
+                // Dropping `run_internal` bypasses `run_harness`'s exit ladder, so the harness
+                // process group is killed here. A normal completion already took the ladder down,
+                // and force-terminating the harness at that point would disrupt a session the
+                // user may still be attached to.
                 if !matches!(cause, RunEndCause::Completed) {
-                    Self::finish_interrupted_harness_saves(&foreground).await;
+                    Self::force_kill_harness(&foreground).await;
                 }
 
                 match cause {
                     RunEndCause::Signal(signal) => {
                         eprintln!("Received {signal}; shutting down...");
                         // Keep handlers registered so a second SIGINT/SIGTERM can still
-                        // emulate default terminate if recording finalization gets stuck.
-                        Self::finalize_run_recording(&foreground).await;
+                        // emulate default terminate if teardown gets stuck.
                         interrupt_watch.terminate(signal);
                     }
                     RunEndCause::Completed | RunEndCause::SandboxDeadline => {
                         interrupt_watch.disarm();
                         Self::unregister_end_of_run_consumers(&foreground).await;
-                        Self::finalize_run_recording(&foreground).await;
                         if let Some(task_id) = task_id {
                             Self::flush_task_status_before_exit(
                                 task_id,
@@ -3015,40 +2926,36 @@ impl AgentDriver {
             .map_err(|_| AgentDriverError::InvalidRuntimeState)
             .flatten()?;
 
-        let (prompt_text, system_prompt, resumption_prompt, server_context, usage_context) =
-            match prompt {
-                AgentRunPrompt::Local(text) => {
-                    (Cow::Borrowed(text.as_str()), None, None, None, None)
-                }
-                AgentRunPrompt::ServerSide {
+        let (prompt_text, system_prompt, resumption_prompt, server_context) = match prompt {
+            AgentRunPrompt::Local(text) => (Cow::Borrowed(text.as_str()), None, None, None),
+            AgentRunPrompt::ServerSide {
+                skill,
+                attachments_dir,
+            } => {
+                let skill = skill
+                    .as_ref()
+                    .map(|parsed_skill| ResolvePromptAttachedSkill {
+                        name: parsed_skill.name.clone(),
+                        content: parsed_skill.content.clone(),
+                        path: Some(parsed_skill.path.display_path()),
+                    });
+                let request = ResolvePromptRequest {
                     skill,
-                    attachments_dir,
-                } => {
-                    let skill = skill
-                        .as_ref()
-                        .map(|parsed_skill| ResolvePromptAttachedSkill {
-                            name: parsed_skill.name.clone(),
-                            content: parsed_skill.content.clone(),
-                            path: Some(parsed_skill.path.display_path()),
-                        });
-                    let request = ResolvePromptRequest {
-                        skill,
-                        attachments_dir: attachments_dir.clone(),
-                    };
-                    let resolved = match task_id.as_ref() {
-                        Some(task_id) => server_api.resolve_prompt_for_task(task_id, request).await,
-                        None => server_api.resolve_prompt(request).await,
-                    }
-                    .map_err(AgentDriverError::PromptResolutionFailed)?;
-                    (
-                        Cow::Owned(resolved.prompt),
-                        resolved.system_prompt,
-                        resolved.resumption_prompt,
-                        resolved.context,
-                        resolved.harness_usage,
-                    )
+                    attachments_dir: attachments_dir.clone(),
+                };
+                let resolved = match task_id.as_ref() {
+                    Some(task_id) => server_api.resolve_prompt_for_task(task_id, request).await,
+                    None => server_api.resolve_prompt(request).await,
                 }
-            };
+                .map_err(AgentDriverError::PromptResolutionFailed)?;
+                (
+                    Cow::Owned(resolved.prompt),
+                    resolved.system_prompt,
+                    resolved.resumption_prompt,
+                    resolved.context,
+                )
+            }
+        };
 
         let (secrets, third_party_harness_model_config) = foreground
             .spawn(|me, _| {
@@ -3080,10 +2987,6 @@ impl AgentDriver {
             .spawn(|me, _| Arc::clone(&me.resolved_env_vars))
             .await
             .map_err(|_| AgentDriverError::InvalidRuntimeState)?;
-        let resume = foreground
-            .spawn(|me, _| me.resume_payload.take())
-            .await
-            .map_err(|_| AgentDriverError::InvalidRuntimeState)?;
 
         let runner: Arc<dyn HarnessRunner> = harness
             .build_runner(
@@ -3094,9 +2997,8 @@ impl AgentDriver {
                 &workspace_root,
                 &harness_working_dir,
                 task_id,
-                server_api.clone(),
+                server_api,
                 terminal_driver,
-                resume,
                 &resolved_env_vars,
                 &skill_dirs,
                 has_deferred_repositories,
@@ -3105,9 +3007,6 @@ impl AgentDriver {
                 third_party_harness_model_config.as_ref(),
             )?
             .into();
-        runner
-            .persistence()
-            .initialize(server_api, task_id, usage_context);
 
         let stored_runner = runner.clone();
         foreground
@@ -3155,23 +3054,14 @@ impl AgentDriver {
         futures::pin_mut!(scanner_fut);
 
         // Detected runtime error, if any. Promoted to the final return
-        // value below after final-save + cleanup run.
+        // value below after harness cleanup runs.
         let mut detected_runtime_failure: Option<harness_output_monitor::DetectedHarnessError> =
             None;
 
-        // Periodically save the conversation while the command is running and handle
-        // exiting gracefully once the idle timeout elapses.
+        // Handle exiting gracefully once the idle timeout elapses.
         let command_result = loop {
             futures::select! {
                 exit_code = command_handle => break exit_code,
-                _ = warpui::r#async::Timer::after(HARNESS_SAVE_INTERVAL).fuse() => {
-                    log::debug!("Triggering periodic save of harness conversation data");
-                    report_if_error!(runner
-                        .clone()
-                        .enqueue_save(SavePoint::Periodic, foreground)
-                        .await
-                        .context("Failed to enqueue periodic harness conversation save"));
-                }
                 _ = harness_exit_rx => {
                     let start_event = ExitEscalationEvent::ShutdownRequested {
                         awaiting_input: Self::session_blocked_on_needs_input(foreground).await,
@@ -3252,17 +3142,7 @@ impl AgentDriver {
             }
             Ok(_) | Err(_) => None,
         };
-        // Final save after the command finishes.
-        log::debug!("Triggering final save of harness conversation data");
-        let final_save_succeeded = match runner.finalize_saves(foreground).await {
-            Ok(()) => true,
-            Err(_) => {
-                log::warn!("Harness final conversation save failed");
-                false
-            }
-        };
-        let cleanup_disposition = if final_save_succeeded
-            && detected_runtime_failure.is_none()
+        let cleanup_disposition = if detected_runtime_failure.is_none()
             && matches!(command_result.as_ref(), Ok(exit_code) if exit_code.was_successful())
         {
             HarnessCleanupDisposition::PreserveResumptionStateIfSupported
@@ -3444,21 +3324,6 @@ impl AgentDriver {
             .unwrap_or(false)
     }
 
-    /// Force-kills the harness and attempts a final conversation save after a sandbox-deadline
-    /// or signal interruption. Dropping `run_internal` for either cause bypasses
-    /// `run_harness`'s ordinary final-save path, so this recovers it best-effort.
-    // TODO(vkodithala): Decide how runner cleanup fits within the remaining shutdown budget;
-    // force-killing skips bridge and resumption-state cleanup.
-    async fn finish_interrupted_harness_saves(foreground: &ModelSpawner<Self>) {
-        let Ok(Some(runner)) = foreground.spawn(|me, _| me.harness.clone()).await else {
-            return;
-        };
-        Self::force_kill_harness(foreground).await;
-        if runner.finalize_saves(foreground).await.is_err() {
-            log::warn!("Harness final save after interruption failed");
-        }
-    }
-
     /// Best-effort SIGKILL of the harness process group on this driver's terminal.
     async fn force_kill_harness(foreground: &ModelSpawner<Self>) {
         let shell_process_info = match foreground
@@ -3550,42 +3415,7 @@ impl AgentDriver {
         // internal signal, not the receiver returned to the caller: see the
         // `internal_rx` wiring at the end of this function for why.
         let (internal_tx, internal_rx) = oneshot::channel();
-        // Tracks this run's conversation id for `on_commit` below, which can run on a
-        // background timer thread with no model access of its own. Seeded from
-        // `self.run_conversation_id` so a resumed conversation — already known at
-        // construction time, per `AgentDriver::new` — is covered from the start; a fresh
-        // run instead learns it later, updated alongside `me.run_conversation_id` once
-        // `ConversationServerTokenAssigned` fires below.
-        let committed_conversation_id: Arc<Mutex<Option<AIConversationId>>> =
-            Arc::new(Mutex::new(self.run_conversation_id));
-        let exit_commit_handle = OrchestrationEventService::as_ref(ctx).exit_commit_handle();
-        #[cfg(test)]
-        let post_commit_gate = tests::test_post_commit_gate();
-        #[cfg_attr(not(test), allow(unused_mut))]
-        let mut run_exit = IdleTimeoutSender::new(internal_tx).with_on_commit({
-            let committed_conversation_id = Arc::clone(&committed_conversation_id);
-            move || {
-                if let Ok(guard) = committed_conversation_id.lock()
-                    && let Some(conversation_id) = *guard
-                {
-                    exit_commit_handle.commit(conversation_id);
-                }
-                // Test-only: lets a test pause deterministically right here — the commit has
-                // already landed, but the completion value has not been sent yet, so nothing
-                // (including the async forwarder that runs model-side cleanup) can have
-                // observed this run ending.
-                #[cfg(test)]
-                if let Some(gate) = &post_commit_gate {
-                    gate.wait(Duration::ZERO);
-                }
-            }
-        });
-        #[cfg(test)]
-        {
-            if let Some(wait) = tests::test_idle_wait_override() {
-                run_exit = run_exit.with_wait(wait);
-            }
-        }
+        let run_exit = IdleTimeoutSender::new(internal_tx);
         let terminal = self.terminal_driver.as_ref(ctx).terminal_view();
         let prepared_conversation_id = terminal
             .as_ref(ctx)
@@ -3678,15 +3508,11 @@ impl AgentDriver {
                 } = event
                 {
                     me.run_conversation_id = Some(*conversation_id);
-                    if let Ok(mut guard) = committed_conversation_id.lock() {
-                        *guard = Some(*conversation_id);
-                    }
                     stamp_parent_agent_id_if_some(
                         *conversation_id,
                         me.parent_run_id.as_deref(),
                         ctx,
                     );
-                    register_agent_event_consumer(*conversation_id, ctx.model_id(), ctx);
                 }
 
             match event {
@@ -3879,15 +3705,8 @@ impl AgentDriver {
                             {
                                 me.arm_debug_window(run_exit.clone(), output_status, window, ctx);
                             }
-                            // Whether the run exits immediately (no idle window) or a deferred
-                            // window later elapses on its own, `run_exit`'s `on_commit` hook
-                            // (see `execute_run`) commits the conversation exiting
-                            // synchronously, on whichever thread completes the run, strictly
-                            // before the completion signal is observable. That covers both
-                            // cases uniformly, closing off any orchestration event still
-                            // buffered for this conversation before it could otherwise race the
-                            // teardown that follows and get cancelled, leaving the run stuck
-                            // `InProgress` (QUALITY-1801).
+                            // Immediate exits and deferred idle-window expiry share one
+                            // completion path so the run always ends through `run_exit`.
                             None | Some(_) => {
                                 run_exit.complete_with_optional_idle(idle_window, output_status);
                             }
@@ -3917,8 +3736,7 @@ impl AgentDriver {
                 | BlocklistAIHistoryEvent::ConversationTransferredBetweenTerminalSurfaces { .. }
                 | BlocklistAIHistoryEvent::NewConversationRequestComplete { .. }
                 | BlocklistAIHistoryEvent::OrchestrationConfigUpdated { .. }
-                | BlocklistAIHistoryEvent::ConversationUsageMetadataUpdated { .. }
-                | BlocklistAIHistoryEvent::LocalSharedSessionEstablished { .. } => (),
+                | BlocklistAIHistoryEvent::ConversationUsageMetadataUpdated { .. } => (),
             }
         });
 
@@ -4027,21 +3845,17 @@ impl AgentDriver {
                 })
             });
 
-            // Dispatch any shared-session startup follow-up that arrived while the initial
-            // prompt was being prepared. Must run after the update above returns, since
-            // `dispatch_queued_warp_agent_prompt` targets this terminal surface's *active*
-            // conversation, which the initial send just set. If more than one row accumulated,
-            // the rest are picked up one at a time by `Steering`'s piggyback-on-next-request
-            // mechanism or the idle-triggered drain, not flushed here all at once.
+            // Dispatch any follow-up queued while the initial prompt was being prepared. Must run
+            // after the update above returns, since `dispatch_queued_warp_agent_prompt` targets
+            // this terminal surface's *active* conversation, which the initial send just set. If
+            // more than one row accumulated, the rest are picked up one at a time by `Steering`'s
+            // piggyback-on-next-request mechanism or the idle-triggered drain, not flushed here
+            // all at once.
             if let Some(conversation_id) = prepared_conversation_id {
                 self.terminal_driver.update(ctx, |td, ctx| {
                     td.with_terminal_view(ctx, |terminal, ctx| {
                         terminal.ai_controller().update(ctx, |controller, ctx| {
-                            controller.dispatch_queued_warp_agent_prompt(
-                                conversation_id,
-                                None,
-                                ctx,
-                            );
+                            controller.dispatch_queued_warp_agent_prompt(conversation_id, ctx);
                         });
                     });
                 });
@@ -4081,24 +3895,7 @@ impl AgentDriver {
             }
         }
 
-        // Wrap `internal_rx` instead of returning it directly: once the run's `on_commit` has
-        // committed the exiting flag (synchronously, on whichever thread completed the run),
-        // this drops any orchestration events still queued for the conversation, for every exit
-        // path, immediate or deferred. That drop needs model access, which `on_commit` doesn't
-        // have on a background timer thread, so it happens here instead, once the completion
-        // value reaches this model's own executor.
-        let (external_tx, external_rx) = oneshot::channel();
-        ctx.spawn(internal_rx, move |me, result, ctx| {
-            if let Some(conversation_id) = me.run_conversation_id {
-                OrchestrationEventService::handle(ctx).update(ctx, |service, _| {
-                    service.drop_pending_events_for_exiting_conversation(conversation_id);
-                });
-            }
-            if let Ok(status) = result {
-                let _ = external_tx.send(status);
-            }
-        });
-        external_rx
+        internal_rx
     }
 
     /// Write the inputs to an exchange to stdout.
@@ -4156,31 +3953,6 @@ impl AgentDriver {
             LocalAgentTaskSyncModel::handle(ctx).update(ctx, |model, ctx| {
                 model.register_cli_session(terminal_view_id, task_id, ctx);
             });
-
-            // See `PENDING_CLI_HARNESS_PROMPT_QUEUE_FALLBACK_DRAIN_TIMEOUT`: bounded fallback
-            // in case this session never emits a genuine `StatusChanged{InProgress}` (e.g. a
-            // Codex session on the OSC 9 fallback path).
-            ctx.spawn(
-                async move {
-                    Timer::after(PENDING_CLI_HARNESS_PROMPT_QUEUE_FALLBACK_DRAIN_TIMEOUT).await;
-                },
-                move |me, _, ctx| {
-                    let delivered_count = me.drain_and_deliver_pending_cli_harness_prompts(
-                        task_id,
-                        terminal_view_id,
-                        ctx,
-                    );
-                    if delivered_count > 0 {
-                        log::warn!(
-                            "Ambient agent CLI lifecycle: unexpectedly had to fall back to a \
-                             bounded timeout to drain {delivered_count} queued shared-session \
-                             prompt(s) for task {task_id} — the CLI-harness plugin never reported \
-                             InProgress; this likely indicates a broken or missing plugin \
-                             integration. terminal_view_id={terminal_view_id:?}"
-                        );
-                    }
-                },
-            );
         }
 
         ctx.subscribe_to_model(&CLIAgentSessionsModel::handle(ctx), move |me, _, event, ctx| match event {
@@ -4198,9 +3970,6 @@ impl AgentDriver {
                         CLIAgentSessionStatus::Success
                         | CLIAgentSessionStatus::Failed { .. }
                         | CLIAgentSessionStatus::Blocked { .. } => {
-                            if !matches!(status, CLIAgentSessionStatus::Blocked { .. }) {
-                                me.request_harness_save(ctx);
-                            }
                             let idle_window = idle_window_for_cli_session_status(
                                 status,
                                 me.idle_on_complete,
@@ -4235,20 +4004,6 @@ impl AgentDriver {
                                 me.task_id
                             );
                             harness_exit.cancel_idle_timeout();
-
-                            // A genuine, plugin-reported confirmation that the harness is
-                            // already running — unlike the synthetic `InProgress` optimistically
-                            // set at registration (which never emits `StatusChanged`; see
-                            // `LocalAgentTaskSyncModel::register_cli_session`) — so it's safe to
-                            // deliver any shared-session prompts queued while waiting for this
-                            // task's harness session to start.
-                            if let Some(task_id) = me.task_id {
-                                me.drain_and_deliver_pending_cli_harness_prompts(
-                                    task_id,
-                                    terminal_view_id,
-                                    ctx,
-                                );
-                            }
                         }
                     }
                 }
@@ -4330,7 +4085,6 @@ impl AgentDriver {
                     harness_exit.cancel_idle_timeout();
                 }
                 HarnessIdleAction::Exit { window, failed } => {
-                    me.request_harness_save(ctx);
                     log::info!(
                         "Ambient agent harness lifecycle: event=turn_settled task_id={:?} conversation_id={conversation_id} failed={failed} idle_window={window:?}",
                         me.task_id
@@ -4349,69 +4103,12 @@ impl AgentDriver {
         });
     }
 
-    fn request_harness_save(&self, ctx: &mut ModelContext<Self>) {
-        let Some(runner) = self.harness.clone() else {
-            return;
-        };
-        let foreground = ctx.spawner();
-        ctx.spawn(
-            async move {
-                report_if_error!(
-                    runner
-                        .enqueue_save(SavePoint::PostTurn, &foreground)
-                        .await
-                        .context("Failed to enqueue harness conversation save")
-                );
-            },
-            |_, _, _| {},
-        );
-    }
-
-    /// Drains and delivers, as genuine PTY follow-ups via `TerminalDriver::send_text_to_cli`,
-    /// any shared-session prompts queued (see `accept_agent_prompt` in
-    /// `terminal_view_adaptor.rs`) while `task_id`'s CLI-harness session had no live PTY yet.
-    /// Returns how many prompts were delivered, so callers (e.g. the bounded fallback timeout)
-    /// can tell an empty, already-drained queue apart from one that genuinely had work pending.
-    /// Safe to call from multiple triggers (the normal `StatusChanged{InProgress}` signal and
-    /// the bounded fallback timeout) since draining is idempotent: nothing happens once the
-    /// queue for this task is already empty.
-    fn drain_and_deliver_pending_cli_harness_prompts(
-        &self,
-        task_id: AmbientAgentTaskId,
-        terminal_view_id: EntityId,
-        ctx: &mut ModelContext<Self>,
-    ) -> usize {
-        let queued = PendingCliHarnessPromptQueue::handle(ctx)
-            .update(ctx, |queue, _ctx| queue.drain(task_id));
-        let delivered_count = queued.len();
-        for prompt in queued {
-            log::info!(
-                "Delivering a shared-session prompt that had been queued while waiting for \
-                 this task's CLI-harness session to start (event=queued_shared_session_prompt_delivered \
-                 task_id={task_id} terminal_view_id={terminal_view_id:?} \
-                 participant_id={:?})",
-                prompt.participant_id
-            );
-            self.terminal_driver.update(ctx, |terminal_driver, ctx| {
-                terminal_driver.send_text_to_cli(prompt.prompt, ctx);
-            });
-        }
-        delivered_count
-    }
-
-    /// Removes the task mapping registered for CLI agent session status updates, and drops any
-    /// shared-session prompts still queued for it (its CLI-harness session either never started
-    /// or already ended).
+    /// Removes the task mapping registered for CLI agent session status updates.
     fn unregister_cli_agent_task_sync(&self, ctx: &mut ModelContext<Self>) {
         let terminal_view_id = self.terminal_driver.as_ref(ctx).terminal_view().id();
         LocalAgentTaskSyncModel::handle(ctx).update(ctx, |model, _| {
             model.unregister_cli_session(terminal_view_id);
         });
-        if let Some(task_id) = self.task_id {
-            PendingCliHarnessPromptQueue::handle(ctx).update(ctx, |queue, _ctx| {
-                queue.clear(task_id);
-            });
-        }
     }
 
     /// Handle events re-emitted by the `TerminalDriver`.
@@ -4500,34 +4197,9 @@ impl AgentDriver {
                 // Stop accepting CLI session status updates now that the run is done.
                 // Already accepted task updates remain queued until delivery finishes.
                 me.unregister_cli_agent_task_sync(ctx);
-                // Unregister the driver consumer now that the run is done. The streamer
-                // will tear down the SSE if no other consumer remains and the
-                // conversation isn't a child.
-                me.unregister_streamer_consumer(ctx);
+                me.clear_run_scoped_state(ctx);
             })
             .await;
-    }
-
-    async fn finalize_run_recording(foreground: &ModelSpawner<Self>) {
-        if let Ok(Some(finalization)) = foreground
-            .spawn(|me, ctx| {
-                me.run_conversation_id.and_then(|conversation_id| {
-                    finalize_recording_for_conversation(
-                        conversation_id,
-                        FinalizeReason::RunEnded,
-                        true,
-                        ctx,
-                    )
-                })
-            })
-            .await
-        {
-            let (finalization_result, actual_reason) = finalization.resolve().await;
-            log::info!(
-                "Recording finalization completed before agent driver exit \
-                 (reason={actual_reason:?}): {finalization_result:?}"
-            );
-        }
     }
 }
 

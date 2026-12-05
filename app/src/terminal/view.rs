@@ -5188,27 +5188,6 @@ impl TerminalView {
                 let action = QueuedQueryModel::as_ref(ctx).peek_autofire(conversation_id);
                 match action {
                     Some(AutofireAction::Submit { query_id, text }) => {
-                        if QueuedQueryModel::as_ref(ctx)
-                            .queue(conversation_id)
-                            .iter()
-                            .any(|row| {
-                                row.id() == query_id && row.shared_session_prompt().is_some()
-                            })
-                        {
-                            // Shared-session injections are normally dispatched via `Steering`'s
-                            // piggyback-on-next-request mechanism, or immediately when queued
-                            // while idle; reaching one here means neither applied (e.g. a prior
-                            // dispatch was deferred because a CLI subagent was active), so try
-                            // dispatching the head row now that this turn finished.
-                            self.ai_controller.update(ctx, |controller, ctx| {
-                                controller.dispatch_queued_warp_agent_prompt(
-                                    conversation_id,
-                                    None,
-                                    ctx,
-                                );
-                            });
-                            return;
-                        }
                         self.input.update(ctx, |input, ctx| {
                             input.submit_queued_prompt_for_active_pane(
                                 text,
@@ -5819,8 +5798,7 @@ impl TerminalView {
             | BlocklistAIHistoryEvent::ConversationServerTokenAssigned { .. }
             | BlocklistAIHistoryEvent::ConversationTransferredBetweenTerminalSurfaces { .. }
             | BlocklistAIHistoryEvent::NewConversationRequestComplete { .. }
-            | BlocklistAIHistoryEvent::OrchestrationConfigUpdated { .. }
-            | BlocklistAIHistoryEvent::LocalSharedSessionEstablished { .. } => Vec::new(),
+            | BlocklistAIHistoryEvent::OrchestrationConfigUpdated { .. } => Vec::new(),
         }
     }
 
@@ -5886,8 +5864,7 @@ impl TerminalView {
             | BlocklistAIHistoryEvent::ConversationTransferredBetweenTerminalSurfaces { .. }
             | BlocklistAIHistoryEvent::NewConversationRequestComplete { .. }
             | BlocklistAIHistoryEvent::OrchestrationConfigUpdated { .. }
-            | BlocklistAIHistoryEvent::ConversationUsageMetadataUpdated { .. }
-            | BlocklistAIHistoryEvent::LocalSharedSessionEstablished { .. } => None,
+            | BlocklistAIHistoryEvent::ConversationUsageMetadataUpdated { .. } => None,
         }
     }
 
@@ -6359,8 +6336,7 @@ impl TerminalView {
             | BlocklistAIHistoryEvent::ConversationServerTokenAssigned { .. }
             | BlocklistAIHistoryEvent::NewConversationRequestComplete { .. }
             | BlocklistAIHistoryEvent::OrchestrationConfigUpdated { .. }
-            | BlocklistAIHistoryEvent::ConversationUsageMetadataUpdated { .. }
-            | BlocklistAIHistoryEvent::LocalSharedSessionEstablished { .. } => {}
+            | BlocklistAIHistoryEvent::ConversationUsageMetadataUpdated { .. } => {}
         }
         ctx.notify();
     }
@@ -7336,24 +7312,6 @@ impl TerminalView {
                 // We need to manually invoke ctrl-c to terminate the running command because the
                 // user's ctrl-c was directed to the AIBlock instead of the command's shell block.
                 self.ctrl_c(ctx);
-            }
-            ShellCommandExecutorEvent::InterruptForInjectedFollowup {
-                conversation_id,
-                block_id,
-            } => {
-                let should_interrupt = {
-                    let model = self.model.lock();
-                    let block = model.block_list().active_block();
-                    block.id() == block_id
-                        && block.ai_conversation_id() == Some(*conversation_id)
-                        && block.is_executing()
-                        && !block
-                            .long_running_control_state()
-                            .is_some_and(|state| state.is_user_in_control())
-                };
-                if should_interrupt {
-                    self.write_to_pty(vec![escape_sequences::C0::ETX], ctx);
-                }
             }
             ShellCommandExecutorEvent::AgentSessionLost { conversation_id } => {
                 log::info!(

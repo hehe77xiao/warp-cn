@@ -3,11 +3,11 @@ use std::future::Future;
 use std::time::Duration;
 
 use anyhow::Result;
+use warp_server_client::HttpStatusError;
 use warpui::r#async::Timer;
 use warpui::{RetryOption, duration_with_jitter};
 
 use crate::server::graphql::GraphQLError;
-use crate::server::server_api::presigned_upload::HttpStatusError;
 
 /// Common duration for a periodic poll. In our app, we generally have the following to update the same data:
 /// - RTC messages
@@ -90,22 +90,6 @@ pub(crate) fn is_transient_graphql_or_http_error(e: &anyhow::Error) -> bool {
 
 fn is_transient_status(status: u16) -> bool {
     matches!(status, 408 | 429 | 500..=599)
-}
-
-/// Returns `true` if the error chain carries an [`HttpStatusError`] with an
-/// authentication/authorization status (401 or 403).
-///
-/// Used by long-lived listeners to distinguish "credentials are permanently
-/// invalid" (for example, a cloud-agent task whose token stops working once the
-/// task ends) from generic permanent errors, so they can stop retrying instead
-/// of reconnecting forever.
-pub(crate) fn is_auth_error(e: &anyhow::Error) -> bool {
-    for cause in e.chain() {
-        if let Some(http_err) = cause.downcast_ref::<HttpStatusError>() {
-            return matches!(http_err.status, 401 | 403);
-        }
-    }
-    false
 }
 
 /// Maximum total attempts per operation (initial attempt plus retries on transient errors).

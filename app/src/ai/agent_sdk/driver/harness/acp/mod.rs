@@ -65,10 +65,9 @@ use super::super::{AgentDriver, AgentDriverError};
 use super::claude_code::prepare_claude_environment_config;
 use super::codex::{prepare_codex_environment_config, publish_skills_for_codex};
 use super::gemini::{prepare_gemini_environment_config, publish_skills_for_gemini};
-use super::harness_persistence::{HarnessPersistence, PersistenceOutcome};
 use super::{
-    HarnessCleanupDisposition, HarnessKind, HarnessRunner, JSONMCPServer, ResumePayload, SavePoint,
-    ThirdPartyHarness, harness_kind, validate_cli_installed,
+    HarnessCleanupDisposition, HarnessKind, HarnessRunner, JSONMCPServer, ThirdPartyHarness,
+    harness_kind, validate_cli_installed,
 };
 use crate::ai::agent_sdk::setup_observability::SetupClientEventReporter;
 use crate::ai::ambient_agents::AmbientAgentTaskId;
@@ -212,7 +211,6 @@ impl ThirdPartyHarness for AcpHarness {
         task_id: Option<AmbientAgentTaskId>,
         server_api: Arc<ServerApi>,
         terminal_driver: ModelHandle<TerminalDriver>,
-        _resume: Option<ResumePayload>,
         resolved_env_vars: &HashMap<OsString, OsString>,
         skill_dirs: &[PathBuf],
         has_deferred_repositories: bool,
@@ -272,7 +270,6 @@ impl ThirdPartyHarness for AcpHarness {
                 .iter()
                 .map(|(name, server)| mcp_server_for_acp(name, server))
                 .collect(),
-            persistence: HarnessPersistence::default(),
             agent: Mutex::new(None),
         }))
     }
@@ -296,7 +293,6 @@ pub(crate) struct AcpHarnessRunner {
     terminal_driver: ModelHandle<TerminalDriver>,
     attachments: Arc<AttachmentResolver>,
     mcp_servers: Vec<McpServer>,
-    persistence: HarnessPersistence,
     agent: Mutex<Option<RunningAgent>>,
 }
 
@@ -332,10 +328,6 @@ impl AcpHarnessRunner {
 impl HarnessRunner for AcpHarnessRunner {
     fn harness_name(&self) -> &str {
         &self.launch.program
-    }
-
-    fn persistence(&self) -> &HarnessPersistence {
-        &self.persistence
     }
 
     async fn start(
@@ -509,16 +501,6 @@ impl HarnessRunner for AcpHarnessRunner {
         // is over (from the native conversation's status and its idle windows) and ends it
         // through `exit`; the turn driver just keeps the session serviceable until then.
         Ok(command_handle)
-    }
-
-    async fn save_conversation(
-        &self,
-        _save_point: SavePoint,
-        _foreground: &ModelSpawner<AgentDriver>,
-    ) -> PersistenceOutcome {
-        // The native conversation is streamed live to viewers; server-side persistence of ACP
-        // runs is handled separately from the harness transcript upload path.
-        PersistenceOutcome::skipped()
     }
 
     async fn exit(&self, _foreground: &ModelSpawner<AgentDriver>) -> Result<()> {

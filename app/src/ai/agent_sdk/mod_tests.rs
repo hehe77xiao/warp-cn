@@ -11,9 +11,6 @@ use warp_cli::agent::{
     AgentCommand, Harness, HarnessTransport, OutputFormat, RepositoryForge, RepositoryHeadRef,
     RepositoryPreparationOverride, RunAgentArgs,
 };
-use warp_cli::artifact::{
-    ArtifactCommand, DownloadArtifactArgs, GetArtifactArgs, UploadArtifactArgs,
-};
 use warp_cli::{Args, CliCommand, Command};
 use warp_core::features::FeatureFlag;
 use warp_graphql::ai::AgentTaskState;
@@ -744,37 +741,6 @@ fn persisted_auth_is_refreshed_without_pending_api_key() {
 #[test]
 fn logged_out_command_has_no_authentication_source() {
     assert_eq!(command_authentication(None, false), None);
-}
-
-#[test]
-fn artifact_download_requires_auth() {
-    assert!(command_requires_auth(&CliCommand::Artifact(
-        ArtifactCommand::Download(DownloadArtifactArgs {
-            artifact_uid: "artifact-123".to_string(),
-            out: None,
-        },)
-    )));
-}
-
-#[test]
-fn artifact_get_requires_auth() {
-    assert!(command_requires_auth(&CliCommand::Artifact(
-        ArtifactCommand::Get(GetArtifactArgs {
-            artifact_uid: "artifact-123".to_string(),
-        },)
-    )));
-}
-
-#[test]
-fn artifact_upload_requires_auth() {
-    assert!(command_requires_auth(&CliCommand::Artifact(
-        ArtifactCommand::Upload(UploadArtifactArgs {
-            path: "artifact.txt".into(),
-            run_id: Some("run-123".to_string()),
-            conversation_id: None,
-            description: None,
-        },)
-    )));
 }
 
 #[test]

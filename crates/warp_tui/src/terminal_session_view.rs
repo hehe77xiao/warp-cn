@@ -2034,7 +2034,6 @@ impl TuiTerminalSessionView {
                 }
                 QueuedQueryEvent::DefaultModeChanged => ctx.notify(),
                 QueuedQueryEvent::Appended { .. }
-                | QueuedQueryEvent::PromptReady { .. }
                 | QueuedQueryEvent::DispatchStateChanged { .. }
                 | QueuedQueryEvent::RowUnlocked { .. }
                 | QueuedQueryEvent::Removed { .. }
@@ -3019,17 +3018,14 @@ impl TuiTerminalSessionView {
         {
             return;
         }
-        let Some(root_session_id) =
-            TuiSessions::as_ref(ctx).session_id_for_surface(self.terminal_surface_id)
-        else {
+        if TuiSessions::as_ref(ctx)
+            .session_id_for_surface(self.terminal_surface_id)
+            .is_none()
+        {
             return;
-        };
+        }
         TuiOrchestrationModel::handle(ctx).update(ctx, |model, ctx| {
-            model.discard_restored_descendant_sessions(
-                previous_parent_conversation_id,
-                root_session_id,
-                ctx,
-            );
+            model.discard_restored_descendant_sessions(previous_parent_conversation_id, ctx);
         });
     }
 
@@ -5014,24 +5010,6 @@ impl TuiTerminalSessionView {
             }
             ShellCommandExecutorEvent::CancelExecution => {
                 ctx.emit(TuiTerminalSessionEvent::InterruptPty);
-            }
-            ShellCommandExecutorEvent::InterruptForInjectedFollowup {
-                conversation_id,
-                block_id,
-            } => {
-                let should_interrupt = {
-                    let model = model.lock();
-                    let block = model.block_list().active_block();
-                    block.id() == block_id
-                        && block.ai_conversation_id() == Some(*conversation_id)
-                        && block.is_executing()
-                        && !block
-                            .long_running_control_state()
-                            .is_some_and(|state| state.is_user_in_control())
-                };
-                if should_interrupt {
-                    ctx.emit(TuiTerminalSessionEvent::InterruptPty);
-                }
             }
             ShellCommandExecutorEvent::AgentSessionLost { conversation_id } => {
                 log::info!("agent drift guard: failing conversation {conversation_id} in the TUI");

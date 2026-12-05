@@ -224,11 +224,6 @@ fn assert_failed_launch_cleaned_up(
                 .child_conversation_ids_of(&parent_conversation_id)
                 .is_empty()
         );
-        assert!(
-            TuiOrchestrationModel::as_ref(ctx)
-                .event_consumers_by_session
-                .is_empty()
-        );
     });
     assert_eq!(
         app.read_model(&fixture.sessions, |sessions, _| sessions.len()),
@@ -1161,11 +1156,7 @@ fn discard_restored_descendant_sessions_removes_projections_without_deleting_rec
         // the underlying conversation.
         app.update(|ctx| {
             TuiOrchestrationModel::handle(ctx).update(ctx, |model, ctx| {
-                model.discard_restored_descendant_sessions(
-                    parent_conversation_id,
-                    parent_session_id,
-                    ctx,
-                );
+                model.discard_restored_descendant_sessions(parent_conversation_id, ctx);
             });
         });
 

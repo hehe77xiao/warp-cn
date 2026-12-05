@@ -14,12 +14,20 @@ use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::ai::ambient_agents::task::AmbientAgentTask;
 use crate::ai::blocklist::BlocklistAIHistoryModel;
 use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
-use crate::ai::blocklist::orchestration_event_streamer::agent_task_harness;
 use crate::ai::restored_conversations::RestoredAgentConversations;
 use crate::pane_group::{PaneGroup, PaneId, PendingParentChildSeed};
 use crate::server::retry_strategies::is_transient_http_error;
 use crate::server::server_api::ServerApiProvider;
 use crate::server::server_api::ai::TaskListFilter;
+/// Reads the harness a task's agent config snapshot pins, ignoring the `Unknown` sentinel.
+fn agent_task_harness(task: &AmbientAgentTask) -> Option<warp_cli::agent::Harness> {
+    task.agent_config_snapshot
+        .as_ref()
+        .and_then(|snapshot| snapshot.harness.as_ref())
+        .map(|config| config.harness_type)
+        .filter(|harness| *harness != warp_cli::agent::Harness::Unknown)
+}
+
 use crate::terminal::view::load_ai_conversation::{
     RestoreConversationEntryBehavior, RestoredAIConversation,
 };

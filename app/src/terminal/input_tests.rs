@@ -308,15 +308,6 @@ pub fn initialize_app(app: &mut App) {
         )
     });
     app.add_singleton_model(|_| CLIAgentSessionsModel::new());
-    // The blocklist controller created during terminal bootstrap subscribes to
-    // OrchestrationEventService and OrchestrationEventStreamer unconditionally,
-    // so both singletons must be registered before bootstrap.
-    app.add_singleton_model(
-        crate::ai::blocklist::orchestration_events::OrchestrationEventService::new,
-    );
-    app.add_singleton_model(
-        crate::ai::blocklist::orchestration_event_streamer::OrchestrationEventStreamer::new,
-    );
     app.add_singleton_model(|_| ActiveAgentViewsModel::new());
     app.add_singleton_model(AgentNotificationsModel::new);
     app.add_singleton_model(BlocklistAIPermissions::new);
@@ -1511,7 +1502,7 @@ fn queued_command_completion_preserves_draft() {
         let input = terminal.read(&app, |view, _| view.input().clone());
         input.update(&mut app, |input, ctx| {
             input.replace_buffer_content("draft in progress", ctx);
-            input.deferred_remote_operations.latest_block_id = BlockId::new();
+            input.latest_block_id = BlockId::new();
             input.handle_block_completed_event(
                 BlockCompletedEvent {
                     block_type: BlockType::User(UserBlockCompleted::new_for_test(
@@ -1579,7 +1570,7 @@ async fn complete_ctrl_t_handoff(
             apply_mode,
             cursor_offset: Some(ByteOffset::from(cursor_offset)),
         });
-        input.deferred_remote_operations.latest_block_id = BlockId::new();
+        input.latest_block_id = BlockId::new();
         input.handle_block_completed_event(
             BlockCompletedEvent {
                 block_type: user_block_completed_for_test(original_buffer),
@@ -1620,7 +1611,7 @@ async fn complete_ctrl_r_handoff(
             apply_mode: ShellWidgetApplyMode::Replace,
             cursor_offset: None,
         });
-        input.deferred_remote_operations.latest_block_id = BlockId::new();
+        input.latest_block_id = BlockId::new();
         input.handle_block_completed_event(
             BlockCompletedEvent {
                 block_type: user_block_completed_for_test(original_buffer),
@@ -1777,7 +1768,7 @@ fn ctrl_t_handoff_cancel_restores_cursor_captured_by_a_real_trigger() {
         });
 
         input.update(&mut app, |input, _ctx| {
-            input.deferred_remote_operations.latest_block_id = BlockId::new();
+            input.latest_block_id = BlockId::new();
         });
 
         input.update(&mut app, |input, ctx| {

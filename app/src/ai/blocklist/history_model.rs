@@ -1159,25 +1159,6 @@ impl BlocklistAIHistoryModel {
             .is_some_and(|c| c.is_exchange_hidden(exchange_id))
     }
 
-    /// Test-only, crate-visible wrapper around [`Self::update_conversation_for_new_request_input`]
-    /// so tests outside this module (e.g. `agent_sdk::driver_tests`) can attach an in-flight
-    /// request to a conversation without widening that method's production visibility.
-    #[cfg(test)]
-    pub(crate) fn update_conversation_for_new_request_input_for_test(
-        &mut self,
-        request_input: RequestInput,
-        stream_id: ResponseStreamId,
-        terminal_surface_id: EntityId,
-        ctx: &mut ModelContext<Self>,
-    ) -> Result<(), UpdateHistoryError> {
-        self.update_conversation_for_new_request_input(
-            request_input,
-            stream_id,
-            terminal_surface_id,
-            ctx,
-        )
-    }
-
     /// Add a new [`AIAgentExchange`] to the [`AIConversation`] with the given [`AIConversationId`].
     /// Emits an event with the new exchange.
     pub(super) fn update_conversation_for_new_request_input(
@@ -2648,16 +2629,6 @@ impl BlocklistAIHistoryModel {
         conversation.set_is_exchange_hidden(exchange_id, is_hidden, terminal_surface_id, ctx);
     }
 
-    pub fn set_viewing_shared_session_for_conversation(
-        &mut self,
-        conversation_id: AIConversationId,
-        is_viewing_shared_session: bool,
-    ) {
-        if let Some(conversation) = self.conversations_by_id.get_mut(&conversation_id) {
-            conversation.set_is_viewing_shared_session(is_viewing_shared_session);
-        }
-    }
-
     pub fn set_driver_for_conversation(
         &mut self,
         conversation_id: AIConversationId,
@@ -3307,13 +3278,6 @@ pub enum BlocklistAIHistoryEvent {
     ConversationUsageMetadataUpdated {
         conversation_id: AIConversationId,
     },
-
-    /// Emitted when a sharer-owned conversation establishes a local
-    /// shared session.
-    LocalSharedSessionEstablished {
-        conversation_id: AIConversationId,
-        session_id: session_sharing_protocol::common::SessionId,
-    },
 }
 
 impl BlocklistAIHistoryEvent {
@@ -3417,8 +3381,6 @@ impl BlocklistAIHistoryEvent {
             // orchestrator footer reading descendant credits) can't be
             // disambiguated by a single terminal surface pane.
             BlocklistAIHistoryEvent::ConversationUsageMetadataUpdated { .. } => None,
-            // Conversation-scoped; subscribers resolve the owning view via conversation_id.
-            BlocklistAIHistoryEvent::LocalSharedSessionEstablished { .. } => None,
         }
     }
 }

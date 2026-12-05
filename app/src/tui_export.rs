@@ -77,10 +77,6 @@ pub use crate::ai::blocklist::history_model::{
     ConversationStatusUpdate, FORK_PREFIX, ForkConversationError,
 };
 pub use crate::ai::blocklist::inline_action::code_diff_view::convert_file_edits_to_file_diffs;
-pub use crate::ai::blocklist::orchestration_event_streamer::{
-    OrchestrationEventStreamer, OrchestrationEventStreamerEvent, register_agent_event_consumer,
-    unregister_agent_event_consumer,
-};
 pub use crate::ai::blocklist::orchestration_topology::{
     LoadedSubtreeRollup, OrchestrationParticipantKind, OrderedOrchestrationDescendant,
     ResolvedOrchestrationParticipant, aggregated_orchestrator_status,

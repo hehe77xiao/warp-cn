@@ -178,27 +178,6 @@ fn external_origin() -> api::UserQueryOrigin {
     }
 }
 
-fn unavailable_reason(query: &api::request::input::UserQuery) -> &str {
-    let Some(api::user_query_origin::Variant::ServerSynthesized(origin)) = query
-        .origin
-        .as_ref()
-        .and_then(|origin| origin.variant.as_ref())
-    else {
-        panic!(
-            "expected an explicit unavailable origin, got {:?}",
-            query.origin
-        );
-    };
-    &origin.reason
-}
-
-#[test]
-fn unattributed_names_its_reason_and_claims_no_author() {
-    let query = BaseUserQuery::unattributed("user_query_unavailable").to_proto();
-    assert_eq!(unavailable_reason(&query), "user_query_unavailable");
-    assert!(query.author.is_none());
-}
-
 #[test]
 fn from_message_lifts_only_the_attribution_and_skips_unattributed_messages() {
     assert!(BaseUserQuery::from_message(&api::message::UserQuery::default()).is_none());

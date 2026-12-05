@@ -17,13 +17,9 @@ pub(super) mod search_codebase;
 pub(super) mod send_message;
 pub(super) mod shell_command;
 pub(super) mod start_agent;
-pub(super) mod start_recording;
-pub(super) mod stop_recording;
 pub(super) mod suggest_new_conversation;
 pub(super) mod suggest_prompt;
-pub(super) mod upload_artifact;
 pub(super) mod use_computer;
-pub(super) mod wait_for_events;
 
 use std::any::Any;
 use std::path::PathBuf;
@@ -66,14 +62,10 @@ pub use start_agent::{
     StartAgentExecutor, StartAgentExecutorEvent, StartAgentOutcome, StartAgentRequest,
     StartAgentRequestId,
 };
-use start_recording::StartRecordingExecutor;
-use stop_recording::StopRecordingExecutor;
 pub use suggest_new_conversation::NewConversationDecision;
 use suggest_new_conversation::SuggestNewConversationExecutor;
 pub use suggest_prompt::PromptSuggestionExecutor;
-use upload_artifact::UploadArtifactExecutor;
 use use_computer::UseComputerExecutor;
-use wait_for_events::WaitForEventsExecutor;
 use warp_core::execution_mode::AppExecutionMode;
 #[cfg(feature = "local_fs")]
 use warp_files::{FileModel, TextFileReadResult};
@@ -93,7 +85,6 @@ use crate::ai::agent::{
     FileLocations, ReadFilesFailedFile, ServerOutputId,
 };
 use crate::ai::ambient_agents::AmbientAgentTaskId;
-use crate::ai::blocklist::action_model::recording_controller::RecordingController;
 use crate::ai::blocklist::telemetry::send_run_agents_completed_telemetry;
 use crate::ai::get_relevant_files::controller::GetRelevantFilesController;
 #[cfg(feature = "local_fs")]
@@ -252,7 +243,6 @@ impl AsyncExecutingAction {
 pub struct BlocklistAIActionExecutor {
     shell_command_executor: ModelHandle<ShellCommandExecutor>,
     read_files_executor: ModelHandle<ReadFilesExecutor>,
-    upload_artifact_executor: ModelHandle<UploadArtifactExecutor>,
     search_codebase_executor: ModelHandle<SearchCodebaseExecutor>,
     request_file_edits_executor: ModelHandle<RequestFileEditsExecutor>,
     grep_executor: ModelHandle<GrepExecutor>,
@@ -266,15 +256,12 @@ pub struct BlocklistAIActionExecutor {
     create_documents_executor: ModelHandle<CreateDocumentsExecutor>,
     use_computer_executor: ModelHandle<UseComputerExecutor>,
     request_computer_use_executor: ModelHandle<RequestComputerUseExecutor>,
-    start_recording_executor: ModelHandle<StartRecordingExecutor>,
-    stop_recording_executor: ModelHandle<StopRecordingExecutor>,
     read_skill_executor: ModelHandle<ReadSkillExecutor>,
     fetch_conversation_executor: ModelHandle<FetchConversationExecutor>,
     start_agent_executor: ModelHandle<StartAgentExecutor>,
     run_agents_executor: ModelHandle<RunAgentsExecutor>,
     send_message_executor: ModelHandle<SendMessageToAgentExecutor>,
     ask_user_question_executor: ModelHandle<AskUserQuestionExecutor>,
-    wait_for_events_executor: ModelHandle<WaitForEventsExecutor>,
     /// The actions currently executing asynchronously, keyed by action ID.
     /// We track them per action rather than as a single slot so multiple actions from the same
     /// parallel phase can complete independently.
@@ -292,8 +279,6 @@ impl BlocklistAIActionExecutor {
     ) -> Self {
         let read_files_executor =
             ctx.add_model(|_| ReadFilesExecutor::new(active_session.clone(), terminal_view_id));
-        let upload_artifact_executor = ctx
-            .add_model(|_| UploadArtifactExecutor::new(active_session.clone(), terminal_view_id));
         let search_codebase_executor = ctx.add_model(|ctx| {
             SearchCodebaseExecutor::new(
                 active_session.clone(),
@@ -332,8 +317,6 @@ impl BlocklistAIActionExecutor {
         let use_computer_executor = ctx.add_model(|_| UseComputerExecutor::new());
         let request_computer_use_executor =
             ctx.add_model(|_| RequestComputerUseExecutor::new(terminal_view_id));
-        let start_recording_executor = ctx.add_model(|_| StartRecordingExecutor::new());
-        let stop_recording_executor = ctx.add_model(|_| StopRecordingExecutor::new());
         let read_skill_executor = ctx.add_model(|_| ReadSkillExecutor::new(active_session.clone()));
         let fetch_conversation_executor = ctx.add_model(|_| FetchConversationExecutor::new());
         let start_agent_executor = ctx.add_model(StartAgentExecutor::new);
@@ -342,12 +325,9 @@ impl BlocklistAIActionExecutor {
         let send_message_executor = ctx.add_model(|_| SendMessageToAgentExecutor::new());
         let ask_user_question_executor =
             ctx.add_model(|_| AskUserQuestionExecutor::new(terminal_view_id));
-        let wait_for_events_executor =
-            ctx.add_model(|ctx| WaitForEventsExecutor::new(terminal_view_id, ctx));
         Self {
             shell_command_executor,
             read_files_executor,
-            upload_artifact_executor,
             search_codebase_executor,
             request_file_edits_executor,
             grep_executor,
@@ -361,8 +341,6 @@ impl BlocklistAIActionExecutor {
             create_documents_executor,
             use_computer_executor,
             request_computer_use_executor,
-            start_recording_executor,
-            stop_recording_executor,
             async_executing_actions: Default::default(),
             read_skill_executor,
             fetch_conversation_executor,
@@ -370,7 +348,6 @@ impl BlocklistAIActionExecutor {
             run_agents_executor,
             send_message_executor,
             ask_user_question_executor,
-            wait_for_events_executor,
         }
     }
 
@@ -378,29 +355,6 @@ impl BlocklistAIActionExecutor {
         self.async_executing_actions
             .get(action_id)
             .map(|running| &running.action)
-    }
-
-    /// Returns the action_id of any running WaitForEvents action for the
-    /// given conversation. There is at most one (wait_for_events is
-    /// documented as exclusive within a turn).
-    pub(super) fn find_running_wait_for_events(
-        &self,
-        conversation_id: AIConversationId,
-    ) -> Option<AIAgentActionId> {
-        self.async_executing_actions
-            .iter()
-            .find_map(|(action_id, running)| {
-                if running.conversation_id == conversation_id
-                    && matches!(
-                        running.action.action,
-                        AIAgentActionType::WaitForEvents { .. }
-                    )
-                {
-                    Some(action_id.clone())
-                } else {
-                    None
-                }
-            })
     }
 
     pub fn shell_command_executor(&self) -> &ModelHandle<ShellCommandExecutor> {
@@ -496,9 +450,7 @@ impl BlocklistAIActionExecutor {
             AIAgentActionType::ReadFiles(..) => self
                 .read_files_executor
                 .update(ctx, |executor, ctx| executor.preprocess_action(input, ctx)),
-            AIAgentActionType::UploadArtifact(..) => self
-                .upload_artifact_executor
-                .update(ctx, |executor, ctx| executor.preprocess_action(input, ctx)),
+            AIAgentActionType::UploadArtifact(..) => futures::future::ready(()).boxed(),
             AIAgentActionType::SearchCodebase(..) => self
                 .search_codebase_executor
                 .update(ctx, |executor, ctx| executor.preprocess_action(input, ctx)),
@@ -545,12 +497,9 @@ impl BlocklistAIActionExecutor {
             AIAgentActionType::RequestComputerUse(_) => self
                 .request_computer_use_executor
                 .update(ctx, |executor, ctx| executor.preprocess_action(input, ctx)),
-            AIAgentActionType::StartRecording { .. } => self
-                .start_recording_executor
-                .update(ctx, |executor, ctx| executor.preprocess_action(input, ctx)),
-            AIAgentActionType::StopRecording { .. } => self
-                .stop_recording_executor
-                .update(ctx, |executor, ctx| executor.preprocess_action(input, ctx)),
+            AIAgentActionType::StartRecording { .. } | AIAgentActionType::StopRecording { .. } => {
+                futures::future::ready(()).boxed()
+            }
             AIAgentActionType::ReadSkill(_) => self
                 .read_skill_executor
                 .update(ctx, |executor, ctx| executor.preprocess_action(input, ctx)),
@@ -566,9 +515,7 @@ impl BlocklistAIActionExecutor {
             AIAgentActionType::RunAgents(_) => self
                 .run_agents_executor
                 .update(ctx, |executor, ctx| executor.preprocess_action(input, ctx)),
-            AIAgentActionType::WaitForEvents { .. } => self
-                .wait_for_events_executor
-                .update(ctx, |executor, ctx| executor.preprocess_action(input, ctx)),
+            AIAgentActionType::WaitForEvents { .. } => futures::future::ready(()).boxed(),
         }
     }
 
@@ -666,9 +613,7 @@ impl BlocklistAIActionExecutor {
                 .read_files_executor
                 .update(ctx, |executor, ctx| executor.execute(input, ctx))
                 .into(),
-            AIAgentActionType::UploadArtifact(..) => self
-                .upload_artifact_executor
-                .update(ctx, |executor, ctx| executor.execute(input, ctx)),
+            AIAgentActionType::UploadArtifact(..) => ActionExecution::<()>::InvalidAction.into(),
             AIAgentActionType::SearchCodebase(..) => self
                 .search_codebase_executor
                 .update(ctx, |executor, ctx| executor.execute(input, ctx))
@@ -725,13 +670,9 @@ impl BlocklistAIActionExecutor {
                 .request_computer_use_executor
                 .update(ctx, |executor, ctx| executor.execute(input, ctx))
                 .into(),
-            AIAgentActionType::StartRecording { .. } => self
-                .start_recording_executor
-                .update(ctx, |executor, ctx| executor.execute(input, ctx))
-                .into(),
-            AIAgentActionType::StopRecording { .. } => self
-                .stop_recording_executor
-                .update(ctx, |executor, ctx| executor.execute(input, ctx)),
+            AIAgentActionType::StartRecording { .. } | AIAgentActionType::StopRecording { .. } => {
+                ActionExecution::<()>::InvalidAction.into()
+            }
             AIAgentActionType::ReadSkill(_) => self
                 .read_skill_executor
                 .update(ctx, |executor, ctx| executor.execute(input, ctx))
@@ -751,10 +692,7 @@ impl BlocklistAIActionExecutor {
                 .run_agents_executor
                 .update(ctx, |executor, ctx| executor.execute(input, ctx))
                 .into(),
-            AIAgentActionType::WaitForEvents { .. } => self
-                .wait_for_events_executor
-                .update(ctx, |executor, ctx| executor.execute(input, ctx))
-                .into(),
+            AIAgentActionType::WaitForEvents { .. } => ActionExecution::<()>::InvalidAction.into(),
         };
 
         let action_id = action_clone.id.clone();
@@ -858,22 +796,6 @@ impl BlocklistAIActionExecutor {
                 self.run_agents_executor.update(ctx, |executor, ctx| {
                     executor.cancel_execution(&running.action.id, ctx);
                 });
-            } else if matches!(
-                running.action.action,
-                AIAgentActionType::StartRecording { .. }
-            ) {
-                RecordingController::handle(ctx).update(ctx, |controller, _| {
-                    controller.abort_start(running.conversation_id);
-                });
-            } else if let AIAgentActionType::WaitForEvents { tool_call_id, .. } =
-                &running.action.action
-            {
-                // Drop the executor's pending entry; the shared cancel
-                // path emits FinishedAction(Cancelled).
-                let tool_call_id = tool_call_id.clone();
-                self.wait_for_events_executor.update(ctx, |executor, _| {
-                    executor.cancel_execution(&tool_call_id);
-                });
             }
             let result = running.action.action.cancelled_result();
             send_run_agents_completed_telemetry(
@@ -945,9 +867,7 @@ impl BlocklistAIActionExecutor {
             AIAgentActionType::ReadFiles(_) => self
                 .read_files_executor
                 .update(ctx, |executor, ctx| executor.should_autoexecute(input, ctx)),
-            AIAgentActionType::UploadArtifact(_) => self
-                .upload_artifact_executor
-                .update(ctx, |executor, ctx| executor.should_autoexecute(input, ctx)),
+            AIAgentActionType::UploadArtifact(_) => false,
             AIAgentActionType::SearchCodebase(_) => self
                 .search_codebase_executor
                 .update(ctx, |executor, ctx| executor.should_autoexecute(input, ctx)),
@@ -990,12 +910,9 @@ impl BlocklistAIActionExecutor {
             AIAgentActionType::RequestComputerUse(_) => self
                 .request_computer_use_executor
                 .update(ctx, |executor, ctx| executor.should_autoexecute(input, ctx)),
-            AIAgentActionType::StartRecording { .. } => self
-                .start_recording_executor
-                .update(ctx, |executor, ctx| executor.should_autoexecute(input, ctx)),
-            AIAgentActionType::StopRecording { .. } => self
-                .stop_recording_executor
-                .update(ctx, |executor, ctx| executor.should_autoexecute(input, ctx)),
+            AIAgentActionType::StartRecording { .. } | AIAgentActionType::StopRecording { .. } => {
+                false
+            }
             AIAgentActionType::ReadSkill(_) => self
                 .read_skill_executor
                 .update(ctx, |executor, ctx| executor.should_autoexecute(input, ctx)),
@@ -1011,9 +928,7 @@ impl BlocklistAIActionExecutor {
             AIAgentActionType::RunAgents(_) => self
                 .run_agents_executor
                 .update(ctx, |executor, ctx| executor.should_autoexecute(input, ctx)),
-            AIAgentActionType::WaitForEvents { .. } => self
-                .wait_for_events_executor
-                .update(ctx, |executor, ctx| executor.should_autoexecute(input, ctx)),
+            AIAgentActionType::WaitForEvents { .. } => false,
         }
     }
 }

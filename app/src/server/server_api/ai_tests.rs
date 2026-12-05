@@ -1,7 +1,6 @@
 use chrono::{TimeZone, Utc};
 use futures::executor::block_on;
-use itertools::Itertools;
-use mockito::{Matcher, Mock, Server};
+use mockito::{Matcher, Mock};
 use serde_json::{Value, json};
 use warp_graphql::ai::PlatformErrorCode;
 use warp_graphql::platform_error::{PlatformErrorInfo, PlatformErrorMessageFormat};
@@ -10,17 +9,14 @@ use warp_server_client::base_client::{CLOUD_AGENT_ID_HEADER, TEAM_UID_HEADER};
 
 use super::super::ServerApi;
 use super::{
-    AIClient, AgentMessageHeader, AgentRunEvent, AgentSource, AmbientAgentTaskState, Artifact,
-    ArtifactDownloadResponse, ArtifactType, CONNECTED_SELF_HOSTED_WORKERS_PATH,
-    ConnectedSelfHostedWorker, ExecutionLocation, ForkConversationResponse,
-    ListConnectedSelfHostedWorkersResponse, ListRunsResponse, PrepareAttachmentUploadsResponse,
-    ReadAgentMessageResponse, RunFollowupRequest, RunSortBy, RunSortOrder, SpawnAgentRequest,
-    TaskGitCredentialsError, TaskListFilter, TaskStatusUpdate, UploadFieldValue, UserQueryMode,
-    agent_task_status_message_input, build_fork_conversation_url, build_list_agent_runs_url,
-    build_run_followup_url, is_unknown_git_credential_schema_error,
+    AIClient, AgentSource, AmbientAgentTaskState, Artifact, ArtifactType,
+    CONNECTED_SELF_HOSTED_WORKERS_PATH, ConnectedSelfHostedWorker, ExecutionLocation,
+    ForkConversationResponse, ListConnectedSelfHostedWorkersResponse, ListRunsResponse,
+    RunFollowupRequest, RunSortBy, RunSortOrder, SpawnAgentRequest, TaskGitCredentialsError,
+    TaskListFilter, TaskStatusUpdate, UserQueryMode, agent_task_status_message_input,
+    build_fork_conversation_url, build_list_agent_runs_url, build_run_followup_url,
+    is_unknown_git_credential_schema_error,
 };
-use crate::notebooks::NotebookId;
-use crate::server::server_api::presigned_upload::upload_to_target;
 
 fn execution_bootstrap_response() -> Value {
     json!({
@@ -567,69 +563,6 @@ fn spawn_agent_request_omits_prompt_when_none() {
     let value = serde_json::to_value(&request).unwrap();
 
     assert!(value.get("prompt").is_none());
-}
-
-#[test]
-fn test_deserialize_file_artifact_download_response() {
-    let json = r#"{
-        "artifact_uid": "artifact-123",
-        "artifact_type": "FILE",
-        "created_at": "2024-01-15T10:30:00Z",
-        "data": {
-            "download_url": "https://storage.example.com/report.txt",
-            "expires_at": "2024-01-15T11:30:00Z",
-            "content_type": "text/plain",
-            "filepath": "outputs/report.txt",
-            "filename": "report.txt",
-            "description": "daily summary",
-            "size_bytes": 42
-        }
-    }"#;
-
-    let artifact: ArtifactDownloadResponse = serde_json::from_str(json).unwrap();
-
-    let ArtifactDownloadResponse::File { common, data } = artifact else {
-        panic!("expected File artifact download response");
-    };
-    assert_eq!(common.artifact_uid, "artifact-123");
-    assert_eq!(common.created_at.to_rfc3339(), "2024-01-15T10:30:00+00:00");
-    assert_eq!(data.download_url, "https://storage.example.com/report.txt");
-    assert_eq!(data.expires_at.to_rfc3339(), "2024-01-15T11:30:00+00:00");
-    assert_eq!(data.content_type, "text/plain");
-    assert_eq!(data.filepath, "outputs/report.txt");
-    assert_eq!(data.filename, "report.txt");
-    assert_eq!(data.description.as_deref(), Some("daily summary"));
-    assert_eq!(data.size_bytes, Some(42));
-}
-
-#[test]
-fn test_deserialize_screenshot_artifact_download_response() {
-    let json = r#"{
-        "artifact_uid": "screenshot-123",
-        "artifact_type": "SCREENSHOT",
-        "created_at": "2024-01-15T10:30:00Z",
-        "data": {
-            "download_url": "https://storage.example.com/screenshot.png",
-            "expires_at": "2024-01-15T11:30:00Z",
-            "content_type": "image/png",
-            "description": "dashboard screenshot"
-        }
-    }"#;
-
-    let artifact: ArtifactDownloadResponse = serde_json::from_str(json).unwrap();
-
-    let ArtifactDownloadResponse::Screenshot { common, data } = artifact else {
-        panic!("expected Screenshot artifact download response");
-    };
-    assert_eq!(common.artifact_uid, "screenshot-123");
-    assert_eq!(common.created_at.to_rfc3339(), "2024-01-15T10:30:00+00:00");
-    assert_eq!(
-        data.download_url,
-        "https://storage.example.com/screenshot.png"
-    );
-    assert_eq!(data.expires_at.to_rfc3339(), "2024-01-15T11:30:00+00:00");
-    assert_eq!(data.content_type, "image/png");
-    assert_eq!(data.description.as_deref(), Some("dashboard screenshot"));
 }
 
 #[test]
@@ -1265,93 +1198,6 @@ fn test_artifact_plan_serialize_deserialize_roundtrip() {
 }
 
 #[test]
-fn test_deserialize_agent_message_headers() {
-    let json = r#"[
-        {
-            "message_id": "message-1",
-            "sender_run_id": "run-1",
-            "subject": "Build finished",
-            "sent_at": "2026-04-09T20:00:00Z",
-            "delivered_at": "2026-04-09T20:01:00Z",
-            "read_at": null
-        }
-    ]"#;
-
-    let headers: Vec<AgentMessageHeader> = serde_json::from_str(json).unwrap();
-
-    assert_eq!(headers.len(), 1);
-    assert_eq!(headers[0].message_id, "message-1");
-    assert_eq!(headers[0].sender_run_id, "run-1");
-    assert_eq!(headers[0].subject, "Build finished");
-    assert_eq!(headers[0].sent_at, "2026-04-09T20:00:00Z");
-    assert_eq!(
-        headers[0].delivered_at.as_deref(),
-        Some("2026-04-09T20:01:00Z")
-    );
-    assert_eq!(headers[0].read_at, None);
-}
-
-#[test]
-fn test_deserialize_read_agent_message_response_with_timestamps() {
-    let json = r#"{
-        "message_id": "message-1",
-        "sender_run_id": "run-1",
-        "subject": "Build finished",
-        "body": "Everything passed.",
-        "sent_at": "2026-04-09T20:00:00Z",
-        "delivered_at": "2026-04-09T20:01:00Z",
-        "read_at": "2026-04-09T20:02:00Z"
-    }"#;
-
-    let response: ReadAgentMessageResponse = serde_json::from_str(json).unwrap();
-
-    assert_eq!(response.message_id, "message-1");
-    assert_eq!(response.sender_run_id, "run-1");
-    assert_eq!(response.subject, "Build finished");
-    assert_eq!(response.body, "Everything passed.");
-    assert_eq!(response.sent_at, "2026-04-09T20:00:00Z");
-    assert_eq!(
-        response.delivered_at.as_deref(),
-        Some("2026-04-09T20:01:00Z")
-    );
-    assert_eq!(response.read_at.as_deref(), Some("2026-04-09T20:02:00Z"));
-}
-
-#[test]
-fn test_deserialize_agent_run_events_with_optional_fields() {
-    let json = r#"[
-        {
-            "event_type": "run_started",
-            "run_id": "run-1",
-            "ref_id": null,
-            "execution_id": "exec-1",
-            "occurred_at": "2026-04-09T20:00:00Z",
-            "sequence": 7
-        },
-        {
-            "event_type": "new_message",
-            "run_id": "run-2",
-            "ref_id": "message-9",
-            "execution_id": null,
-            "occurred_at": "2026-04-09T20:05:00Z",
-            "sequence": 8
-        }
-    ]"#;
-
-    let events: Vec<AgentRunEvent> = serde_json::from_str(json).unwrap();
-
-    assert_eq!(events.len(), 2);
-    assert_eq!(events[0].event_type, "run_started");
-    assert_eq!(events[0].execution_id.as_deref(), Some("exec-1"));
-    assert_eq!(events[0].ref_id, None);
-    assert_eq!(events[0].sequence, 7);
-    assert_eq!(events[1].event_type, "new_message");
-    assert_eq!(events[1].ref_id.as_deref(), Some("message-9"));
-    assert_eq!(events[1].execution_id, None);
-    assert_eq!(events[1].sequence, 8);
-}
-
-#[test]
 fn test_artifact_pr_serialize_deserialize_roundtrip() {
     let original = Artifact::PullRequest {
         url: "https://github.com/org/repo/pull/42".to_string(),
@@ -1561,135 +1407,6 @@ fn deserialize_fork_conversation_response() {
         response.forked_conversation_id,
         "abcdef01-2345-6789-abcd-ef0123456789"
     );
-}
-
-/// Verbatim prepare-upload response bodies, captured by marshalling the
-/// handler's own `PrepareAttachmentUploadsResponse` in warp-server. Hand-written
-/// approximations hid two mismatches that the real bytes exposed, so keep these
-/// literal rather than rebuilding them with `serde_json::json!`.
-const S3_FORM_PREPARE_RESPONSE: &str = r#"{"attachments":[{"attachment_id":"7b1f1f6c-2f5c-4c3e-9c3a-6a1a3d9f0001","upload_target":{"fields":[{"name":"key","value":{"kind":"static","value":"task-1/7b1f1f6c-2f5c-4c3e-9c3a-6a1a3d9f0001"}},{"name":"x-amz-checksum-crc32c","value":{"kind":"content_crc32c"}},{"name":"file","value":{"kind":"content_data"}}],"headers":null,"method":"POST","url":"UPLOAD_URL"},"upload_url":"UPLOAD_URL"}]}"#;
-
-const PUT_PREPARE_RESPONSE: &str = r#"{"attachments":[{"attachment_id":"7b1f1f6c-2f5c-4c3e-9c3a-6a1a3d9f0001","upload_target":{"fields":[],"headers":{"Content-Type":"image/png"},"method":"PUT","url":"UPLOAD_URL"},"upload_url":"UPLOAD_URL"}]}"#;
-
-/// What a server that predates `upload_target` returns.
-const LEGACY_PREPARE_RESPONSE: &str = r#"{"attachments":[{"attachment_id":"7b1f1f6c-2f5c-4c3e-9c3a-6a1a3d9f0001","upload_url":"UPLOAD_URL"}]}"#;
-
-fn parse_prepare_response(body: &str, upload_url: &str) -> PrepareAttachmentUploadsResponse {
-    serde_json::from_str(&body.replace("UPLOAD_URL", upload_url)).unwrap()
-}
-
-#[test]
-fn prepare_attachment_uploads_response_parses_s3_form_upload_target() {
-    let response = parse_prepare_response(S3_FORM_PREPARE_RESPONSE, "https://s3.test/bucket");
-
-    let target = response.attachments[0].resolve_upload_target("image/png");
-    assert_eq!(target.method, "POST");
-    assert_eq!(target.url, "https://s3.test/bucket");
-    assert!(target.headers.is_empty());
-    assert_eq!(
-        target
-            .fields
-            .iter()
-            .map(|field| field.name.as_str())
-            .collect_vec(),
-        vec!["key", "x-amz-checksum-crc32c", "file"]
-    );
-    assert!(matches!(
-        target.fields[1].value,
-        UploadFieldValue::ContentCrc32C
-    ));
-    assert!(matches!(
-        target.fields[2].value,
-        UploadFieldValue::ContentData
-    ));
-}
-
-#[test]
-fn prepare_attachment_uploads_response_prefers_upload_target_over_upload_url() {
-    let response = parse_prepare_response(PUT_PREPARE_RESPONSE, "https://gcs.test/bucket/file");
-
-    let target = response.attachments[0].resolve_upload_target("application/octet-stream");
-    assert_eq!(target.method, "PUT");
-    assert_eq!(target.url, "https://gcs.test/bucket/file");
-    // The presigned URL is only valid for the type it was signed with, so the
-    // server's header wins over the caller's content type.
-    assert_eq!(target.headers.get("Content-Type").unwrap(), "image/png");
-}
-
-#[test]
-fn prepare_attachment_uploads_response_falls_back_to_upload_url() {
-    let response = parse_prepare_response(LEGACY_PREPARE_RESPONSE, "https://gcs.test/bucket/file");
-
-    let attachment = &response.attachments[0];
-    assert!(attachment.upload_target.is_none());
-
-    let target = attachment.resolve_upload_target("image/png");
-    assert_eq!(target.method, "PUT");
-    assert_eq!(target.url, "https://gcs.test/bucket/file");
-    assert_eq!(target.headers.get("Content-Type").unwrap(), "image/png");
-    assert!(target.fields.is_empty());
-}
-
-/// Upload `b"attachment bytes"` to the target the response's first attachment
-/// resolves to, the way the attachment upload path does.
-fn upload_first_attachment(body: &str, upload_url: &str) {
-    let response = parse_prepare_response(body, upload_url);
-    let target = response.attachments[0].resolve_upload_target("image/png");
-
-    block_on(upload_to_target(
-        &http_client::Client::new_for_test(),
-        &target,
-        b"attachment bytes".to_vec(),
-    ))
-    .unwrap();
-}
-
-/// A form-POST target must be uploaded as a multipart form. Uploading its URL
-/// with a plain PUT — what the client did before it read `upload_target` — is
-/// rejected by S3, so self-hosted S3 teams could not attach files at all.
-#[test]
-fn s3_form_upload_target_is_uploaded_as_a_multipart_post() {
-    let mut server = Server::new();
-    let storage = server
-        .mock("POST", "/s3/bucket")
-        .match_header(
-            "content-type",
-            Matcher::Regex("^multipart/form-data; boundary=.+".to_string()),
-        )
-        .match_body(Matcher::AllOf(vec![
-            Matcher::Regex(
-                r#"name="key"\r\n\r\ntask-1/7b1f1f6c-2f5c-4c3e-9c3a-6a1a3d9f0001\r\n"#.to_string(),
-            ),
-            Matcher::Regex(r#"name="x-amz-checksum-crc32c""#.to_string()),
-            Matcher::Regex(r#"name="file"[\s\S]*attachment bytes"#.to_string()),
-        ]))
-        .with_status(204)
-        .create();
-
-    upload_first_attachment(
-        S3_FORM_PREPARE_RESPONSE,
-        &format!("{}/s3/bucket", server.url()),
-    );
-
-    storage.assert();
-}
-
-#[test]
-fn upload_url_fallback_is_uploaded_as_a_put_with_its_content_type() {
-    let mut server = Server::new();
-    let storage = server
-        .mock("PUT", "/gcs/task-1/file")
-        .match_header("content-type", "image/png")
-        .match_body("attachment bytes")
-        .with_status(200)
-        .create();
-
-    upload_first_attachment(
-        LEGACY_PREPARE_RESPONSE,
-        &format!("{}/gcs/task-1/file", server.url()),
-    );
-
-    storage.assert();
 }
 
 #[test]

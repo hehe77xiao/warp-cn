@@ -12,8 +12,6 @@ pub mod response_stream;
 mod slash_command;
 mod startup_queue;
 use std::collections::{HashMap, HashSet};
-#[cfg(not(target_family = "wasm"))]
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -27,7 +25,7 @@ use pending_response_streams::PendingResponseStreams;
 pub use slash_command::*;
 use warp_core::assertions::safe_assert;
 use warp_errors::report_error;
-use warp_multi_agent_api::{AgentType, Task, ToolType, message};
+use warp_multi_agent_api::{Task, ToolType, message};
 use warpui::r#async::{SpawnedFutureHandle, Timer};
 use warpui::{AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
 
@@ -36,11 +34,7 @@ use super::action_model::{BlocklistAIActionEvent, BlocklistAIActionModel};
 use super::context_model::{BlocklistAIContextModel, PendingAttachment, PendingFile};
 use super::conversation_selection::{ConversationSelectionEvent, ConversationSelectionHandle};
 use super::history_model::BlocklistAIHistoryModel;
-use super::orchestration_event_streamer::{
-    OrchestrationEventStreamer, OrchestrationEventStreamerEvent,
-};
-use super::orchestration_events::{OrchestrationEventService, OrchestrationEventServiceEvent};
-use super::queued_query::{QueuedQueryEvent, QueuedQueryId, QueuedQueryModel};
+use super::queued_query::{QueuedQueryId, QueuedQueryModel};
 use super::{BlocklistAIInputModel, ResponseStreamId};
 use crate::ai::AIRequestUsageModel;
 use crate::ai::agent::api::{self, ServerConversationToken};
@@ -51,13 +45,11 @@ use crate::ai::agent::{
     AIAgentExchange, AIAgentExchangeId, AIAgentInput, AIAgentOutputStatus, AIIdentifiers,
     BaseUserQuery, CancellationOutcome, CancellationReason, DocumentContentAttachmentSource,
     EntrypointType, FileContext, FinishedAIAgentOutput, PassiveSuggestionResultType,
-    PassiveSuggestionTrigger, PassiveSuggestionTriggerType, RenderableAIError,
-    RequestCommandOutputResult, RequestCost, RequestMetadata, RunningCommand, StaticQueryType,
-    TransientNetworkErrorKind, UserQueryMode, extract_user_query_mode,
+    PassiveSuggestionTrigger, PassiveSuggestionTriggerType, RenderableAIError, RequestCost,
+    RequestMetadata, RunningCommand, StaticQueryType, TransientNetworkErrorKind, UserQueryMode,
+    extract_user_query_mode,
 };
-use crate::ai::agent_events::AgentMessageEventMetadata;
 #[cfg(not(target_family = "wasm"))]
-use crate::ai::agent_sdk::ClaudeHarness;
 use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::ai::document::ai_document_model::{
     AIDocumentId, AIDocumentModel, AIDocumentUserEditStatus,
@@ -71,8 +63,6 @@ use crate::notebooks::editor::model::FileLinkResolutionContext;
 use crate::persistence::ModelEvent;
 use crate::send_telemetry_from_ctx;
 use crate::server::server_api::AIApiError;
-#[cfg(not(target_family = "wasm"))]
-use crate::server::server_api::ServerApiProvider;
 use crate::server::telemetry::TelemetryEvent;
 use crate::terminal::ShellLaunchData;
 use crate::terminal::model::block::{
@@ -84,8 +74,6 @@ use crate::terminal::model::terminal_model::TerminalModel;
 use crate::terminal::view::inline_banner::ZeroStatePromptSuggestionType;
 use crate::workspaces::update_manager::WorkspaceUpdateManager;
 use crate::workspaces::user_workspaces::UserWorkspaces;
-
-const AGENT_SHELL_INTERRUPT_GRACE_PERIOD: Duration = Duration::from_millis(750);
 
 #[derive(Debug, Clone)]
 pub struct SessionContext {
@@ -341,12 +329,8 @@ pub struct BlocklistAIController {
     pending_auto_resume_handles: HashMap<AIConversationId, SpawnedFutureHandle>,
     /// Pending dormant Claude wake preparations for success-idle child conversations.
     #[cfg_attr(target_family = "wasm", allow(dead_code))]
-    pending_local_claude_wakes: HashMap<AIConversationId, SpawnedFutureHandle>,
     /// Passive conversations explicitly requested to follow up after actions complete.
     pending_passive_follow_ups: HashSet<AIConversationId>,
-    /// Prevents repeated interrupts and distinguishes an injection-triggered exit 130 from user
-    /// cancellation, so the interrupted command's result can continue with the injected follow-up.
-    commands_interrupted_for_injection: HashMap<AIConversationId, BlockId>,
     /// Passive suggestion results that should be included with the next request
     /// for a given conversation (e.g. accepted/iterated code diffs that weren't
     /// auto-resumed).
@@ -381,24 +365,6 @@ enum WhichTask {
         conversation_id: AIConversationId,
         task_id: TaskId,
     },
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum LocalClaudeWakeTrigger {
-    PendingEvents,
-    WakeOnlyStream {
-        wake_message: AgentMessageEventMetadata,
-    },
-}
-
-impl LocalClaudeWakeTrigger {
-    #[cfg(not(target_family = "wasm"))]
-    fn requires_pending_events(&self) -> bool {
-        match self {
-            Self::PendingEvents => true,
-            Self::WakeOnlyStream { .. } => false,
-        }
-    }
 }
 
 struct InputQuery {
@@ -499,17 +465,11 @@ impl BlocklistAIController {
             // triggers a follow-up nor counts as a cancellation.
             let treat_as_success =
                 matches!(cancellation_outcome, Some(CancellationOutcome::Succeeded));
-            let injection_interrupt_completed = cancellation_reason.is_none()
-                && me.has_ready_primary_injected_followup(*conversation_id, ctx)
-                && finished_action_results.iter().any(|result| {
-                    me.is_injection_interrupt_completion(*conversation_id, &result.result)
-                });
-            let should_trigger_follow_up_request = injection_interrupt_completed
-                || (!is_passive_code_diff
-                    && !treat_as_success
-                    && finished_action_results
-                        .iter()
-                        .any(|result| result.result.should_trigger_request_upon_completion()))
+            let should_trigger_follow_up_request = (!is_passive_code_diff
+                && !treat_as_success
+                && finished_action_results
+                    .iter()
+                    .any(|result| result.result.should_trigger_request_upon_completion()))
                 || has_manual_follow_up;
             if !should_trigger_follow_up_request {
                 if matches!(
@@ -609,74 +569,6 @@ impl BlocklistAIController {
                 );
             }
         });
-        // Subscribe to the orchestration event service to inject events
-        // (e.g. MessagesReceivedFromAgents) into conversations that receive inter-agent messages.
-        let svc = OrchestrationEventService::handle(ctx);
-        ctx.subscribe_to_model(&svc, move |me, _, event, ctx| {
-            let OrchestrationEventServiceEvent::EventsReady { conversation_id } = event;
-            me.handle_pending_events_ready(*conversation_id, ctx);
-        });
-        let queue = QueuedQueryModel::handle(ctx);
-        ctx.subscribe_to_model(&queue, |me, _, event, ctx| {
-            match event {
-                QueuedQueryEvent::Appended {
-                    conversation_id, ..
-                }
-                | QueuedQueryEvent::PromptReady {
-                    conversation_id, ..
-                }
-                | QueuedQueryEvent::DispatchStateChanged { conversation_id }
-                | QueuedQueryEvent::RowUnlocked { conversation_id }
-                | QueuedQueryEvent::Removed {
-                    conversation_id, ..
-                }
-                | QueuedQueryEvent::Reordered { conversation_id }
-                | QueuedQueryEvent::EditCommitted {
-                    conversation_id, ..
-                }
-                | QueuedQueryEvent::EditCancelled {
-                    conversation_id, ..
-                } => {
-                    me.maybe_interrupt_command_for_injection(*conversation_id, ctx);
-                }
-                QueuedQueryEvent::EditEntered { .. }
-                | QueuedQueryEvent::Cleared { .. }
-                | QueuedQueryEvent::QueueNextPromptToggled { .. }
-                | QueuedQueryEvent::DefaultModeChanged => {}
-            }
-            if let QueuedQueryEvent::PromptReady {
-                conversation_id,
-                query_id,
-            } = event
-                && me.native_prompt_conversation_id == Some(*conversation_id)
-                && QueuedQueryModel::as_ref(ctx)
-                    .ready_query(*conversation_id, *query_id)
-                    .is_some()
-                && me.can_dispatch_queued_warp_agent_prompt(*conversation_id, ctx)
-            {
-                me.dispatch_queued_warp_agent_prompt(*conversation_id, None, ctx);
-            }
-            // Re-check held events as soon as the setup barrier lifts: a promptless run sends no
-            // initial turn whose end would otherwise trigger the check.
-            if let QueuedQueryEvent::DispatchStateChanged { conversation_id } = event
-                && !QueuedQueryModel::as_ref(ctx).is_dispatch_blocked(*conversation_id)
-            {
-                me.handle_pending_events_ready(*conversation_id, ctx);
-            }
-        });
-        let streamer = OrchestrationEventStreamer::handle(ctx);
-        ctx.subscribe_to_model(&streamer, move |me, _, event, ctx| match event {
-            OrchestrationEventStreamerEvent::DormantClaudeWakeReady {
-                conversation_id,
-                wake_message,
-            } => {
-                me.handle_dormant_claude_wake_ready(*conversation_id, wake_message.clone(), ctx);
-            }
-            // Viewer-mode events are handled by `OrchestrationViewerModel`.
-            OrchestrationEventStreamerEvent::ChildSpawned { .. }
-            | OrchestrationEventStreamerEvent::ChildStatusChanged { .. }
-            | OrchestrationEventStreamerEvent::WatchedRunStatusChanged { .. } => {}
-        });
         Self {
             input_model,
             context_model,
@@ -691,9 +583,7 @@ impl BlocklistAIController {
             ambient_agent_task_id: None,
             attachments_download_dir: None,
             pending_auto_resume_handles: HashMap::new(),
-            pending_local_claude_wakes: HashMap::new(),
             pending_passive_follow_ups: HashSet::new(),
-            commands_interrupted_for_injection: HashMap::new(),
             pending_passive_suggestion_results: HashMap::new(),
         }
     }
@@ -1672,110 +1562,14 @@ impl BlocklistAIController {
             .push((suggestion, trigger));
     }
 
-    fn has_ready_primary_injected_followup(
-        &self,
-        conversation_id: AIConversationId,
-        ctx: &AppContext,
-    ) -> bool {
-        let queue = QueuedQueryModel::as_ref(ctx);
-        !queue.is_dispatch_blocked(conversation_id)
-            && queue.ready_head(conversation_id).is_some_and(|row| {
-                row.shared_session_prompt().is_some()
-                    && !row.base_user_query().is_some_and(|base| {
-                        base.is_agent_message_wake()
-                            || base.intended_agent() == Some(AgentType::Cli)
-                    })
-            })
-    }
-
-    fn maybe_interrupt_command_for_injection(
-        &mut self,
-        conversation_id: AIConversationId,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        if !self.has_ready_primary_injected_followup(conversation_id, ctx)
-            || OrchestrationEventService::as_ref(ctx).is_conversation_exiting(conversation_id)
-            || !BlocklistAIHistoryModel::as_ref(ctx)
-                .conversation(&conversation_id)
-                .is_some_and(|conversation| {
-                    conversation.status().is_in_progress()
-                        && !conversation.is_viewing_shared_session()
-                })
-        {
-            return;
-        }
-        let block_id = {
-            let model = self.terminal_model.lock();
-            let block = model.block_list().active_block();
-            if block.ai_conversation_id() != Some(conversation_id)
-                || block.requested_command_action_id().is_none()
-                || !block.is_executing()
-                || block
-                    .long_running_control_state()
-                    .is_some_and(|state| state.is_user_in_control())
-            {
-                return;
-            }
-            block.id().clone()
-        };
-        self.exit_running_agent_shell_command(conversation_id, block_id, ctx);
-    }
-
-    fn exit_running_agent_shell_command(
-        &mut self,
-        conversation_id: AIConversationId,
-        block_id: BlockId,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        if self
-            .commands_interrupted_for_injection
-            .get(&conversation_id)
-            == Some(&block_id)
-        {
-            return;
-        }
-        self.commands_interrupted_for_injection
-            .insert(conversation_id, block_id.clone());
-        self.action_model
-            .as_ref(ctx)
-            .shell_command_executor(ctx)
-            .update(ctx, |executor, ctx| {
-                executor.interrupt_for_injected_followup(conversation_id, block_id.clone(), ctx);
-            });
-        // PTY writes are asynchronous; allow SIGINT to finish the command before asking the CLI.
-        ctx.spawn(
-            Timer::after(AGENT_SHELL_INTERRUPT_GRACE_PERIOD),
-            move |me, _, ctx| {
-                me.send_exit_prompt_to_long_running_command(conversation_id, &block_id, ctx);
-            },
-        );
-    }
-
-    fn is_injection_interrupt_completion(
-        &self,
-        conversation_id: AIConversationId,
-        result: &AIAgentActionResultType,
-    ) -> bool {
-        matches!(result,
-            AIAgentActionResultType::RequestCommandOutput(
-                RequestCommandOutputResult::Completed { block_id, exit_code, .. }
-            ) if exit_code.is_sigint()
-                && self.commands_interrupted_for_injection.get(&conversation_id) == Some(block_id)
-        )
-    }
-
-    /// Takes one ready injected followup or steering prompt and updates its response attribution.
+    /// Takes one ready steering prompt and updates its response attribution.
     fn steer_head_prompt_for_request(
         &mut self,
         conversation_id: AIConversationId,
         task_id: &TaskId,
         ctx: &mut ModelContext<Self>,
     ) -> Option<AIAgentInput> {
-        self.maybe_interrupt_command_for_injection(conversation_id, ctx);
-        let is_primary_injected_followup =
-            self.has_ready_primary_injected_followup(conversation_id, ctx);
-        if (!QueuedQueryModel::as_ref(ctx).is_steering(conversation_id)
-            && !is_primary_injected_followup)
+        if !QueuedQueryModel::as_ref(ctx).is_steering(conversation_id)
             || QueuedQueryModel::as_ref(ctx).is_dispatch_blocked(conversation_id)
         {
             return None;
@@ -1784,185 +1578,35 @@ impl BlocklistAIController {
         if row.is_command() {
             return None;
         }
-        if is_primary_injected_followup {
-            let model = self.terminal_model.lock();
-            let block = model.block_list().active_block();
-            if block.ai_conversation_id() == Some(conversation_id)
-                && (block.is_executing() || block.is_active_and_long_running())
-            {
-                return None;
-            }
-        }
         let row = row.clone();
         let query_id = row.id();
         let prompt_attachments = QueuedQueryModel::as_ref(ctx)
             .attachments_for(conversation_id, query_id)
             .to_vec();
 
-        let input = if row
-            .base_user_query()
-            .is_some_and(BaseUserQuery::is_agent_message_wake)
-        {
-            AIAgentInput::AgentWake
-        } else {
-            input_for_query(
-                row.text().to_owned(),
-                task_id,
-                conversation_id,
-                None,
-                UserQueryMode::Normal,
-                None,
-                row.base_user_query().cloned(),
-                row.prepared_files().cloned().unwrap_or_default(),
-                prompt_attachments,
-                self.context_model.as_ref(ctx),
-                self.active_session.as_ref(ctx),
-                ctx,
-            )
-        };
+        let input = input_for_query(
+            row.text().to_owned(),
+            task_id,
+            conversation_id,
+            None,
+            UserQueryMode::Normal,
+            None,
+            None,
+            HashMap::new(),
+            prompt_attachments,
+            self.context_model.as_ref(ctx),
+            self.active_session.as_ref(ctx),
+            ctx,
+        );
 
         QueuedQueryModel::handle(ctx).update(ctx, |queue, ctx| {
             queue.remove_fired_row(conversation_id, query_id, ctx);
         });
-        if is_primary_injected_followup {
-            self.commands_interrupted_for_injection
-                .remove(&conversation_id);
-        }
         log::info!(
             "event=steered_prompt_included conversation_id={conversation_id} query_id={query_id:?}"
         );
 
         Some(input)
-    }
-
-    fn send_exit_prompt_to_long_running_command(
-        &mut self,
-        conversation_id: AIConversationId,
-        block_id: &BlockId,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        if self
-            .commands_interrupted_for_injection
-            .get(&conversation_id)
-            != Some(block_id)
-            || !self.has_ready_primary_injected_followup(conversation_id, ctx)
-            || OrchestrationEventService::as_ref(ctx).is_conversation_exiting(conversation_id)
-            || !BlocklistAIHistoryModel::as_ref(ctx)
-                .conversation(&conversation_id)
-                .is_some_and(|conversation| {
-                    conversation.status().is_in_progress()
-                        && !conversation.is_viewing_shared_session()
-                })
-        {
-            return;
-        }
-        let (task_id, running_command) = {
-            let model = self.terminal_model.lock();
-            let block = model.block_list().active_block();
-            if block.id() != block_id
-                || block.ai_conversation_id() != Some(conversation_id)
-                || block.requested_command_action_id().is_none()
-                || !block.is_executing()
-                || block
-                    .long_running_control_state()
-                    .is_some_and(|state| state.is_user_in_control())
-            {
-                return;
-            }
-            (
-                block.cli_subagent_task_id().cloned(),
-                running_command_snapshot(&model),
-            )
-        };
-        let ai_input = AIAgentInput::UserQuery {
-            query: "Exit the running shell command".into(),
-            context: input_context_for_request(
-                false,
-                self.context_model.as_ref(ctx),
-                self.active_session.as_ref(ctx),
-                Some(conversation_id),
-                vec![],
-                ctx,
-            ),
-            static_query_type: None,
-            referenced_attachments: HashMap::new(),
-            user_query_mode: UserQueryMode::Normal,
-            // The explicit CLI envelope cannot be routed to the primary if the server has
-            // already completed its CLI task while this request was in flight.
-            running_command: Some(running_command),
-            intended_agent: Some(AgentType::Cli),
-            base: Some(BaseUserQuery::unattributed(
-                "injected_followup_command_exit",
-            )),
-        };
-        {
-            let model = self.terminal_model.lock();
-            let block = model.block_list().active_block();
-            if block.id() != block_id
-                || block.ai_conversation_id() != Some(conversation_id)
-                || !block.is_executing()
-                || block
-                    .long_running_control_state()
-                    .is_some_and(|state| state.is_user_in_control())
-            {
-                return;
-            }
-        }
-        let task_id = match task_id {
-            Some(task_id) => {
-                if !BlocklistAIHistoryModel::as_ref(ctx)
-                    .conversation(&conversation_id)
-                    .is_some_and(|conversation| {
-                        !matches!(conversation.is_subagent_task_finished(&task_id), Ok(true))
-                            && conversation.get_task(&task_id).is_some_and(|task| {
-                                task.is_cli_subagent()
-                                    && task.cli_subagent_block_id().as_ref() == Some(block_id)
-                            })
-                    })
-                {
-                    return;
-                }
-                task_id
-            }
-            None => {
-                let result = BlocklistAIHistoryModel::handle(ctx).update(ctx, |history, ctx| {
-                    history.create_cli_subagent_task_for_conversation(
-                        block_id.clone(),
-                        conversation_id,
-                        self.terminal_surface_id,
-                        ctx,
-                    )
-                });
-                match result {
-                    Ok(task_id) => task_id,
-                    Err(error) => {
-                        report_error!(
-                            anyhow::Error::new(error)
-                                .context("Could not create CLI task to exit interrupted command")
-                        );
-                        return;
-                    }
-                }
-            }
-        };
-        self.send_query(
-            InputQuery {
-                which_task: WhichTask::Task {
-                    conversation_id,
-                    task_id,
-                },
-                input_query: InputQueryType::AIInputType { ai_input },
-                additional_attachments: HashMap::new(),
-                queued_query_id: None,
-            },
-            EntrypointType::AgentInitiated,
-            /*is_queued_prompt*/ true,
-            ctx,
-        );
-        // Normal follow-up cancellation clears this marker, but the original injected prompt is
-        // still queued and must not interrupt the same command again.
-        self.commands_interrupted_for_injection
-            .insert(conversation_id, block_id.clone());
     }
 
     fn send_follow_up_for_conversation(
@@ -1994,17 +1638,6 @@ impl BlocklistAIController {
             return;
         }
 
-        // Check whether any result will trigger a server-side subagent (e.g. CLI
-        // subagent for LRC), or if one is already active. If so, we must not
-        // piggyback orchestration events because the subagent cannot interpret
-        // them and inserting events breaks tool_use/tool_result ordering.
-        let will_trigger_server_subagent = finished_results
-            .iter()
-            .any(|r| r.result.triggers_server_subagent());
-        let has_active_subagent = BlocklistAIHistoryModel::as_ref(ctx)
-            .conversation(&conversation_id)
-            .is_some_and(|c| c.has_active_subagent());
-
         let context = input_context_for_request(
             false,
             self.context_model.as_ref(ctx),
@@ -2024,8 +1657,8 @@ impl BlocklistAIController {
 
         // A steered input is the fired head of the queue, so its presence is exactly what
         // `send_request_input` needs to know to skip resetting the user's live draft context
-        // below -- neither `finished_results` nor a piggybacked orchestration event ever
-        // produces a `UserQuery`, so the steered input is the only possible source of one here.
+        // below -- `finished_results` never produces a `UserQuery`, so the steered input is
+        // the only possible source of one here.
         let is_queued_prompt = steered_input.is_some();
         if let (Some(steered_input), Some(root_task_id)) = (steered_input, root_task_id) {
             request_input
@@ -2035,390 +1668,19 @@ impl BlocklistAIController {
                 .push(steered_input);
         }
 
-        // Include any pending orchestration events in this follow-up rather
-        // than waiting for a separate idle injection turn. Skip when a server
-        // subagent is or will be active — events will be delivered via the idle
-        // path once the subagent session ends.
-        let mut has_piggybacked_events = false;
-        if will_trigger_server_subagent || has_active_subagent {
-            log::debug!(
-                "Skipping event piggyback for conversation {conversation_id:?}: \
-                 {}",
-                if will_trigger_server_subagent {
-                    "results will trigger a server-side subagent"
-                } else {
-                    "a subagent is currently active"
-                }
-            );
-        } else if let Some((event_inputs, task_id)) = OrchestrationEventService::handle(ctx)
-            .update(ctx, |svc, ctx| {
-                svc.drain_events_for_request(conversation_id, ctx)
-            })
-        {
-            has_piggybacked_events = true;
-            request_input
-                .input_messages
-                .entry(task_id)
-                .or_default()
-                .extend(event_inputs);
-        }
-
-        let result = self.send_request_input(
+        if let Err(err) = self.send_request_input(
             request_input,
             None,
             RecoveryBudget::fresh(),
             is_queued_prompt,
             ctx,
-        );
-
-        if has_piggybacked_events && result.is_err() {
-            OrchestrationEventService::handle(ctx).update(ctx, |svc, ctx| {
-                svc.requeue_awaiting_events(conversation_id, ctx);
-            });
+        ) {
+            log::warn!(
+                "Failed to send follow-up request for conversation {conversation_id}: {err:?}"
+            );
         }
 
         self.pending_passive_follow_ups.remove(&conversation_id);
-    }
-
-    fn conversation_ready_for_pending_events(
-        &self,
-        conversation_id: AIConversationId,
-        ctx: &ModelContext<Self>,
-    ) -> bool {
-        let owns = BlocklistAIHistoryModel::as_ref(ctx)
-            .all_live_conversations_for_terminal_surface(self.terminal_surface_id)
-            .any(|conversation| conversation.id() == conversation_id);
-        let has_active_stream = self
-            .in_flight_response_streams
-            .has_active_stream_for_conversation(conversation_id, ctx);
-        // Once the conversation's ambient run has begun a terminal exit with no idle
-        // window left to cancel it, starting a new request here would only race that
-        // teardown and get cancelled, leaving the run stuck `InProgress` (QUALITY-1801).
-        let is_exiting =
-            OrchestrationEventService::as_ref(ctx).is_conversation_exiting(conversation_id);
-        // Hold all pending orchestration events behind native setup so the initial turn goes first.
-        let is_dispatch_blocked =
-            QueuedQueryModel::as_ref(ctx).is_dispatch_blocked(conversation_id);
-        let Some(conversation) =
-            BlocklistAIHistoryModel::as_ref(ctx).conversation(&conversation_id)
-        else {
-            log::info!(
-                "Pending events are not ready: conversation_id={conversation_id:?} reason=conversation_missing owns_conversation={owns} has_active_stream={has_active_stream} is_exiting={is_exiting} is_dispatch_blocked={is_dispatch_blocked}"
-            );
-            return false;
-        };
-        // WaitingForEvents is treated as Success here: pending events
-        // drain via the next outbound request and the server-side
-        // supersede emits the resume signal.
-        let is_ready_status = matches!(
-            conversation.status(),
-            ConversationStatus::Success | ConversationStatus::WaitingForEvents,
-        );
-        if !owns || has_active_stream || !is_ready_status || is_exiting || is_dispatch_blocked {
-            log::info!(
-                "Pending events are not ready: conversation_id={conversation_id:?} owns_conversation={owns} has_active_stream={has_active_stream} status={:?} is_exiting={is_exiting} is_dispatch_blocked={is_dispatch_blocked}",
-                conversation.status()
-            );
-            return false;
-        }
-
-        true
-    }
-
-    #[cfg(target_family = "wasm")]
-    fn maybe_prepare_local_claude_wake(
-        &mut self,
-        _conversation_id: AIConversationId,
-        _trigger: LocalClaudeWakeTrigger,
-        _ctx: &mut ModelContext<Self>,
-    ) -> bool {
-        false
-    }
-
-    #[cfg(not(target_family = "wasm"))]
-    fn maybe_prepare_local_claude_wake(
-        &mut self,
-        conversation_id: AIConversationId,
-        trigger: LocalClaudeWakeTrigger,
-        ctx: &mut ModelContext<Self>,
-    ) -> bool {
-        if self
-            .pending_local_claude_wakes
-            .contains_key(&conversation_id)
-        {
-            log::info!("Dormant Claude wake already pending: conversation_id={conversation_id:?}");
-            return true;
-        }
-        if trigger.requires_pending_events() {
-            let has_pending_events = OrchestrationEventService::handle(ctx)
-                .update(ctx, |svc, _| svc.has_pending_events(conversation_id));
-            if !has_pending_events {
-                return false;
-            }
-        }
-
-        if !self.conversation_ready_for_pending_events(conversation_id, ctx) {
-            return false;
-        }
-
-        let history_model = BlocklistAIHistoryModel::as_ref(ctx);
-        let Some(conversation) = history_model.conversation(&conversation_id).cloned() else {
-            log::info!(
-                "Skipping dormant Claude wake preparation: conversation_id={conversation_id:?} reason=conversation_missing"
-            );
-            return false;
-        };
-        let parent_conversation = conversation
-            .parent_conversation_id()
-            .and_then(|parent_conversation_id| history_model.conversation(&parent_conversation_id))
-            .cloned();
-        let working_dir = self
-            .active_session
-            .as_ref(ctx)
-            .current_working_directory()
-            .cloned()
-            .map(PathBuf::from);
-        let task_id = conversation.task_id();
-        let wake_message_for_prepare = match &trigger {
-            LocalClaudeWakeTrigger::PendingEvents => None,
-            LocalClaudeWakeTrigger::WakeOnlyStream { wake_message } => Some(wake_message.clone()),
-        };
-        let trigger_for_callback = trigger.clone();
-
-        let server_api = ServerApiProvider::as_ref(ctx).get();
-        let handle = ctx.spawn(
-            async move {
-                log::info!(
-                    "Preparing dormant Claude wake command: conversation_id={conversation_id:?} task_id={task_id:?}"
-                );
-                ClaudeHarness::wake_dormant_session(
-                    server_api.clone(),
-                    conversation,
-                    parent_conversation,
-                    working_dir,
-                    wake_message_for_prepare,
-                )
-                .await
-            },
-            move |me, result, ctx| {
-                me.pending_local_claude_wakes.remove(&conversation_id);
-                match result {
-                    Ok(Some(command)) => {
-                        if let LocalClaudeWakeTrigger::WakeOnlyStream { wake_message } =
-                            &trigger_for_callback
-                        {
-                            OrchestrationEventStreamer::handle(ctx).update(
-                                ctx,
-                                |streamer, ctx| {
-                                    streamer.persist_dormant_claude_wake_cursor(
-                                        conversation_id,
-                                        wake_message,
-                                        ctx,
-                                    );
-                                },
-                            );
-                        }
-                        log::info!(
-                            "Executing dormant Claude wake command: conversation_id={conversation_id:?} task_id={task_id:?}"
-                        );
-                        BlocklistAIHistoryModel::handle(ctx).update(
-                            ctx,
-                            |history_model, ctx| {
-                                history_model.update_conversation_status(
-                                    me.terminal_surface_id,
-                                    conversation_id,
-                                    ConversationStatus::InProgress,
-                                    ctx,
-                                );
-                            },
-                        );
-                        ctx.emit(BlocklistAIControllerEvent::ExecuteLocalHarnessCommand {
-                            command,
-                        });
-                    }
-                    Ok(None) => {
-                        match &trigger_for_callback {
-                            LocalClaudeWakeTrigger::PendingEvents => {
-                                log::info!(
-                                    "Falling back to generic pending-event injection after dormant Claude wake eligibility check: conversation_id={conversation_id:?} task_id={task_id:?}"
-                                );
-                                me.inject_pending_events_for_request(conversation_id, ctx);
-                            }
-                            LocalClaudeWakeTrigger::WakeOnlyStream { wake_message } => {
-                                log::info!(
-                                    "Retrying wake-only dormant Claude eligibility check: conversation_id={conversation_id:?} task_id={task_id:?}"
-                                );
-                                me.schedule_dormant_claude_wake_ready_retry(
-                                    conversation_id,
-                                    wake_message.clone(),
-                                    ctx,
-                                );
-                            }
-                        }
-                    }
-                    Err(err) => {
-                        log::warn!(
-                            "Failed to prepare dormant Claude wake command for {conversation_id:?} task_id={task_id:?}: {err:#}"
-                        );
-                        match &trigger_for_callback {
-                            LocalClaudeWakeTrigger::PendingEvents => {
-                                me.schedule_pending_events_ready_retry(conversation_id, ctx);
-                            }
-                            LocalClaudeWakeTrigger::WakeOnlyStream { wake_message } => {
-                                me.schedule_dormant_claude_wake_ready_retry(
-                                    conversation_id,
-                                    wake_message.clone(),
-                                    ctx,
-                                );
-                            }
-                        }
-                    }
-                }
-            },
-        );
-        self.pending_local_claude_wakes
-            .insert(conversation_id, handle);
-        true
-    }
-
-    #[cfg(not(target_family = "wasm"))]
-    fn schedule_pending_events_ready_retry(
-        &mut self,
-        conversation_id: AIConversationId,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        ctx.spawn(
-            async move { Timer::after(Duration::from_secs(2)).await },
-            move |me, _, ctx| {
-                me.handle_pending_events_ready(conversation_id, ctx);
-            },
-        );
-    }
-
-    #[cfg(not(target_family = "wasm"))]
-    fn schedule_dormant_claude_wake_ready_retry(
-        &mut self,
-        conversation_id: AIConversationId,
-        wake_message: AgentMessageEventMetadata,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        ctx.spawn(
-            async move { Timer::after(Duration::from_secs(2)).await },
-            move |me, _, ctx| {
-                me.handle_dormant_claude_wake_ready(conversation_id, wake_message.clone(), ctx);
-            },
-        );
-    }
-
-    fn inject_pending_events_for_request(
-        &mut self,
-        conversation_id: AIConversationId,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        if !self.conversation_ready_for_pending_events(conversation_id, ctx) {
-            return;
-        }
-
-        let Some((inputs, task_id)) = OrchestrationEventService::handle(ctx)
-            .update(ctx, |svc, ctx| {
-                svc.drain_events_for_request(conversation_id, ctx)
-            })
-        else {
-            return;
-        };
-
-        // The resume request supersedes any in-flight wait_for_events.
-        self.action_model.update(ctx, |action_model, ctx| {
-            action_model.cancel_wait_for_events_for_conversation(conversation_id, ctx);
-        });
-
-        let root_task_id = BlocklistAIHistoryModel::as_ref(ctx)
-            .conversation(&conversation_id)
-            .map(|conversation| conversation.get_root_task_id().clone());
-        let steered_input = root_task_id.as_ref().and_then(|root_task_id| {
-            self.steer_head_prompt_for_request(conversation_id, root_task_id, ctx)
-        });
-        // See the identical comment in `send_follow_up_for_conversation`: a steered input is
-        // the only possible source of a `UserQuery` here, so its presence is exactly the signal
-        // `send_request_input` needs to skip resetting the user's live draft context.
-        let is_queued_prompt = steered_input.is_some();
-
-        let mut request_input = RequestInput::for_task(
-            inputs,
-            task_id,
-            &self.active_session,
-            conversation_id,
-            self.terminal_surface_id,
-            ctx,
-        );
-        if let (Some(steered_input), Some(root_task_id)) = (steered_input, root_task_id) {
-            request_input
-                .input_messages
-                .entry(root_task_id)
-                .or_default()
-                .push(steered_input);
-        }
-        if self
-            .send_request_input(
-                request_input,
-                None,
-                RecoveryBudget::fresh(),
-                is_queued_prompt,
-                ctx,
-            )
-            .is_err()
-        {
-            // TODO: surface retry exhaustion. The existing requeue
-            // re-emits `EventsReady` until `MAX_RETRY_ATTEMPTS` is hit,
-            // after which events are dropped silently and the wait has
-            // already been cancelled — the conversation can end up stuck
-            // with no executor pending entry, no watchdog, and no
-            // in-flight stream. Follow-up: park-on-exhaust the events
-            // and transition the conversation to `Error` so the next
-            // user resume can carry them along.
-            OrchestrationEventService::handle(ctx).update(ctx, |svc, ctx| {
-                svc.requeue_awaiting_events(conversation_id, ctx);
-            });
-        }
-    }
-
-    /// Handles the EventsReady signal. Checks readiness, drains
-    /// pending events from the service, and injects them into the conversation.
-    fn handle_pending_events_ready(
-        &mut self,
-        conversation_id: AIConversationId,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        if !self.conversation_ready_for_pending_events(conversation_id, ctx) {
-            return;
-        }
-
-        if self.maybe_prepare_local_claude_wake(
-            conversation_id,
-            LocalClaudeWakeTrigger::PendingEvents,
-            ctx,
-        ) {
-            return;
-        }
-
-        self.inject_pending_events_for_request(conversation_id, ctx);
-    }
-
-    fn handle_dormant_claude_wake_ready(
-        &mut self,
-        conversation_id: AIConversationId,
-        wake_message: AgentMessageEventMetadata,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        if !self.maybe_prepare_local_claude_wake(
-            conversation_id,
-            LocalClaudeWakeTrigger::WakeOnlyStream { wake_message },
-            ctx,
-        ) {
-            log::info!(
-                "Ignoring dormant Claude wake-ready signal: conversation_id={conversation_id:?}"
-            );
-        }
     }
 
     /// Resumes the conversation with a request that is not itself recovering another, so it
@@ -3093,27 +2355,6 @@ impl BlocklistAIController {
             .has_active_stream_for_conversation(conversation_id, app)
     }
 
-    /// Whether a fresh automatic prompt can start without interrupting ongoing work.
-    pub(crate) fn can_dispatch_queued_warp_agent_prompt(
-        &self,
-        conversation_id: AIConversationId,
-        ctx: &AppContext,
-    ) -> bool {
-        !QueuedQueryModel::as_ref(ctx).is_dispatch_blocked(conversation_id)
-            && !self.has_active_stream_for_conversation(conversation_id, ctx)
-            && !OrchestrationEventService::as_ref(ctx).is_conversation_exiting(conversation_id)
-            && BlocklistAIHistoryModel::as_ref(ctx)
-                .conversation(&conversation_id)
-                .is_some_and(|conversation| {
-                    !conversation.has_active_subagent()
-                        && (conversation.exchange_count() == 0
-                            || matches!(
-                                conversation.status(),
-                                ConversationStatus::Success | ConversationStatus::WaitingForEvents
-                            ))
-                })
-    }
-
     #[cfg(test)]
     pub fn register_mock_stream_for_test(
         &mut self,
@@ -3144,8 +2385,6 @@ impl BlocklistAIController {
         reason: CancellationReason,
         ctx: &mut ModelContext<Self>,
     ) {
-        self.commands_interrupted_for_injection
-            .remove(&conversation_id);
         // Restore the user's keyboard focus if a background computer-use session is still active
         // for this conversation. ctrl-c / stop / pane-close all funnel through here, and on
         // cancellation the computer-use subagent never produces a normal SubagentResult, so the
@@ -3687,10 +2926,6 @@ impl BlocklistAIController {
                 // Cancelled streams will handle pending_response_stream updates synchronously.
                 if cancellation.is_none() {
                     self.in_flight_response_streams.cleanup_stream(&stream_id);
-
-                    // Now that the stream is cleaned up, re-check for pending
-                    // orchestration events that couldn't be drained earlier.
-                    self.handle_pending_events_ready(conversation_id, ctx);
                 }
 
                 // Before cleaning up the response stream, check if we should attempt to resume.

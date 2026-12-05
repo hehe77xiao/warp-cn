@@ -7,12 +7,12 @@ use futures::future::join_all;
 use tokio::fs;
 use tokio_util::io::StreamReader;
 use warp_core::features::FeatureFlag;
+use warp_server_client::HttpStatusError;
 
 use crate::ai::agent_sdk::retry::with_bounded_retry;
 use crate::ai::ambient_agents::task::TaskAttachment;
 use crate::server::server_api::ServerApi;
 use crate::server::server_api::ai::AIClient;
-use crate::server::server_api::presigned_upload::HttpStatusError;
 
 /// Fetches task attachments via GraphQL and downloads them to the filesystem.
 /// Returns the attachments directory path if any attachments were downloaded,

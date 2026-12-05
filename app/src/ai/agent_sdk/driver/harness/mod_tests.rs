@@ -1,18 +1,15 @@
 use std::sync::Arc;
-use std::time::Duration;
 
 use anyhow::Result;
 use async_trait::async_trait;
 use futures::channel::oneshot;
 use tempfile::TempDir;
 use warp_cli::agent::{Harness, HarnessTransport};
-use warpui::r#async::FutureExt as _;
 use warpui::{App, ModelSpawner, SingletonEntity as _};
 
 use super::{
-    HARNESS_FAILURE_OUTPUT_TRUNCATION_MARKER, HarnessKind, HarnessPersistence, HarnessRunner,
-    PersistenceOutcome, SavePoint, auth_check_command_for, harness_kind,
-    prepare_harness_failure_output, validate_cli_installed,
+    HARNESS_FAILURE_OUTPUT_TRUNCATION_MARKER, HarnessKind, HarnessRunner, auth_check_command_for,
+    harness_kind, prepare_harness_failure_output, validate_cli_installed,
 };
 use crate::ai::agent_sdk::driver::terminal::{CommandHandle, TerminalDriver};
 use crate::ai::agent_sdk::driver::{AgentDriver, AgentDriverError, IdleTimeoutSender};
@@ -124,12 +121,10 @@ fn auth_check_command_for_unknown_is_none() {
 #[derive(Debug, PartialEq)]
 enum Request {
     Refresh,
-    Save(SavePoint),
 }
 
 struct RecordingRunner {
     requests: async_channel::Sender<Request>,
-    persistence: HarnessPersistence,
 }
 
 #[cfg_attr(not(target_family = "wasm"), async_trait)]
@@ -151,27 +146,6 @@ impl HarnessRunner for RecordingRunner {
         unreachable!()
     }
 
-    fn persistence(&self) -> &HarnessPersistence {
-        &self.persistence
-    }
-
-    async fn save_conversation(
-        &self,
-        _: SavePoint,
-        _: &ModelSpawner<AgentDriver>,
-    ) -> PersistenceOutcome {
-        unreachable!()
-    }
-
-    async fn enqueue_save(
-        self: Arc<Self>,
-        point: SavePoint,
-        _: &ModelSpawner<AgentDriver>,
-    ) -> Result<()> {
-        self.requests.send(Request::Save(point)).await?;
-        Ok(())
-    }
-
     async fn handle_session_update(&self, _: &ModelSpawner<AgentDriver>) -> Result<()> {
         self.requests.send(Request::Refresh).await?;
         Ok(())
@@ -179,7 +153,7 @@ impl HarnessRunner for RecordingRunner {
 }
 
 #[test]
-fn cli_activity_refreshes_metadata_without_saving_until_turn_completion() {
+fn cli_activity_refreshes_runner_metadata() {
     App::test((), |mut app| async move {
         initialize_app_for_terminal_view(&mut app);
         let terminal = add_window_with_terminal(&mut app, None);
@@ -191,10 +165,7 @@ fn cli_activity_refreshes_metadata_without_saving_until_turn_completion() {
             let terminal_driver = TerminalDriver::create_from_existing_view(terminal, ctx);
             let mut driver =
                 AgentDriver::new_for_test(temp.path().to_path_buf(), terminal_driver, ctx);
-            driver.harness = Some(Arc::new(RecordingRunner {
-                requests: record,
-                persistence: HarnessPersistence::default(),
-            }));
+            driver.harness = Some(Arc::new(RecordingRunner { requests: record }));
             driver.subscribe_to_cli_agent_session_events(IdleTimeoutSender::new(exit), ctx);
             driver
         });
@@ -253,15 +224,7 @@ fn cli_activity_refreshes_metadata_without_saving_until_turn_completion() {
         );
 
         emit(r#"{"agent":"claude","event":"stop"}"#, &mut app);
-        assert_eq!(
-            requests
-                .recv()
-                .with_timeout(Duration::from_secs(5))
-                .await
-                .unwrap()
-                .unwrap(),
-            Request::Save(SavePoint::PostTurn),
-        );
+        assert!(requests.is_empty());
         drop(driver);
     });
 }

@@ -140,7 +140,6 @@ log.workspace = true
 log-panics = { version = "2.1.0", features = ["with-backtrace"] }
 lsp.workspace = true
 warp_logging.workspace = true
-warp_harness_usage.workspace = true
 warp_i18n.workspace = true
 sentry = { workspace = true, optional = true }
 lz4_flex = "0.11"
@@ -592,7 +591,6 @@ default = [
     "web_search_ui",
     "agent_shared_sessions",
     "integration_command",
-    "artifact_command",
     "conversation_api",
     "cloud_environments",
     "code_review_find",
@@ -628,7 +626,6 @@ default = [
     "oz_platform_skills",
     "oz_identity_federation",
     "sync_ambient_plans",
-    "conversation_artifacts",
     "agent_view",
     "agent_view_block_context",
     "agent_view_conversation_list_view",
@@ -943,7 +940,6 @@ send_telemetry_to_file = []
 multi_profile = []
 pr_comments_v2 = []
 pr_comments_skill = []
-conversation_artifacts = []
 conversations_as_context = []
 conversation_api = []
 sync_ambient_plans = []
@@ -965,7 +961,6 @@ code_review_find = []
 auto_open_code_review_pane = []
 inline_code_review = []
 integration_command = []
-artifact_command = []
 cloud_environments = []
 cloud_runners = []
 cloud_agent_runners = []

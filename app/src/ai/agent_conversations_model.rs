@@ -23,6 +23,7 @@ use warp_core::features::FeatureFlag;
 use warp_core::ui::theme::WarpTheme;
 use warp_core::ui::theme::color::internal_colors;
 use warp_errors::report_error;
+use warp_server_client::HttpStatusError;
 use warpui::r#async::Timer;
 use warpui::color::ColorU;
 use warpui::windowing::{StateEvent, WindowManager};
@@ -56,7 +57,6 @@ use crate::server::retry_strategies::{
 };
 use crate::server::server_api::ServerApiProvider;
 use crate::server::server_api::ai::TaskListFilter;
-use crate::server::server_api::presigned_upload::HttpStatusError;
 use crate::settings::AISettings;
 use crate::ui_components::icons::Icon;
 use crate::workspace::{RestoreConversationLayout, WorkspaceAction};
@@ -244,8 +244,6 @@ pub enum ArtifactFilter {
     All,
     PullRequest,
     Plan,
-    Screenshot,
-    File,
 }
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
@@ -592,12 +590,6 @@ pub(crate) fn artifacts_match_filter(
         ArtifactFilter::Plan => artifacts
             .iter()
             .any(|artifact| matches!(artifact, Artifact::Plan { .. })),
-        ArtifactFilter::Screenshot => artifacts
-            .iter()
-            .any(|artifact| matches!(artifact, Artifact::Screenshot { .. })),
-        ArtifactFilter::File => artifacts
-            .iter()
-            .any(|artifact| matches!(artifact, Artifact::File { .. })),
     }
 }
 
@@ -1643,7 +1635,6 @@ impl AgentConversationsModel {
             | BlocklistAIHistoryEvent::NewConversationRequestComplete { .. }
             | BlocklistAIHistoryEvent::OrchestrationConfigUpdated { .. }
             | BlocklistAIHistoryEvent::ConversationUsageMetadataUpdated { .. }
-            | BlocklistAIHistoryEvent::LocalSharedSessionEstablished { .. }
             | BlocklistAIHistoryEvent::UpdatedConversationMetadata { .. } => {}
 
             BlocklistAIHistoryEvent::ConversationServerTokenAssigned { .. } => {

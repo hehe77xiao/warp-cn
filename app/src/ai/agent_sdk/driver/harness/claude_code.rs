@@ -4,72 +4,30 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result};
 use async_trait::async_trait;
-use chrono::Utc;
-use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use tempfile::NamedTempFile;
 use uuid::Uuid;
 use warp_cli::agent::Harness;
 use warp_core::safe_info;
-use warp_harness_usage::extract_claude;
 use warp_managed_secrets::ManagedSecretValue;
 use warpui::{ModelHandle, ModelSpawner};
 
 use super::super::terminal::{CommandHandle, TerminalDriver};
 use super::super::{AgentDriver, AgentDriverError};
-use super::claude_transcript::{
-    ClaudeResumeInfo, ClaudeTranscriptEnvelope, claude_config_dir, home_dir_for_claude_config,
-    read_envelope_with_diagnostics, rehydrate_claude_transcript,
-};
-use super::harness_persistence::{
-    HarnessPersistence, PersistenceOutcome, save_transcript_and_block,
-};
+use super::claude_transcript::{claude_config_dir, home_dir_for_claude_config};
 use super::json_utils::{read_json_file_or_default, write_json_file};
-use super::transcript_persistence::{
-    CapturedTranscript, UploadedTranscriptUsage, capture_transcript_with_retry,
-    needs_capture_retry, upload_captured_transcript,
-};
-use super::usage_reporting::CaptureIdentity;
 use super::{
-    HarnessCleanupDisposition, HarnessRunner, JSONMCPServer, ResumePayload, SavePoint,
-    ThirdPartyHarness, cli_agent_session_status, write_temp_file,
+    HarnessCleanupDisposition, HarnessRunner, JSONMCPServer, ThirdPartyHarness, write_temp_file,
 };
-use crate::ai::agent::api::ServerConversationToken;
-use crate::ai::agent_sdk::setup_observability::{SetupClientEventReporter, SetupStep};
+use crate::ai::agent_sdk::setup_observability::SetupClientEventReporter;
 use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::ai::ambient_agents::task::HarnessModelConfig;
 use crate::ai::mcp::JSONTransportType;
 use crate::server::server_api::ServerApi;
-use crate::server::server_api::harness_support::HarnessSupportClient;
 use crate::terminal::CLIAgent;
-use crate::terminal::model::block::BlockId;
-use crate::terminal::model::session::ExecuteCommandOptions;
-mod parent_bridge;
-mod wake_driver;
-
-#[cfg(test)]
-use parent_bridge::{
-    MESSAGE_BRIDGE_CONTEXT_PREAMBLE, MessageBridgeHookOutput, MessageBridgeMessageRecord,
-    acknowledge_parent_bridge_hook_output, ensure_parent_bridge_state_dir,
-    parent_bridge_char_count, parent_bridge_event_cursor_file, parent_bridge_hook_output_ack_file,
-    parent_bridge_hook_output_file, parent_bridge_root, parent_bridge_staged_message_path,
-    parent_bridge_surfaced_message_path, prepare_parent_bridge_hook_output,
-    prime_parent_bridge_staged_for_self_managed_wake, read_parent_bridge_event_cursor,
-    render_parent_bridge_message_block, stage_parent_bridge_message,
-    write_parent_bridge_event_cursor,
-};
-use parent_bridge::{MessageBridge, MessageBridgeCleanupDisposition};
-#[cfg(test)]
-use shell_words::quote as shell_quote;
-#[cfg(test)]
-use wake_driver::{CLAUDE_WAKE_PROMPT_FILE_NAME, ClaudeWakeRemoteContext};
-use warp_errors::report_error;
-
-#[cfg(test)]
-use super::super::OZ_MESSAGE_LISTENER_STATE_ROOT_ENV;
 
 pub(crate) struct ClaudeHarness;
 #[cfg_attr(not(target_family = "wasm"), async_trait)]
@@ -116,26 +74,6 @@ impl ThirdPartyHarness for ClaudeHarness {
         ]
     }
 
-    /// Fetch the Claude Code transcript for the current task's conversation and wrap it
-    /// into a [`ResumePayload::Claude`]. Maps a server 404 to
-    /// [`AgentDriverError::ConversationResumeStateMissing`] tagged as the `claude` harness
-    /// so the user sees a resume-specific error rather than a generic load failure.
-    async fn fetch_resume_payload(
-        &self,
-        conversation_id: &ServerConversationToken,
-        harness_support_client: Arc<dyn HarnessSupportClient>,
-    ) -> Result<Option<ResumePayload>, AgentDriverError> {
-        let envelope: ClaudeTranscriptEnvelope =
-            super::fetch_transcript_envelope("claude", conversation_id, harness_support_client)
-                .await?;
-        let session_id = envelope.uuid;
-        Ok(Some(ResumePayload::Claude(ClaudeResumeInfo {
-            conversation_id: conversation_id.clone(),
-            session_id,
-            envelope,
-        })))
-    }
-
     fn build_runner(
         &self,
         prompt: &str,
@@ -144,10 +82,9 @@ impl ThirdPartyHarness for ClaudeHarness {
         context: Option<&str>,
         workspace_root: &Path,
         harness_working_dir: &Path,
-        task_id: Option<AmbientAgentTaskId>,
-        server_api: Arc<ServerApi>,
+        _task_id: Option<AmbientAgentTaskId>,
+        _server_api: Arc<ServerApi>,
         terminal_driver: ModelHandle<TerminalDriver>,
-        resume: Option<ResumePayload>,
         resolved_env_vars: &HashMap<OsString, OsString>,
         skill_dirs: &[PathBuf],
         has_deferred_repositories: bool,
@@ -168,8 +105,6 @@ impl ThirdPartyHarness for ClaudeHarness {
             error,
         })?;
 
-        // The ResumePayload shouldn't contain non-Claude information, error if it does.
-        let claude_resume = resume.map(ClaudeResumeInfo::try_from).transpose()?;
         // Claude treats the user-turn message as immediate intent, so the resumption preamble
         // and server context are most reliable when prepended directly to the prompt that gets
         // piped into the CLI. Order: resumption_prompt → context → prompt
@@ -190,11 +125,7 @@ impl ThirdPartyHarness for ClaudeHarness {
             self.cli_agent().command_prefix(),
             &owned_prompt,
             system_prompt,
-            harness_working_dir,
-            task_id,
-            server_api,
             terminal_driver,
-            claude_resume,
             resolved_mcp_servers,
         )?))
     }
@@ -204,28 +135,23 @@ impl ThirdPartyHarness for ClaudeHarness {
     }
 }
 
-/// Format slug sent to the server when creating a Claude Code conversation.
-const CLAUDE_CODE_FORMAT: &str = "claude_code_cli";
 /// Command used to exit claude.
 const CLAUDE_EXIT_COMMAND: &str = "/exit";
 
 /// Build the shell command that launches the Claude CLI for a given session and
 /// prompt file.
 ///
-/// When `resuming` is true we pass `--resume <uuid>` so Claude picks up the
-/// existing on-disk session; otherwise we pass `--session-id <uuid>` to pin a
-/// fresh session to that id. If `system_prompt_path` is provided, the CLI is
-/// told to append its contents to the base system prompt.
+/// `--session-id <uuid>` pins the fresh run to a session id the CLI can look up
+/// afterwards. If `system_prompt_path` is provided, the CLI is told to append its
+/// contents to the base system prompt.
 fn claude_command(
     cli_name: &str,
     session_id: &Uuid,
     prompt_path: &str,
     system_prompt_path: Option<&str>,
     mcp_config_path: Option<&str>,
-    resuming: bool,
 ) -> String {
-    let flag = if resuming { "--resume" } else { "--session-id" };
-    let mut cmd = format!("{cli_name} {flag} {session_id} --dangerously-skip-permissions");
+    let mut cmd = format!("{cli_name} --session-id {session_id} --dangerously-skip-permissions");
     if let Some(sp_path) = system_prompt_path {
         let _ = write!(cmd, " --append-system-prompt-file '{sp_path}'");
     }
@@ -233,17 +159,6 @@ fn claude_command(
         let _ = write!(cmd, " --mcp-config '{mcp_path}'");
     }
     format!("{cmd} < '{prompt_path}'")
-}
-
-/// Runtime state of a [`ClaudeHarnessRunner`].
-enum ClaudeRunnerState {
-    /// Runner is built but [`HarnessRunner::start`] has not been called yet.
-    Preexec,
-    /// The harness command is running (or has finished).
-    Running {
-        conversation_id: ServerConversationToken,
-        block_id: BlockId,
-    },
 }
 
 struct ClaudeHarnessRunner {
@@ -256,33 +171,15 @@ struct ClaudeHarnessRunner {
     _temp_system_prompt_file: Option<NamedTempFile>,
     /// Held so the MCP config temp file lives until the CLI exits.
     _temp_mcp_config_file: Option<NamedTempFile>,
-    client: Arc<dyn HarnessSupportClient>,
-    server_api: Arc<ServerApi>,
     terminal_driver: ModelHandle<TerminalDriver>,
-    state: Mutex<ClaudeRunnerState>,
-    persistence: HarnessPersistence,
-    session_id: Uuid,
-    harness_working_dir: PathBuf,
-    parent_bridge: Option<MessageBridge>,
-    /// Lazily cached output of `claude --version`.
-    claude_version: Mutex<Option<String>>,
-    /// When resuming an existing conversation, we pin the runner's server conversation id
-    /// up front instead of calling `create_external_conversation` in [`HarnessRunner::start`].
-    /// Subsequent saves overwrite the same GCS objects keyed by this id.
-    preexisting_conversation_id: Option<ServerConversationToken>,
 }
 
 impl ClaudeHarnessRunner {
-    #[allow(clippy::too_many_arguments)]
     fn new(
         cli_command: &str,
         prompt: &str,
         system_prompt: Option<&str>,
-        harness_working_dir: &Path,
-        task_id: Option<AmbientAgentTaskId>,
-        server_api: Arc<ServerApi>,
         terminal_driver: ModelHandle<TerminalDriver>,
-        resume: Option<ClaudeResumeInfo>,
         resolved_mcp_servers: &HashMap<String, JSONMCPServer>,
     ) -> Result<Self, AgentDriverError> {
         // Write the prompt to a temp file so we can feed it via stdin redirect,
@@ -290,18 +187,7 @@ impl ClaudeHarnessRunner {
         let temp_file = write_temp_file("oz_prompt_", prompt, ".txt")?;
         let prompt_path = temp_file.path().display().to_string();
 
-        let (session_id, preexisting_conversation_id) = match resume {
-            Some(ClaudeResumeInfo {
-                conversation_id,
-                session_id,
-                mut envelope,
-            }) => {
-                rehydrate_claude_transcript(&mut envelope, harness_working_dir)
-                    .map_err(AgentDriverError::ConfigBuildFailed)?;
-                (session_id, Some(conversation_id))
-            }
-            None => (Uuid::new_v4(), None),
-        };
+        let session_id = Uuid::new_v4();
 
         let temp_system_prompt_file = system_prompt
             .map(|sp| write_temp_file("oz_system_prompt_", sp, ".txt"))
@@ -321,12 +207,6 @@ impl ClaudeHarnessRunner {
             .as_ref()
             .map(|f| f.path().display().to_string());
 
-        let parent_bridge = task_id
-            .map(|task_id| MessageBridge::new(task_id.to_string(), session_id))
-            .transpose()
-            .map_err(AgentDriverError::ConfigBuildFailed)?;
-        let client: Arc<dyn HarnessSupportClient> = server_api.clone();
-
         Ok(Self {
             command: claude_command(
                 cli_command,
@@ -334,121 +214,13 @@ impl ClaudeHarnessRunner {
                 &prompt_path,
                 system_prompt_path.as_deref(),
                 mcp_config_path.as_deref(),
-                preexisting_conversation_id.is_some(),
             ),
             cli_name: cli_command.to_string(),
             _temp_prompt_file: temp_file,
             _temp_system_prompt_file: temp_system_prompt_file,
             _temp_mcp_config_file: temp_mcp_config_file,
-            client,
-            server_api,
             terminal_driver,
-            state: Mutex::new(ClaudeRunnerState::Preexec),
-            persistence: HarnessPersistence::default(),
-            session_id,
-            harness_working_dir: harness_working_dir.to_path_buf(),
-            parent_bridge,
-            claude_version: Mutex::new(None),
-            preexisting_conversation_id,
         })
-    }
-}
-
-impl ClaudeHarnessRunner {
-    async fn handle_parent_bridge_session_update(&self) -> Result<()> {
-        let Some(parent_bridge) = self.parent_bridge.as_ref() else {
-            return Ok(());
-        };
-        parent_bridge
-            .handle_session_update(self.server_api.clone())
-            .await
-    }
-
-    async fn flush_parent_bridge_acks(&self) -> Result<()> {
-        let Some(parent_bridge) = self.parent_bridge.as_ref() else {
-            return Ok(());
-        };
-        parent_bridge.flush_acks(self.server_api.clone()).await
-    }
-    /// Return the cached Claude Code version, or resolve it by running
-    /// `<cli_name> --version`.
-    async fn resolve_claude_version(
-        &self,
-        foreground: &ModelSpawner<AgentDriver>,
-    ) -> Option<String> {
-        if let Some(cached) = self.claude_version.lock().clone() {
-            return Some(cached);
-        }
-
-        let terminal_driver = self.terminal_driver.clone();
-        let session = foreground
-            .spawn(move |_, ctx| {
-                let tv = terminal_driver.as_ref(ctx).terminal_view().as_ref(ctx);
-                tv.active_session().as_ref(ctx).session(ctx)
-            })
-            .await
-            .ok()?;
-        let session = session?;
-
-        let cli_name = &self.cli_name;
-        let output = session
-            .execute_command(
-                &format!("{cli_name} --version"),
-                None,
-                None,
-                ExecuteCommandOptions::default(),
-            )
-            .await
-            .ok()?;
-
-        let version = output.to_string().ok()?.trim().to_string();
-        if version.is_empty() {
-            return None;
-        }
-
-        *self.claude_version.lock() = Some(version.clone());
-        Some(version)
-    }
-
-    async fn start_parent_bridge(&self, foreground: &ModelSpawner<AgentDriver>) -> Result<()> {
-        let Some(parent_bridge) = self.parent_bridge.as_ref() else {
-            return Ok(());
-        };
-        parent_bridge
-            .start(foreground, self.server_api.clone())
-            .await
-    }
-
-    async fn should_preserve_parent_bridge(
-        &self,
-        cleanup_disposition: HarnessCleanupDisposition,
-        foreground: &ModelSpawner<AgentDriver>,
-    ) -> bool {
-        if !matches!(
-            cleanup_disposition,
-            HarnessCleanupDisposition::PreserveResumptionStateIfSupported
-        ) {
-            return false;
-        }
-
-        !matches!(
-            cli_agent_session_status(&self.terminal_driver, foreground).await,
-            Some(crate::terminal::cli_agent_sessions::CLIAgentSessionStatus::Blocked { .. })
-                | Some(crate::terminal::cli_agent_sessions::CLIAgentSessionStatus::InProgress)
-                | Some(crate::terminal::cli_agent_sessions::CLIAgentSessionStatus::Failed { .. })
-        )
-    }
-
-    fn cleanup_parent_bridge(&self, preserve_state: bool) -> Result<()> {
-        if let Some(parent_bridge) = self.parent_bridge.as_ref() {
-            let cleanup_disposition = if preserve_state {
-                MessageBridgeCleanupDisposition::PreserveState
-            } else {
-                MessageBridgeCleanupDisposition::RemoveState
-            };
-            parent_bridge.cleanup(cleanup_disposition)?;
-        }
-        Ok(())
     }
 }
 
@@ -462,61 +234,16 @@ impl HarnessRunner for ClaudeHarnessRunner {
     async fn start(
         &self,
         foreground: &ModelSpawner<AgentDriver>,
-        setup_events: &SetupClientEventReporter,
+        _setup_events: &SetupClientEventReporter,
     ) -> Result<CommandHandle, AgentDriverError> {
-        // When resuming, we already have a server conversation id from the prior run.
-        // Otherwise create a fresh external conversation record for this run.
-        // TODO(REMOTE-1149): `create_external_conversation` currently won't work for local CLI
-        // runs. We should either support it or have a fallback.
-        let conversation_id = match &self.preexisting_conversation_id {
-            Some(id) => {
-                log::info!("Resuming external conversation {id}");
-                id.clone()
-            }
-            None => {
-                let id = setup_events
-                    .record_result(SetupStep::ThirdPartyHarnessExternalConversation, async {
-                        self.client
-                            .create_external_conversation(CLAUDE_CODE_FORMAT)
-                            .await
-                            .map_err(|e| {
-                                report_error!(&e);
-                                AgentDriverError::ConfigBuildFailed(e)
-                            })
-                    })
-                    .await?;
-                log::info!("Created external conversation {id}");
-                id
-            }
-        };
-        self.start_parent_bridge(foreground)
-            .await
-            .map_err(AgentDriverError::ConfigBuildFailed)?;
-
         let command = self.command.clone();
         let terminal_driver = self.terminal_driver.clone();
-        let command_handle = match foreground
+        foreground
             .spawn(move |_, ctx| {
                 terminal_driver.update(ctx, |driver, ctx| driver.execute_command(&command, ctx))
             })
             .await??
             .await
-        {
-            Ok(command_handle) => command_handle,
-            Err(err) => {
-                self.cleanup_parent_bridge(false)
-                    .map_err(AgentDriverError::ConfigBuildFailed)?;
-                return Err(err);
-            }
-        };
-
-        // Only store conversation info once the CLI command has started.
-        *self.state.lock() = ClaudeRunnerState::Running {
-            conversation_id,
-            block_id: command_handle.block_id().clone(),
-        };
-
-        Ok(command_handle)
     }
 
     async fn exit(&self, foreground: &ModelSpawner<AgentDriver>) -> Result<()> {
@@ -562,159 +289,21 @@ impl HarnessRunner for ClaudeHarnessRunner {
             .map_err(|_| anyhow::anyhow!("Agent driver dropped while sending exit follow-up"))
     }
 
+    /// No harness-owned session bookkeeping is needed locally; the Claude Code
+    /// CLI owns its own transcript on disk.
     async fn handle_session_update(&self, _foreground: &ModelSpawner<AgentDriver>) -> Result<()> {
-        self.handle_parent_bridge_session_update().await
-    }
-    fn persistence(&self) -> &HarnessPersistence {
-        &self.persistence
+        Ok(())
     }
 
-    async fn save_conversation(
-        &self,
-        save_point: SavePoint,
-        foreground: &ModelSpawner<AgentDriver>,
-    ) -> PersistenceOutcome {
-        if matches!(save_point, SavePoint::Periodic)
-            && !super::has_running_cli_agent(&self.terminal_driver, foreground).await
-        {
-            log::debug!("Will not save conversation, Claude Code not in progress");
-            return PersistenceOutcome::skipped();
-        }
-
-        let (conversation_id, block_id) = match &*self.state.lock() {
-            ClaudeRunnerState::Preexec => {
-                log::warn!("save_conversation called before start");
-                return if matches!(save_point, SavePoint::Final) {
-                    PersistenceOutcome::failed(anyhow!(
-                        "Cannot finalize Claude Code persistence before the harness starts"
-                    ))
-                } else {
-                    PersistenceOutcome::skipped()
-                };
-            }
-            ClaudeRunnerState::Running {
-                conversation_id,
-                block_id,
-            } => (conversation_id.clone(), block_id.clone()),
-        };
-
-        let claude_version = self.resolve_claude_version(foreground).await;
-
-        let client = self.client.as_ref();
-        let session_id = self.session_id;
-        let harness_working_dir = &self.harness_working_dir;
-        let require_main_transcript = matches!(save_point, SavePoint::Final);
-
-        save_transcript_and_block(
-            capture_and_upload_transcript(
-                client,
-                &conversation_id,
-                session_id,
-                harness_working_dir,
-                claude_version,
-                require_main_transcript,
-                &self.persistence,
-            ),
-            super::upload_current_block_snapshot(
-                foreground,
-                &self.terminal_driver,
-                client,
-                &conversation_id,
-                block_id,
-            ),
-        )
-        .await
-    }
+    /// Local Claude Code runs have no harness-owned background state to tear
+    /// down: the CLI owns its own session state in its config dir.
     async fn cleanup(
         &self,
-        cleanup_disposition: HarnessCleanupDisposition,
-        foreground: &ModelSpawner<AgentDriver>,
+        _cleanup_disposition: HarnessCleanupDisposition,
+        _foreground: &ModelSpawner<AgentDriver>,
     ) -> Result<()> {
-        self.flush_parent_bridge_acks().await?;
-        let preserve_state = self
-            .should_preserve_parent_bridge(cleanup_disposition, foreground)
-            .await;
-        self.cleanup_parent_bridge(preserve_state)
+        Ok(())
     }
-}
-
-/// Capture and persist the Claude Code session transcript.
-async fn capture_and_upload_transcript(
-    client: &dyn HarnessSupportClient,
-    conversation_id: &ServerConversationToken,
-    session_id: Uuid,
-    harness_working_dir: &Path,
-    claude_version: Option<String>,
-    require_main_transcript: bool,
-    persistence: &HarnessPersistence,
-) -> Result<UploadedTranscriptUsage> {
-    log::info!("Uploading Claude Code transcript to conversation {conversation_id}");
-
-    let config_dir = claude_config_dir().context("Failed to resolve Claude config dir")?;
-    let harness_working_dir = harness_working_dir.to_path_buf();
-    let capture = capture_transcript_with_retry(persistence.is_reporting_enabled(), || {
-        let identity = persistence.begin_capture();
-        let harness_working_dir = harness_working_dir.clone();
-        let config_dir = config_dir.clone();
-        let claude_version = claude_version.clone();
-        async move {
-            tokio::task::spawn_blocking(move || {
-                capture_transcript_with_usage(
-                    session_id,
-                    &harness_working_dir,
-                    &config_dir,
-                    claude_version,
-                    require_main_transcript,
-                    identity,
-                )
-            })
-            .await
-            .context("Native transcript capture task failed")?
-            .map(Some)
-        }
-    })
-    .await?
-    .context("Claude transcript capture returned no data")?;
-    upload_captured_transcript(client, conversation_id, capture).await
-}
-
-fn capture_transcript_with_usage(
-    session_id: Uuid,
-    harness_working_dir: &Path,
-    config_dir: &Path,
-    claude_version: Option<String>,
-    require_main_transcript: bool,
-    identity: Option<CaptureIdentity>,
-) -> Result<CapturedTranscript> {
-    let captured_at = Utc::now();
-    let (mut envelope, diagnostics) = read_envelope_with_diagnostics(
-        session_id,
-        harness_working_dir,
-        config_dir,
-        require_main_transcript || identity.is_some(),
-    )?;
-    envelope.claude_version = claude_version;
-    let transcript_body =
-        serde_json::to_vec(&envelope).context("Failed to serialize transcript envelope")?;
-    let usage_request = identity.and_then(|identity| {
-        identity.build_usage_request(
-            captured_at,
-            extract_claude(
-                &session_id.to_string(),
-                &envelope.entries,
-                envelope
-                    .subagents
-                    .iter()
-                    .map(|(id, entries)| (id.as_str(), entries.as_slice())),
-                &diagnostics,
-            ),
-        )
-    });
-    Ok(CapturedTranscript {
-        transcript_body,
-        usage_request,
-        needs_retry: needs_capture_retry(&diagnostics),
-    })
 }
 
 pub(crate) fn prepare_claude_environment_config(

@@ -2,9 +2,7 @@ use std::collections::HashMap;
 
 use warpui::App;
 
-use super::{
-    classify_agent_mode_base_model_id, parse_ambient_task_id, validate_agent_mode_base_model_id,
-};
+use super::{classify_agent_mode_base_model_id, validate_agent_mode_base_model_id};
 use crate::LaunchMode;
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::ai::llms::{
@@ -22,21 +20,6 @@ use crate::server::sync_queue::SyncQueue;
 use crate::test_util::settings::initialize_settings_for_tests;
 use crate::workspaces::data_poller_signal::DataPollerSignal;
 use crate::workspaces::user_workspaces::UserWorkspaces;
-
-#[test]
-fn parse_ambient_task_id_accepts_valid_ids() {
-    let task_id =
-        parse_ambient_task_id("550e8400-e29b-41d4-a716-446655440000", "Invalid run ID").unwrap();
-
-    assert_eq!(task_id.to_string(), "550e8400-e29b-41d4-a716-446655440000");
-}
-
-#[test]
-fn parse_ambient_task_id_preserves_error_prefix() {
-    let err = parse_ambient_task_id("not-a-run-id", "Invalid run ID").unwrap_err();
-
-    assert!(err.to_string().contains("Invalid run ID 'not-a-run-id'"));
-}
 
 #[test]
 fn classify_returns_server_unavailable_error_when_list_unavailable() {

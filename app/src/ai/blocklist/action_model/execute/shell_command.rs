@@ -28,7 +28,6 @@ use crate::ai::agent::{
     TransferShellCommandControlToUserResult, WriteToLongRunningShellCommandResult,
 };
 use crate::ai::blocklist::BlocklistAIPermissions;
-use crate::ai::blocklist::action_model::recording_controller::RecordingController;
 use crate::ai::blocklist::permissions::CommandExecutionPermission;
 use crate::ai::execution_profiles::WriteToPtyPermission;
 use crate::terminal::TerminalModel;
@@ -116,18 +115,6 @@ impl ShellCommandExecutor {
             shell_recovery: None,
             recovering_block_id: Arc::new(Mutex::new(None)),
         }
-    }
-
-    pub(crate) fn interrupt_for_injected_followup(
-        &self,
-        conversation_id: AIConversationId,
-        block_id: BlockId,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        ctx.emit(ShellCommandExecutorEvent::InterruptForInjectedFollowup {
-            conversation_id,
-            block_id,
-        });
     }
 
     /// Begins collecting liveness signals for the command this action will
@@ -457,14 +444,6 @@ impl ShellCommandExecutor {
                     } else {
                         command.clone()
                     };
-                // Let the recording controller decide whether this command's
-                // on-screen work should be kept in an active computer-use
-                // recording, opening an action group before it starts if so.
-                let conversation_id = input.conversation_id;
-                let opened_recording_group = RecordingController::handle(ctx)
-                    .update(ctx, |controller, _| {
-                        controller.maybe_begin_action_group(conversation_id, command)
-                    });
                 ctx.emit(ShellCommandExecutorEvent::ExecuteCommand {
                     action_id: action_id.clone(),
                     command: decorated_command,
@@ -480,27 +459,6 @@ impl ShellCommandExecutor {
                         // Remove the senders from the maps.
                         if let Some(handle) = handle.upgrade(ctx) {
                             handle.update(ctx, |me, _| me.remove_poll_senders(&block_selector));
-                        }
-
-                        if opened_recording_group {
-                            RecordingController::handle(ctx).update(ctx, |controller, _| {
-                                match &result {
-                                    // Commit regardless of exit code: failed browser
-                                    // automation is still on-screen work worth keeping.
-                                    ActionResult::CommandFinished { .. } => {
-                                        controller.commit_action_group_now(conversation_id);
-                                    }
-                                    ActionResult::ShellRecovered(_) => {
-                                        controller.commit_action_group_now(conversation_id);
-                                    }
-                                    ActionResult::Cancelled | ActionResult::BlockNotFound => {
-                                        controller.discard_action_group(conversation_id);
-                                    }
-                                    // Still running; the group stays open until a later
-                                    // poll observes the finished block.
-                                    ActionResult::LongRunningCommandSnapshot { .. } => {}
-                                }
-                            });
                         }
 
                         action_result_for_requested_command(command, result)
@@ -632,13 +590,6 @@ impl ShellCommandExecutor {
                     let exit_code = block.exit_code();
                     let start_ts = block.start_ts().cloned();
                     let completed_ts = block.completed_ts().cloned();
-                    // A finished poll settles any action group left open by a
-                    // long-running `playwright-cli` command; no-op when no
-                    // group is pending.
-                    let conversation_id = input.conversation_id;
-                    RecordingController::handle(ctx).update(ctx, |controller, _| {
-                        controller.commit_action_group_now(conversation_id);
-                    });
                     return ActionExecution::Sync(AIAgentActionResultType::ReadShellCommandOutput(
                         ReadShellCommandOutputResult::CommandFinished {
                             command,
@@ -653,24 +604,11 @@ impl ShellCommandExecutor {
                 drop(model);
 
                 let block_selector = BlockSelector::Id(block_id.clone());
-                let conversation_id = input.conversation_id;
                 ActionExecution::new_async(
                     self.action_result_future(block_selector.clone(), delay.clone(), ctx),
                     move |result, ctx| {
                         if let Some(handle) = handle.upgrade(ctx) {
                             handle.update(ctx, |me, _| me.remove_poll_senders(&block_selector));
-                        }
-
-                        match &result {
-                            ActionResult::CommandFinished { .. } => {
-                                RecordingController::handle(ctx).update(ctx, |controller, _| {
-                                    controller.commit_action_group_now(conversation_id);
-                                });
-                            }
-                            ActionResult::LongRunningCommandSnapshot { .. }
-                            | ActionResult::ShellRecovered(_)
-                            | ActionResult::Cancelled
-                            | ActionResult::BlockNotFound => {}
                         }
 
                         action_result_for_read_shell_command_output(command.clone(), result)
@@ -1388,10 +1326,6 @@ pub enum ShellCommandExecutorEvent {
         mode: AIAgentPtyWriteMode,
     },
     CancelExecution,
-    InterruptForInjectedFollowup {
-        conversation_id: AIConversationId,
-        block_id: BlockId,
-    },
     /// Emitted when the agent requests to transfer control of a long-running command to the user.
     /// The session the conversation's shell actions were anchored to ended or
     /// switched mid-run (e.g. the SSH remote shell exited and the pane fell back

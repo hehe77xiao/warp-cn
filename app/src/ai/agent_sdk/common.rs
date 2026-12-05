@@ -11,10 +11,8 @@ use warpui::{AppContext, GetSingletonModelHandle, SingletonEntity as _, UpdateMo
 
 use crate::ai::agent::conversation::ServerAIConversationMetadata;
 use crate::ai::agent_sdk::driver::{AgentDriverError, WARP_DRIVE_SYNC_TIMEOUT};
-use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::ai::llms::{LLMId, LLMPreferences};
 use crate::server::cloud_objects::update_manager::UpdateManager;
-use crate::server::server_api::ServerApiProvider;
 use crate::server::server_api::ai::AIClient;
 use crate::workspaces::update_manager::WorkspaceUpdateManager;
 
@@ -74,27 +72,6 @@ fn classify_agent_mode_base_model_id(
             "Unknown model id '{model_id}'. Try one of: {suggestions}"
         ))
     }
-}
-
-pub(super) fn parse_ambient_task_id(
-    run_id: &str,
-    error_prefix: &str,
-) -> anyhow::Result<AmbientAgentTaskId> {
-    run_id
-        .parse()
-        .map_err(|err| anyhow::anyhow!("{error_prefix} '{run_id}': {err}"))
-}
-
-pub(super) fn set_ambient_task_context_from_run_id(
-    ctx: &AppContext,
-    run_id: &str,
-) -> anyhow::Result<AmbientAgentTaskId> {
-    let task_id = parse_ambient_task_id(run_id, "Invalid run ID")?;
-    ServerApiProvider::handle(ctx)
-        .as_ref(ctx)
-        .get()
-        .set_ambient_agent_task_id(Some(task_id));
-    Ok(task_id)
 }
 
 /// Resolve the owner of a new cloud object, based on the CLI `--team` and `--personal` flags.

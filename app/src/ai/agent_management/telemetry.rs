@@ -18,7 +18,6 @@ pub enum ArtifactType {
     Plan,
     Branch,
     PullRequest,
-    File,
 }
 
 /// Telemetry events for the agent management view

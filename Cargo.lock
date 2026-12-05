@@ -15637,7 +15637,6 @@ dependencies = [
  "warp_errors",
  "warp_files",
  "warp_graphql",
- "warp_harness_usage",
  "warp_i18n",
  "warp_isolation_platform",
  "warp_logging",
@@ -15984,15 +15983,6 @@ dependencies = [
  "anyhow",
  "cynic",
  "cynic-codegen",
-]
-
-[[package]]
-name = "warp_harness_usage"
-version = "0.0.0"
-dependencies = [
- "chrono",
- "serde",
- "serde_json",
 ]
 
 [[package]]

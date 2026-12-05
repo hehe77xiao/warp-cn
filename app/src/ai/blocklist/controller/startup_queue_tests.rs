@@ -1,635 +1,11 @@
-use std::cell::RefCell;
-use std::collections::HashMap;
-use std::rc::Rc;
-
-use async_channel::unbounded;
-use session_sharing_protocol::common::{AgentAttachment, ParticipantId};
-use warp_core::command::ExitCode;
 use warp_core::features::FeatureFlag;
-use warp_multi_agent_api::request::input::UserQuery as ApiUserQuery;
-use warp_multi_agent_api::user_query_origin::Variant as UserQueryOriginVariant;
-use warp_multi_agent_api::{AgentType, UserQueryOrigin};
-use warpui::{App, ModelContext};
+use warpui::App;
 
 use super::*;
-use crate::ai::agent::conversation::ConversationStatus;
-use crate::ai::agent::task::TaskId;
-use crate::ai::agent::{
-    AIAgentActionId, AIAgentActionResult, AIAgentActionResultType, AIAgentAttachment, AIAgentInput,
-    BaseUserQuery, CancellationReason, RequestCommandOutputResult,
-};
+use crate::ai::agent::AIAgentInput;
 use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
-use crate::ai::blocklist::orchestration_events::{
-    OrchestrationEventService, PendingEvent, PendingEventDetail,
-};
-use crate::ai::blocklist::{BlocklistAIControllerEvent, QueuedQuery, QueuedQueryOrigin};
-use crate::terminal::model::block::BlockId;
-use crate::terminal::view::Event as TerminalEvent;
+use crate::ai::blocklist::{QueuedQuery, QueuedQueryOrigin};
 use crate::test_util::terminal::{add_window_with_terminal, initialize_app_for_terminal_view};
-fn start_injection_command(
-    controller: &mut BlocklistAIController,
-    ctx: &mut ModelContext<BlocklistAIController>,
-) -> (AIConversationId, TaskId, BlockId, AIAgentActionId) {
-    let id = controller.bind_native_prompt_conversation(None, ctx);
-    controller.send_user_query_in_conversation("initial".into(), id, ctx);
-    let task_id = BlocklistAIHistoryModel::as_ref(ctx)
-        .conversation(&id)
-        .unwrap()
-        .get_root_task_id()
-        .clone();
-    let action_id = AIAgentActionId::from("lint".to_owned());
-    let block_id = {
-        let mut model = controller.terminal_model.lock();
-        model.simulate_long_running_block("lint", "working");
-        let block = model.block_list_mut().active_block_mut();
-        block.set_agent_interaction_mode_for_requested_command(action_id.clone(), None, id);
-        block.id().clone()
-    };
-    (id, task_id, block_id, action_id)
-}
-
-#[test]
-fn injection_interrupt_is_checked_again_at_the_next_request_boundary() {
-    App::test((), |mut app| async move {
-        initialize_app_for_terminal_view(&mut app);
-        let terminal = add_window_with_terminal(&mut app, None);
-        let controller = terminal.read(&app, |view, _| view.ai_controller().clone());
-        let (id, task_id, _, action_id) = controller.update(&mut app, start_injection_command);
-        controller.update(&mut app, |controller, _| {
-            controller.terminal_model.lock().finish_block();
-        });
-        QueuedQueryModel::handle(&app).update(&mut app, |queue, ctx| {
-            queue.append(
-                id,
-                QueuedQuery::new_shared_session_prompt(
-                    "followup".into(),
-                    ParticipantId::new(),
-                    vec![],
-                    None,
-                ),
-                ctx,
-            );
-        });
-        controller.update(&mut app, |controller, ctx| {
-            assert!(
-                !controller
-                    .commands_interrupted_for_injection
-                    .contains_key(&id)
-            );
-            let block_id = {
-                let mut model = controller.terminal_model.lock();
-                model.simulate_long_running_block("lint", "working");
-                let block = model.block_list_mut().active_block_mut();
-                block.set_agent_interaction_mode_for_requested_command(action_id, None, id);
-                block.id().clone()
-            };
-            assert!(
-                controller
-                    .steer_head_prompt_for_request(id, &task_id, ctx)
-                    .is_none()
-            );
-            assert_eq!(
-                controller.commands_interrupted_for_injection.get(&id),
-                Some(&block_id)
-            );
-        });
-    });
-}
-
-#[test]
-fn injection_interrupt_waits_for_attachments_and_explicit_stop_clears_override() {
-    App::test((), |mut app| async move {
-        initialize_app_for_terminal_view(&mut app);
-        let terminal = add_window_with_terminal(&mut app, None);
-        let controller = terminal.read(&app, |view, _| view.ai_controller().clone());
-        let (id, _, block_id, _) = controller.update(&mut app, start_injection_command);
-        let row_id = QueuedQueryModel::handle(&app).update(&mut app, |queue, ctx| {
-            queue.append(id, file_prompt(ParticipantId::new(), None), ctx)
-        });
-        controller.read(&app, |controller, _| {
-            assert!(
-                !controller
-                    .commands_interrupted_for_injection
-                    .contains_key(&id)
-            );
-        });
-        QueuedQueryModel::handle(&app).update(&mut app, |queue, ctx| {
-            queue.complete_preparation(id, row_id, prepared_file(), ctx);
-        });
-        controller.update(&mut app, |controller, ctx| {
-            assert_eq!(
-                controller.commands_interrupted_for_injection.get(&id),
-                Some(&block_id)
-            );
-            controller.cancel_conversation_progress(id, CancellationReason::ManuallyCancelled, ctx);
-            assert!(
-                !controller
-                    .commands_interrupted_for_injection
-                    .contains_key(&id)
-            );
-        });
-    });
-}
-
-#[test]
-fn injection_interrupt_preserves_local_prompts_cli_wakes_and_other_owners() {
-    for case in [
-        "local-prompt",
-        "cli",
-        "wake",
-        "command",
-        "other-owner",
-        "finished",
-        "setup",
-        "cancelled",
-        "user-control",
-    ] {
-        App::test((), move |mut app| async move {
-            initialize_app_for_terminal_view(&mut app);
-            let terminal = add_window_with_terminal(&mut app, None);
-            let controller = terminal.read(&app, |view, _| view.ai_controller().clone());
-            let (id, _, _, _) = controller.update(&mut app, start_injection_command);
-            controller.update(&mut app, |controller, ctx| {
-                if case == "other-owner" {
-                    controller
-                        .terminal_model
-                        .lock()
-                        .block_list_mut()
-                        .active_block_mut()
-                        .set_agent_interaction_mode_for_requested_command(
-                            "other".to_owned().into(),
-                            None,
-                            AIConversationId::new(),
-                        );
-                } else if case == "finished" {
-                    controller.terminal_model.lock().finish_block();
-                } else if case == "user-control" {
-                    let mut model = controller.terminal_model.lock();
-                    let block = model.block_list_mut().active_block_mut();
-                    block
-                        .set_agent_interaction_mode_for_agent_monitored_command(
-                            &TaskId::new("cli".into()),
-                            id,
-                        )
-                        .unwrap();
-                    block.set_user_control_for_teardown();
-                } else if case == "cancelled" {
-                    BlocklistAIHistoryModel::handle(ctx).update(ctx, |history, ctx| {
-                        history.update_conversation_status(
-                            controller.terminal_surface_id,
-                            id,
-                            ConversationStatus::Cancelled,
-                            ctx,
-                        );
-                    });
-                }
-                let mut base = ApiUserQuery::default();
-                if case == "cli" {
-                    base.intended_agent = AgentType::Cli.into();
-                } else if case == "wake" {
-                    base.origin = Some(UserQueryOrigin {
-                        variant: Some(UserQueryOriginVariant::AgentMessageWake(Default::default())),
-                    });
-                }
-                QueuedQueryModel::handle(ctx).update(ctx, |queue, ctx| {
-                    if case == "setup" {
-                        queue.begin_native_setup(id, ctx);
-                    }
-                    let row = if case == "command" {
-                        QueuedQuery::new_command("ls".into(), QueuedQueryOrigin::QueueSlashCommand)
-                    } else if case == "local-prompt" {
-                        QueuedQuery::new("followup".into(), QueuedQueryOrigin::QueueSlashCommand)
-                    } else {
-                        QueuedQuery::new_shared_session_prompt(
-                            "followup".into(),
-                            ParticipantId::new(),
-                            vec![],
-                            Some(BaseUserQuery::from_proto(base)),
-                        )
-                    };
-                    queue.append(id, row, ctx);
-                });
-                controller.maybe_interrupt_command_for_injection(id, ctx);
-                assert!(
-                    !controller
-                        .commands_interrupted_for_injection
-                        .contains_key(&id),
-                    "{case}"
-                );
-            });
-        });
-    }
-}
-
-#[test]
-fn injection_interrupt_falls_back_after_grace_without_waiting_for_command_results() {
-    App::test((), |mut app| async move {
-        initialize_app_for_terminal_view(&mut app);
-        let terminal = add_window_with_terminal(&mut app, None);
-        let controller = terminal.read(&app, |view, _| view.ai_controller().clone());
-        let (id, task_id, block_id, _) = controller.update(&mut app, start_injection_command);
-        controller.update(&mut app, |controller, ctx| {
-            controller.send_user_query_in_conversation("monitor".into(), id, ctx);
-        });
-        let interrupts = Rc::new(RefCell::new(0));
-        let observed_interrupts = interrupts.clone();
-        app.update(|ctx| {
-            ctx.subscribe_to_view(&terminal, move |_, event, _| {
-                if let TerminalEvent::WriteBytesToPty { bytes } = event
-                    && bytes.as_ref() == [3]
-                {
-                    *observed_interrupts.borrow_mut() += 1;
-                }
-            });
-        });
-        let streams = controller.read(&app, |controller, ctx| {
-            controller
-                .in_flight_response_streams
-                .stream_ids_for_conversation(id, ctx)
-        });
-        let (sent, received) = unbounded();
-        app.update(|ctx| {
-            ctx.subscribe_to_model(&controller, move |_, event, _| {
-                if matches!(
-                    event,
-                    BlocklistAIControllerEvent::SentRequest {
-                        contains_user_query: true,
-                        ..
-                    }
-                ) {
-                    sent.try_send(()).unwrap();
-                }
-            });
-        });
-        QueuedQueryModel::handle(&app).update(&mut app, |queue, ctx| {
-            queue.append(
-                id,
-                QueuedQuery::new_shared_session_prompt(
-                    "followup".into(),
-                    ParticipantId::new(),
-                    vec![],
-                    None,
-                ),
-                ctx,
-            );
-        });
-        assert_eq!(*interrupts.borrow(), 1);
-        assert!(received.is_empty());
-        controller.read(&app, |controller, ctx| {
-            assert_eq!(
-                controller
-                    .in_flight_response_streams
-                    .stream_ids_for_conversation(id, ctx),
-                streams
-            );
-        });
-        received.recv().await.unwrap();
-        let cli_task_id = controller.read(&app, |controller, _| {
-            controller
-                .terminal_model
-                .lock()
-                .block_list()
-                .active_block()
-                .cli_subagent_task_id()
-                .unwrap()
-                .clone()
-        });
-        BlocklistAIHistoryModel::handle(&app).read(&app, |history, _| {
-            let exchange = history.conversation(&id).unwrap().get_task(&cli_task_id)
-                .unwrap().exchanges().last().unwrap();
-            assert!(matches!(exchange.input.as_slice(),
-                [AIAgentInput::UserQuery { query, intended_agent: Some(AgentType::Cli), running_command: Some(_), .. }]
-                    if query == "Exit the running shell command"));
-        });
-        controller.update(&mut app, |controller, ctx| {
-            controller.maybe_interrupt_command_for_injection(id, ctx);
-            assert!(
-                controller
-                    .steer_head_prompt_for_request(id, &task_id, ctx)
-                    .is_none()
-            );
-            assert_ne!(
-                controller
-                    .in_flight_response_streams
-                    .stream_ids_for_conversation(id, ctx),
-                streams
-            );
-            assert_eq!(
-                controller.commands_interrupted_for_injection.get(&id),
-                Some(&block_id)
-            );
-            assert_eq!(
-                BlocklistAIHistoryModel::as_ref(ctx)
-                    .conversation(&id)
-                    .unwrap()
-                    .status(),
-                &ConversationStatus::InProgress
-            );
-        });
-        assert_eq!(
-            *interrupts.borrow(),
-            1,
-            "an ignored interrupt must not be retried"
-        );
-        controller.update(&mut app, |controller, ctx| {
-            controller.terminal_model.lock().finish_block();
-            assert!(
-                matches!(controller.steer_head_prompt_for_request(id, &task_id, ctx),
-                Some(AIAgentInput::UserQuery { query, .. }) if query == "followup")
-            );
-            assert!(
-                controller
-                    .steer_head_prompt_for_request(id, &task_id, ctx)
-                    .is_none()
-            );
-            assert!(
-                !controller
-                    .commands_interrupted_for_injection
-                    .contains_key(&id)
-            );
-        });
-        QueuedQueryModel::handle(&app).update(&mut app, |queue, ctx| {
-            queue.append(
-                id,
-                QueuedQuery::new_shared_session_prompt(
-                    "second followup".into(),
-                    ParticipantId::new(),
-                    vec![],
-                    None,
-                ),
-                ctx,
-            );
-        });
-        controller.update(&mut app, |controller, ctx| {
-            assert!(
-                matches!(controller.steer_head_prompt_for_request(id, &task_id, ctx),
-                Some(AIAgentInput::UserQuery { query, .. }) if query == "second followup")
-            );
-        });
-        assert_eq!(*interrupts.borrow(), 1);
-    });
-}
-
-#[test]
-fn injection_interrupt_fallback_starts_cli_before_the_first_command_result() {
-    App::test((), |mut app| async move {
-        initialize_app_for_terminal_view(&mut app);
-        let terminal = add_window_with_terminal(&mut app, None);
-        let controller = terminal.read(&app, |view, _| view.ai_controller().clone());
-        let (id, root_task_id, block_id, action_id) =
-            controller.update(&mut app, start_injection_command);
-        controller.update(&mut app, |controller, _| {
-            controller
-                .terminal_model
-                .lock()
-                .block_list_mut()
-                .active_block_mut()
-                .set_was_long_running(false.into());
-        });
-        let (sent, received) = unbounded();
-        app.update(|ctx| {
-            ctx.subscribe_to_model(&controller, move |_, event, _| {
-                if matches!(
-                    event,
-                    BlocklistAIControllerEvent::SentRequest {
-                        contains_user_query: true,
-                        ..
-                    }
-                ) {
-                    sent.try_send(()).unwrap();
-                }
-            });
-        });
-        QueuedQueryModel::handle(&app).update(&mut app, |queue, ctx| {
-            queue.append(
-                id,
-                QueuedQuery::new_shared_session_prompt(
-                    "followup".into(),
-                    ParticipantId::new(),
-                    vec![],
-                    None,
-                ),
-                ctx,
-            );
-        });
-        assert!(received.is_empty());
-        received.recv().await.unwrap();
-        let cli_task_id = controller.read(&app, |controller, _| {
-            controller
-                .terminal_model
-                .lock()
-                .block_list()
-                .active_block()
-                .cli_subagent_task_id()
-                .unwrap()
-                .clone()
-        });
-        BlocklistAIHistoryModel::handle(&app).read(&app, |history, _| {
-            let conversation = history.conversation(&id).unwrap();
-            let exchange = conversation
-                .get_task(&cli_task_id)
-                .unwrap()
-                .exchanges()
-                .last()
-                .unwrap();
-            assert!(matches!(exchange.input.as_slice(),
-                [AIAgentInput::UserQuery {
-                    query, intended_agent: Some(AgentType::Cli), base: Some(base),
-                    running_command: Some(command), referenced_attachments, ..
-                }] if query == "Exit the running shell command"
-                    && command.block_id == block_id
-                    && command.requested_command_id.as_ref() == Some(&action_id)
-                    && referenced_attachments.is_empty()
-                    && matches!(base.to_proto().origin.unwrap().variant,
-                        Some(UserQueryOriginVariant::ServerSynthesized(_)))
-            ));
-            assert_eq!(user_queries_in_order(history, id), vec!["initial"]);
-        });
-        controller.update(&mut app, |controller, ctx| {
-            let exchange_count = BlocklistAIHistoryModel::as_ref(ctx)
-                .conversation(&id)
-                .unwrap()
-                .exchange_count();
-            controller.maybe_interrupt_command_for_injection(id, ctx);
-            assert_eq!(
-                BlocklistAIHistoryModel::as_ref(ctx)
-                    .conversation(&id)
-                    .unwrap()
-                    .exchange_count(),
-                exchange_count
-            );
-            assert_eq!(
-                controller.commands_interrupted_for_injection.get(&id),
-                Some(&block_id)
-            );
-            assert_eq!(
-                QueuedQueryModel::as_ref(ctx).ready_head(id).unwrap().text(),
-                "followup"
-            );
-            assert!(
-                controller
-                    .steer_head_prompt_for_request(id, &root_task_id, ctx)
-                    .is_none()
-            );
-        });
-    });
-}
-
-#[test]
-fn injection_exit_prompt_is_skipped_when_the_pty_interrupt_finished_the_command() {
-    App::test((), |mut app| async move {
-        initialize_app_for_terminal_view(&mut app);
-        let terminal = add_window_with_terminal(&mut app, None);
-        let controller = terminal.read(&app, |view, _| view.ai_controller().clone());
-        let (id, task_id, block_id, _) = controller.update(&mut app, start_injection_command);
-        QueuedQueryModel::handle(&app).update(&mut app, |queue, ctx| {
-            queue.append(
-                id,
-                QueuedQuery::new_shared_session_prompt(
-                    "followup".into(),
-                    ParticipantId::new(),
-                    vec![],
-                    None,
-                ),
-                ctx,
-            );
-        });
-        controller.update(&mut app, |controller, ctx| {
-            controller.terminal_model.lock().finish_block();
-            let streams = controller
-                .in_flight_response_streams
-                .stream_ids_for_conversation(id, ctx);
-            controller.send_exit_prompt_to_long_running_command(id, &block_id, ctx);
-            assert_eq!(
-                controller
-                    .in_flight_response_streams
-                    .stream_ids_for_conversation(id, ctx),
-                streams
-            );
-            let history = BlocklistAIHistoryModel::as_ref(ctx);
-            assert_eq!(history.conversation(&id).unwrap().exchange_count(), 1);
-            assert_eq!(user_queries_in_order(history, id), vec!["initial"]);
-            assert!(matches!(
-                controller.steer_head_prompt_for_request(id, &task_id, ctx),
-                Some(AIAgentInput::UserQuery { query, .. }) if query == "followup"
-            ));
-        });
-    });
-}
-
-#[test]
-fn injection_exit_prompt_rejects_a_primary_task_in_stale_cli_metadata() {
-    App::test((), |mut app| async move {
-        initialize_app_for_terminal_view(&mut app);
-        let terminal = add_window_with_terminal(&mut app, None);
-        let controller = terminal.read(&app, |view, _| view.ai_controller().clone());
-        let (id, root_task_id, block_id, _) = controller.update(&mut app, start_injection_command);
-        QueuedQueryModel::handle(&app).update(&mut app, |queue, ctx| {
-            queue.append(
-                id,
-                QueuedQuery::new_shared_session_prompt(
-                    "followup".into(),
-                    ParticipantId::new(),
-                    vec![],
-                    None,
-                ),
-                ctx,
-            );
-        });
-        controller.update(&mut app, |controller, ctx| {
-            controller
-                .terminal_model
-                .lock()
-                .block_list_mut()
-                .active_block_mut()
-                .set_agent_interaction_mode_for_agent_monitored_command(&root_task_id, id)
-                .unwrap();
-            controller.send_exit_prompt_to_long_running_command(id, &block_id, ctx);
-            let history = BlocklistAIHistoryModel::as_ref(ctx);
-            assert_eq!(history.conversation(&id).unwrap().exchange_count(), 1);
-            assert_eq!(user_queries_in_order(history, id), vec!["initial"]);
-        });
-    });
-}
-
-#[test]
-fn injection_interrupt_initial_exit_130_continues_with_result_and_prompt() {
-    App::test((), |mut app| async move {
-        initialize_app_for_terminal_view(&mut app);
-        let terminal = add_window_with_terminal(&mut app, None);
-        let controller = terminal.read(&app, |view, _| view.ai_controller().clone());
-        let (id, task_id, block_id, action_id) =
-            controller.update(&mut app, start_injection_command);
-        controller.update(&mut app, |controller, _| {
-            controller
-                .terminal_model
-                .lock()
-                .block_list_mut()
-                .active_block_mut()
-                .set_was_long_running(false.into());
-        });
-        QueuedQueryModel::handle(&app).update(&mut app, |queue, ctx| {
-            queue.set_delivery_mode(id, QueuedPromptDeliveryMode::Queueing);
-            queue.append(
-                id,
-                QueuedQuery::new_shared_session_prompt(
-                    "followup".into(),
-                    ParticipantId::new(),
-                    vec![],
-                    None,
-                ),
-                ctx,
-            );
-        });
-        let result =
-            AIAgentActionResultType::RequestCommandOutput(RequestCommandOutputResult::Completed {
-                command: "lint".into(),
-                block_id,
-                output: "partial output".into(),
-                exit_code: ExitCode::from(130),
-                start_ts: None,
-                completed_ts: None,
-            });
-        let actions = controller.update(&mut app, |controller, ctx| {
-            assert!(controller.is_injection_interrupt_completion(id, &result));
-            for stream in controller
-                .in_flight_response_streams
-                .stream_ids_for_conversation(id, ctx)
-            {
-                controller
-                    .in_flight_response_streams
-                    .cleanup_stream(&stream);
-            }
-            controller.terminal_model.lock().finish_block();
-            controller.action_model.clone()
-        });
-        actions.update(&mut app, |actions, ctx| {
-            actions.apply_finished_action_result(
-                id,
-                AIAgentActionResult {
-                    id: action_id,
-                    task_id,
-                    result,
-                },
-                ctx,
-            );
-        });
-        BlocklistAIHistoryModel::handle(&app).read(&app, |history, _| {
-            let conversation = history.conversation(&id).unwrap();
-            assert_eq!(conversation.status(), &ConversationStatus::InProgress);
-            assert_eq!(
-                user_queries_in_order(history, id),
-                vec!["initial", "followup"]
-            );
-            let exchange = conversation.root_task_exchanges().last().unwrap();
-            assert!(exchange.input.iter().any(|input| matches!(input,
-                AIAgentInput::ActionResult { result, .. }
-                    if matches!(&result.result, AIAgentActionResultType::RequestCommandOutput(
-                        RequestCommandOutputResult::Completed { exit_code, output, .. }
-                    ) if exit_code.value() == 130 && output == "partial output"))));
-        });
-    });
-}
 
 /// The text of every `UserQuery` input across `id`'s root-task exchanges, in the order they
 /// were appended to history.
@@ -646,212 +22,26 @@ fn user_queries_in_order(history: &BlocklistAIHistoryModel, id: AIConversationId
         .collect()
 }
 
-fn file_prompt(participant: ParticipantId, base: Option<BaseUserQuery>) -> QueuedQuery {
-    QueuedQuery::new_shared_session_prompt(
-        "file followup".into(),
-        participant,
-        vec![AgentAttachment::FileReference {
-            attachment_id: "attachment-id".into(),
-            file_name: "event-payload.json".into(),
-        }],
-        base,
-    )
-}
-
-fn prepared_file() -> HashMap<String, AIAgentAttachment> {
-    HashMap::from([(
-        "event-payload.json".into(),
-        AIAgentAttachment::FilePathReference {
-            file_id: "attachment-id".into(),
-            file_name: "event-payload.json".into(),
-            file_path: "/workspace/.warp/attachments/attachment-id_event-payload.json".into(),
-        },
-    )])
-}
-
 #[test]
-fn prepared_file_prompt_steers_without_interrupting_or_redownloading() {
-    App::test((), |mut app| async move {
-        initialize_app_for_terminal_view(&mut app);
-        let terminal = add_window_with_terminal(&mut app, None);
-        let controller = terminal.read(&app, |terminal, _| terminal.ai_controller().clone());
-        let participant = ParticipantId::new();
-        let base = BaseUserQuery::from_proto(warp_multi_agent_api::request::input::UserQuery {
-            query: "server followup".into(),
-            origin: Some(warp_multi_agent_api::UserQueryOrigin::default()),
-            ..Default::default()
-        });
-        let (id, query_id, streams) = controller.update(&mut app, |controller, ctx| {
-            let id = controller.bind_native_prompt_conversation(None, ctx);
-            controller.send_user_query_in_conversation("initial".into(), id, ctx);
-            let query_id = QueuedQueryModel::handle(ctx).update(ctx, |queue, ctx| {
-                queue.append(
-                    id,
-                    file_prompt(participant.clone(), Some(base.clone())),
-                    ctx,
-                )
-            });
-            let task_id = BlocklistAIHistoryModel::as_ref(ctx)
-                .conversation(&id)
-                .unwrap()
-                .get_root_task_id()
-                .clone();
-            assert!(
-                controller
-                    .steer_head_prompt_for_request(id, &task_id, ctx)
-                    .is_none()
-            );
-            controller.dispatch_queued_warp_agent_prompt(id, Some(query_id), ctx);
-            assert_eq!(QueuedQueryModel::as_ref(ctx).queue(id).len(), 1);
-            (
-                id,
-                query_id,
-                controller
-                    .in_flight_response_streams
-                    .stream_ids_for_conversation(id, ctx),
-            )
-        });
-        QueuedQueryModel::handle(&app).update(&mut app, |queue, ctx| {
-            queue.complete_preparation(id, query_id, prepared_file(), ctx);
-        });
-        controller.update(&mut app, |controller, ctx| {
-            assert_eq!(controller.in_flight_response_streams.stream_ids_for_conversation(id, ctx), streams);
-            let task_id = BlocklistAIHistoryModel::as_ref(ctx)
-                .conversation(&id).unwrap().get_root_task_id().clone();
-            let input = controller.steer_head_prompt_for_request(id, &task_id, ctx).unwrap();
-            let AIAgentInput::UserQuery { query, referenced_attachments, base: input_base, .. } = &input else {
-                panic!("expected a user query");
-            };
-            assert_eq!(query, "server followup");
-            assert_eq!(input_base.as_ref(), Some(&base));
-            assert!(matches!(
-                referenced_attachments.get("event-payload.json"),
-                Some(AIAgentAttachment::FilePathReference { file_id, file_path, .. })
-                    if file_id == "attachment-id"
-                        && file_path == "/workspace/.warp/attachments/attachment-id_event-payload.json"
-            ));
-            assert!(!QueuedQueryModel::as_ref(ctx).has_queue(id));
-            assert!(controller.steer_head_prompt_for_request(id, &task_id, ctx).is_none());
-        });
-    });
-}
-
-#[test]
-fn ready_event_dispatches_only_when_the_conversation_is_idle_after_an_exchange() {
-    for status in [
-        ConversationStatus::Success,
-        ConversationStatus::InProgress,
-        ConversationStatus::Cancelled,
-    ] {
-        App::test((), move |mut app| async move {
-            initialize_app_for_terminal_view(&mut app);
-            let terminal = add_window_with_terminal(&mut app, None);
-            let controller = terminal.read(&app, |terminal, _| terminal.ai_controller().clone());
-            let id = controller.update(&mut app, |controller, ctx| {
-                let id = controller.bind_native_prompt_conversation(None, ctx);
-                controller.send_user_query_in_conversation("initial".into(), id, ctx);
-                for stream_id in controller
-                    .in_flight_response_streams
-                    .stream_ids_for_conversation(id, ctx)
-                {
-                    controller
-                        .in_flight_response_streams
-                        .cleanup_stream(&stream_id);
-                }
-                id
-            });
-            BlocklistAIHistoryModel::handle(&app).update(&mut app, |history, ctx| {
-                history.update_conversation_status(terminal.id(), id, status.clone(), ctx);
-            });
-            let query_id = QueuedQueryModel::handle(&app).update(&mut app, |queue, ctx| {
-                queue.finish_native_setup(id, ctx);
-                queue.append(id, file_prompt(ParticipantId::new(), None), ctx)
-            });
-            QueuedQueryModel::handle(&app).update(&mut app, |queue, ctx| {
-                queue.complete_preparation(id, query_id, prepared_file(), ctx);
-            });
-            BlocklistAIHistoryModel::handle(&app).read(&app, |history, _| {
-                let queries = user_queries_in_order(history, id);
-                if status == ConversationStatus::Success {
-                    assert_eq!(queries, vec!["initial", "file followup"]);
-                } else {
-                    assert_eq!(queries, vec!["initial"]);
-                }
-            });
-        });
-    }
-}
-
-#[test]
-fn delayed_file_prompt_dispatches_after_promptless_startup_setup_finishes() {
-    App::test((), |mut app| async move {
-        initialize_app_for_terminal_view(&mut app);
-        let terminal = add_window_with_terminal(&mut app, None);
-        let controller = terminal.read(&app, |terminal, _| terminal.ai_controller().clone());
-        let (id, query_id) = controller.update(&mut app, |controller, ctx| {
-            let id = controller.bind_native_prompt_conversation(None, ctx);
-            let query_id = QueuedQueryModel::handle(ctx).update(ctx, |queue, ctx| {
-                queue.append(id, file_prompt(ParticipantId::new(), None), ctx)
-            });
-
-            QueuedQueryModel::handle(ctx).update(ctx, |queue, ctx| {
-                queue.finish_native_setup(id, ctx);
-            });
-            controller.dispatch_queued_warp_agent_prompt(id, None, ctx);
-
-            let conversation = BlocklistAIHistoryModel::as_ref(ctx)
-                .conversation(&id)
-                .unwrap();
-            assert_eq!(conversation.status(), &ConversationStatus::InProgress);
-            assert_eq!(conversation.exchange_count(), 0);
-            assert_eq!(QueuedQueryModel::as_ref(ctx).queue(id).len(), 1);
-            (id, query_id)
-        });
-
-        QueuedQueryModel::handle(&app).update(&mut app, |queue, ctx| {
-            queue.complete_preparation(id, query_id, prepared_file(), ctx);
-        });
-
-        BlocklistAIHistoryModel::handle(&app).read(&app, |history, _| {
-            assert_eq!(user_queries_in_order(history, id), vec!["file followup"]);
-        });
-        QueuedQueryModel::handle(&app).read(&app, |queue, _| {
-            assert!(!queue.has_queue(id));
-        });
-    });
-}
-
-#[test]
-fn startup_injections_queued_before_the_initial_prompt_are_dispatched_one_at_a_time() {
+fn prompts_queued_before_the_initial_prompt_are_dispatched_one_at_a_time() {
     App::test((), |mut app| async move {
         initialize_app_for_terminal_view(&mut app);
         let _agent_view = FeatureFlag::AgentView.override_enabled(true);
         let terminal = add_window_with_terminal(&mut app, None);
         let controller = terminal.read(&app, |terminal, _| terminal.ai_controller().clone());
-        let participant = ParticipantId::new();
         let id = controller.update(&mut app, |controller, ctx| {
             let id = controller.bind_native_prompt_conversation(None, ctx);
             QueuedQueryModel::handle(ctx).update(ctx, |queue, ctx| {
                 queue.append(
                     id,
-                    QueuedQuery::new_shared_session_prompt(
-                        "prompt2".into(),
-                        participant.clone(),
-                        vec![],
-                        None,
-                    ),
+                    QueuedQuery::new("prompt2".into(), QueuedQueryOrigin::QueueSlashCommand),
                     ctx,
                 );
             });
             QueuedQueryModel::handle(ctx).update(ctx, |queue, ctx| {
                 queue.append(
                     id,
-                    QueuedQuery::new_shared_session_prompt(
-                        "prompt3".into(),
-                        participant.clone(),
-                        vec![],
-                        None,
-                    ),
+                    QueuedQuery::new("prompt3".into(), QueuedQueryOrigin::QueueSlashCommand),
                     ctx,
                 );
             });
@@ -874,7 +64,7 @@ fn startup_injections_queued_before_the_initial_prompt_are_dispatched_one_at_a_t
         // the head of the backlog.
         controller.update(&mut app, |controller, ctx| {
             controller.send_user_query_in_conversation("prompt1".into(), id, ctx);
-            controller.dispatch_queued_warp_agent_prompt(id, None, ctx);
+            controller.dispatch_queued_warp_agent_prompt(id, ctx);
         });
 
         QueuedQueryModel::handle(&app).read(&app, |queue, _| {
@@ -910,156 +100,10 @@ fn startup_injections_queued_before_the_initial_prompt_are_dispatched_one_at_a_t
     });
 }
 
-/// The fallback text the server sends with an agent wake.
-
-#[test]
-fn orchestration_events_wait_for_the_native_setup_barrier_before_injecting() {
-    // The server folds pending inbox messages into the initial turn itself, so an event that
-    // arrives during setup must not become the run's opening turn.
-    App::test((), |mut app| async move {
-        initialize_app_for_terminal_view(&mut app);
-        let _agent_view = FeatureFlag::AgentView.override_enabled(true);
-        let terminal = add_window_with_terminal(&mut app, None);
-        let controller = terminal.read(&app, |terminal, _| terminal.ai_controller().clone());
-        let id = controller.update(&mut app, |controller, ctx| {
-            controller.bind_native_prompt_conversation(None, ctx)
-        });
-        terminal.update(&mut app, |terminal, ctx| {
-            terminal.enter_agent_view(None, Some(id), AgentViewEntryOrigin::Cli, ctx);
-        });
-
-        OrchestrationEventService::handle(&app).update(&mut app, |service, ctx| {
-            service.enqueue_event_batch(
-                id,
-                vec![PendingEvent {
-                    event_id: "event-1".to_string(),
-                    source_agent_id: "child".to_string(),
-                    attempt_count: 0,
-                    detail: PendingEventDetail::Message {
-                        message_id: "message-1".to_string(),
-                        addresses: vec!["parent".to_string()],
-                        subject: "subject".to_string(),
-                        message_body: "body".to_string(),
-                    },
-                }],
-                ctx,
-            );
-        });
-
-        controller.read(&app, |controller, ctx| {
-            assert!(
-                QueuedQueryModel::as_ref(ctx).is_dispatch_blocked(id),
-                "precondition: the native setup barrier must still be up"
-            );
-            assert!(
-                !controller.has_active_stream_for_conversation(id, ctx),
-                "the event must not have been injected while the barrier is up"
-            );
-        });
-        OrchestrationEventService::handle(&app).read(&app, |service, _| {
-            assert!(
-                service.has_pending_events(id),
-                "the event must still be held, waiting for the barrier to lift"
-            );
-        });
-
-        controller.update(&mut app, |controller, ctx| {
-            controller.send_user_query_in_conversation("initial".into(), id, ctx);
-            assert!(!QueuedQueryModel::as_ref(ctx).is_dispatch_blocked(id));
-        });
-        BlocklistAIHistoryModel::handle(&app).read(&app, |history, _| {
-            assert_eq!(
-                user_queries_in_order(history, id),
-                vec!["initial".to_owned()],
-                "the initial prompt must be the run's first turn"
-            );
-        });
-        OrchestrationEventService::handle(&app).read(&app, |service, _| {
-            assert!(
-                service.has_pending_events(id),
-                "the event stays held behind the active initial-turn stream"
-            );
-        });
-    });
-}
-
-#[test]
-fn dispatch_queued_warp_agent_prompt_with_an_explicit_id_targets_that_row_not_the_head() {
-    // Regression test: "Send now" on a specific queued row must dispatch that exact row, even
-    // when it isn't the head, rather than silently substituting whatever's at the head.
-    App::test((), |mut app| async move {
-        initialize_app_for_terminal_view(&mut app);
-        let _agent_view = FeatureFlag::AgentView.override_enabled(true);
-        let terminal = add_window_with_terminal(&mut app, None);
-        let controller = terminal.read(&app, |terminal, _| terminal.ai_controller().clone());
-        let participant = ParticipantId::new();
-        let (id, second_row_id) = controller.update(&mut app, |controller, ctx| {
-            let id = controller.bind_native_prompt_conversation(None, ctx);
-            QueuedQueryModel::handle(ctx).update(ctx, |queue, ctx| {
-                queue.append(
-                    id,
-                    QueuedQuery::new_shared_session_prompt(
-                        "prompt2".into(),
-                        participant.clone(),
-                        vec![],
-                        None,
-                    ),
-                    ctx,
-                );
-            });
-            QueuedQueryModel::handle(ctx).update(ctx, |queue, ctx| {
-                queue.append(
-                    id,
-                    QueuedQuery::new_shared_session_prompt(
-                        "prompt3".into(),
-                        participant.clone(),
-                        vec![],
-                        None,
-                    ),
-                    ctx,
-                );
-            });
-            let second_row_id = QueuedQueryModel::as_ref(ctx).queue(id)[1].id();
-            (id, second_row_id)
-        });
-        terminal.update(&mut app, |terminal, ctx| {
-            terminal.enter_agent_view(None, Some(id), AgentViewEntryOrigin::Cli, ctx);
-        });
-
-        controller.update(&mut app, |controller, ctx| {
-            QueuedQueryModel::handle(ctx).update(ctx, |queue, ctx| {
-                queue.finish_native_setup(id, ctx);
-            });
-            controller.dispatch_queued_warp_agent_prompt(id, Some(second_row_id), ctx);
-        });
-
-        QueuedQueryModel::handle(&app).read(&app, |queue, _| {
-            assert_eq!(
-                queue
-                    .queue(id)
-                    .iter()
-                    .map(QueuedQuery::text)
-                    .collect::<Vec<_>>(),
-                vec!["prompt2"],
-                "the targeted row (prompt3) should be dispatched and removed; prompt2 -- the \
-                 head -- should be untouched"
-            );
-        });
-        BlocklistAIHistoryModel::handle(&app).read(&app, |history, _| {
-            assert_eq!(
-                user_queries_in_order(history, id),
-                vec!["prompt3".to_owned()],
-                "the explicitly targeted row should have been sent"
-            );
-        });
-    });
-}
-
 #[test]
 fn dispatch_queued_warp_agent_prompt_respects_fifo_order_across_mixed_row_kinds() {
-    // Regression test: the automatic (head-only) dispatch path must not special-case shared-
-    // session rows -- a local prompt sitting ahead of a shared-session row in the queue must
-    // still be the one dispatched, not silently skipped.
+    // Regression test: the automatic (head-only) dispatch path must not skip rows -- the prompt
+    // at the head of the queue is the one dispatched, and the row behind it keeps waiting.
     App::test((), |mut app| async move {
         initialize_app_for_terminal_view(&mut app);
         let _agent_view = FeatureFlag::AgentView.override_enabled(true);
@@ -1077,12 +121,7 @@ fn dispatch_queued_warp_agent_prompt_respects_fifo_order_across_mixed_row_kinds(
             QueuedQueryModel::handle(ctx).update(ctx, |queue, ctx| {
                 queue.append(
                     id,
-                    QueuedQuery::new_shared_session_prompt(
-                        "shared prompt".into(),
-                        ParticipantId::new(),
-                        vec![],
-                        None,
-                    ),
+                    QueuedQuery::new("toggled prompt".into(), QueuedQueryOrigin::AutoQueueToggle),
                     ctx,
                 );
             });
@@ -1094,7 +133,7 @@ fn dispatch_queued_warp_agent_prompt_respects_fifo_order_across_mixed_row_kinds(
 
         controller.update(&mut app, |controller, ctx| {
             controller.send_user_query_in_conversation("initial".into(), id, ctx);
-            controller.dispatch_queued_warp_agent_prompt(id, None, ctx);
+            controller.dispatch_queued_warp_agent_prompt(id, ctx);
         });
 
         QueuedQueryModel::handle(&app).read(&app, |queue, _| {
@@ -1104,9 +143,9 @@ fn dispatch_queued_warp_agent_prompt_respects_fifo_order_across_mixed_row_kinds(
                     .iter()
                     .map(QueuedQuery::text)
                     .collect::<Vec<_>>(),
-                vec!["shared prompt"],
-                "the local prompt at the head should have been dispatched, in FIFO order; the \
-                 shared-session row behind it should still be waiting"
+                vec!["toggled prompt"],
+                "the prompt at the head should have been dispatched, in FIFO order; the row \
+                 behind it should still be waiting"
             );
         });
         BlocklistAIHistoryModel::handle(&app).read(&app, |history, _| {
@@ -1119,7 +158,7 @@ fn dispatch_queued_warp_agent_prompt_respects_fifo_order_across_mixed_row_kinds(
 }
 
 #[test]
-fn startup_injections_reuse_the_restored_conversation() {
+fn bind_native_prompt_conversation_reuses_the_restored_conversation() {
     App::test((), |mut app| async move {
         initialize_app_for_terminal_view(&mut app);
         let terminal = add_window_with_terminal(&mut app, None);
@@ -1139,18 +178,13 @@ fn startup_injections_reuse_the_restored_conversation() {
                 QueuedQueryModel::handle(ctx).update(ctx, |queue, ctx| {
                     queue.append(
                         restored,
-                        QueuedQuery::new_shared_session_prompt(
-                            "followup".into(),
-                            ParticipantId::new(),
-                            vec![],
-                            None,
-                        ),
+                        QueuedQuery::new("followup".into(), QueuedQueryOrigin::QueueSlashCommand),
                         ctx,
                     );
                 });
                 let row = &QueuedQueryModel::as_ref(ctx).queue(restored)[0];
                 assert_eq!(row.text(), "followup");
-                assert_eq!(row.origin(), QueuedQueryOrigin::SharedSessionInjection);
+                assert_eq!(row.origin(), QueuedQueryOrigin::QueueSlashCommand);
                 assert_eq!(
                     BlocklistAIHistoryModel::as_ref(ctx)
                         .conversation(&restored)
@@ -1175,12 +209,7 @@ fn native_initial_prompt_uses_its_bound_conversation_without_agent_view() {
                 QueuedQueryModel::handle(ctx).update(ctx, |queue, ctx| {
                     queue.append(
                         id,
-                        QueuedQuery::new_shared_session_prompt(
-                            "followup".into(),
-                            ParticipantId::new(),
-                            vec![],
-                            None,
-                        ),
+                        QueuedQuery::new("followup".into(), QueuedQueryOrigin::QueueSlashCommand),
                         ctx,
                     );
                 });
@@ -1234,9 +263,8 @@ fn unbind_native_prompt_conversation_releases_the_setup_barrier() {
 
 #[test]
 fn unbind_native_prompt_conversation_drops_any_prompts_still_queued() {
-    // Covers both a shared-session-injected row and a plain local row (e.g. from `/queue`
-    // against this same conversation while it's native-bound) -- unbinding must clear the
-    // whole queue, not just the shared-session-injected rows within it.
+    // Covers rows queued from two different origins against the same native-bound conversation --
+    // unbinding must clear the whole queue, not a subset of it.
     App::test((), |mut app| async move {
         initialize_app_for_terminal_view(&mut app);
         let terminal = add_window_with_terminal(&mut app, None);
@@ -1246,12 +274,7 @@ fn unbind_native_prompt_conversation_drops_any_prompts_still_queued() {
                 QueuedQueryModel::handle(ctx).update(ctx, |queue, ctx| {
                     queue.append(
                         id,
-                        QueuedQuery::new_shared_session_prompt(
-                            "pending".into(),
-                            ParticipantId::new(),
-                            vec![],
-                            None,
-                        ),
+                        QueuedQuery::new("pending".into(), QueuedQueryOrigin::AutoQueueToggle),
                         ctx,
                     );
                 });

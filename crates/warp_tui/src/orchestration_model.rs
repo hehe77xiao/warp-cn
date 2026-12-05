@@ -13,19 +13,18 @@
 //! Native local and remote Oz children run in retained TUI sessions. Local
 //! CLI-harness requests resolve with an explicit failure.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use warp::tui_export::{
     AIConversation, AIConversationId, AmbientAgentTaskId, BlocklistAIHistoryEvent,
     BlocklistAIHistoryModel, CloudConversationData, ConversationStatus, Harness,
-    LoadedSubtreeRollup, OrchestrationEventStreamer, OrchestrationEventStreamerEvent,
-    RenderableAIError, ServerApiProvider, StartAgentExecutionMode, StartAgentRequest,
-    aggregated_orchestrator_status, apply_child_agent_model_override,
+    LoadedSubtreeRollup, RenderableAIError, ServerApiProvider, StartAgentExecutionMode,
+    StartAgentRequest, aggregated_orchestrator_status, apply_child_agent_model_override,
     child_conversations_in_pill_order, descendant_conversation_ids_in_spawn_order,
     descendant_conversations_in_pill_order, finish_local_oz_child_conversation,
     inherit_child_agent_settings, loaded_subtree_rollup, orchestration_root_conversation_id,
-    prepare_local_oz_child_launch, register_agent_event_consumer, unregister_agent_event_consumer,
+    prepare_local_oz_child_launch,
 };
 use warp_core::features::FeatureFlag;
 use warpui::SingletonEntity;
@@ -100,7 +99,6 @@ pub(crate) struct TuiOrchestrationModel {
     /// (`children_by_parent` / `parent_conversation_id`), never mirrored.
     child_session_by_conversation: HashMap<AIConversationId, TuiSessionId>,
     /// Conversations whose event streams are consumed by each live session.
-    event_consumers_by_session: HashMap<TuiSessionId, HashSet<AIConversationId>>,
     /// Paging intent shared by the per-session tab-bar views, tracked per
     /// rendered level (keyed by the level's anchor conversation) so paging
     /// within a drilled-in level does not disturb any other level's page.
@@ -149,10 +147,8 @@ impl TuiOrchestrationModel {
     /// Registers the singleton before sessions are created and wired to it.
     pub(crate) fn register(ctx: &mut AppContext) -> ModelHandle<Self> {
         let history = BlocklistAIHistoryModel::handle(ctx);
-        let streamer = OrchestrationEventStreamer::handle(ctx);
         let model = ctx.add_singleton_model(|_| Self {
             child_session_by_conversation: HashMap::new(),
-            event_consumers_by_session: HashMap::new(),
             tab_bar_paging_by_anchor: HashMap::new(),
         });
         let model_for_history = model.clone();
@@ -183,19 +179,12 @@ impl TuiOrchestrationModel {
                 | BlocklistAIHistoryEvent::ConversationServerTokenAssigned { .. }
                 | BlocklistAIHistoryEvent::NewConversationRequestComplete { .. }
                 | BlocklistAIHistoryEvent::OrchestrationConfigUpdated { .. }
-                | BlocklistAIHistoryEvent::ConversationUsageMetadataUpdated { .. }
-                | BlocklistAIHistoryEvent::LocalSharedSessionEstablished { .. } => false,
+                | BlocklistAIHistoryEvent::ConversationUsageMetadataUpdated { .. } => false,
             };
 
             if topology_changed {
                 model_for_history.update(ctx, |model, ctx| model.topology_changed(ctx));
             }
-        });
-        let model_for_streamer = model.clone();
-        ctx.subscribe_to_model(&streamer, move |_, event, ctx| {
-            model_for_streamer.update(ctx, |model, ctx| {
-                model.handle_streamer_event(event, ctx);
-            });
         });
         model
     }
@@ -438,50 +427,6 @@ impl TuiOrchestrationModel {
         }
     }
 
-    fn handle_streamer_event(
-        &mut self,
-        event: &OrchestrationEventStreamerEvent,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        let OrchestrationEventStreamerEvent::WatchedRunStatusChanged {
-            owner_conversation_id,
-            run_id,
-            status,
-        } = event
-        else {
-            return;
-        };
-        let child = {
-            let history = BlocklistAIHistoryModel::as_ref(ctx);
-            let Some(conversation_id) = history.conversation_id_for_agent_id(run_id) else {
-                return;
-            };
-            let Some(conversation) = history.conversation(&conversation_id) else {
-                return;
-            };
-            let parent_matches = history
-                .resolved_parent_conversation_id_for_conversation(conversation)
-                == Some(*owner_conversation_id);
-            if !conversation.is_remote_child() || !parent_matches {
-                return;
-            }
-            let Some(surface_id) = history.terminal_surface_id_for_conversation(&conversation_id)
-            else {
-                return;
-            };
-            if TuiSessions::as_ref(ctx)
-                .session_id_for_surface(surface_id)
-                .is_none()
-            {
-                return;
-            }
-            (conversation_id, surface_id)
-        };
-        BlocklistAIHistoryModel::handle(ctx).update(ctx, |history, ctx| {
-            history.update_conversation_status(child.1, child.0, status.clone(), ctx);
-        });
-    }
-
     /// Starts server-side task creation. The completion callback creates the
     /// TUI session only after the task has a stable run id.
     fn begin_local_oz_child_launch(
@@ -556,8 +501,6 @@ impl TuiOrchestrationModel {
             ctx,
         );
 
-        self.register_event_consumer(parent_session_id, request.parent_conversation_id, ctx);
-        self.register_event_consumer(session_id, conversation_id, ctx);
         session_view.update(ctx, |view, ctx| {
             view.initialize_orchestrated_child_conversation(conversation_id, ctx);
         });
@@ -593,8 +536,6 @@ impl TuiOrchestrationModel {
         if descendant_ids.is_empty() {
             return;
         }
-        // The root parent remains responsible for descendant status watching.
-        self.register_event_consumer(root_session_id, parent_conversation_id, ctx);
         for descendant_id in descendant_ids {
             self.restore_descendant_child(
                 parent_conversation_id,
@@ -607,14 +548,12 @@ impl TuiOrchestrationModel {
     }
 
     /// Removes the retained child-session projections of a previously restored
-    /// tree when a different parent replaces it. Only the TUI projections and
-    /// their event-consumer registrations are removed; the underlying history
-    /// records are preserved and no local process or cloud task is cancelled or
-    /// deleted.
+    /// tree when a different parent replaces it. Only the TUI projections are
+    /// removed; the underlying history records are preserved and no local process
+    /// or cloud task is cancelled or deleted.
     pub(crate) fn discard_restored_descendant_sessions(
         &mut self,
         previous_parent_conversation_id: AIConversationId,
-        root_session_id: TuiSessionId,
         ctx: &mut ModelContext<Self>,
     ) {
         let descendant_ids = descendant_conversation_ids_in_spawn_order(
@@ -623,13 +562,11 @@ impl TuiOrchestrationModel {
         );
         for descendant_id in descendant_ids {
             if let Some(session_id) = self.child_session_by_conversation.remove(&descendant_id) {
-                // `RemoveChildSession` drops only the retained session and its
-                // event consumers (via `handle_session_removed`); it never
+                // `RemoveChildSession` drops only the retained session; it never
                 // deletes the conversation or cancels the child's execution.
                 ctx.emit(TuiOrchestrationEvent::RemoveChildSession(session_id));
             }
         }
-        self.unregister_event_consumer(root_session_id, previous_parent_conversation_id, ctx);
         ctx.notify();
     }
 
@@ -770,8 +707,6 @@ impl TuiOrchestrationModel {
         conversation_id: AIConversationId,
         ctx: &mut ModelContext<Self>,
     ) {
-        // A local child consumes its own event stream, mirroring live children.
-        self.register_event_consumer(session_id, conversation_id, ctx);
         self.child_session_by_conversation
             .insert(conversation_id, session_id);
         ctx.notify();
@@ -797,20 +732,14 @@ impl TuiOrchestrationModel {
         ctx.notify();
     }
 
-    /// Kills a child agent: tombstones late events, cancels any in-flight
-    /// execution (cloud task or local controller), deletes the conversation
-    /// from history, and removes the retained TUI session. Equivalent to the
-    /// GUI's `KillAgentConversation` path.
+    /// Kills a child agent: cancels any in-flight execution (cloud task or local
+    /// controller), deletes the conversation from history, and removes the retained
+    /// TUI session. Equivalent to the GUI's `KillAgentConversation` path.
     pub(crate) fn kill_child_agent(
         &mut self,
         conversation_id: AIConversationId,
         ctx: &mut ModelContext<Self>,
     ) {
-        // 1. Tombstone so late SSE events cannot resurrect the killed child.
-        OrchestrationEventStreamer::handle(ctx).update(ctx, |streamer, ctx| {
-            streamer.mark_conversation_killed(conversation_id, ctx);
-        });
-
         // 2. Cancel in-flight execution BEFORE deletion (AC 6).
         //    Read what we need up front to avoid borrow-checker issues with the
         //    subsequent mutable operations.
@@ -922,48 +851,11 @@ impl TuiOrchestrationModel {
         });
     }
 
-    fn register_event_consumer(
-        &mut self,
-        session_id: TuiSessionId,
-        conversation_id: AIConversationId,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        register_agent_event_consumer(conversation_id, session_id.surface_id(), ctx);
-        self.event_consumers_by_session
-            .entry(session_id)
-            .or_default()
-            .insert(conversation_id);
-    }
-
-    /// Unregisters a single (session, conversation) event-consumer pairing,
-    /// dropping the session's entry once it has no remaining consumers.
-    fn unregister_event_consumer(
-        &mut self,
-        session_id: TuiSessionId,
-        conversation_id: AIConversationId,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        let Some(conversations) = self.event_consumers_by_session.get_mut(&session_id) else {
-            return;
-        };
-        if conversations.remove(&conversation_id) {
-            unregister_agent_event_consumer(conversation_id, session_id.surface_id(), ctx);
-        }
-        if conversations.is_empty() {
-            self.event_consumers_by_session.remove(&session_id);
-        }
-    }
-
     pub(crate) fn handle_session_removed(
         &mut self,
         session_id: TuiSessionId,
         ctx: &mut ModelContext<Self>,
     ) {
-        if let Some(conversation_ids) = self.event_consumers_by_session.remove(&session_id) {
-            for conversation_id in conversation_ids {
-                unregister_agent_event_consumer(conversation_id, session_id.surface_id(), ctx);
-            }
-        }
         self.child_session_by_conversation
             .retain(|_, child_session_id| *child_session_id != session_id);
         ctx.notify();

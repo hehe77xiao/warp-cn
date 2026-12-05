@@ -23,7 +23,7 @@ use crate::ai::attachment_utils::attachments_download_dir;
 use crate::pane_group::NewTerminalOptions;
 use crate::root_view::{NewWorkspaceSource, open_new_with_workspace_source};
 use crate::terminal::model::RespectObfuscatedSecrets;
-use crate::terminal::model::block::{BlockId, BlockState, SerializedBlock};
+use crate::terminal::model::block::{BlockId, BlockState};
 use crate::terminal::model::find::RegexDFAs;
 use crate::terminal::model::grid::RespectDisplayedOutput;
 use crate::terminal::model::index::Point;
@@ -304,16 +304,6 @@ impl TerminalDriver {
         terminal.model.lock().active_shell_launch_data().cloned()
     }
 
-    /// Return a snapshot of the block with the given ID.
-    pub fn block_snapshot(&self, block_id: &BlockId, ctx: &AppContext) -> Option<SerializedBlock> {
-        let terminal = self.terminal_view.as_ref(ctx);
-        let model = terminal.model.lock();
-        model
-            .block_list()
-            .block_with_id(block_id)
-            .map(SerializedBlock::from)
-    }
-
     /// Full visible plaintext of `block_id`'s active grid (no ANSI escape
     /// sequences; secrets obfuscated). Used by the harness output monitor
     /// to detect whether the block has stalled — two byte-identical
@@ -585,8 +575,7 @@ pub(crate) struct BlockOutputMatch {
 /// A handle to a running terminal command.
 ///
 /// Resolves to the command's [`ExitCode`] when the block completes.
-/// Also carries the [`BlockId`] so callers can retrieve the block snapshot
-/// after completion.
+/// Also carries the [`BlockId`] so callers can read the block's output after completion.
 pub(crate) struct CommandHandle {
     exit_status_rx: oneshot::Receiver<Result<ExitCode, AgentDriverError>>,
     block_id: BlockId,

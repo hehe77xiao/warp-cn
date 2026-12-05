@@ -7,6 +7,7 @@ use parking_lot::Mutex;
 use persistence::model::{AgentConversationData, ChargedUsageTotals, ConversationUsageMetadata};
 use warp_cli::agent::Harness;
 use warp_core::features::FeatureFlag;
+use warp_server_client::HttpStatusError;
 use warpui::{App, EntityId, ModelHandle, SingletonEntity};
 
 use super::entry::{
@@ -15,10 +16,10 @@ use super::entry::{
 use super::query::{DEFAULT_RESULT_COUNT, MAX_SEARCH_RESULTS};
 use super::{
     AgentConversationsModel, AgentConversationsModelEvent, AgentManagementFilters,
-    AgentRunDisplayStatus, ArtifactFilter, ConversationMetadata, ConversationUpdateKind,
-    EnvironmentFilter, HarnessFilter, InitialConversationLoadState, MAX_PERSONAL_TASKS,
-    MAX_TEAM_TASKS, OwnerFilter, RtcTaskRefreshThrottleState, StatusFilter, TaskFetchError,
-    TaskFetchState, query_conversation_entries, record_earliest_rtc_task_refresh_timestamp,
+    AgentRunDisplayStatus, ConversationMetadata, ConversationUpdateKind, EnvironmentFilter,
+    HarnessFilter, InitialConversationLoadState, MAX_PERSONAL_TASKS, MAX_TEAM_TASKS, OwnerFilter,
+    RtcTaskRefreshThrottleState, StatusFilter, TaskFetchError, TaskFetchState,
+    query_conversation_entries, record_earliest_rtc_task_refresh_timestamp,
 };
 use crate::ai::active_agent_views_model::ActiveAgentViewsModel;
 use crate::ai::agent::api::ServerConversationToken;
@@ -33,7 +34,6 @@ use crate::ai::ambient_agents::{
     AgentConfigSnapshot, AmbientAgentTask, AmbientAgentTaskId, AmbientAgentTaskState,
     ExecutionLocation,
 };
-use crate::ai::artifacts::Artifact;
 use crate::ai::blocklist::history_model::{
     BlocklistAIHistoryEvent, BlocklistAIHistoryModel, ConversationStatusUpdate,
 };
@@ -41,7 +41,6 @@ use crate::ai::conversation_navigation::ConversationNavigationData;
 use crate::auth::AuthStateProvider;
 use crate::cloud_object::{Owner, Revision, ServerMetadata, ServerPermissions};
 use crate::server::ids::ServerId;
-use crate::server::server_api::presigned_upload::HttpStatusError;
 use crate::test_util::ai_agent_tasks::{create_api_task, create_message};
 use crate::test_util::settings::initialize_history_persistence_for_tests;
 use crate::workspace::{WorkspaceAction, WorkspaceRegistry};
@@ -1997,37 +1996,6 @@ fn test_environment_none_filter_includes_conversations() {
             ));
         });
     })
-}
-
-#[test]
-fn test_file_artifact_filter_matches_only_items_with_file_artifacts() {
-    let artifacts_with_file = vec![Artifact::File {
-        artifact_uid: "artifact-file-1".to_string(),
-        filepath: "outputs/report.txt".to_string(),
-        filename: "report.txt".to_string(),
-        mime_type: "text/plain".to_string(),
-        description: Some("Daily summary".to_string()),
-        size_bytes: Some(42),
-    }];
-    let artifacts_with_pr = vec![Artifact::PullRequest {
-        url: "https://github.com/org/repo/pull/1".to_string(),
-        branch: "main".to_string(),
-        repo: Some("repo".to_string()),
-        number: Some(1),
-    }];
-
-    assert!(super::artifacts_match_filter(
-        &artifacts_with_file,
-        &ArtifactFilter::File,
-    ));
-    assert!(!super::artifacts_match_filter(
-        &artifacts_with_pr,
-        &ArtifactFilter::File,
-    ));
-    assert!(super::artifacts_match_filter(
-        &artifacts_with_file,
-        &ArtifactFilter::All,
-    ));
 }
 
 #[test]

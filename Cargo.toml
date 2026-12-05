@@ -93,7 +93,6 @@ warp_graphql = { path = "crates/graphql" }
 warp_i18n = { path = "crates/warp_i18n" }
 warp_i18n_macros = { path = "crates/warp_i18n_macros" }
 warp_graphql_schema = { path = "crates/warp_graphql_schema" }
-warp_harness_usage = { path = "crates/warp_harness_usage" }
 warp_isolation_platform = { path = "crates/isolation_platform" }
 warp_logging = { path = "crates/warp_logging" }
 warp_managed_secrets = { path = "crates/managed_secrets" }

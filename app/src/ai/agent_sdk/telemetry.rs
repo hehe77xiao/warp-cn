@@ -2,8 +2,6 @@ use serde_json::{Value, json};
 use strum_macros::{EnumDiscriminants, EnumIter};
 use warp_core::telemetry::{EnablementState, TelemetryEvent, TelemetryEventDesc};
 
-use crate::features::FeatureFlag;
-
 #[derive(Debug, EnumDiscriminants)]
 #[strum_discriminants(derive(EnumIter))]
 pub(super) enum CliTelemetryEvent {
@@ -32,24 +30,6 @@ pub(super) enum CliTelemetryEvent {
     Logout,
     /// Executing `warp whoami`
     Whoami,
-    /// Executing `warp artifact upload`
-    ArtifactUpload,
-    /// Executing `warp artifact get`
-    ArtifactGet,
-    /// Executing `warp artifact download`
-    ArtifactDownload,
-    /// Executing `warp harness-support report-artifact`
-    HarnessSupportReportArtifact {
-        artifact_type: &'static str,
-    },
-    /// Executing `warp harness-support notify-user`
-    HarnessSupportNotifyUser,
-    /// Executing `warp harness-support finish-task`
-    HarnessSupportFinishTask {
-        success: bool,
-    },
-    /// Executing `warp harness-support report-shutdown`
-    HarnessSupportReportShutdown,
 }
 
 impl TelemetryEvent for CliTelemetryEvent {
@@ -80,17 +60,6 @@ impl TelemetryEvent for CliTelemetryEvent {
             CliTelemetryEvent::Login => None,
             CliTelemetryEvent::Logout => None,
             CliTelemetryEvent::Whoami => None,
-            CliTelemetryEvent::ArtifactUpload => None,
-            CliTelemetryEvent::ArtifactGet => None,
-            CliTelemetryEvent::ArtifactDownload => None,
-            CliTelemetryEvent::HarnessSupportReportArtifact { artifact_type } => {
-                Some(json!({ "artifact_type": artifact_type }))
-            }
-            CliTelemetryEvent::HarnessSupportNotifyUser => None,
-            CliTelemetryEvent::HarnessSupportFinishTask { success } => {
-                Some(json!({ "success": success }))
-            }
-            CliTelemetryEvent::HarnessSupportReportShutdown => None,
         }
     }
 
@@ -125,21 +94,6 @@ impl TelemetryEventDesc for CliTelemetryEventDiscriminants {
             CliTelemetryEventDiscriminants::Login => "CLI.Execute.Login",
             CliTelemetryEventDiscriminants::Logout => "CLI.Execute.Logout",
             CliTelemetryEventDiscriminants::Whoami => "CLI.Execute.Whoami",
-            CliTelemetryEventDiscriminants::ArtifactUpload => "CLI.Execute.Artifact.Upload",
-            CliTelemetryEventDiscriminants::ArtifactGet => "CLI.Execute.Artifact.Get",
-            CliTelemetryEventDiscriminants::ArtifactDownload => "CLI.Execute.Artifact.Download",
-            CliTelemetryEventDiscriminants::HarnessSupportReportArtifact => {
-                "CLI.Execute.HarnessSupport.ReportArtifact"
-            }
-            CliTelemetryEventDiscriminants::HarnessSupportNotifyUser => {
-                "CLI.Execute.HarnessSupport.NotifyUser"
-            }
-            CliTelemetryEventDiscriminants::HarnessSupportFinishTask => {
-                "CLI.Execute.HarnessSupport.FinishTask"
-            }
-            CliTelemetryEventDiscriminants::HarnessSupportReportShutdown => {
-                "CLI.Execute.HarnessSupport.ReportShutdown"
-            }
         }
     }
 
@@ -158,40 +112,11 @@ impl TelemetryEventDesc for CliTelemetryEventDiscriminants {
             CliTelemetryEventDiscriminants::Login => "Logged in via the Warp CLI",
             CliTelemetryEventDiscriminants::Logout => "Logged out via the Warp CLI",
             CliTelemetryEventDiscriminants::Whoami => "Printed current user info from the Warp CLI",
-            CliTelemetryEventDiscriminants::ArtifactUpload => {
-                "Uploaded an artifact from the Warp CLI"
-            }
-            CliTelemetryEventDiscriminants::ArtifactGet => {
-                "Got artifact metadata from the Warp CLI"
-            }
-            CliTelemetryEventDiscriminants::ArtifactDownload => {
-                "Downloaded an artifact from the Warp CLI"
-            }
-            CliTelemetryEventDiscriminants::HarnessSupportReportArtifact => {
-                "Reported an artifact via harness-support from the Warp CLI"
-            }
-            CliTelemetryEventDiscriminants::HarnessSupportNotifyUser => {
-                "Sent a user notification via harness-support from the Warp CLI"
-            }
-            CliTelemetryEventDiscriminants::HarnessSupportFinishTask => {
-                "Reported task completion via harness-support from the Warp CLI"
-            }
-            CliTelemetryEventDiscriminants::HarnessSupportReportShutdown => {
-                "Reported agent shutdown via harness-support from the Warp CLI"
-            }
         }
     }
 
     fn enablement_state(&self) -> EnablementState {
-        match self {
-            Self::HarnessSupportReportArtifact
-            | Self::HarnessSupportNotifyUser
-            | Self::HarnessSupportFinishTask => EnablementState::Flag(FeatureFlag::AgentHarness),
-            Self::ArtifactUpload | Self::ArtifactGet | Self::ArtifactDownload => {
-                EnablementState::Flag(FeatureFlag::ArtifactCommand)
-            }
-            _ => EnablementState::Always,
-        }
+        EnablementState::Always
     }
 }
 
