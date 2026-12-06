@@ -18,9 +18,7 @@
 /app/src/ai/persisted_workspace.rs @seemeroland
 /app/src/ai/restored_conversations.rs @seemeroland
 /app/src/ai/conversation_details_panel.rs @seemeroland
-/app/src/drive/ @seemeroland
 /app/src/cloud_object/ @seemeroland
-/app/src/workflows/ @seemeroland
 /app/src/server/cloud_objects/ @seemeroland
 /app/src/terminal/find/ @seemeroland
 /app/src/uri/ @seemeroland
@@ -178,14 +176,10 @@
 /crates/warp_server_client/ @ianhodge
 
 # Session sharing
-/app/src/terminal/shared_session/ @szgupta @bnavetta
 
 # Environment setup / agent management view
 /app/src/ai/agent_management/ @liliwilson
 /app/src/ai/cloud_environments/ @liliwilson
-/app/src/settings_view/agent_assisted_environment_modal.rs @liliwilson
-/app/src/settings_view/environments_page/ @liliwilson
-/app/src/settings_view/environments_page.rs @liliwilson
 /app/src/settings_view/update_environment_form.rs @liliwilson
 
 # OAuth, Slack, Linear, and GitHub integrations
@@ -200,8 +194,6 @@
 /crates/remote_server/ @kevinyang372 @alokedesai
 
 # Orchestration (multi-agent parent/child runs, orchestration UI)
-/app/src/ai/blocklist/orchestration_event_streamer.rs @Advait-M @cephalonaut
-/app/src/ai/blocklist/orchestration_events.rs @Advait-M @cephalonaut
 /app/src/ai/blocklist/orchestration_topology.rs @Advait-M @cephalonaut
 /app/src/ai/blocklist/agent_view/orchestration_avatar.rs @Advait-M @cephalonaut
 /app/src/ai/blocklist/agent_view/orchestration_conversation_links.rs @Advait-M @cephalonaut
@@ -215,7 +207,6 @@
 
 # Scheduled agents / Warp CLI / cloud and ambient agents
 /app/src/ai/ambient_agents/ @bnavetta
-/app/src/terminal/view/ambient_agent/ @bnavetta
 /app/src/workspace/view/launch_modal/oz_launch.rs @bnavetta
 /crates/warp_cli/ @bnavetta @ianhodge
 

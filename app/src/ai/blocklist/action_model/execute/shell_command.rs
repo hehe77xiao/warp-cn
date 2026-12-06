@@ -65,25 +65,10 @@ pub struct ShellCommandExecutor {
     /// Liveness signals for the long-running commands this agent is monitoring.
     /// Shared with the snapshot futures, which have no `ModelContext`.
     activity_monitor: Arc<LrcActivityMonitor>,
-    /// The cloud shell recovery for this terminal, while it is in progress or its outcome has not
-    /// yet been read by the agent. At most one recovery exists at a time.
-    shell_recovery: Option<ShellRecovery>,
     /// The block whose recovery is in progress, shared with the poll futures (which have no
     /// `ModelContext`) so a timeout or forced refresh does not report the interrupted command
     /// as a normal completion while its shell is still being replaced.
     recovering_block_id: Arc<Mutex<Option<BlockId>>>,
-}
-
-/// Only the local PTY manager reports a replacement shell, so a recovery never completes on wasm.
-#[cfg_attr(target_family = "wasm", allow(dead_code))]
-enum ShellRecovery {
-    InProgress {
-        action_id: AIAgentActionId,
-        block_id: BlockId,
-    },
-    /// The replacement shell is ready but no poll was waiting; the next read of the block
-    /// consumes this.
-    Unread(ShellRecoveryResult),
 }
 
 impl ShellCommandExecutor {
@@ -112,7 +97,6 @@ impl ShellCommandExecutor {
             control_handback_sender: None,
             conversation_session_anchors: HashMap::new(),
             activity_monitor: Arc::new(LrcActivityMonitor::new()),
-            shell_recovery: None,
             recovering_block_id: Arc::new(Mutex::new(None)),
         }
     }
@@ -171,16 +155,10 @@ impl ShellCommandExecutor {
         // the shell relays current working directory to warp.
         if let ModelEvent::BlockMetadataReceived(BlockMetadataReceivedEvent { .. }) = event {
             let model = self.terminal_model.lock();
-            // The replacement shell's bootstrap precmd must not complete the command that killed
-            // the previous shell; its poll resolves with the recovery outcome instead.
-            let recovering_block_id = match &self.shell_recovery {
-                Some(ShellRecovery::InProgress { block_id, .. }) => Some(block_id),
-                Some(ShellRecovery::Unread(_)) | None => None,
-            };
             let block_finished_senders = self.block_finished_senders.drain().collect_vec();
             for (block_selector, block_finished_tx) in block_finished_senders.into_iter() {
                 if let Some(block) = block_selector.get_block(&model) {
-                    if block.is_command_finished() && recovering_block_id != Some(block.id()) {
+                    if block.is_command_finished() {
                         if let Err(e) = block_finished_tx.send(()) {
                             log::warn!(
                                 "Failed to notify block completion for running requested command: {e:?}"
@@ -558,33 +536,12 @@ impl ShellCommandExecutor {
                 )
             }
             AIAgentActionType::ReadShellCommandOutput { block_id, delay } => {
-                let unread_recovery = self.shell_recovery.take_if(|recovery| {
-                    matches!(recovery, ShellRecovery::Unread(result) if result.block_id == *block_id)
-                });
-                if let Some(ShellRecovery::Unread(result)) = unread_recovery {
-                    let command = model
-                        .block_list()
-                        .block_with_id(block_id)
-                        .map(|block| block.command_with_secrets_unobfuscated(false))
-                        .unwrap_or_default();
-                    return ActionExecution::Sync(action_result_for_read_shell_command_output(
-                        command,
-                        ActionResult::ShellRecovered(result),
-                    ));
-                }
-                let recovering = matches!(
-                    &self.shell_recovery,
-                    Some(ShellRecovery::InProgress { block_id: recovering_block_id, .. })
-                        if recovering_block_id == block_id
-                );
                 let Some(block) = model.block_list().block_with_id(block_id) else {
                     return ActionExecution::Sync(AIAgentActionResultType::ReadShellCommandOutput(
                         ReadShellCommandOutputResult::Error(ShellCommandError::BlockNotFound),
                     ));
                 };
-                // While the shell is being recovered the interrupted block may already look
-                // finished, but its outcome is the recovery result.
-                if block.finished() && !recovering {
+                if block.finished() {
                     let command = block.command_with_secrets_unobfuscated(false);
                     let output: String = block.output_with_secrets_unobfuscated();
                     let exit_code = block.exit_code();
@@ -750,56 +707,6 @@ impl ShellCommandExecutor {
         if let Some(sender) = self.control_handback_sender.take() {
             let _ = sender.send(());
         }
-    }
-
-    /// Marks the command behind `action_id`/`block_id` as having terminated the cloud shell, so
-    /// its outcome is reported by [`Self::finish_shell_recovery`] rather than by the block.
-    pub(crate) fn begin_shell_recovery(&mut self, action_id: &AIAgentActionId, block_id: &BlockId) {
-        self.shell_recovery = Some(ShellRecovery::InProgress {
-            action_id: action_id.clone(),
-            block_id: block_id.clone(),
-        });
-        *self.recovering_block_id.lock() = Some(block_id.clone());
-    }
-
-    /// Drops an in-progress recovery whose replacement shell never became ready, so the
-    /// interrupted block reports its outcome like any other block again.
-    pub(crate) fn abort_shell_recovery(&mut self) {
-        if matches!(self.shell_recovery, Some(ShellRecovery::InProgress { .. })) {
-            self.shell_recovery = None;
-            *self.recovering_block_id.lock() = None;
-        }
-    }
-
-    /// Delivers the recovery outcome to any poll waiting on the interrupted command, or holds it
-    /// for the agent's next read of that block.
-    #[cfg_attr(target_family = "wasm", allow(dead_code))]
-    pub(crate) fn finish_shell_recovery(&mut self, result: ShellRecoveryResult) {
-        let Some(ShellRecovery::InProgress {
-            action_id,
-            block_id,
-        }) = &self.shell_recovery
-        else {
-            return;
-        };
-        if *block_id != result.block_id {
-            return;
-        }
-        *self.recovering_block_id.lock() = None;
-        let selectors = [
-            BlockSelector::RequestedCommandId(action_id.clone()),
-            BlockSelector::Id(block_id.clone()),
-        ];
-        let delivered = selectors
-            .iter()
-            .filter(|selector| {
-                self.shell_recovery_senders
-                    .remove(selector)
-                    .is_some_and(|sender| sender.send(result.clone()).is_ok())
-            })
-            .count()
-            > 0;
-        self.shell_recovery = (!delivered).then_some(ShellRecovery::Unread(result));
     }
 
     fn remove_poll_senders(&mut self, block_selector: &BlockSelector) {

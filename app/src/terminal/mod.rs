@@ -64,7 +64,6 @@ mod secret_regex_updater;
 pub mod session_settings;
 pub mod settings;
 mod shell_launch_state;
-pub mod shell_recovery;
 pub mod universal_developer_input;
 
 pub mod ssh;

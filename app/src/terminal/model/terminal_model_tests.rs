@@ -102,24 +102,6 @@ fn take_typeahead_for_input_is_none_when_typeahead_is_empty() {
 
     assert_eq!(model.take_typeahead_for_input(), None);
 }
-#[test]
-fn is_cloud_agent_conversation_only_true_for_genuine_ambient_sessions() {
-    use std::str::FromStr;
-
-    let task_id = "123e4567-e89b-12d3-a456-426614174000";
-
-    // Baseline: not viewing a transcript.
-    let mut model = TerminalModel::mock(None, None);
-    assert!(!model.is_cloud_agent_conversation());
-
-    // Viewing an ambient conversation transcript is a cloud agent conversation.
-    model.set_conversation_transcript_viewer_status(Some(
-        ConversationTranscriptViewerStatus::ViewingAmbientConversation(
-            AmbientAgentTaskId::from_str(task_id).expect("valid task id"),
-        ),
-    ));
-    assert!(model.is_cloud_agent_conversation());
-}
 
 fn iterm_file_osc(name: &str, inline: bool, payload: &[u8]) -> String {
     let inline = if inline { "1" } else { "0" };
@@ -1951,56 +1933,6 @@ fn terminal_exit_absorbs_later_lifecycle_inputs() {
     assert_eq!(terminal.active_block_id(), &active_block_id);
     assert_eq!(terminal.block_list().blocks().len(), block_count);
     assert_eq!(terminal.pending_session_id(), pending_session_id);
-}
-#[test]
-fn shell_recovery_finishes_interrupted_block_and_starts_fresh_input() {
-    let mut terminal = TerminalModel::mock(None, None);
-    terminal.simulate_long_running_block("exit 42", "");
-    let interrupted_block_id = terminal.active_block_id().clone();
-    let replacement_session_id = 456.into();
-
-    terminal.prepare_shell_recovery(ObservedExitStatus::Code(42));
-    terminal.register_session_id(replacement_session_id);
-    terminal.init_shell(InitShellValue {
-        session_id: replacement_session_id,
-        shell: "bash".to_owned(),
-        hostname: "cloud-agent".to_owned(),
-        ..Default::default()
-    });
-
-    let interrupted_block = terminal
-        .block_list()
-        .block_with_id(&interrupted_block_id)
-        .expect("interrupted block should remain in the block list");
-    assert!(interrupted_block.finished());
-    assert_eq!(interrupted_block.exit_code(), ExitCode::from(42));
-    assert_ne!(terminal.active_block_id(), &interrupted_block_id);
-    assert!(!terminal.is_read_only());
-}
-
-#[test]
-fn shell_recovery_without_exit_code_reports_failure() {
-    let mut terminal = TerminalModel::mock(None, None);
-    terminal.simulate_long_running_block("kill $$", "");
-    let interrupted_block_id = terminal.active_block_id().clone();
-    let replacement_session_id = 456.into();
-
-    terminal.prepare_shell_recovery(ObservedExitStatus::Signal(9));
-    terminal.register_session_id(replacement_session_id);
-    terminal.init_shell(InitShellValue {
-        session_id: replacement_session_id,
-        shell: "bash".to_owned(),
-        hostname: "cloud-agent".to_owned(),
-        ..Default::default()
-    });
-
-    let interrupted_block = terminal
-        .block_list()
-        .block_with_id(&interrupted_block_id)
-        .expect("interrupted block should remain addressable");
-    assert!(interrupted_block.finished());
-    assert_eq!(interrupted_block.exit_code(), ExitCode::from(137));
-    assert_ne!(terminal.active_block_id(), &interrupted_block_id);
 }
 #[test]
 fn test_alt_screen_selection_tracks_scroll() {

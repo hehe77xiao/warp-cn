@@ -7,7 +7,6 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::mpsc::{SendError, SyncSender};
 use std::thread::JoinHandle;
-use std::time::Duration;
 
 use ai::api_keys::ApiKeyManager;
 use anyhow::Context as _;
@@ -19,7 +18,6 @@ use pathfinder_geometry::vector::Vector2F;
 use settings::Setting as _;
 use warp_core::SessionId;
 use warp_errors::report_error;
-use warpui::r#async::Timer;
 use warpui::r#async::executor::Background;
 use warpui::{AppContext, Entity, ModelContext, ModelHandle, SingletonEntity, ViewHandle};
 
@@ -38,9 +36,7 @@ use crate::context_chips::prompt::Prompt;
 use crate::features::FeatureFlag;
 use crate::persistence::ModelEvent;
 use crate::send_telemetry_on_executor;
-use crate::server::telemetry::{
-    CloudAgentShellRecoveryFailureClass, PtySpawnMode as TelemetryPtySpawnMode, TelemetryEvent,
-};
+use crate::server::telemetry::{PtySpawnMode as TelemetryPtySpawnMode, TelemetryEvent};
 use crate::settings::{DebugSettings, PrivacySettings, SshSettings};
 use crate::terminal::available_shells::{AvailableShell, AvailableShells};
 use crate::terminal::color::List as ColorList;
@@ -48,7 +44,7 @@ use crate::terminal::event_listener::ChannelEventListener;
 #[cfg(unix)]
 use crate::terminal::local_tty::terminal_attributes::Event as TerminalAttributesPollerEvent;
 use crate::terminal::local_tty::{Pty, PtyOptions};
-use crate::terminal::model::session::{Sessions, SessionsEvent};
+use crate::terminal::model::session::Sessions;
 #[cfg(unix)]
 use crate::terminal::model::terminal_model::BlockIndex;
 use crate::terminal::model::terminal_model::{ExitReason, ShellProcessInfo};
@@ -57,7 +53,6 @@ use crate::terminal::model_events::ModelEvent as TerminalModelEvent;
 use crate::terminal::model_events::{ModelEventDispatcher, SshRemoteServerSupport};
 use crate::terminal::session_settings::{SessionSettings, ToolbarChipSelection};
 use crate::terminal::shell::ShellName;
-use crate::terminal::shell_recovery::CloudShellRecoveryRequest;
 use crate::terminal::terminal_manager::BlockSpacing;
 use crate::terminal::warpify::settings::WarpifySettings;
 use crate::terminal::writeable_pty::pty_controller::{EventLoopSendError, EventLoopSender};
@@ -107,8 +102,7 @@ impl PtySpawnHooks for AppPtySpawnHooks {
 /// Holds onto data that needs to live as long as the session does (e.g. the
 /// event loop join handle).
 pub struct TerminalManager<S> {
-    /// Feeds the PTY event loop. The channel outlives any single event loop: when the shell is
-    /// respawned, the receiver handed back by the exited loop is given to the replacement.
+    /// Feeds the PTY event loop.
     event_loop_tx: mio_channel::Sender<Message>,
     /// This is an `Option` so that we can take ownership of the inner
     /// `JoinHandle` in `TerminalManager::drop`.
@@ -139,10 +133,6 @@ pub struct TerminalManager<S> {
     /// to avoid unnecessary allocations of data coming from the PTY (high throughput).
     /// Note that we need to hold onto the inactive receiver so that the channel isn't closed prematurely.
     inactive_pty_reads_rx: InactiveReceiver<Arc<Vec<u8>>>,
-
-    sessions: ModelHandle<Sessions>,
-    recovery_resources: Option<ShellRecoveryResources>,
-    pending_shell_recovery: Option<PendingShellRecovery>,
 }
 
 /// Shared inputs needed to construct a terminal surface for a local PTY.
@@ -196,25 +186,6 @@ struct ShellStartupResources {
     #[cfg(unix)]
     model_events: ModelHandle<ModelEventDispatcher>,
 }
-
-#[derive(Clone)]
-struct ShellRecoveryResources {
-    starter: ShellStarter,
-    original_env: HashMap<OsString, OsString>,
-    channel_event_proxy: ChannelEventListener,
-    #[cfg(unix)]
-    model_events: ModelHandle<ModelEventDispatcher>,
-}
-
-/// A replacement shell that has been spawned but has not bootstrapped yet.
-struct PendingShellRecovery {
-    restored_working_directory: String,
-    used_fallback_directory: bool,
-    replacement_session_id: SessionId,
-}
-
-/// Matches the deadline the cloud agent driver gives the initial shell to bootstrap.
-const REPLACEMENT_SHELL_BOOTSTRAP_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Handles created for a local terminal manager and its surface.
 pub struct TerminalManagerInit<S> {
@@ -473,9 +444,6 @@ impl<S> TerminalManager<S> {
             #[cfg(feature = "integration_tests")]
             pid: None,
             inactive_pty_reads_rx,
-            sessions: sessions.clone(),
-            recovery_resources: None,
-            pending_shell_recovery: None,
         };
 
         // Run surface-specific wiring after the manager exists, because this
@@ -492,14 +460,6 @@ impl<S> TerminalManager<S> {
 
         let terminal_manager_model = ctx.add_model(|ctx| {
             let terminal_manager = box_manager(terminal_manager);
-            ctx.subscribe_to_model(
-                &sessions,
-                |terminal_manager: &mut Box<dyn TerminalManagerTrait>, _, event, ctx| {
-                    if let SessionsEvent::SessionBootstrapped(event) = event {
-                        terminal_manager.on_session_bootstrapped(event.session_id, ctx);
-                    }
-                },
-            );
             ctx.spawn(
                 async move {
                     match wsl_name_or_shell_starter {
@@ -572,217 +532,6 @@ impl<S> TerminalManager<S> {
         }
 
         self.inactive_pty_reads_rx.close();
-    }
-
-    fn fail_pending_shell_recovery(
-        &mut self,
-        failure_class: CloudAgentShellRecoveryFailureClass,
-        error: anyhow::Error,
-        ctx: &mut ModelContext<Box<dyn TerminalManagerTrait>>,
-    ) where
-        S: TerminalSurface,
-        <S as Entity>::Event: PtyIntentEvent,
-    {
-        self.pending_shell_recovery = None;
-        self.view.update(ctx, |surface, ctx| {
-            surface.on_cloud_shell_recovery_failed(failure_class, error, ctx);
-        });
-    }
-
-    /// Spawns a replacement shell on the exited PTY's channel. Returns `false` if this shell
-    /// cannot be respawned at all; otherwise the outcome is reported through the surface's
-    /// recovery callbacks.
-    pub(super) fn recover_cloud_shell(
-        &mut self,
-        request: CloudShellRecoveryRequest,
-        ctx: &mut ModelContext<Box<dyn TerminalManagerTrait>>,
-    ) -> bool
-    where
-        S: TerminalSurface,
-        <S as Entity>::Event: PtyIntentEvent,
-    {
-        let Some(resources) = self.recovery_resources.clone() else {
-            return false;
-        };
-        let Some(replacement_starter) = resources.starter.replacement() else {
-            return false;
-        };
-
-        // The exited loop has already broken out of its poll, so this only waits for it to
-        // deregister and hand back the channel receiver.
-        let event_loop_rx = match self
-            .event_loop_handle
-            .take()
-            .context("no PTY event loop to recover")
-            .and_then(|handle| {
-                handle
-                    .join()
-                    .map_err(|error| anyhow::anyhow!("PTY event loop panicked: {error:?}"))
-            }) {
-            Ok(event_loop_rx) => event_loop_rx,
-            Err(error) => {
-                self.fail_pending_shell_recovery(
-                    CloudAgentShellRecoveryFailureClass::EventLoopJoin,
-                    error,
-                    ctx,
-                );
-                return true;
-            }
-        };
-
-        let session = request
-            .session_id
-            .and_then(|session_id| self.sessions.as_ref(ctx).get(session_id));
-        let (restored_working_directory, used_fallback_directory) =
-            match resources.starter.recovery_working_directory(
-                request.requested_working_directory.as_deref(),
-                session.as_ref().and_then(|session| session.home_dir()),
-            ) {
-                Ok(directory) => directory,
-                Err(error) => {
-                    self.fail_pending_shell_recovery(
-                        CloudAgentShellRecoveryFailureClass::PtySpawn,
-                        error,
-                        ctx,
-                    );
-                    return true;
-                }
-            };
-        let mut restored_env = resources.original_env;
-        if let Some(session_env) = request.session_id.and_then(|session_id| {
-            self.sessions
-                .as_ref(ctx)
-                .get_env_vars_for_session(session_id)
-        }) {
-            restored_env.extend(
-                session_env
-                    .into_iter()
-                    .map(|(key, value)| (key.into(), value.into())),
-            );
-        }
-        let replacement_session_id = replacement_starter.session_id();
-        let model = self.model();
-
-        model.lock().register_session_id(replacement_session_id);
-        let shell_launch_data = replacement_starter.launch_data();
-        model
-            .lock()
-            .set_pending_shell_launch_data(shell_launch_data.clone());
-
-        let pty = match self
-            .enqueue_init_script(&replacement_starter, replacement_session_id)
-            .context("failed to initialize replacement shell")
-            .and_then(|_| {
-                let startup_directory = shell_launch_data
-                    .maybe_convert_absolute_path(&restored_working_directory)
-                    .context("failed to convert shell recovery directory")?;
-                Self::create_pty(
-                    Some(startup_directory),
-                    replacement_starter,
-                    restored_env,
-                    model.clone(),
-                    #[cfg(windows)]
-                    self.event_loop_tx.clone(),
-                    ctx,
-                )
-            }) {
-            Ok(pty) => pty,
-            Err(error) => {
-                self.fail_pending_shell_recovery(
-                    CloudAgentShellRecoveryFailureClass::PtySpawn,
-                    error,
-                    ctx,
-                );
-                return true;
-            }
-        };
-
-        let pid = pty.get_pid();
-        #[cfg(unix)]
-        let fd = pty.get_fd();
-        model.lock().set_shell_process_info(ShellProcessInfo {
-            pid,
-            #[cfg(unix)]
-            pty_leader_fd: Some(fd),
-        });
-        self.event_loop_handle = Some(Self::start_pty_event_loop(
-            pty,
-            event_loop_rx,
-            model.clone(),
-            resources.channel_event_proxy,
-        ));
-        self.pending_shell_recovery = Some(PendingShellRecovery {
-            restored_working_directory,
-            used_fallback_directory,
-            replacement_session_id,
-        });
-
-        self.view.update(ctx, |surface, ctx| {
-            surface.on_active_shell_launch_data_updated(Some(shell_launch_data), ctx);
-        });
-
-        #[cfg(unix)]
-        {
-            let terminal_attributes_poller = ctx.add_model(|_| TerminalAttributesPoller::new(fd));
-            wire_up_terminal_attribute_poller_with_surface(
-                &terminal_attributes_poller,
-                &self.view,
-                &resources.model_events,
-                model,
-                ctx,
-            );
-            self.terminal_attributes_poller = Some(terminal_attributes_poller);
-        }
-
-        ctx.spawn(
-            async {
-                Timer::after(REPLACEMENT_SHELL_BOOTSTRAP_TIMEOUT).await;
-            },
-            move |manager, _, ctx| {
-                let Some(manager) = manager.as_any_mut().downcast_mut::<Self>() else {
-                    return;
-                };
-                if manager
-                    .pending_shell_recovery
-                    .take_if(|pending| pending.replacement_session_id == replacement_session_id)
-                    .is_none()
-                {
-                    return;
-                }
-                let _ = manager.event_loop_tx.send(Message::Shutdown);
-                manager.view.update(ctx, |surface, ctx| {
-                    surface.on_cloud_shell_recovery_failed(
-                        CloudAgentShellRecoveryFailureClass::BootstrapTimeout,
-                        anyhow::anyhow!("replacement shell did not bootstrap before timeout"),
-                        ctx,
-                    );
-                });
-            },
-        );
-        true
-    }
-
-    pub(super) fn on_session_bootstrapped(
-        &mut self,
-        session_id: SessionId,
-        ctx: &mut ModelContext<Box<dyn TerminalManagerTrait>>,
-    ) where
-        S: TerminalSurface,
-        <S as Entity>::Event: PtyIntentEvent,
-    {
-        let Some(pending) = self
-            .pending_shell_recovery
-            .take_if(|pending| pending.replacement_session_id == session_id)
-        else {
-            return;
-        };
-        self.view.update(ctx, |surface, ctx| {
-            surface.on_cloud_shell_recovered(
-                pending.restored_working_directory,
-                pending.used_fallback_directory,
-                ctx,
-            );
-        });
     }
 }
 
@@ -880,13 +629,6 @@ fn on_shell_determined<S: TerminalSurface>(
         #[cfg(unix)]
         model_events,
     } = shell_startup_resources;
-    manager.recovery_resources = Some(ShellRecoveryResources {
-        starter: shell_starter.clone(),
-        original_env: env_vars.clone(),
-        channel_event_proxy: channel_event_proxy.clone(),
-        #[cfg(unix)]
-        model_events: model_events.clone(),
-    });
     let model = manager.model();
     #[cfg(windows)]
     let event_loop_tx = manager.event_loop_tx.clone();

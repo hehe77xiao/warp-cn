@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::sync::mpsc::SyncSender;
 
 use parking_lot::FairMutex;
-use warpui::{AppContext, ModelContext, ViewHandle, WindowId};
+use warpui::{AppContext, ViewHandle, WindowId};
 
 use super::terminal_manager::{TerminalManager, TerminalSurfaceInit, TerminalSurfaceResult};
 use crate::ai::blocklist::{InputConfig, SerializedBlockListItem};
@@ -148,21 +148,6 @@ impl TerminalManager<TerminalView> {
 impl TerminalManagerTrait for TerminalManager<TerminalView> {
     fn model(&self) -> Arc<FairMutex<TerminalModel>> {
         self.model.clone()
-    }
-    fn recover_cloud_shell(
-        &mut self,
-        request: crate::terminal::shell_recovery::CloudShellRecoveryRequest,
-        ctx: &mut ModelContext<Box<dyn TerminalManagerTrait>>,
-    ) -> bool {
-        TerminalManager::recover_cloud_shell(self, request, ctx)
-    }
-
-    fn on_session_bootstrapped(
-        &mut self,
-        session_id: crate::terminal::model::session::SessionId,
-        ctx: &mut ModelContext<Box<dyn TerminalManagerTrait>>,
-    ) {
-        TerminalManager::on_session_bootstrapped(self, session_id, ctx);
     }
 
     fn as_any(&self) -> &dyn std::any::Any {

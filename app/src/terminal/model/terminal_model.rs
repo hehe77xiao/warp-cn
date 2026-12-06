@@ -14,9 +14,7 @@ use warp_core::features::FeatureFlag;
 use warp_core::semantic_selection::SemanticSelection;
 use warp_errors::report_error;
 pub use warp_terminal::event::ExitReason;
-use warp_terminal::event::{
-    ObservedExitStatus, validate_and_decode_in_band_command_output_to_bytes,
-};
+use warp_terminal::event::validate_and_decode_in_band_command_output_to_bytes;
 pub use warp_terminal::model::{BlockIndex, RangeInModel};
 use warp_terminal::model::{KeyboardModes, KeyboardModesApplyBehavior};
 use warpui::AppContext;
@@ -468,7 +466,6 @@ pub struct TerminalModel {
     did_receive_rc_file_dcs: Option<bool>,
     /// Whether or not the underlying shell process has terminated.
     handled_exit: bool,
-    pending_shell_recovery_status: Option<ObservedExitStatus>,
 
     /// The shell type of the login shell for this session.
     shell_launch_state: ShellLaunchState,
@@ -1083,7 +1080,6 @@ impl TerminalModel {
             is_receiving_kitty_image_data: IsReceivingKittyActionData::No,
             did_receive_rc_file_dcs: None,
             handled_exit: false,
-            pending_shell_recovery_status: None,
             shell_launch_state: shell_state,
             obfuscate_secrets,
             is_dummy_cloud_mode_session,
@@ -1164,15 +1160,6 @@ impl TerminalModel {
         }
     }
 
-    /// True when this terminal shows a restored ambient agent conversation transcript,
-    /// which is the cloud-agent case for display purposes (e.g. the cloud agent icon).
-    pub fn is_cloud_agent_conversation(&self) -> bool {
-        matches!(
-            self.conversation_transcript_viewer_status.as_ref(),
-            Some(ConversationTranscriptViewerStatus::ViewingAmbientConversation(_))
-        )
-    }
-
     /// Loads the provided scrollback into the model.
     // TODO: we should be doing this in the constructor of the
     // terminal model for the viewers so that we're guaranteed that
@@ -1198,35 +1185,10 @@ impl TerminalModel {
         self.ignore_bootstrapping_messages = true;
     }
 
-    /// Reacts to the PTY going away. For a shared ambient agent session with shell respawn
-    /// enabled, a shell process exit is only announced via [`Event::ShellExitObserved`] so the
-    /// owning surface can decide between recovering the shell and calling
-    /// [`Self::finalize_exit`]; every other terminal and reason finalizes immediately.
+    /// Reacts to the PTY going away by making the terminal read-only, unless the exit was
+    /// already handled.
     pub fn exit(&mut self, reason: ExitReason) {
-        let ExitReason::ShellProcessExited { status } = reason else {
-            self.finalize_exit(reason);
-            return;
-        };
-        if self.handled_exit {
-            return;
-        }
-        if !FeatureFlag::CloudAgentShellRespawn.is_enabled() || !self.is_cloud_agent_conversation()
-        {
-            self.finalize_exit(reason);
-            return;
-        }
-        // The pty is going away, so its descriptor must not be read again: the
-        // OS is free to hand the same number to an unrelated file.
-        self.shell_process_info = None;
-        self.event_proxy
-            .send_app_event(Event::ShellExitObserved { status });
-    }
-
-    /// Commits to replacing the exited shell: the interrupted block is finished with `status`
-    /// once the replacement shell initializes instead of the terminal becoming read-only.
-    pub fn prepare_shell_recovery(&mut self, status: ObservedExitStatus) {
-        self.pending_shell_recovery_status = Some(status);
-        self.exit_alt_screen(true);
+        self.finalize_exit(reason);
     }
 
     /// Makes the terminal read-only and emits [`Event::Exit`]. Returns `false` if the exit was
@@ -1239,7 +1201,6 @@ impl TerminalModel {
         let transition = self.plan_lifecycle_transition(LifecycleInput::Exit, None, None, None);
 
         self.handled_exit = true;
-        self.pending_shell_recovery_status = None;
         // The pty is going away, so its descriptor must not be read again: the
         // OS is free to hand the same number to an unrelated file.
         self.shell_process_info = None;
@@ -2785,8 +2746,7 @@ impl ansi::Handler for TerminalModel {
             self.pending_session_info = Some(pending_session_info.clone());
 
             if self.block_list().is_bootstrapped() {
-                let interrupted_status = self.pending_shell_recovery_status.take();
-                self.block_list_mut().reinit_shell(interrupted_status);
+                self.block_list_mut().reinit_shell(None);
             }
 
             self.emit_handler_event(HandlerEvent::InitShell {
