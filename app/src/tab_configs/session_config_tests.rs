@@ -594,7 +594,6 @@ fn snapshot_round_trip_toml() {
 // ── snapshot pane_type derivation ──
 
 use crate::ai::agent::conversation::AIConversationId;
-use crate::app_state::AmbientAgentPaneSnapshot;
 
 fn make_agent_leaf(cwd: Option<&str>, is_focused: bool) -> PaneNodeSnapshot {
     PaneNodeSnapshot::Leaf(LeafSnapshot {
@@ -615,13 +614,21 @@ fn make_agent_leaf(cwd: Option<&str>, is_focused: bool) -> PaneNodeSnapshot {
     })
 }
 
-fn make_cloud_leaf(is_focused: bool) -> PaneNodeSnapshot {
+fn make_blank_terminal_leaf(is_focused: bool) -> PaneNodeSnapshot {
     PaneNodeSnapshot::Leaf(LeafSnapshot {
         is_focused,
         custom_vertical_tabs_title: None,
-        contents: LeafContents::AmbientAgent(AmbientAgentPaneSnapshot {
+        contents: LeafContents::Terminal(TerminalPaneSnapshot {
             uuid: vec![],
-            task_id: None,
+            cwd: None,
+            shell_launch_data: None,
+            is_active: false,
+            is_read_only: false,
+            input_config: None,
+            llm_model_override: None,
+            active_profile_id: None,
+            conversation_ids_to_restore: vec![],
+            active_conversation_id: None,
         }),
     })
 }
@@ -641,39 +648,27 @@ fn snapshot_agent_pane_gets_agent_type() {
 }
 
 #[test]
-fn snapshot_cloud_pane_gets_cloud_type() {
-    let snapshot = make_cloud_leaf(true);
-    let config = tab_config_from_pane_snapshot(&snapshot, None, None);
-
-    assert_eq!(config.panes.len(), 1);
-    assert_eq!(config.panes[0].pane_type, Some(TabConfigPaneType::Cloud));
-    assert!(config.panes[0].directory.is_none());
-}
-
-#[test]
-fn snapshot_mixed_terminal_agent_cloud_split() {
+fn snapshot_mixed_terminal_and_agent_split() {
     let snapshot = PaneNodeSnapshot::Branch(BranchSnapshot {
         direction: crate::app_state::SplitDirection::Horizontal,
         children: vec![
             (
-                crate::app_state::PaneFlex(0.33),
+                crate::app_state::PaneFlex(0.5),
                 make_terminal_leaf(Some("/home/user/a"), true),
             ),
             (
-                crate::app_state::PaneFlex(0.33),
+                crate::app_state::PaneFlex(0.5),
                 make_agent_leaf(Some("/home/user/b"), false),
             ),
-            (crate::app_state::PaneFlex(0.33), make_cloud_leaf(false)),
         ],
     });
 
     let config = tab_config_from_pane_snapshot(&snapshot, None, None);
 
-    // 1 split + 3 leaves = 4 panes.
-    assert_eq!(config.panes.len(), 4);
+    // 1 split + 2 leaves = 3 panes.
+    assert_eq!(config.panes.len(), 3);
     assert_eq!(config.panes[1].pane_type, Some(TabConfigPaneType::Terminal));
     assert_eq!(config.panes[2].pane_type, Some(TabConfigPaneType::Agent));
-    assert_eq!(config.panes[3].pane_type, Some(TabConfigPaneType::Cloud));
 }
 
 // ── nested / multi-level pane layout edge cases ──
@@ -828,7 +823,7 @@ fn snapshot_3_way_split() {
 }
 
 #[test]
-fn snapshot_round_trip_agent_and_cloud_pane_types() {
+fn snapshot_round_trip_agent_and_blank_pane_types() {
     let snapshot = PaneNodeSnapshot::Branch(BranchSnapshot {
         direction: crate::app_state::SplitDirection::Horizontal,
         children: vec![
@@ -840,7 +835,10 @@ fn snapshot_round_trip_agent_and_cloud_pane_types() {
                 crate::app_state::PaneFlex(0.33),
                 make_agent_leaf(Some("/agent"), false),
             ),
-            (crate::app_state::PaneFlex(0.33), make_cloud_leaf(false)),
+            (
+                crate::app_state::PaneFlex(0.33),
+                make_blank_terminal_leaf(false),
+            ),
         ],
     });
 
@@ -853,7 +851,7 @@ fn snapshot_round_trip_agent_and_cloud_pane_types() {
     assert_eq!(parsed.panes[1].directory.as_deref(), Some("/term"));
     assert_eq!(parsed.panes[2].pane_type, Some(TabConfigPaneType::Agent));
     assert_eq!(parsed.panes[2].directory.as_deref(), Some("/agent"));
-    assert_eq!(parsed.panes[3].pane_type, Some(TabConfigPaneType::Cloud));
+    assert_eq!(parsed.panes[3].pane_type, Some(TabConfigPaneType::Terminal));
     assert!(parsed.panes[3].directory.is_none());
 }
 
@@ -866,7 +864,10 @@ fn snapshot_round_trip_3_deep_nesting() {
                 crate::app_state::PaneFlex(0.5),
                 make_agent_leaf(Some("/x"), false),
             ),
-            (crate::app_state::PaneFlex(0.5), make_cloud_leaf(true)),
+            (
+                crate::app_state::PaneFlex(0.5),
+                make_blank_terminal_leaf(true),
+            ),
         ],
     });
     let snapshot = PaneNodeSnapshot::Branch(BranchSnapshot {
@@ -897,7 +898,7 @@ fn snapshot_round_trip_3_deep_nesting() {
         Some(vec!["p3".to_string(), "p4".to_string()])
     );
     assert_eq!(parsed.panes[2].pane_type, Some(TabConfigPaneType::Agent));
-    assert_eq!(parsed.panes[3].pane_type, Some(TabConfigPaneType::Cloud));
+    assert_eq!(parsed.panes[3].pane_type, Some(TabConfigPaneType::Terminal));
     assert_eq!(parsed.panes[4].pane_type, Some(TabConfigPaneType::Terminal));
 }
 

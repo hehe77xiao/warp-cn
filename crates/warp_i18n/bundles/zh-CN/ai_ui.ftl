@@ -140,7 +140,6 @@ ai-ui-agent-shortcut-pause-agent = 暂停智能体
 ai-ui-agent-shortcut-back-to-terminal = 返回终端
 
 # 零态区块
-ai-ui-zero-isolated-cloud = 在隔离的云环境中运行你的智能体任务。
 ai-ui-zero-recent-activity = 近期活动
 ai-ui-view-changelog = 查看更新日志
 
@@ -176,15 +175,7 @@ ai-ui-context-window-label = 上下文窗口
 ai-ui-context-window-desc = 基础模型的工作记忆 —— 一次能考虑多少 token 的对话、代码与文档。窗口越大，对话越长、跨更大代码库的回复越连贯，但代价是延迟与算力消耗更高。
 
 # 云端（ambient）智能体 UI
-ai-ui-ambient-start-cloud-agent = 启动新的 Oz 云智能体
-ai-ui-ambient-cloud-env-intro = 云智能体需要一个运行环境来完成任务。请先创建第一个环境。之后你可以编辑环境，或在需要时添加新环境。
-ai-ui-ambient-free-credits = 免费额度
 ai-ui-ambient-free-usage = 免费用量
-ai-ui-ambient-failed-start-env = 启动环境失败
-ai-ui-ambient-github-auth-required = 需要 GitHub 授权
-ai-ui-ambient-github-auth-msg = 请使用 GitHub 授权以继续
-ai-ui-ambient-cancelled-title = 云智能体运行已取消
-ai-ui-ambient-no-cloud-env = 未启动云环境
 
 # 会话列表 / Codex 弹窗
 ai-ui-no-conversations = 暂无会话

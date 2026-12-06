@@ -25,7 +25,6 @@ use toolbar_item::AgentToolbarItemKind;
 use voice_input::{
     StartListeningError, VoiceInputLifecycle, VoiceInputLifecycleState, VoiceSessionResult,
 };
-use warp_cli::agent::Harness;
 use warp_core::ui::color::ContrastingColor;
 use warp_core::ui::color::blend::Blend;
 use warp_core::ui::color::contrast::MinimumAllowedContrast;
@@ -54,7 +53,6 @@ use crate::ai::blocklist::history_model::{BlocklistAIHistoryEvent, BlocklistAIHi
 use crate::ai::blocklist::prompt::prompt_alert::{PromptAlertEvent, PromptAlertView};
 use crate::ai::blocklist::usage::icon_for_context_window_usage;
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
-use crate::ai::harness_availability::HarnessAvailabilityModel;
 use crate::appearance::Appearance;
 use crate::completer::SessionContext;
 use crate::context_chips::display_chip::{DisplayChip, DisplayChipConfig, PromptChipShellCommand};
@@ -91,11 +89,8 @@ use crate::terminal::profile_model_selector::{ProfileModelSelector, ProfileModel
 use crate::terminal::session_settings::{
     SessionSettings, SessionSettingsChangedEvent, ToolbarChipSelection,
 };
-use crate::terminal::view::ambient_agent::{
-    AmbientAgentViewModel, ModelSelector, ModelSelectorEvent,
-};
+use crate::terminal::view::TerminalAction;
 use crate::terminal::view::init::{ATTACH_FILE_KEYBINDING, OPEN_CLI_AGENT_RICH_INPUT_KEYBINDING};
-use crate::terminal::view::{CloudRoutingIndicator, TerminalAction, resolve_ai_query_routing};
 use crate::terminal::{CLIAgent, TerminalModel};
 use crate::ui_components::icons::Icon;
 use crate::view_components::DismissibleToast;
@@ -109,11 +104,6 @@ use crate::workspace::ToastStack;
 use crate::workspace::WorkspaceAction;
 use crate::workspace::view::TOGGLE_PROJECT_EXPLORER_BINDING_NAME;
 use crate::workspaces::user_workspaces::UserWorkspaces;
-
-const LIVE_REMOTE_VM_INDICATOR_TOOLTIP: &str = "Connected to a live cloud agent session. Your next prompt continues on the running remote machine.";
-const NEW_CLOUD_VM_INDICATOR_TOOLTIP: &str = "Not connected to cloud agent. Your next prompt starts a new cloud machine to continue this conversation.";
-
-const CLOUD_MODE_V2_FOOTER_GAP: f32 = 4.;
 
 /// id for the conversation usage popover's trigger button to anchor the popover overlay
 
@@ -163,14 +153,8 @@ pub struct AgentInputFooter {
     nld_button: ViewHandle<ActionButton>,
     file_button: ViewHandle<ActionButton>,
     context_window_button: ViewHandle<ActionButton>,
-    /// Non-interactive indicators for a cloud follow-up pane: one shown when attached to a live
-    /// remote VM, one when the next follow-up will start a new cloud VM. See
-    /// [`AIQueryRouting`].
-    live_session_indicator: ViewHandle<ActionButton>,
-    new_cloud_vm_indicator: ViewHandle<ActionButton>,
     model_selector: ViewHandle<ProfileModelSelector>,
     prompt_alert: ViewHandle<PromptAlertView>,
-    ambient_agent_view_model: Option<ModelHandle<AmbientAgentViewModel>>,
     left_display_chips: Vec<ViewHandle<DisplayChip>>,
     right_display_chips: Vec<ViewHandle<DisplayChip>>,
     // Separate set of display chips for the CLI agent footer.
@@ -209,7 +193,6 @@ pub struct AgentInputFooter {
     cli_recording_handle: Option<SpawnedFutureHandle>,
     #[cfg(feature = "voice_input")]
     cli_transcription_handle: Option<SpawnedFutureHandle>,
-    v2_model_selector: Option<ViewHandle<ModelSelector>>,
 
     /// Pending one-shot timer that refreshes the context-window button at the
     /// prompt-cache expiry instant so the notification dot appears while idle.
@@ -226,56 +209,12 @@ pub struct AgentInputFooter {
 }
 
 impl AgentInputFooter {
-    /// Attaches an ambient agent view model to an already-constructed footer. Used when a
-    /// shared-session viewer only learns at `SessionJoined` that the session is an ambient
-    /// run (e.g. a raw `shared_session` link): the footer was built with `None` at
-    /// construction, so it must be given the model now to render the cloud environment
-    /// selector and re-render on model events. Mirrors the ambient wiring in [`Self::new`].
-    /// Idempotent: a no-op when a model is already present.
-    pub fn set_ambient_agent_view_model(
-        &mut self,
-        ambient_agent_view_model: ModelHandle<AmbientAgentViewModel>,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        if self.ambient_agent_view_model.is_some() {
-            return;
-        }
-        self.ambient_agent_view_model = Some(ambient_agent_view_model.clone());
-        self.display_chip_config.ambient_agent_view_model = Some(ambient_agent_view_model.clone());
-
-        // Push the model into the model/harness selector chip too. It captured `None` at
-        // construction on this link-join path, so without this it shows the local default model
-        // instead of the viewed cloud run's harness/model.
-        let selector_model = ambient_agent_view_model.clone();
-        self.model_selector.update(ctx, |selector, ctx| {
-            selector.set_ambient_agent_view_model(selector_model, ctx);
-        });
-
-        // Push the model into the V2 model selector chip, which was built with `None` at
-        // construction. Uses the `ModelSelector` setter so construction and lazy attach wire it
-        // identically.
-        if let Some(v2_model_selector) = self.v2_model_selector.clone() {
-            let v2_selector_model = ambient_agent_view_model.clone();
-            v2_model_selector.update(ctx, |selector, ctx| {
-                selector.set_ambient_agent_view_model(v2_selector_model, ctx);
-            });
-        }
-
-        // Re-render on ambient model events (mirrors `new`).
-        ctx.subscribe_to_model(&ambient_agent_view_model, |_, _, _, ctx| {
-            ctx.notify();
-        });
-
-        ctx.notify();
-    }
-
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         menu_positioning_provider: Arc<dyn MenuPositioningProvider>,
         terminal_view_id: EntityId,
         ai_input_model: ModelHandle<BlocklistAIInputModel>,
         terminal_model: Arc<FairMutex<TerminalModel>>,
-        ambient_agent_view_model: Option<ModelHandle<AmbientAgentViewModel>>,
         prompt: ModelHandle<PromptType>,
         display_chip_config: DisplayChipConfig,
         ctx: &mut ViewContext<Self>,
@@ -383,9 +322,6 @@ impl AgentInputFooter {
                 })
         });
 
-        // "Hand off to cloud" chip. On click dispatches the workspace action that
-        // splits a new cloud-mode pane next to the local pane; that pane handles
-        // the rest of the handoff flow when native/local handoff is available.
         let cli_button_size = ButtonSize::AgentInputButton;
         let file_explorer_button = ctx.add_typed_action_view(|ctx| {
             ActionButton::new(t!("ai-ui-file-explorer"), AgentInputButtonTheme)
@@ -596,32 +532,11 @@ impl AgentInputFooter {
                 .with_tooltip_alignment(TooltipAlignment::Left)
         });
 
-        // Non-interactive cloud follow-up indicators. Only one is rendered at a time, chosen by
-        // `AIQueryRouting` at render time.
-        let live_session_indicator = ctx.add_typed_action_view(|_ctx| {
-            ActionButton::new("", AgentInputButtonTheme)
-                .with_icon(Icon::CloudFilled)
-                .with_tooltip(LIVE_REMOTE_VM_INDICATOR_TOOLTIP)
-                .with_size(button_size)
-                .with_tooltip_alignment(TooltipAlignment::Left)
-        });
-        let new_cloud_vm_indicator = ctx.add_typed_action_view(|_ctx| {
-            ActionButton::new("", AgentInputButtonTheme)
-                .with_icon(Icon::CloudOffline)
-                .with_icon_ansi_color(AnsiColorIdentifier::Yellow)
-                .with_tooltip(NEW_CLOUD_VM_INDICATOR_TOOLTIP)
-                .with_size(button_size)
-                .with_tooltip_alignment(TooltipAlignment::Left)
-        });
-
         let profile_model_selector_full = ctx.add_typed_action_view(|ctx| {
-            // Built without the ambient model; the footer's ambient setter attaches it (for both
-            // construction and the lazy viewer path) via `ProfileModelSelector::set_ambient_agent_view_model`.
             let mut selector = ProfileModelSelector::new(
                 menu_positioning_provider.clone(),
                 terminal_view_id,
                 ai_input_model,
-                None,
                 terminal_model.clone(),
                 None,
                 ctx,
@@ -735,34 +650,8 @@ impl AgentInputFooter {
             me.update_display_chips(&model, ctx);
         });
 
-        let v2_model_selector = if FeatureFlag::CloudModeInputV2.is_enabled() {
-            let view = ctx.add_typed_action_view(|ctx| {
-                // Built without the ambient model; the footer's ambient setter attaches it via the
-                // `ModelSelector` setter so construction and the lazy viewer path share one path.
-                ModelSelector::new(
-                    menu_positioning_provider.clone(),
-                    terminal_view_id,
-                    None,
-                    ctx,
-                )
-            });
-            ctx.subscribe_to_view(&view, |_, _, event, ctx| match event {
-                ModelSelectorEvent::MenuVisibilityChanged { open } => {
-                    if *open {
-                        ctx.emit(AgentInputFooterEvent::ModelSelectorOpened);
-                    } else {
-                        ctx.emit(AgentInputFooterEvent::ModelSelectorClosed);
-                    }
-                }
-            });
-            Some(view)
-        } else {
-            None
-        };
-
         let mut me = Self {
             terminal_view_id,
-            ambient_agent_view_model: None,
             nld_button,
             mic_button,
             file_button,
@@ -777,8 +666,6 @@ impl AgentInputFooter {
             plugin_operation_in_progress: false,
             plugin_chip_ready: false,
             context_window_button,
-            live_session_indicator,
-            new_cloud_vm_indicator,
             model_selector: profile_model_selector_full,
             prompt_alert,
             terminal_model,
@@ -793,7 +680,6 @@ impl AgentInputFooter {
             cli_recording_handle: None,
             #[cfg(feature = "voice_input")]
             cli_transcription_handle: None,
-            v2_model_selector,
             prompt_cache_expiry_timer_handle: None,
             prompt_cache_expired: false,
             menu_positioning_provider: menu_positioning_provider.clone(),
@@ -801,11 +687,6 @@ impl AgentInputFooter {
         me.sync_fast_forward_button(ctx);
         me.update_context_window_button(ctx);
         me.update_display_chips(&prompt, ctx);
-        // Route ambient wiring through the setter so construction and the lazy shared-session
-        // viewer path share one implementation.
-        if let Some(ambient_agent_view_model) = ambient_agent_view_model {
-            me.set_ambient_agent_view_model(ambient_agent_view_model, ctx);
-        }
         me
     }
 
@@ -818,85 +699,6 @@ impl AgentInputFooter {
         // Chips will be rebuilt on the next GitRepoStatusEvent::MetadataChanged.
         // Notify to ensure any existing chips reflect the change.
         ctx.notify();
-    }
-
-    pub fn is_v2_model_selector_open(&self, app: &AppContext) -> bool {
-        self.v2_model_selector
-            .as_ref()
-            .is_some_and(|s| s.as_ref(app).is_menu_open())
-    }
-
-    pub fn open_v2_model_selector(&mut self, ctx: &mut ViewContext<Self>) {
-        if let Some(selector) = self.v2_model_selector.clone() {
-            selector.update(ctx, |s, ctx| s.open_menu(ctx));
-        }
-    }
-
-    fn should_render_cloud_mode_v2(&self, app: &AppContext) -> bool {
-        FeatureFlag::CloudModeInputV2.is_enabled()
-            && FeatureFlag::CloudMode.is_enabled()
-            && self
-                .ambient_agent_view_model
-                .as_ref()
-                .is_some_and(|ambient_agent_model| {
-                    ambient_agent_model
-                        .as_ref(app)
-                        .is_configuring_ambient_agent()
-                })
-    }
-
-    fn render_cloud_mode_v2_footer(&self, app: &AppContext) -> Box<dyn Element> {
-        // `app` is only consumed under the `voice_input` cfg below; reference it here so the
-        // parameter doesn't trip the unused-variable lint when the feature is disabled.
-        #[cfg(not(feature = "voice_input"))]
-        let _ = app;
-
-        let left = Flex::row()
-            .with_main_axis_size(MainAxisSize::Min)
-            .with_cross_axis_alignment(CrossAxisAlignment::Center)
-            .with_spacing(CLOUD_MODE_V2_FOOTER_GAP);
-        let mut right = Flex::row()
-            .with_main_axis_size(MainAxisSize::Min)
-            .with_cross_axis_alignment(CrossAxisAlignment::Center)
-            .with_spacing(CLOUD_MODE_V2_FOOTER_GAP);
-
-        // Only show the mic button when voice input is compiled in *and* the
-        // user has voice input enabled in settings, matching V1's behavior.
-        #[cfg(feature = "voice_input")]
-        if AISettings::as_ref(app).is_voice_input_enabled(app) {
-            right = right.with_child(ChildView::new(&self.mic_button).finish());
-        }
-
-        right = right.with_child(ChildView::new(&self.file_button).finish());
-
-        if let Some(model_selector) = self.v2_model_selector.as_ref() {
-            // Only show the model selector when the active harness has available models.
-            // Some harnesses (e.g. Gemini) may not have any server-provided model options.
-            let show_selector = self
-                .ambient_agent_view_model
-                .as_ref()
-                .map(|m| m.as_ref(app).selected_harness())
-                .is_none_or(|harness| match harness {
-                    Harness::Oz | Harness::Unknown => true,
-                    _ => HarnessAvailabilityModel::as_ref(app)
-                        .models_for(harness)
-                        .is_some_and(|models| !models.is_empty()),
-                });
-            if show_selector {
-                right = right.with_child(ChildView::new(model_selector).finish());
-            }
-        }
-
-        let content = Flex::row()
-            .with_main_axis_size(MainAxisSize::Max)
-            .with_main_axis_alignment(MainAxisAlignment::SpaceBetween)
-            .with_cross_axis_alignment(CrossAxisAlignment::Center)
-            .with_spacing(CLOUD_MODE_V2_FOOTER_GAP)
-            .with_child(left.finish())
-            .with_child(right.finish())
-            .finish();
-
-        Clipped::new(content).finish()
     }
 
     fn all_display_chips(&self) -> impl Iterator<Item = &ViewHandle<DisplayChip>> {
@@ -1369,29 +1171,6 @@ impl AgentInputFooter {
         }
     }
 
-    fn cloud_routing_indicator_view(
-        &self,
-        terminal_model: &TerminalModel,
-        app: &AppContext,
-    ) -> Option<Box<dyn Element>> {
-        match resolve_ai_query_routing(
-            self.terminal_view_id,
-            self.ambient_agent_view_model.as_ref(),
-            terminal_model,
-            app,
-        )
-        .cloud_routing_indicator()
-        {
-            Some(CloudRoutingIndicator::LiveSession) => {
-                Some(ChildView::new(&self.live_session_indicator).finish())
-            }
-            Some(CloudRoutingIndicator::NewCloudVm) => {
-                Some(ChildView::new(&self.new_cloud_vm_indicator).finish())
-            }
-            None => None,
-        }
-    }
-
     fn render_cli_mode_footer(&self, app: &AppContext) -> Box<dyn Element> {
         let appearance = Appearance::as_ref(app);
         let cli_icon_size = ButtonSize::AgentInputButton.icon_size(appearance, app);
@@ -1400,18 +1179,16 @@ impl AgentInputFooter {
         // the lock before calling into helpers like `should_use_manual_mode`
         // and `render_cli_toolbar_item`, which may re-lock the same model and
         // would deadlock since the lock is non-reentrant.
-        let (background_color, cloud_routing_indicator) = {
+        let background_color = {
             let terminal_model = self.terminal_model.lock();
-            let background_color = if terminal_model.is_alt_screen_active() {
+            if terminal_model.is_alt_screen_active() {
                 terminal_model
                     .alt_screen()
                     .inferred_bg_color()
                     .unwrap_or_else(|| appearance.theme().surface_1().into_solid())
             } else {
                 appearance.theme().surface_1().into_solid()
-            };
-            let cloud_routing_indicator = self.cloud_routing_indicator_view(&terminal_model, app);
-            (background_color, cloud_routing_indicator)
+            }
         };
 
         let session_settings = SessionSettings::as_ref(app);
@@ -1447,10 +1224,6 @@ impl AgentInputFooter {
                 .with_padding_right(8.)
                 .finish(),
             );
-        }
-
-        if let Some(indicator) = cloud_routing_indicator {
-            left_buttons.add_child(indicator);
         }
 
         if let Some(chip_kind) = self.plugin_chip_kind(app) {
@@ -2041,16 +1814,6 @@ impl AgentInputFooter {
             .map(|chip| chip.as_ref(app).chip_kind().clone())
             .collect()
     }
-
-    #[cfg(test)]
-    pub fn live_session_indicator_id(&self) -> EntityId {
-        self.live_session_indicator.id()
-    }
-
-    #[cfg(test)]
-    pub fn new_cloud_vm_indicator_id(&self) -> EntityId {
-        self.new_cloud_vm_indicator.id()
-    }
 }
 
 impl View for AgentInputFooter {
@@ -2059,9 +1822,6 @@ impl View for AgentInputFooter {
     }
 
     fn render(&self, app: &warpui::AppContext) -> Box<dyn warpui::Element> {
-        if self.should_render_cloud_mode_v2(app) {
-            return self.render_cloud_mode_v2_footer(app);
-        }
         // When a CLI agent session is active, render the CLI agent toolbar instead.
         if self.is_cli_agent_session_active(app) {
             return self.render_cli_mode_footer(app);
@@ -2077,20 +1837,6 @@ impl View for AgentInputFooter {
             .with_main_axis_alignment(MainAxisAlignment::Start)
             .with_run_spacing(4.)
             .with_spacing(4.);
-
-        // The lock is released before rendering toolbar items: the usage popover's menu
-        // positioning provider re-locks the same non-reentrant model.
-        let (_is_cloud_context, cloud_routing_indicator) = {
-            let terminal_model = self.terminal_model.lock();
-            (
-                super::is_in_cloud_context(&terminal_model),
-                self.cloud_routing_indicator_view(&terminal_model, app),
-            )
-        };
-
-        if let Some(indicator) = cloud_routing_indicator {
-            left_buttons.add_child(indicator);
-        }
 
         for item in &left_items {
             if let Some(element) = self.render_toolbar_item(item, app) {
@@ -2426,17 +2172,6 @@ impl ActionButtonTheme for AgentInputButtonTheme {
 
     fn should_opt_out_of_contrast_adjustment(&self) -> bool {
         true
-    }
-
-    fn font_properties(&self) -> Option<warpui::fonts::Properties> {
-        if crate::features::FeatureFlag::CloudModeInputV2.is_enabled() {
-            Some(warpui::fonts::Properties {
-                weight: warpui::fonts::Weight::Semibold,
-                ..Default::default()
-            })
-        } else {
-            None
-        }
     }
 }
 

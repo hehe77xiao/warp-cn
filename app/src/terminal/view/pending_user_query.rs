@@ -10,7 +10,6 @@ use crate::ai::blocklist::block::{
 };
 use crate::auth::AuthStateProvider;
 use crate::terminal::TerminalView;
-use crate::terminal::view::PendingUserQueryKind;
 
 impl TerminalView {
     pub(super) fn pending_user_query_conversation_id(&self) -> Option<AIConversationId> {
@@ -31,11 +30,9 @@ impl TerminalView {
         prompt: String,
         show_close_button: bool,
         show_send_now_button: bool,
-        kind: PendingUserQueryKind,
         ctx: &mut ViewContext<Self>,
     ) {
         self.remove_pending_user_query_block(ctx);
-        self.pending_user_query_kind = Some(kind);
         let auth_state = AuthStateProvider::as_ref(ctx).get().clone();
         let user_display_name = auth_state
             .username_for_display()
@@ -83,25 +80,6 @@ impl TerminalView {
         self.pending_user_query_view_id = Some(view_id);
     }
 
-    /// Inserts a pending user query block for a Cloud Mode run whose real user query has not yet
-    /// arrived in the shared-session transcript.
-    /// The block shows the user's prompt with a "Queued" badge and no buttons: the
-    /// queued state is owned by the run's lifecycle, not by a local `/queue`-style callback, so
-    /// the prompt is not re-submitted when the block is removed.
-    pub(in crate::terminal::view) fn insert_cloud_mode_queued_user_query_block(
-        &mut self,
-        prompt: String,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        self.insert_pending_user_query_block(
-            prompt,
-            /* show_close_button */ false,
-            /* show_send_now_button */ false,
-            PendingUserQueryKind::CloudMode,
-            ctx,
-        );
-    }
-
     pub(in crate::terminal::view) fn remove_cloud_mode_queue_row(
         &mut self,
         ctx: &mut ViewContext<Self>,
@@ -126,7 +104,6 @@ impl TerminalView {
     /// (Safe to call from within the callback itself — the caller `.take()`s it first.)
     pub(super) fn remove_pending_user_query_block(&mut self, ctx: &mut ViewContext<Self>) {
         self.queued_prompt_callback = None;
-        self.pending_user_query_kind = None;
         if let Some(view_id) = self.pending_user_query_view_id.take() {
             self.model
                 .lock()
@@ -203,7 +180,6 @@ impl TerminalView {
                 prompt.clone(),
                 show_close_button,
                 show_send_now_button,
-                PendingUserQueryKind::QueuedPrompt,
                 ctx,
             );
         }

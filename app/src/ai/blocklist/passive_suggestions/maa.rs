@@ -29,7 +29,6 @@ use crate::terminal::event::{BlockType, UserBlockCompleted};
 use crate::terminal::model::session::active_session::ActiveSession;
 use crate::terminal::model::terminal_model::TerminalModel;
 use crate::terminal::model_events::{ModelEvent, ModelEventDispatcher};
-use crate::terminal::view::ambient_agent::AmbientAgentViewModel;
 
 cfg_if::cfg_if! {
     if #[cfg(feature = "local_fs")] {
@@ -94,7 +93,6 @@ pub struct PassiveSuggestionsModel {
     latest_request: Option<Request>,
     pending_file_read_handle: Option<SpawnedFutureHandle>,
     terminal_model: Arc<FairMutex<TerminalModel>>,
-    ambient_agent_view_model: Option<ModelHandle<AmbientAgentViewModel>>,
 
     #[cfg_attr(not(feature = "local_fs"), allow(dead_code))]
     terminal_view_id: EntityId,
@@ -108,7 +106,6 @@ impl PassiveSuggestionsModel {
         terminal_model: Arc<FairMutex<TerminalModel>>,
         ai_controller: ModelHandle<BlocklistAIController>,
         model_event_dispatcher: &ModelHandle<ModelEventDispatcher>,
-        ambient_agent_view_model: Option<ModelHandle<AmbientAgentViewModel>>,
         terminal_view_id: EntityId,
         ctx: &mut ModelContext<Self>,
     ) -> Self {
@@ -125,7 +122,6 @@ impl PassiveSuggestionsModel {
             latest_request: None,
             pending_file_read_handle: None,
             terminal_model,
-            ambient_agent_view_model,
             terminal_view_id,
         }
     }
@@ -138,15 +134,7 @@ impl PassiveSuggestionsModel {
         self.latest_request.take();
     }
 
-    fn is_ambient_agent_session(&self, ctx: &ModelContext<Self>) -> bool {
-        if self
-            .ambient_agent_view_model
-            .as_ref()
-            .is_some_and(|model| model.as_ref(ctx).is_ambient_agent())
-        {
-            return true;
-        }
-
+    fn is_transcript_viewer_session(&self) -> bool {
         let terminal_model = self.terminal_model.lock();
         terminal_model.is_conversation_transcript_viewer()
     }
@@ -410,8 +398,8 @@ impl PassiveSuggestionsModel {
             return;
         }
 
-        // Suppress passive suggestions in cloud mode sessions.
-        if self.is_ambient_agent_session(ctx) {
+        // Suppress passive suggestions while a conversation transcript is being viewed.
+        if self.is_transcript_viewer_session() {
             return;
         }
 
@@ -459,21 +447,8 @@ impl PassiveSuggestionsModel {
         ctx: &mut ModelContext<Self>,
     ) {
         self.abort_pending_requests(ctx);
-        // Suppress passive suggestions in cloud mode sessions.
-        if self.is_ambient_agent_session(ctx) {
-            return;
-        }
-
-        // Startup commands run while bootstrapping an Oz cloud environment, so we skip
-        // passive prompt suggestion generation for them to avoid unnecessary requests.
-        let is_oz_environment_startup_command = FeatureFlag::CloudModeSetupV2.is_enabled()
-            && self
-                .terminal_model
-                .lock()
-                .block_list()
-                .block_at(block_completed.index)
-                .is_some_and(|block| block.is_oz_environment_startup_command());
-        if is_oz_environment_startup_command {
+        // Suppress passive suggestions while a conversation transcript is being viewed.
+        if self.is_transcript_viewer_session() {
             return;
         }
         let is_prompt_suggestions_enabled = is_prompt_suggestions_enabled(ctx);

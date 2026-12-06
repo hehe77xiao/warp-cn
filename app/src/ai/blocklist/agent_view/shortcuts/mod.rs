@@ -20,13 +20,6 @@ use crate::workspace::view::{
     TOGGLE_CONVERSATION_LIST_VIEW_BINDING_NAME, TOGGLE_RIGHT_PANEL_BINDING_NAME,
 };
 
-#[derive(Copy, Clone, Debug, Default)]
-pub struct AgentShortcutsViewContext {
-    pub is_cloud_agent: bool,
-    /// True once the user has submitted the first prompt.
-    pub has_submitted_first_prompt: bool,
-}
-
 #[derive(Default)]
 pub struct ShortcutProps {
     pub keystroke: Keystroke,
@@ -101,29 +94,22 @@ pub fn render_keystroke_with_color_overrides(
         .finish()
 }
 
-pub fn render_agent_shortcuts_view(
-    context: AgentShortcutsViewContext,
-    app: &AppContext,
-) -> Box<dyn Element> {
+pub fn render_agent_shortcuts_view(app: &AppContext) -> Box<dyn Element> {
     let appearance = Appearance::as_ref(app);
-
-    let hide_cloud_zero_state_items = context.is_cloud_agent && !context.has_submitted_first_prompt;
 
     let mut shortcuts = vec![];
 
-    if !hide_cloud_zero_state_items {
-        shortcuts.push(render_shortcut(
-            ShortcutProps {
-                keystroke: Keystroke {
-                    key: "!".to_owned(),
-                    ..Default::default()
-                },
-                text: warp_i18n::t!("ai-ui-agent-shortcut-shell-command"),
+    shortcuts.push(render_shortcut(
+        ShortcutProps {
+            keystroke: Keystroke {
+                key: "!".to_owned(),
                 ..Default::default()
             },
-            app,
-        ));
-    }
+            text: warp_i18n::t!("ai-ui-agent-shortcut-shell-command"),
+            ..Default::default()
+        },
+        app,
+    ));
 
     shortcuts.push(render_shortcut(
         ShortcutProps {
@@ -149,10 +135,7 @@ pub fn render_agent_shortcuts_view(
         app,
     ));
 
-    // Code review is not available for cloud agents.
-    if !context.is_cloud_agent
-        && let Some(keystroke) = keybinding_name_to_keystroke(TOGGLE_RIGHT_PANEL_BINDING_NAME, app)
-    {
+    if let Some(keystroke) = keybinding_name_to_keystroke(TOGGLE_RIGHT_PANEL_BINDING_NAME, app) {
         shortcuts.push(render_shortcut(
             ShortcutProps {
                 keystroke,
@@ -197,10 +180,7 @@ pub fn render_agent_shortcuts_view(
         app,
     ));
 
-    if !hide_cloud_zero_state_items
-        && let Some(keystroke) =
-            keybinding_name_to_keystroke(TOGGLE_AUTOEXECUTE_MODE_KEYBINDING, app)
-    {
+    if let Some(keystroke) = keybinding_name_to_keystroke(TOGGLE_AUTOEXECUTE_MODE_KEYBINDING, app) {
         shortcuts.push(render_shortcut(
             ShortcutProps {
                 keystroke,

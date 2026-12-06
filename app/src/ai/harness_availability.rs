@@ -24,20 +24,6 @@ use crate::workspaces::user_workspaces::{UserWorkspaces, UserWorkspacesEvent};
 
 const CACHE_KEY: &str = "AvailableHarnesses";
 const AUTH_SECRET_FETCH_FAILURE_COOLDOWN: Duration = Duration::from_secs(60);
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum CloudAgentStartBlocker {
-    NoEnabledHarnesses,
-}
-
-pub(crate) fn cloud_agent_start_blocker(
-    has_enabled_harness: bool,
-) -> Option<CloudAgentStartBlocker> {
-    if !has_enabled_harness {
-        Some(CloudAgentStartBlocker::NoEnabledHarnesses)
-    } else {
-        None
-    }
-}
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct HarnessModelInfo {

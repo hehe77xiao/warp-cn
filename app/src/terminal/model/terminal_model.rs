@@ -1164,11 +1164,8 @@ impl TerminalModel {
         }
     }
 
-    /// Model-only portion of the "is this a cloud agent conversation?" check used for display
-    /// purposes (e.g. the cloud agent icon). Callers holding a [`TerminalView`] should use
-    /// [`TerminalView::is_cloud_agent_session`], which also accounts for the ambient agent view
-    /// model.
-    ///
+    /// True when this terminal shows a restored ambient agent conversation transcript,
+    /// which is the cloud-agent case for display purposes (e.g. the cloud agent icon).
     pub fn is_cloud_agent_conversation(&self) -> bool {
         matches!(
             self.conversation_transcript_viewer_status.as_ref(),

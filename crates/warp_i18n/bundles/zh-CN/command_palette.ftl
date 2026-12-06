@@ -121,7 +121,6 @@ command-slash-compact-and-desc = 压缩会话后发送后续提示词
 command-slash-queue-desc = 将提示词排队，在智能体回复完成后发送
 command-slash-fork-and-compact-desc = fork 当前会话，并在副本中压缩上下文
 command-slash-fork-from-desc = 从指定查询 fork 会话
-command-slash-continue-locally-desc = 在本地继续此云端会话
 command-slash-usage-desc = 查看账户与积分用量
 command-slash-cost-desc = 切换额度用量详情
 command-slash-conversations-desc = 打开会话历史

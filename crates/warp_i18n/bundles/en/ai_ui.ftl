@@ -140,7 +140,6 @@ ai-ui-agent-shortcut-pause-agent = pause agent
 ai-ui-agent-shortcut-back-to-terminal = go back to terminal
 
 # Zero state block
-ai-ui-zero-isolated-cloud = Run your agent task in an isolated cloud environment.
 ai-ui-zero-recent-activity = RECENT ACTIVITY
 ai-ui-view-changelog = View changelog
 
@@ -176,15 +175,7 @@ ai-ui-context-window-label = Context window
 ai-ui-context-window-desc = The base model's working memory — how many tokens of your conversation, code, and documents it can consider at once. Larger windows enable longer conversations and more coherent responses over bigger codebases, at the cost of higher latency and compute usage.
 
 # Ambient (cloud) agent UI
-ai-ui-ambient-start-cloud-agent = Start a new Oz cloud agent
-ai-ui-ambient-cloud-env-intro = Cloud agents require an environment that they'll run in to get their task done. Create your first environment below. You'll be able to edit the environment later, or add new environments when you need them.
-ai-ui-ambient-free-credits = Free credits
 ai-ui-ambient-free-usage = Free usage
-ai-ui-ambient-failed-start-env = Failed to start environment
-ai-ui-ambient-github-auth-required = GitHub Authentication Required
-ai-ui-ambient-github-auth-msg = Please authenticate with GitHub to continue
-ai-ui-ambient-cancelled-title = Cloud Agent Run Cancelled
-ai-ui-ambient-no-cloud-env = No cloud environment was started
 
 # Conversation list / Codex modal
 ai-ui-no-conversations = No conversations yet

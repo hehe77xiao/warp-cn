@@ -9,7 +9,6 @@
 mod config_state;
 mod edit_state;
 mod providers;
-mod remote_child;
 mod snapshots;
 mod validation;
 
@@ -22,13 +21,6 @@ pub use providers::{
 pub(crate) use providers::{
     can_execute_with_auth_secret, persist_auth_secret_selection,
     populate_default_auth_secret_for_execution,
-};
-pub(crate) use remote_child::should_disable_snapshot;
-#[cfg_attr(not(feature = "tui"), allow(unused_imports))]
-pub use remote_child::{
-    CloudAgentStartupAuthFlow, CloudAgentStartupBlocker, CloudAgentStartupFailure,
-    CloudAgentStartupIssue, CloudAgentStartupPresentation, classify_cloud_agent_startup_error,
-    oz_run_url,
 };
 pub(crate) use snapshots::AUTH_SECRET_INHERIT_LABEL;
 #[cfg_attr(not(feature = "tui"), allow(unused_imports))]

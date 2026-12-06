@@ -786,14 +786,10 @@ fn zero_state_hint_text_only_registers_active_slash_command_placeholders() {
 
         let editor = input.read(&app, |input, _| input.editor().clone());
         let rename_tab_prefix = format!("{} ", commands::RENAME_TAB.name);
-        let continue_locally_prefix = format!("{} ", commands::CONTINUE_LOCALLY.name);
+        let fork_prefix = format!("{} ", commands::FORK.name);
 
         editor.update(&mut app, |editor, ctx| {
-            editor.set_placeholder_text_with_prefix(
-                continue_locally_prefix.clone(),
-                "stale hint",
-                ctx,
-            );
+            editor.set_placeholder_text_with_prefix(fork_prefix.clone(), "stale hint", ctx);
         });
         input.update(&mut app, |input, ctx| {
             input.set_zero_state_hint_text(ctx);
@@ -807,17 +803,13 @@ fn zero_state_hint_text_only_registers_active_slash_command_placeholders() {
         );
         assert!(
             editor.read(&app, |editor, _| editor
-                .placeholder_text(&continue_locally_prefix)
+                .placeholder_text(&fork_prefix)
                 .is_none()),
-            "/continue-locally should not be registered outside cloud conversation context"
+            "/fork should not be registered without an active conversation"
         );
 
         editor.update(&mut app, |editor, ctx| {
-            editor.set_placeholder_text_with_prefix(
-                continue_locally_prefix.clone(),
-                "stale hint",
-                ctx,
-            );
+            editor.set_placeholder_text_with_prefix(fork_prefix.clone(), "stale hint", ctx);
         });
 
         let repo_dir = tempfile::TempDir::new().expect("repo temp dir");
@@ -839,7 +831,7 @@ fn zero_state_hint_text_only_registers_active_slash_command_placeholders() {
 
         assert!(
             editor.read(&app, |editor, _| editor
-                .placeholder_text(&continue_locally_prefix)
+                .placeholder_text(&fork_prefix)
                 .is_none()),
             "active slash-command data source updates should refresh stale placeholders"
         );
@@ -1274,147 +1266,6 @@ fn test_history_up_buffer_restoration() {
         });
         input.read(&app, |input, ctx| {
             assert_eq!(input.buffer_text(ctx), "ls cd");
-        });
-    });
-}
-
-#[test]
-fn maybe_route_ai_query_to_remote_target_proceeds_for_local_pane() {
-    // An ordinary local pane (not a viewer, not a cloud/ambient pane) must not be intercepted:
-    // the helper returns false so the caller proceeds with normal local submission.
-    App::test((), |mut app| async move {
-        initialize_app(&mut app);
-
-        let tips_model = app.add_model(|_| TipsCompleted::default());
-        let (_, terminal) = app.add_window(WindowStyle::NotStealFocus, move |ctx| {
-            TerminalView::new_for_test(tips_model, None, ctx)
-        });
-        terminal.update(&mut app, |view, _| {
-            let mut model = view.model.lock();
-            model.block_list_mut().set_bootstrapped();
-            model
-                .block_list_mut()
-                .active_block_for_test()
-                .set_session_id(SessionId::from(0));
-        });
-
-        let input = terminal.read(&app, |view, _| view.input().clone());
-        input.update(&mut app, |input, ctx| {
-            input.replace_buffer_content("run something", ctx);
-        });
-
-        let handled = input.update(&mut app, |input, ctx| {
-            input.maybe_route_ai_query_to_remote_target(ctx)
-        });
-        assert!(
-            !handled,
-            "a local pane must not be intercepted by cloud follow-up routing"
-        );
-    });
-}
-
-#[test]
-fn unresolved_ambient_task_blocks_submission() {
-    // REMOTE-2661: eligibility that is merely unresolved (the ambient task is not in
-    // `AgentConversationsModel` yet) must fail closed for every submission path, rather than
-    // fall back to the direct viewer path or a new local conversation.
-    App::test((), |mut app| async move {
-        initialize_app(&mut app);
-
-        let tips_model = app.add_model(|_| TipsCompleted::default());
-        let (_, terminal) = app.add_window(WindowStyle::NotStealFocus, move |ctx| {
-            TerminalView::new_for_test(tips_model, None, ctx)
-        });
-        let input = terminal.read(&app, |view, _| view.input().clone());
-        let task_id: crate::ai::ambient_agents::AmbientAgentTaskId =
-            "550e8400-e29b-41d4-a716-000000000099".parse().unwrap();
-
-        let blocked = input.update(&mut app, |input, ctx| {
-            input.block_submission_while_ambient_task_unresolved(Some(task_id), ctx)
-        });
-        assert!(
-            blocked,
-            "an uncached ambient task must block the submission instead of resolving eligibility"
-        );
-    });
-}
-
-#[test]
-fn attach_ambient_view_model_builds_composer_selectors_for_fresh_cloud_pane_in_view_pending() {
-    // Regression: a fresh cloud-mode composer pane is a dummy cloud-mode session composing a new
-    // run, so the composer-only host / auth-secret / FTUX selectors must still be built for it.
-    App::test((), |mut app| async move {
-        let _cloud_mode_input_v2 = FeatureFlag::CloudModeInputV2.override_enabled(true);
-        initialize_app(&mut app);
-
-        let tips_model = app.add_model(|_| TipsCompleted::default());
-        let (_, terminal) = app.add_window(WindowStyle::NotStealFocus, move |ctx| {
-            TerminalView::new_for_test(tips_model, None, ctx)
-        });
-        let terminal_view_id = terminal.read(&app, |view, _| view.id());
-
-        // Simulate the initial cloud composer state: a dummy cloud-mode session.
-        terminal.update(&mut app, |view, _| {
-            let mut model = view.model.lock();
-            model.set_is_dummy_cloud_mode_session(true);
-        });
-
-        let input = terminal.read(&app, |view, _| view.input().clone());
-        input.update(&mut app, |input, ctx| {
-            let view_model = ctx.add_model(|ctx| AmbientAgentViewModel::new(terminal_view_id, ctx));
-            input.attach_ambient_agent_view_model(view_model, ctx);
-
-            assert!(
-                input.host_selector().is_some(),
-                "the initial cloud composer state must build the host selector"
-            );
-            assert!(
-                input.auth_secret_selector().is_some(),
-                "the initial cloud composer state must build the auth-secret selector"
-            );
-            assert!(
-                input.auth_secret_ftux_view().is_some(),
-                "the initial cloud composer state must build the auth-secret FTUX view"
-            );
-        });
-    });
-}
-
-#[test]
-fn teamless_cloud_mode_host_selector_ignores_team_worker_cache() {
-    // A personal/teamless window must not surface connected workers cached for a team.
-    App::test((), |mut app| async move {
-        let _cloud_mode_input_v2 = FeatureFlag::CloudModeInputV2.override_enabled(true);
-        initialize_app(&mut app);
-
-        let tips_model = app.add_model(|_| TipsCompleted::default());
-        let (_, terminal) = app.add_window(WindowStyle::NotStealFocus, move |ctx| {
-            TerminalView::new_for_test(tips_model, None, ctx)
-        });
-        let terminal_view_id = terminal.read(&app, |view, _| view.id());
-
-        // Fresh cloud-mode composer: a dummy cloud-mode session.
-        terminal.update(&mut app, |view, _| {
-            let mut model = view.model.lock();
-            model.set_is_dummy_cloud_mode_session(true);
-        });
-
-        let input = terminal.read(&app, |view, _| view.input().clone());
-        input.update(&mut app, |input, ctx| {
-            let view_model = ctx.add_model(|ctx| AmbientAgentViewModel::new(terminal_view_id, ctx));
-            input.attach_ambient_agent_view_model(view_model, ctx);
-        });
-
-        // No workspace default host and no connected workers -> the dropdown stays hidden.
-        input.read(&app, |input, ctx| {
-            assert!(
-                input.host_selector().is_some(),
-                "the cloud composer must build the host selector"
-            );
-            assert!(
-                input.visible_host_selector(ctx).is_none(),
-                "host selector must be hidden with no default host and no connected workers"
-            );
         });
     });
 }

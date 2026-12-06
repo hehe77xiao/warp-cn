@@ -239,24 +239,6 @@ fn acp_harness_kind(harness: Harness) -> Result<HarnessKind, AgentDriverError> {
     ))))
 }
 
-/// Returns the harness's auth-check preflight command, if any.
-///
-/// The viewer uses this to recognize preflight blocks via exact string
-/// equality (so they stay grouped under "Set up environment commands"
-/// rather than being mistaken for the main harness invocation, which
-/// shares the same CLI prefix).
-///
-/// Returns `None` for [`Harness::Oz`], for unsupported harnesses, and
-/// for any third-party harness whose `auth_check_command` returns `None`
-/// (e.g. Gemini today).
-pub(crate) fn auth_check_command_for(harness: Harness) -> Option<String> {
-    let HarnessKind::ThirdParty(third_party) = harness_kind(harness, HarnessTransport::Pty).ok()?
-    else {
-        return None;
-    };
-    third_party.auth_check_command()
-}
-
 /// Check that `cli` is installed and on PATH, returning a `HarnessSetupFailed`
 /// error with an optional install-docs link when it isn't.
 pub(crate) fn validate_cli_installed(

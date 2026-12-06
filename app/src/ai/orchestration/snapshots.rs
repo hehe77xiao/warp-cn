@@ -11,7 +11,7 @@ use warpui::{AppContext, SingletonEntity};
 use super::config_state::{AuthSecretSelection, OrchestrationConfigState};
 use super::providers::get_base_model_choices;
 use crate::LLMPreferences;
-use crate::ai::auth_secret_types::auth_secret_types_for_harness;
+use crate::ai::auth_secret_types::harness_supports_managed_auth_secret;
 use crate::ai::harness_availability::{AuthSecretFetchState, HarnessAvailabilityModel};
 use crate::ai::harness_display;
 use crate::ai::local_harness_setup::{
@@ -383,7 +383,7 @@ pub fn api_key_snapshot(state: &OrchestrationConfigState, ctx: &AppContext) -> O
         }
         AuthSecretFetchState::Failed(_) => AuthSecretNamesInput::Failed,
     };
-    let supports_create_new = !auth_secret_types_for_harness(harness).is_empty();
+    let supports_create_new = harness_supports_managed_auth_secret(harness);
     build_api_key_snapshot(names, &state.auth_secret_selection, supports_create_new)
 }
 

@@ -7,10 +7,7 @@ pub use cloud_object_models::{
     AmbientAgentEnvironment, AwsProviderConfig, CloudAmbientAgentEnvironment,
     CloudAmbientAgentEnvironmentModel, GcpProviderConfig, GithubRepo, ProvidersConfig, SourceRepo,
 };
-use cloud_objects::cloud_object::Owner;
-use warpui::{Entity, SingletonEntity as _, ViewContext};
 
-use crate::auth::AuthStateProvider;
 use crate::cloud_object::model::generic_string_model::StringModel;
 use crate::cloud_object::model::json_model::JsonModel;
 use crate::cloud_object::{
@@ -70,9 +67,4 @@ impl JsonModel for AmbientAgentEnvironment {
     fn json_object_type() -> JsonObjectType {
         JsonObjectType::CloudEnvironment
     }
-}
-
-pub fn owner_for_new_environment<T: Entity>(ctx: &ViewContext<T>) -> Option<Owner> {
-    let user_id = AuthStateProvider::as_ref(ctx).get().user_id()?;
-    Some(Owner::User { user_uid: user_id })
 }

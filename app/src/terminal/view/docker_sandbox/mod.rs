@@ -153,7 +153,6 @@ fn create_docker_sandbox_view(
                 None, /* conversation_restoration */
                 initial_size,
                 ctx.window_id(),
-                false,
                 ctx,
             );
             let terminal_manager = terminal_init.manager;

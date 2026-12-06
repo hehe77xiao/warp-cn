@@ -4,7 +4,7 @@ use warp_cli::agent::Harness;
 use warpui::AppContext;
 
 use super::config_state::{AuthSecretSelection, OrchestrationConfigState};
-use crate::ai::auth_secret_types::auth_secret_types_for_harness;
+use crate::ai::auth_secret_types::harness_supports_managed_auth_secret;
 use crate::ai::local_harness_setup::{
     LocalHarnessSetupState, local_harness_is_product_enabled, local_harness_setup_state,
 };
@@ -57,7 +57,7 @@ pub fn auth_secret_selection_required(state: &OrchestrationConfigState, _ctx: &A
     let Some(harness) = Harness::parse_orchestration_harness(&state.harness_type) else {
         return false;
     };
-    if harness == Harness::Oz || auth_secret_types_for_harness(harness).is_empty() {
+    if harness == Harness::Oz || !harness_supports_managed_auth_secret(harness) {
         return false;
     }
     true

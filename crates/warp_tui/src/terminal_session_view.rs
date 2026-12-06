@@ -4770,7 +4770,6 @@ impl TuiTerminalSessionView {
             | SlashCommandKind::Queue
             | SlashCommandKind::ForkAndCompact
             | SlashCommandKind::ForkFrom
-            | SlashCommandKind::ContinueLocally
             | SlashCommandKind::Prompts
             | SlashCommandKind::Rewind => {
                 debug_assert!(

@@ -122,7 +122,6 @@ command-slash-compact-and-desc = Compact conversation and then send a follow-up 
 command-slash-queue-desc = Queue a prompt to send after the agent finishes responding
 command-slash-fork-and-compact-desc = Fork current conversation and compact it in the forked copy
 command-slash-fork-from-desc = Fork conversation from a specific query
-command-slash-continue-locally-desc = Continue this cloud conversation locally
 command-slash-usage-desc = View account and credit usage
 command-slash-cost-desc = Toggle credit usage details
 command-slash-conversations-desc = Open conversation history

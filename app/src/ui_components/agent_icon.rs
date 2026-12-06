@@ -57,12 +57,11 @@ pub(crate) fn terminal_view_agent_icon_variant(
     let is_local_child = terminal_view.selected_conversation_is_local_child(app);
 
     // Whether this pane is genuinely a cloud/ambient conversation for icon purposes. Keys off
-    // [`TerminalView::is_cloud_agent_session`] or a restored cloud transcript (server metadata),
-    // NOT the mere presence of an orchestrator task id — a manually shared *local* (`User`)
-    // session carries a `source_task_id` sidecar but is not cloud (see QUALITY-726). Local
-    // orchestration children always keep the local treatment.
-    let is_cloud = (terminal_view.is_cloud_agent_session(app) || server_ambient_task_id.is_some())
-        && !is_local_child;
+    // a restored cloud transcript (server metadata), NOT the mere presence of an orchestrator
+    // task id — a manually shared *local* (`User`) session carries a `source_task_id` sidecar
+    // but is not cloud (see QUALITY-726). Local orchestration children always keep the local
+    // treatment.
+    let is_cloud = server_ambient_task_id.is_some() && !is_local_child;
 
     // Defer to the card helper when we have task data and no CLI session takes precedence.
     if cli_agent_session.is_none()
@@ -86,9 +85,7 @@ pub(crate) fn terminal_view_agent_icon_variant(
             status: session.status.to_conversation_status(),
             supports_rich_status: session.supports_rich_status(),
         }),
-        selected_third_party_cli_agent: terminal_view
-            .ambient_agent_view_model()
-            .and_then(|model| model.as_ref(app).selected_third_party_cli_agent()),
+        selected_third_party_cli_agent: None,
         selected_conversation_status: terminal_view.selected_conversation_status_for_display(app),
         has_selected_conversation: terminal_view
             .selected_conversation_display_title(app)

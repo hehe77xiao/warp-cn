@@ -33,7 +33,6 @@ impl MockTerminalManager {
         conversation_restoration: Option<ConversationRestorationInNewPaneType>,
         initial_size: Vector2F,
         window_id: WindowId,
-        is_ambient_agent: bool,
         ctx: &mut AppContext,
     ) -> MockTerminalManagerInit {
         // Create all the necessary channels we need for communication.
@@ -81,7 +80,6 @@ impl MockTerminalManager {
                 // into the web view.
                 conversation_restoration,
                 None, // inactive_pty_reads_rx
-                is_ambient_agent,
                 ctx,
             )
         });
@@ -195,7 +193,6 @@ mod testing {
                     None,
                     Vector2F::new(7., 10.5),
                     ctx.window_id(),
-                    false,
                     ctx,
                 );
                 let terminal_view = terminal_init.view;

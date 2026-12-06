@@ -878,14 +878,13 @@ fn test_restored_remote_hidden_child_pane_pending_when_task_data_unavailable() {
                 "placeholder AIConversationId must stay the child_agent_panes key in fallback path",
             );
 
-            // Pending uses the passive loading presentation: no ambient
-            // composer is exposed before task metadata can select live or
-            // transcript materialization.
+            // Pending uses the passive loading presentation: the cloud
+            // composition zero state is not exposed before task metadata can
+            // select live or transcript materialization.
             let terminal_view = panes
                 .terminal_view_from_pane_id(child_pane_id, ctx)
                 .expect("pending child pane has a terminal view");
             let view = terminal_view.as_ref(ctx);
-            assert!(view.ambient_agent_view_model().is_none());
             assert!(
                 !view.has_agent_view_zero_state_for_test(),
                 "pending child must not expose the cloud composition zero state",
@@ -951,7 +950,6 @@ fn test_restored_remote_hidden_child_pane_terminal_owner_loads_transcript() {
                 view.active_conversation_id(ctx),
                 Some(child_conversation_id)
             );
-            assert!(view.ambient_agent_view_model().is_none());
             let model = view.model.lock();
             assert!(model.is_conversation_transcript_viewer());
             assert!(model.is_read_only());
@@ -966,8 +964,7 @@ fn test_restored_remote_hidden_child_pane_terminal_owner_loads_transcript() {
 /// A terminal *viewer* child (`is_viewing_shared_session`, `Succeeded` run
 /// with a server `conversation_id`, no live session) resolves to
 /// `LoadTranscript` in a passive transcript pane. It must not expose the
-/// ambient cloud-composition model or its new-conversation zero state while
-/// the transcript fetch is in flight.
+/// new-conversation zero state while the transcript fetch is in flight.
 #[test]
 fn test_restored_viewer_hidden_child_pane_terminal_loads_transcript() {
     App::test((), |mut app| async move {
@@ -1009,10 +1006,6 @@ fn test_restored_viewer_hidden_child_pane_terminal_loads_transcript() {
                 Some(child_conversation_id),
             );
             assert!(
-                view.ambient_agent_view_model().is_none(),
-                "passive viewer transcripts must not retain a configuring cloud-agent model",
-            );
-            assert!(
                 !view.has_agent_view_zero_state_for_test(),
                 "viewer child placeholders must not insert new-cloud composition zero state",
             );
@@ -1023,62 +1016,6 @@ fn test_restored_viewer_hidden_child_pane_terminal_loads_transcript() {
                 model.conversation_transcript_viewer_status(),
                 Some(&ConversationTranscriptViewerStatus::Loading),
             );
-        });
-    });
-}
-
-#[test]
-fn completed_shared_session_child_with_edit_access_uses_continuation_pane() {
-    let _handoff = FeatureFlag::HandoffCloudCloud.override_enabled(true);
-    let _cloud_mode = FeatureFlag::CloudMode.override_enabled(true);
-    let _setup_v2 = FeatureFlag::CloudModeSetupV2.override_enabled(true);
-    App::test((), |mut app| async move {
-        initialize_app(&mut app);
-        let pane_group = mock_pane_group(&mut app, Default::default());
-
-        pane_group.update(&mut app, |panes, ctx| {
-            let task_id = new_ambient_agent_task_id();
-            let mut task = ambient_agent_task_for_current_user(task_id);
-            task.creator = Some(TaskPrincipalInfo {
-                creator_type: "USER".to_string(),
-                uid: "other-user".to_string(),
-                display_name: None,
-            });
-            task.conversation_id = Some("test-server-token".to_string());
-            AgentConversationsModel::handle(ctx).update(ctx, |model, _| {
-                model.insert_task_for_test(task);
-            });
-
-            let mut child = AIConversation::new(true, false);
-            child.set_task_id(task_id);
-            let child_id = child.id();
-            let mut merged = child.clone();
-            merged.set_server_metadata(test_server_conversation_metadata(Some(task_id)));
-
-            let loading_pane_id = panes
-                .create_child_loading_placeholder(
-                    child,
-                    AgentViewEntryOrigin::SharedSessionSelection,
-                    ctx,
-                )
-                .expect("viewer child loading pane");
-            panes.replace_child_loading_with_continuation_pane(
-                loading_pane_id,
-                child_id,
-                task_id,
-                merged,
-                ctx,
-            );
-
-            let pane_id = panes.child_agent_panes[&child_id];
-            assert_ne!(pane_id, loading_pane_id);
-            let view = panes
-                .terminal_view_from_pane_id(pane_id, ctx)
-                .expect("continuation pane");
-            assert!(view.as_ref(ctx).ambient_agent_view_model().is_some());
-            let model = view.as_ref(ctx).model.lock();
-            assert!(!model.is_conversation_transcript_viewer());
-            assert!(!model.is_read_only());
         });
     });
 }
@@ -1599,54 +1536,6 @@ fn finish_seed_child_conversations_from_task_gives_up_when_parent_has_no_termina
 }
 
 #[test]
-fn test_ambient_transcript_restore_creates_cloud_mode_pane_when_handoff_enabled() {
-    let _agent_view = FeatureFlag::AgentView.override_enabled(true);
-    let _cloud_mode = FeatureFlag::CloudMode.override_enabled(true);
-    let _setup_v2 = FeatureFlag::CloudModeSetupV2.override_enabled(true);
-    let _handoff = FeatureFlag::HandoffCloudCloud.override_enabled(true);
-
-    App::test((), |mut app| async move {
-        initialize_app(&mut app);
-        let pane_group = mock_pane_group(&mut app, Default::default());
-        let task_id = new_ambient_agent_task_id();
-
-        pane_group.update(&mut app, |panes, ctx| {
-            AgentConversationsModel::handle(ctx).update(ctx, |model, _| {
-                model.insert_task_for_test(ambient_agent_task_for_current_user(task_id));
-            });
-            panes.load_data_into_conversation_transcript_viewer(
-                cloud_conversation_with_ambient_task(task_id),
-                Some(task_id),
-                ctx,
-            );
-        });
-
-        pane_group.read(&app, |panes, ctx| {
-            let terminal_view = panes
-                .active_session_view(ctx)
-                .expect("restored pane should have an active terminal view");
-            let view = terminal_view.as_ref(ctx);
-            let ambient_model = view
-                .ambient_agent_view_model()
-                .expect("ambient restore should create a Cloud Mode view")
-                .as_ref(ctx);
-
-            assert_eq!(ambient_model.task_id(), Some(task_id));
-            assert!(ambient_model.is_agent_running());
-            assert_eq!(
-                view.ambient_agent_task_id_for_details_panel(ctx),
-                Some(task_id)
-            );
-            assert!(view.active_conversation_id(ctx).is_some());
-
-            let model = view.model.lock();
-            assert!(!model.is_conversation_transcript_viewer());
-            assert!(!model.is_read_only());
-        });
-    });
-}
-
-#[test]
 fn test_ambient_transcript_restore_uses_generic_viewer_when_handoff_disabled() {
     let _handoff = FeatureFlag::HandoffCloudCloud.override_enabled(false);
     let _setup_v2 = FeatureFlag::CloudModeSetupV2.override_enabled(true);
@@ -1669,7 +1558,6 @@ fn test_ambient_transcript_restore_uses_generic_viewer_when_handoff_disabled() {
                 .active_session_view(ctx)
                 .expect("fallback viewer should have an active terminal view");
             let view = terminal_view.as_ref(ctx);
-            assert!(view.ambient_agent_view_model().is_none());
 
             let model = view.model.lock();
             assert!(model.is_conversation_transcript_viewer());

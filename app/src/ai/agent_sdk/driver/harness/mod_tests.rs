@@ -8,8 +8,8 @@ use warp_cli::agent::{Harness, HarnessTransport};
 use warpui::{App, ModelSpawner, SingletonEntity as _};
 
 use super::{
-    HARNESS_FAILURE_OUTPUT_TRUNCATION_MARKER, HarnessKind, HarnessRunner, auth_check_command_for,
-    harness_kind, prepare_harness_failure_output, validate_cli_installed,
+    HARNESS_FAILURE_OUTPUT_TRUNCATION_MARKER, HarnessKind, HarnessRunner, harness_kind,
+    prepare_harness_failure_output, validate_cli_installed,
 };
 use crate::ai::agent_sdk::driver::terminal::{CommandHandle, TerminalDriver};
 use crate::ai::agent_sdk::driver::{AgentDriver, AgentDriverError, IdleTimeoutSender};
@@ -87,35 +87,11 @@ fn gemini_runtime_error_patterns_is_empty_by_default() {
 }
 
 #[test]
-fn auth_check_command_for_gemini_is_none() {
-    assert!(auth_check_command_for(Harness::Gemini).is_none());
-}
-
-#[test]
 fn acp_transport_does_not_affect_the_oz_harness() {
     assert!(matches!(
         harness_kind(Harness::Oz, HarnessTransport::Acp),
         Ok(HarnessKind::Oz)
     ));
-}
-
-#[test]
-fn auth_check_command_for_oz_is_none() {
-    assert!(auth_check_command_for(Harness::Oz).is_none());
-}
-
-#[test]
-fn auth_check_command_for_unsupported_is_none() {
-    // OpenCode is mapped to HarnessKind::Unsupported and therefore has no
-    // auth check command of its own.
-    assert!(auth_check_command_for(Harness::OpenCode).is_none());
-}
-
-#[test]
-fn auth_check_command_for_unknown_is_none() {
-    // Harness::Unknown causes harness_kind to return Err; the helper still
-    // returns None instead of panicking.
-    assert!(auth_check_command_for(Harness::Unknown).is_none());
 }
 
 #[derive(Debug, PartialEq)]
