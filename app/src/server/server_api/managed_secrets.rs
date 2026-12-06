@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Result, anyhow};
 use async_trait::async_trait;
 use cynic::{MutationBuilder, QueryBuilder};
 use warp_graphql::managed_secrets::{ManagedSecret, ManagedSecretType};
@@ -11,10 +11,6 @@ use warp_graphql::mutations::create_managed_secret::{
 use warp_graphql::mutations::delete_managed_secret::{
     DeleteManagedSecret, DeleteManagedSecretInput, DeleteManagedSecretResult,
     DeleteManagedSecretVariables,
-};
-use warp_graphql::mutations::issue_task_identity_token::{
-    IssueTaskIdentityToken, IssueTaskIdentityTokenInput, IssueTaskIdentityTokenResult,
-    IssueTaskIdentityTokenVariables,
 };
 use warp_graphql::mutations::update_managed_secret::{
     UpdateManagedSecret, UpdateManagedSecretInput, UpdateManagedSecretResult,
@@ -33,18 +29,14 @@ use warp_graphql::queries::managed_secret_config::{
 use warp_graphql::queries::task_secrets::{
     ManagedSecretValue, TaskSecrets, TaskSecretsInput, TaskSecretsResult, TaskSecretsVariables,
 };
+use warp_managed_secrets::client::SecretOwner;
 pub use warp_managed_secrets::client::{ManagedSecretConfigs, ManagedSecretsClient};
-use warp_managed_secrets::client::{SecretOwner, TaskIdentityToken};
 
 use super::ServerApi;
 use crate::server::graphql::{get_request_context, get_user_facing_error_message};
 
 pub(crate) type AppManagedSecretManager = warp_managed_secrets::ManagedSecretManager;
 pub(crate) type AppManagedSecretsClient = dyn ManagedSecretsClient;
-/// A server-sanitized error suitable for displaying when identity-token issuance fails.
-#[derive(Debug, thiserror::Error)]
-#[error("{0}")]
-pub(crate) struct IdentityTokenUserFacingError(pub String);
 
 #[cfg_attr(not(target_family = "wasm"), async_trait)]
 #[cfg_attr(target_family = "wasm", async_trait(?Send))]
@@ -245,43 +237,6 @@ impl ManagedSecretsClient for ServerApi {
         let response = self.send_graphql_request(operation, None).await?;
 
         task_secrets_from_result(response.task_secrets)
-    }
-
-    async fn issue_task_identity_token(
-        &self,
-        options: warp_managed_secrets::client::IdentityTokenOptions,
-    ) -> Result<TaskIdentityToken> {
-        let requested_duration_seconds = options
-            .requested_duration
-            .as_secs()
-            .try_into()
-            .context("Requested duration out of bounds")?;
-        let variables = IssueTaskIdentityTokenVariables {
-            input: IssueTaskIdentityTokenInput {
-                audience: options.audience,
-                requested_duration_seconds,
-                subject_template: Some(options.subject_template.into_vec()),
-            },
-            request_context: get_request_context(),
-        };
-        let operation = IssueTaskIdentityToken::build(variables);
-        let response = self.send_graphql_request(operation, None).await?;
-
-        match response.issue_task_identity_token {
-            IssueTaskIdentityTokenResult::IssueTaskIdentityTokenOutput(output) => {
-                Ok(TaskIdentityToken {
-                    token: output.token,
-                    expires_at: output.expires_at.utc(),
-                    issuer: output.issuer,
-                })
-            }
-            IssueTaskIdentityTokenResult::UserFacingError(error) => {
-                Err(IdentityTokenUserFacingError(get_user_facing_error_message(error)).into())
-            }
-            IssueTaskIdentityTokenResult::Unknown => {
-                Err(anyhow!("Unknown error while issuing task identity token"))
-            }
-        }
     }
 }
 

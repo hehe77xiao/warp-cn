@@ -430,12 +430,7 @@ fn build_execution_task_and_options(
     first_skill: Option<ResolvedSkill>,
     skill_discovery_dirs: Vec<PathBuf>,
     ctx: &mut AppContext,
-) -> anyhow::Result<(
-    AgentDriverOptions,
-    Task,
-    Option<String>,
-    crate::ai::cloud_environments::ProvidersConfig,
-)> {
+) -> anyhow::Result<(AgentDriverOptions, Task, Option<String>)> {
     let task_id = args
         .task_id
         .as_deref()
@@ -471,7 +466,6 @@ fn build_execution_task_and_options(
     if config.skip_initial_turn && idle_on_complete.is_none() {
         anyhow::bail!("An execution that skips its initial turn requires an idle window");
     }
-    let providers = execution_config::providers(config.providers);
     let mut factory_skill_dirs = execution_config::factory_skill_dirs(config.factory_skill_dirs)?;
     for dir in skill_discovery_dirs {
         if !factory_skill_dirs.contains(&dir) {
@@ -524,7 +518,6 @@ fn build_execution_task_and_options(
         options,
         task,
         config.conversation_id.map(|id| id.into_inner()),
-        providers,
     ))
 }
 fn selected_execution_skills(
@@ -1127,7 +1120,7 @@ impl AgentDriverRunner {
                 setup_events,
             )
             .await?;
-            let (mut options, mut task, conversation_id, providers) = foreground
+            let (mut options, mut task, conversation_id) = foreground
                 .spawn(move |_, ctx| {
                     build_execution_task_and_options(
                         &args,
@@ -1155,16 +1148,6 @@ impl AgentDriverRunner {
                     ),
                 )
                 .await?;
-            if FeatureFlag::OzIdentityFederation.is_enabled() {
-                options.cloud_providers = driver::cloud_provider::load_providers(
-                    &providers,
-                    &options
-                        .task_id
-                        .ok_or(AgentDriverError::InvalidRuntimeState)?
-                        .to_string(),
-                )
-                .map_err(AgentDriverError::CloudProviderSetupFailed)?;
-            }
             return Ok((options, task, conversation_id));
         }
         // Resolve the skill, if we have one
@@ -1267,11 +1250,11 @@ impl AgentDriverRunner {
             .await?;
             (None, Vec::new())
         };
-        // Resolve environment and cloud providers.
+        // Resolve environment.
         let environment = setup_events
             .record_result(
                 SetupStep::EnvironmentResolution,
-                Self::resolve_environment(foreground, environment_id, &mut driver_options),
+                Self::resolve_environment(foreground, environment_id),
             )
             .await?;
         driver_options.workspace = driver::environment::WorkspaceConfiguration::from_legacy(
@@ -1567,12 +1550,11 @@ impl AgentDriverRunner {
         }
     }
 
-    /// Resolve the environment and store into `driver_options`.
+    /// Resolve the environment.
     #[tracing::instrument(skip_all, err, fields(tags.cloud_agent = true, ?environment_id))]
     async fn resolve_environment(
         foreground: &ModelSpawner<Self>,
         environment_id: Option<String>,
-        driver_options: &mut AgentDriverOptions,
     ) -> Result<Option<AmbientAgentEnvironment>, AgentDriverError> {
         let Some(environment_id) = environment_id else {
             return Ok(None);
@@ -1602,16 +1584,6 @@ impl AgentDriverRunner {
                     .map(|env| env.model().string_model.clone())
             })
             .await??;
-
-        if FeatureFlag::OzIdentityFederation.is_enabled() {
-            let run_id = driver_options
-                .task_id
-                .map(|id| id.to_string())
-                .unwrap_or_else(|| "local".to_string());
-            driver_options.cloud_providers =
-                driver::cloud_provider::load_providers(&environment.providers, &run_id)
-                    .map_err(AgentDriverError::CloudProviderSetupFailed)?;
-        }
 
         Ok(Some(environment))
     }

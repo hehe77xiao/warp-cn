@@ -54,7 +54,7 @@ use opentelemetry::trace::{
     Span as _, SpanBuilder, SpanContext, Status, Tracer as _, TracerProvider as _,
 };
 use opentelemetry::{Context as OtelContext, KeyValue, Value};
-use opentelemetry_otlp::{Protocol, WithExportConfig as _, WithHttpConfig as _};
+use opentelemetry_otlp::{Protocol, WithExportConfig as _};
 use opentelemetry_sdk::Resource;
 use opentelemetry_sdk::error::OTelSdkResult;
 use opentelemetry_sdk::resource::{EnvResourceDetector, TelemetryResourceDetector};
@@ -65,13 +65,10 @@ use tracing::subscriber;
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::layer::SubscriberExt as _;
 use url::{Host, Url};
-use warpui::AppContext;
 
 use super::Initialization;
 use super::child_process::ChildProcessTracingConfig;
-use super::cloud_agent_auth::{self, AuthContext};
 use crate::channel::ChannelState;
-use crate::server::server_api::managed_secrets::AppManagedSecretsClient;
 use crate::tracing::install_no_subscriber;
 
 /// The tag used to mark spans related to cloud agents, which we use to filter out
@@ -84,24 +81,21 @@ const OTEL_SERVICE_NAME: &str = "OTEL_SERVICE_NAME";
 /// The minimum interval between local export failure diagnostics.
 const EXPORT_FAILURE_LOG_INTERVAL: Duration = Duration::from_secs(60);
 
-/// Process-global authentication context for cloud-agent OTLP export.
+/// Process-global tracing context for cloud-agent OTLP export.
 ///
-/// The exporter is built once during [`init`], while the stored context later starts dynamic
-/// credential refresh after authenticated application services become available, and this static
-/// remains unset for processes that did not opt in.
+/// The exporter is built once during [`init`]; the stored endpoint is later handed to child
+/// processes, and this static remains unset for processes that did not opt in.
 static AUTH_CONTEXT: OnceLock<ParentTracingContext> = OnceLock::new();
 
 struct ParentTracingContext {
     endpoint: String,
-    auth: AuthContext,
 }
 
 /// Installs the native tracing subscriber and optional cloud-agent OTLP exporter.
 ///
-/// Export is deliberately opt-in through [`CLOUD_AGENT_OTLP_ENDPOINT`] plus a currently valid
-/// dispatch token. When either is absent or the exporter cannot be constructed, a no-op subscriber
-/// is installed so tracing instrumentation remains safe without producing output or partially
-/// initializing export.
+/// Export is deliberately opt-in through [`CLOUD_AGENT_OTLP_ENDPOINT`]. When it is absent or the
+/// exporter cannot be constructed, a no-op subscriber is installed so tracing instrumentation
+/// remains safe without producing output or partially initializing export.
 pub fn init() -> anyhow::Result<Initialization> {
     let Some(base_endpoint) = std::env::var(CLOUD_AGENT_OTLP_ENDPOINT)
         .ok()
@@ -110,16 +104,11 @@ pub fn init() -> anyhow::Result<Initialization> {
         install_no_subscriber()?;
         return Ok(Initialization::default());
     };
-    let Ok(auth_context) = AuthContext::from_environment() else {
-        install_no_subscriber()?;
-        return Ok(Initialization::default());
-    };
 
-    let initialization = init_exporter(base_endpoint.trim(), &auth_context)?;
+    let initialization = init_exporter(base_endpoint.trim())?;
     if initialization.provider.is_some() {
         let _ = AUTH_CONTEXT.set(ParentTracingContext {
             endpoint: base_endpoint.trim().to_owned(),
-            auth: auth_context,
         });
     }
     Ok(initialization)
@@ -127,10 +116,7 @@ pub fn init() -> anyhow::Result<Initialization> {
 
 pub(super) fn child_process_snapshot() -> Option<ChildProcessTracingConfig> {
     let context = AUTH_CONTEXT.get()?;
-    Some(ChildProcessTracingConfig::capture(
-        context.endpoint.clone(),
-        context.auth.snapshot()?,
-    ))
+    Some(ChildProcessTracingConfig::capture(context.endpoint.clone()))
 }
 
 pub(super) fn init_child_process(
@@ -138,19 +124,14 @@ pub(super) fn init_child_process(
 ) -> anyhow::Result<(Initialization, OtelContext)> {
     if let Some(config) = config {
         let parent_context = config.parent_context();
-        if let Ok(auth_context) = AuthContext::from_snapshot(config.credential) {
-            return init_exporter(&config.endpoint, &auth_context)
-                .map(|initialization| (initialization, parent_context));
-        }
+        return init_exporter(&config.endpoint)
+            .map(|initialization| (initialization, parent_context));
     }
     install_no_subscriber()?;
     Ok((Initialization::default(), OtelContext::new()))
 }
 
-fn init_exporter(
-    base_endpoint: &str,
-    auth_context: &AuthContext,
-) -> anyhow::Result<Initialization> {
+fn init_exporter(base_endpoint: &str) -> anyhow::Result<Initialization> {
     // INFO is the default because this is a global subscriber and DEBUG-level application spans
     // would otherwise create substantial work even though only marked cloud-agent spans are
     // exported. RUST_LOG can still override this when deeper tracing is needed.
@@ -158,7 +139,7 @@ fn init_exporter(
         .with_default_directive(tracing::Level::INFO.into())
         .from_env_lossy();
     let shutdown_timeout = export_timeout();
-    let provider = match build_provider(base_endpoint, auth_context) {
+    let provider = match build_provider(base_endpoint) {
         Ok(provider) => provider,
         Err(err) => {
             install_no_subscriber()?;
@@ -193,16 +174,11 @@ fn init_exporter(
 /// by [`Initialization`] so application termination can explicitly shut it down after attempting
 /// to end registered active spans. Exported resources include Warp's version and channel alongside
 /// standard environment-detected OpenTelemetry attributes, with [`OTEL_SERVICE_NAME`] taking
-/// precedence over the default service name. The exporter is built once with a dynamic HTTP client
-/// so credential refresh can update requests without reconstructing provider state.
-fn build_provider(
-    base_endpoint: &str,
-    auth_context: &AuthContext,
-) -> anyhow::Result<SdkTracerProvider> {
+/// precedence over the default service name.
+fn build_provider(base_endpoint: &str) -> anyhow::Result<SdkTracerProvider> {
     let endpoint = traces_endpoint(base_endpoint)?;
     let exporter = opentelemetry_otlp::SpanExporter::builder()
         .with_http()
-        .with_http_client(auth_context.http_client())
         .with_protocol(Protocol::HttpBinary)
         .with_endpoint(endpoint)
         .build()
@@ -235,21 +211,11 @@ fn build_provider(
         .build())
 }
 
-/// Starts the single refresh coordinator after the authenticated server client exists.
-///
-/// Processes that did not opt in with both an endpoint and valid dispatch credential have no
-/// retained [`AUTH_CONTEXT`] and remain no-ops here.
-pub(super) fn start_auth_refresh(client: Arc<AppManagedSecretsClient>, ctx: &mut AppContext) {
-    if let Some(auth_context) = AUTH_CONTEXT.get() {
-        cloud_agent_auth::start_refresh_coordinator(auth_context.auth.clone(), client, ctx);
-    }
-}
-
 /// Converts the configured OTLP base URL into the HTTP/protobuf traces endpoint.
 ///
 /// The configuration is treated as a base URL rather than a complete signal-specific URL, so any
-/// query or fragment is discarded before appending `v1/traces`. Authenticated export requires
-/// HTTPS unless the configured host is guaranteed to resolve to the local machine.
+/// query or fragment is discarded before appending `v1/traces`. Export requires HTTPS unless the
+/// configured host is guaranteed to resolve to the local machine.
 fn traces_endpoint(base_endpoint: &str) -> anyhow::Result<String> {
     let mut endpoint = Url::parse(base_endpoint).context("Invalid cloud-agent OTLP endpoint")?;
     match endpoint.scheme() {

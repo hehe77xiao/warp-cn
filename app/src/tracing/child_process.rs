@@ -11,14 +11,11 @@ use serde::{Deserialize, Serialize};
 use tempfile::{NamedTempFile, TempPath};
 use tracing_opentelemetry::OpenTelemetrySpanExt as _;
 
-use super::cloud_agent_auth::CredentialSnapshot;
-
 const MAX_HANDOFF_BYTES: u64 = 64 * 1024;
 
 #[derive(Serialize, Deserialize)]
 pub(super) struct ChildProcessTracingConfig {
     pub(super) endpoint: String,
-    pub(super) credential: CredentialSnapshot,
     #[serde(default)]
     trace_context: HashMap<String, String>,
 }
@@ -30,13 +27,12 @@ fn handoff_path(scope_file: &Path) -> PathBuf {
 }
 
 impl ChildProcessTracingConfig {
-    pub(super) fn capture(endpoint: String, credential: CredentialSnapshot) -> Self {
+    pub(super) fn capture(endpoint: String) -> Self {
         let mut trace_context = HashMap::new();
         TraceContextPropagator::new()
             .inject_context(&tracing::Span::current().context(), &mut trace_context);
         Self {
             endpoint,
-            credential,
             trace_context,
         }
     }

@@ -7,15 +7,12 @@ use warp_cli::agent::{Harness, RepositoryHeadRef};
 use warp_cli::mcp::MCPSpec;
 use warp_graphql::ai::AgentHarness;
 use warp_graphql::queries::execution_config::{
-    CloudProviderClientConfigs, CodeForge, ExecutionRepository, ExecutionRepositoryRefType,
-    SourceRepo as ConfigSourceRepo,
+    CodeForge, ExecutionRepository, ExecutionRepositoryRefType, SourceRepo as ConfigSourceRepo,
 };
 
 use super::driver::environment::ResolvedRepository;
 use super::{config_file, mcp_config};
-use crate::ai::cloud_environments::{
-    AwsProviderConfig, GcpProviderConfig, ProvidersConfig, SourceRepo,
-};
+use crate::ai::cloud_environments::SourceRepo;
 
 pub(super) fn harness(value: &AgentHarness) -> anyhow::Result<Harness> {
     match value {
@@ -87,23 +84,6 @@ pub(super) fn deferred_repositories(
     repositories: Vec<ConfigSourceRepo>,
 ) -> anyhow::Result<Vec<SourceRepo>> {
     repositories.into_iter().map(source_repo).collect()
-}
-
-pub(super) fn providers(config: Option<CloudProviderClientConfigs>) -> ProvidersConfig {
-    let Some(config) = config else {
-        return ProvidersConfig::default();
-    };
-    ProvidersConfig {
-        gcp: config.gcp.map(|gcp| GcpProviderConfig {
-            project_number: gcp.project_number,
-            workload_identity_federation_pool_id: gcp.pool_id,
-            workload_identity_federation_provider_id: gcp.provider_id,
-            service_account_email: gcp.service_account_email,
-        }),
-        aws: config.aws.map(|aws| AwsProviderConfig {
-            role_arn: aws.role_arn,
-        }),
-    }
 }
 
 pub(super) fn idle_duration(seconds: Option<i32>) -> anyhow::Result<Option<std::time::Duration>> {

@@ -7,9 +7,6 @@ use anyhow::Error;
 use warpui::ModelSpawner;
 
 use super::terminal::TerminalDriver;
-use crate::ai::cloud_environments::ProvidersConfig;
-
-mod gcp;
 
 pub(crate) type Result<T> = std::result::Result<T, CloudProviderSetupError>;
 
@@ -19,15 +16,6 @@ pub(crate) struct CloudProviderSetupError {
     provider_name: &'static str,
     #[source]
     source: Error,
-}
-
-impl CloudProviderSetupError {
-    pub(crate) fn new(provider_name: &'static str, source: impl Into<Error>) -> Self {
-        Self {
-            provider_name,
-            source: source.into(),
-        }
-    }
 }
 
 /// A cloud provider that we configure automatic Oz access to.
@@ -52,20 +40,6 @@ pub(crate) trait CloudProvider: Send {
     }
 }
 
-/// Build the set of cloud providers from an environment's provider configuration.
-pub(crate) fn load_providers(
-    providers: &ProvidersConfig,
-    run_id: &str,
-) -> Result<Vec<Box<dyn CloudProvider>>> {
-    let mut result: Vec<Box<dyn CloudProvider>> = Vec::new();
-
-    if let Some(gcp) = &providers.gcp {
-        result.push(Box::new(gcp::GcpCloudProvider::new(gcp, run_id)?));
-    }
-
-    Ok(result)
-}
-
 /// Collect all environment variables from a list of providers.
 pub(crate) fn collect_env_vars(
     providers: &[Box<dyn CloudProvider>],
@@ -76,7 +50,3 @@ pub(crate) fn collect_env_vars(
     }
     Ok(())
 }
-
-#[cfg(test)]
-#[path = "cloud_provider_tests.rs"]
-mod tests;

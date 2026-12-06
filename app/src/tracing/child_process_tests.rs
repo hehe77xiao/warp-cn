@@ -1,6 +1,5 @@
 use std::sync::{Arc, Mutex};
 
-use chrono::{TimeDelta, Utc};
 use opentelemetry::KeyValue;
 use opentelemetry::baggage::BaggageExt as _;
 use opentelemetry::trace::{TraceContextExt as _, TraceState, TracerProvider as _};
@@ -10,15 +9,10 @@ use tracing_subscriber::layer::SubscriberExt as _;
 use warp_cli::environment_checkout::EnvironmentCheckoutArgs;
 
 use super::*;
-use crate::tracing::cloud_agent_auth::AuthContext;
 
 fn config() -> ChildProcessTracingConfig {
     serde_json::from_value(serde_json::json!({
-        "endpoint": "https://collector.example.com",
-        "credential": {
-            "token": "handoff-test-token",
-            "expires_at": Utc::now() + TimeDelta::minutes(17),
-        }
+        "endpoint": "https://collector.example.com"
     }))
     .unwrap()
 }
@@ -42,7 +36,7 @@ fn request_with_otlp_extension_is_not_consumed_as_credentials() {
 }
 
 #[test]
-fn handoff_preserves_credential_and_expiry_then_disappears() {
+fn handoff_round_trips_then_disappears() {
     let directory = tempfile::tempdir().unwrap();
     let requests_file = directory.path().join("requests.json");
     let config = config();
@@ -62,7 +56,6 @@ fn handoff_preserves_credential_and_expiry_then_disappears() {
         .unwrap();
     assert_eq!(serde_json::to_value(&received).unwrap(), expected);
     assert!(!guard.exists());
-    assert!(AuthContext::from_snapshot(received.credential).is_ok());
     assert!(
         ChildProcessTracingConfig::consume(&requests_file)
             .unwrap()
@@ -85,11 +78,7 @@ fn malformed_handoff_is_removed_without_echoing_values() {
     let directory = tempfile::tempdir().unwrap();
     let requests_file = directory.path().join("requests.json");
     let guard = config().write(&requests_file).unwrap();
-    fs::write(
-        &guard,
-        br#"{"endpoint":"secret-test-token","credential":{"expires_at":"secret-test-token"}}"#,
-    )
-    .unwrap();
+    fs::write(&guard, br#"{"endpoint":{"token":"secret-test-token"}}"#).unwrap();
 
     let error = ChildProcessTracingConfig::consume(&requests_file)
         .err()
@@ -193,7 +182,7 @@ fn handoff_connects_checkout_roots_to_the_spawning_span_without_baggage() {
         let _entered = span.enter();
         let context = span.context().span().span_context().clone();
         let configured = config();
-        let config = ChildProcessTracingConfig::capture(configured.endpoint, configured.credential);
+        let config = ChildProcessTracingConfig::capture(configured.endpoint);
         assert_eq!(config.trace_context.len(), 2);
         assert!(!config.trace_context.contains_key("baggage"));
         (config.write(&args.requests_file).unwrap(), context)
@@ -268,57 +257,4 @@ fn handoff_connects_checkout_roots_to_the_spawning_span_without_baggage() {
         .unwrap();
     assert!(err.value.to_string().contains("unknown variant"));
     assert!(!err.value.to_string().contains("private-value"));
-}
-
-#[cfg(feature = "local_fs")]
-#[test]
-fn authenticated_child_export_flushes_checkout_returns() {
-    let directory = tempfile::tempdir().unwrap();
-    let args = EnvironmentCheckoutArgs {
-        requests_file: directory.path().join("requests.json"),
-        report_file: directory.path().join("report.json"),
-        remove_origins_only: true,
-        fail_if_target_exists: false,
-    };
-    let mut collector = mockito::Server::new();
-    let bodies = Arc::new(Mutex::new(Vec::new()));
-    let captured = bodies.clone();
-    let export = collector
-        .mock("POST", "/v1/traces")
-        .match_header("authorization", "Bearer handoff-test-token")
-        .with_body_from_request(move |request| {
-            captured
-                .lock()
-                .unwrap()
-                .push(request.utf8_lossy_body().unwrap().into_owned());
-            Vec::new()
-        })
-        .expect_at_least(1)
-        .create();
-    let mut configured = config();
-    configured.endpoint = collector.url();
-    let handoff = configured.write(&args.requests_file).unwrap();
-    let (initialization, parent_context) =
-        crate::tracing::init_child_process(&args.requests_file).unwrap();
-    let _parent = parent_context.attach();
-    assert!(!handoff.exists());
-    fs::write(
-        &args.requests_file,
-        serde_json::to_vec(&serde_json::json!({
-            "working_dir": directory.path(),
-            "repositories": [],
-        }))
-        .unwrap(),
-    )
-    .unwrap();
-    crate::ai::agent_sdk::run_environment_checkout(&args).unwrap();
-    fs::write(&args.requests_file, b"{").unwrap();
-    assert!(crate::ai::agent_sdk::run_environment_checkout(&args).is_err());
-    drop(initialization);
-    export.assert();
-    let body = bodies.lock().unwrap().join("");
-    // Source-location attributes also contain this name, so only count OTLP Span.name (field 5).
-    assert_eq!(body.matches("\x2a\x14environment_checkout").count(), 2);
-    assert!(body.contains("could not parse environment checkout requests"));
-    assert!(!body.contains("handoff-test-token"));
 }

@@ -4,8 +4,8 @@ pub use catalog::CloudEnvironmentCatalog;
 pub use catalog::{CloudEnvironment, CloudEnvironmentCatalogEvent};
 #[cfg_attr(target_family = "wasm", expect(unused_imports))]
 pub use cloud_object_models::{
-    AmbientAgentEnvironment, AwsProviderConfig, CloudAmbientAgentEnvironment,
-    CloudAmbientAgentEnvironmentModel, GcpProviderConfig, GithubRepo, ProvidersConfig, SourceRepo,
+    AmbientAgentEnvironment, CloudAmbientAgentEnvironment, CloudAmbientAgentEnvironmentModel,
+    GithubRepo, SourceRepo,
 };
 
 use crate::cloud_object::model::generic_string_model::StringModel;

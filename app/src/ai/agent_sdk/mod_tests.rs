@@ -69,7 +69,7 @@ fn paired_execution_launch_keeps_inventory_separate_from_eager_membership() {
                 "skipInitialTurn": false, "snapshotDisabled": false,
             }))
             .unwrap();
-            let (options, _, _, _) = app.update(|ctx| {
+            let (options, _, _) = app.update(|ctx| {
                 super::build_execution_task_and_options(
                     &args,
                     config,
