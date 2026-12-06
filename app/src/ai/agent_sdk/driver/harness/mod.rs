@@ -16,7 +16,6 @@ use warp_cli::{
     WARP_PARENT_RUN_ID_ENV, WARP_RUN_ID_ENV, WS_SERVER_URL_OVERRIDE_ENV,
 };
 use warp_core::channel::ChannelState;
-use warp_managed_secrets::ManagedSecretValue;
 use warpui::{ModelHandle, ModelSpawner};
 
 use super::terminal::{CommandHandle, TerminalDriver};
@@ -117,11 +116,8 @@ pub(crate) trait ThirdPartyHarness: Send + Sync {
     /// trust, system prompt, MCP, etc.) and constructing the runner that will
     /// execute the CLI command.
     ///
-    /// `resolved_env_vars` contains already-resolved secret env vars (worker
-    /// env > typed secrets > raw values precedence already applied).
-    ///
-    /// `resolved_secrets` provides the raw typed managed secrets so harnesses
-    /// can read structured fields (e.g. `base_url`) without relying on env vars.
+    /// `resolved_env_vars` contains already-resolved env vars (worker
+    /// env > task vars > sandbox flags precedence already applied).
     ///
     /// `skill_dirs` lists the workspace's skill source directories in precedence order.
     ///
@@ -143,7 +139,6 @@ pub(crate) trait ThirdPartyHarness: Send + Sync {
         resolved_env_vars: &HashMap<OsString, OsString>,
         skill_dirs: &[PathBuf],
         has_deferred_repositories: bool,
-        resolved_secrets: &HashMap<String, ManagedSecretValue>,
         resolved_mcp_servers: &HashMap<String, JSONMCPServer>,
         third_party_harness_model_config: Option<&HarnessModelConfig>,
     ) -> Result<Box<dyn HarnessRunner>, AgentDriverError>;

@@ -19,7 +19,6 @@ use uuid::Uuid;
 use warp_cli::mcp::MCPSpec;
 use warp_core::execution_mode::AppExecutionMode;
 use warp_core::features::FeatureFlag;
-use warp_managed_secrets::ManagedSecretValue;
 use warpui::r#async::{FutureExt as _, TimeoutError};
 use warpui::{Entity, ModelContext, ModelHandle, ModelSpawner, SingletonEntity};
 
@@ -86,23 +85,6 @@ fn ephemeral_mcp_installation_id(
         ),
         None => Uuid::new_v4(),
     }
-}
-
-/// Warn that an MCP server's `{{secret_name}}` references resolved to nothing.
-/// Logs secret names only; resolved values must never reach a log line.
-fn log_unresolved_secret_refs(
-    installation: &TemplatableMCPServerInstallation,
-    unresolved_secret_names: &[String],
-) {
-    if unresolved_secret_names.is_empty() {
-        return;
-    }
-    log::warn!(
-        "MCP server '{}' references secret(s) that are not available to this run: {}. \
-         Check that each secret exists and is attached to this agent or run.",
-        installation.templatable_mcp_server().name,
-        unresolved_secret_names.join(", ")
-    );
 }
 
 #[derive(Debug, Default)]
@@ -177,11 +159,10 @@ impl AgentDriver {
     }
 
     /// Resolve MCP specs into a map of MCP name to `JSONMCPServer` for use in
-    /// third-party harnesses. Each spec is fully resolved (secrets applied, templates
-    /// rendered) so harnesses can serialize directly into their native config format.
+    /// third-party harnesses. Each spec is fully resolved (templates rendered)
+    /// so harnesses can serialize directly into their native config format.
     pub(super) async fn resolve_mcp_specs_to_json(
         specs: &[MCPSpec],
-        secrets: Arc<HashMap<String, ManagedSecretValue>>,
         managed_mcp_client: Arc<dyn ManagedMcpClient>,
         foreground: &ModelSpawner<Self>,
     ) -> Result<HashMap<String, JSONMCPServer>, AgentDriverError> {
@@ -221,23 +202,15 @@ impl AgentDriver {
             let ambient_headers = Self::factory_mcp_ambient_headers(foreground).await;
             installations.push(builtin::factory_mcp_installation(&token, &ambient_headers));
         }
-        Self::mcp_installations_to_json(installations, secrets.as_ref())
+        Self::mcp_installations_to_json(installations)
     }
 
     fn mcp_installations_to_json(
         mut installations: Vec<TemplatableMCPServerInstallation>,
-        secrets: &HashMap<String, ManagedSecretValue>,
     ) -> Result<HashMap<String, JSONMCPServer>, AgentDriverError> {
         let mut result = HashMap::new();
 
         for installation in installations.iter_mut() {
-            let unresolved_secret_names = installation.apply_secrets(secrets);
-            if !unresolved_secret_names.is_empty() {
-                return Err(AgentDriverError::MCPUnresolvedSecrets {
-                    server_name: installation.templatable_mcp_server().name.clone(),
-                    secret_names: unresolved_secret_names,
-                });
-            }
             let resolved = resolve_json(installation);
             let servers: HashMap<String, JSONMCPServer> = serde_json::from_str(&resolved)
                 .map_err(|e| AgentDriverError::MCPJsonParseError(e.to_string()))?;
@@ -245,31 +218,6 @@ impl AgentDriver {
         }
 
         Ok(result)
-    }
-
-    fn apply_secrets_to_ephemeral_mcp_installations(
-        installations: Vec<TemplatableMCPServerInstallation>,
-        secrets: &HashMap<String, ManagedSecretValue>,
-    ) -> (Vec<TemplatableMCPServerInstallation>, Vec<String>) {
-        let mut ready = Vec::with_capacity(installations.len());
-        let mut failures = Vec::new();
-
-        for mut installation in installations {
-            let unresolved_secret_names = installation.apply_secrets(secrets);
-            if unresolved_secret_names.is_empty() {
-                ready.push(installation);
-                continue;
-            }
-
-            log_unresolved_secret_refs(&installation, &unresolved_secret_names);
-            failures.push(format!(
-                "'{}' was not started: unresolved secret reference(s): {}",
-                installation.templatable_mcp_server().name,
-                unresolved_secret_names.join(", ")
-            ));
-        }
-
-        (ready, failures)
     }
 
     /// Resolve MCP specs into local UUIDs and ephemeral installations. UUIDs
@@ -501,11 +449,10 @@ impl AgentDriver {
                 } = result;
 
                 // Server-rendered literal values (no `{{...}}` ref) must be preserved verbatim.
-                // Drop them from the template's variable list so `apply_secrets` never sees them —
-                // its implicit key-name matching would otherwise let a colliding local secret
-                // (e.g. one named `Authorization`) overwrite a server-issued proxy header.
-                // They stay in `variable_values`, so `resolve_json` still renders them into the
-                // config.
+                // Drop them from the template's variable list: implicit key-name matching
+                // would otherwise let a colliding value overwrite a server-issued proxy
+                // header. They stay in `variable_values`, so `resolve_json` still renders
+                // them into the config.
                 templatable_mcp_server
                     .template
                     .variables
@@ -516,9 +463,9 @@ impl AgentDriver {
                         !is_literal
                     });
 
-                // Remaining variables are explicit `{{...}}` placeholders the client fills from
-                // local secrets via `apply_secrets`. Synthesize a placeholder value for any not
-                // captured from env/headers (e.g. command-arg refs like `--token={{API_TOKEN}}`).
+                // Remaining variables are explicit `{{...}}` placeholders. Synthesize a
+                // placeholder value for any not captured from env/headers (e.g. command-arg
+                // refs like `--token={{API_TOKEN}}`).
                 for variable in templatable_mcp_server.template.variables.iter() {
                     variable_values
                         .entry(variable.key.clone())
@@ -658,11 +605,7 @@ impl AgentDriver {
             Ok(servers) => servers,
             Err(error) => return Either::Right(future::ready(Err(error))),
         };
-        let (ephemeral_installations, mut degraded) =
-            Self::apply_secrets_to_ephemeral_mcp_installations(
-                ephemeral_installations,
-                &self.secrets,
-            );
+        let mut degraded = Vec::new();
 
         let persistent_servers: HashSet<Uuid> =
             task_servers.into_iter().chain(profile_servers).collect();

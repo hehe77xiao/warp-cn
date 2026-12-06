@@ -40,7 +40,6 @@ use uuid::Uuid;
 use warp_cli::agent::{Harness, HarnessTransport};
 use warp_core::channel::ChannelState;
 use warp_core::safe_warn;
-use warp_managed_secrets::ManagedSecretValue;
 use warp_multi_agent_api::response_event::{StreamFinished, stream_finished};
 use warp_multi_agent_api::{ClientAction, ResponseEvent, response_event};
 use warp_util::path::{EscapeChar, ShellFamily};
@@ -116,7 +115,6 @@ impl AcpHarness {
         resolved_env_vars: &HashMap<OsString, OsString>,
         skill_dirs: &[PathBuf],
         has_deferred_repositories: bool,
-        resolved_secrets: &HashMap<String, ManagedSecretValue>,
         third_party_harness_model_config: Option<&HarnessModelConfig>,
     ) -> Result<()> {
         match self.harness {
@@ -134,7 +132,6 @@ impl AcpHarness {
                     harness_working_dir,
                     system_prompt,
                     resolved_env_vars,
-                    resolved_secrets,
                     &HashMap::new(),
                     third_party_harness_model_config,
                 )?;
@@ -214,7 +211,6 @@ impl ThirdPartyHarness for AcpHarness {
         resolved_env_vars: &HashMap<OsString, OsString>,
         skill_dirs: &[PathBuf],
         has_deferred_repositories: bool,
-        resolved_secrets: &HashMap<String, ManagedSecretValue>,
         resolved_mcp_servers: &HashMap<String, JSONMCPServer>,
         third_party_harness_model_config: Option<&HarnessModelConfig>,
     ) -> Result<Box<dyn HarnessRunner>, AgentDriverError> {
@@ -225,7 +221,6 @@ impl ThirdPartyHarness for AcpHarness {
             resolved_env_vars,
             skill_dirs,
             has_deferred_repositories,
-            resolved_secrets,
             third_party_harness_model_config,
         )
         .map_err(|error| AgentDriverError::HarnessConfigSetupFailed {

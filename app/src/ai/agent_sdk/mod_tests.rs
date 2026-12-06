@@ -301,17 +301,12 @@ fn paired_task_data_downloads_listed_attachment_without_refetching_it() {
         };
         AgentDriverRunner::prepare_execution_task_data(
             server_api,
-            std::collections::HashMap::from([(
-                "API_KEY".to_owned(),
-                warp_managed_secrets::ManagedSecretValue::raw_value("secret"),
-            )]),
             Ok(vec![attachment]),
             &mut options,
             &mut task,
         )
         .await
         .unwrap();
-        assert!(options.secrets.contains_key("API_KEY"));
         let AgentRunPrompt::ServerSide {
             attachments_dir: Some(dir),
             ..
@@ -445,7 +440,6 @@ pub(crate) fn agent_driver_options() -> AgentDriverOptions {
         parent_run_id: None,
         idle_on_complete: None,
         idle_on_fail: None,
-        secrets: Default::default(),
         resume: None,
         cloud_providers: vec![],
         workspace: WorkspaceConfiguration::default(),
@@ -610,7 +604,7 @@ fn factory_experiment_bootstrap_subprocess() {
             mcp_specs: vec![],
             harness: HarnessKind::Oz,
         };
-        AgentDriverRunner::fetch_secrets_and_attachments(
+        AgentDriverRunner::fetch_task_metadata_and_attachments(
             &foreground,
             &ai_client,
             TASK_ID.to_string(),

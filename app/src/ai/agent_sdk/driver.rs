@@ -31,7 +31,6 @@ use warp_core::features::FeatureFlag;
 use warp_core::{safe_debug, safe_error, safe_info, safe_warn};
 use warp_errors::{ErrorExt, ReportErrorLogMode, register_error, report_error, report_if_error};
 use warp_graphql::ai::{AgentTaskState, PlatformErrorCode};
-use warp_managed_secrets::ManagedSecretValue;
 use warp_util::local_or_remote_path::LocalOrRemotePath;
 use warpui::r#async::executor::Background;
 use warpui::r#async::{FutureExt, TimeoutError, Timer};
@@ -539,8 +538,6 @@ pub enum ResumeOptions {
 pub struct AgentDriverOptions {
     /// Initial working directory for the agent's terminal session.
     pub working_dir: PathBuf,
-    /// Secrets to inject into the agent's terminal session.
-    pub secrets: HashMap<String, ManagedSecretValue>,
     /// ID of the task being executed.
     pub task_id: Option<AmbientAgentTaskId>,
     pub use_factory_repositories: bool,
@@ -589,15 +586,8 @@ pub struct AgentDriver {
     /// Directory where the selected harness runs.
     harness_working_dir: PathBuf,
 
-    /// Secrets available to the running agent.
-    /// - Secrets are injected as environment variables when the terminal session is created.
-    /// - Secrets are passed to MCP servers during spawning.
-    secrets: Arc<HashMap<String, ManagedSecretValue>>,
-
-    /// Env vars passed to the terminal session, including resolved secrets, cloud
-    /// provider vars, task vars, and sandbox flags. Passed to
-    /// `build_runner` so harnesses can look up resolved secret values
-    /// without re-deriving precedence.
+    /// Env vars passed to the terminal session, including cloud
+    /// provider vars, task vars, and sandbox flags.
     resolved_env_vars: Arc<HashMap<OsString, OsString>>,
 
     output_format: OutputFormat,
@@ -775,14 +765,6 @@ pub enum AgentDriverError {
     MCPJsonParseError(String),
     #[error("MCP server configuration is missing required variables")]
     MCPMissingVariables,
-    #[error(
-        "MCP server '{server_name}' references secret(s) that are not available to this run: {}",
-        .secret_names.join(", ")
-    )]
-    MCPUnresolvedSecrets {
-        server_name: String,
-        secret_names: Vec<String>,
-    },
     #[error("Agent profile \"{0}\" not found")]
     ProfileError(String),
     #[error(
@@ -1000,7 +982,6 @@ impl AgentDriver {
             parent_run_id,
             idle_on_complete,
             idle_on_fail,
-            secrets,
             resume,
             cloud_providers,
             workspace,
@@ -1046,7 +1027,7 @@ impl AgentDriver {
                     _ => None,
                 });
 
-        let mut env_vars = build_secret_env_vars(&secrets);
+        let mut env_vars = HashMap::new();
 
         // Inject cloud provider env vars.
         cloud_provider::collect_env_vars(&cloud_providers, &mut env_vars)?;
@@ -1142,7 +1123,6 @@ impl AgentDriver {
             terminal_driver,
             harness_working_dir: working_dir.clone(),
             working_dir,
-            secrets: Arc::new(secrets),
             resolved_env_vars,
             output_format: OutputFormat::default(),
             task_id,
@@ -1188,7 +1168,6 @@ impl AgentDriver {
             terminal_driver,
             harness_working_dir: working_dir.clone(),
             working_dir,
-            secrets: Arc::new(HashMap::new()),
             resolved_env_vars: Arc::new(HashMap::new()),
             output_format: OutputFormat::default(),
             task_id: None,
@@ -2957,25 +2936,15 @@ impl AgentDriver {
             }
         };
 
-        let (secrets, third_party_harness_model_config) = foreground
-            .spawn(|me, _| {
-                (
-                    Arc::clone(&me.secrets),
-                    me.third_party_harness_model_config.clone(),
-                )
-            })
+        let third_party_harness_model_config = foreground
+            .spawn(|me, _| me.third_party_harness_model_config.clone())
             .await
             .map_err(|_| AgentDriverError::InvalidRuntimeState)?;
-
-        // Clone the raw secrets before the MCP closure consumes the Arc, so the
-        // harness can read structured fields (e.g. OpenAI `base_url`) directly.
-        let secrets_for_harness = Arc::clone(&secrets);
 
         // Resolve MCP specs into harness-native JSON format.
         let mcp_specs = mcp_specs.to_vec();
         let resolved_mcp_servers =
-            Self::resolve_mcp_specs_to_json(&mcp_specs, secrets, managed_mcp_client, foreground)
-                .await?;
+            Self::resolve_mcp_specs_to_json(&mcp_specs, managed_mcp_client, foreground).await?;
         if !resolved_mcp_servers.is_empty() {
             log::info!(
                 "Resolved {} MCP server(s) for third-party harness",
@@ -3002,7 +2971,6 @@ impl AgentDriver {
                 &resolved_env_vars,
                 &skill_dirs,
                 has_deferred_repositories,
-                &secrets_for_harness,
                 &resolved_mcp_servers,
                 third_party_harness_model_config.as_ref(),
             )?
@@ -4200,128 +4168,6 @@ impl AgentDriver {
                 me.clear_run_scoped_state(ctx);
             })
             .await;
-    }
-}
-
-/// Build the env-var map for the agent terminal session from managed secrets.
-///
-/// Invariant: the server resolves at most one typed auth secret per harness, so
-/// env-var collisions between typed secrets cannot occur in practice.
-///
-/// Precedence order:
-/// 1. Worker-injected process env (already non-empty in `std::env`). Never overridden.
-/// 2. Typed auth secrets (`AnthropicApiKey`, `AnthropicBedrock*`). Inserted atomically:
-///    if any one env var for a typed secret is already worker-injected, the entire
-///    secret is skipped.
-/// 3. Generic `RawValue` secrets. Skipped on collision with either of the above.
-fn build_secret_env_vars(
-    secrets: &HashMap<String, ManagedSecretValue>,
-) -> HashMap<OsString, OsString> {
-    let mut env_vars = HashMap::with_capacity(secrets.len() + 1);
-
-    // Phase 1: Record which env-var names are claimed by typed auth secrets.
-    let typed_env_names = typed_secret_env_names(secrets);
-
-    // Phase 2: Insert typed auth secrets atomically.
-    for (name, secret) in secrets {
-        let entries = typed_secret_entries(secret);
-        if entries.is_empty() {
-            continue;
-        }
-
-        if let Some((conflict, _)) = entries
-            .iter()
-            .find(|(env_name, _)| std::env::var(env_name).is_ok_and(|v| !v.is_empty()))
-        {
-            log::warn!(
-                "Skipping auth secret '{name}' ({:?}): '{conflict}' is already set \
-                 in the process environment",
-                secret.secret_type(),
-            );
-            continue;
-        }
-
-        for (env_name, env_value) in entries {
-            env_vars.insert(OsString::from(env_name), OsString::from(env_value));
-        }
-    }
-
-    // Phase 3: Insert generic RawValue secrets, skipping any that collide
-    // with worker-injected env vars or typed-secret-claimed names.
-    for (name, secret) in secrets {
-        let ManagedSecretValue::RawValue { value } = secret else {
-            continue;
-        };
-        let env_name = name.as_str();
-
-        if std::env::var(env_name).is_ok_and(|v| !v.is_empty()) {
-            log::warn!("Skipping managed secret {env_name}: already set in environment");
-            continue;
-        }
-        if typed_env_names.contains(env_name) {
-            log::warn!("Skipping generic secret '{env_name}': overridden by a typed auth secret");
-            continue;
-        }
-
-        env_vars.insert(OsString::from(env_name), OsString::from(value.as_str()));
-    }
-
-    env_vars
-}
-
-/// The env-var names that any typed auth secret in `secrets` will populate.
-/// Used for phase-3 collision detection and by the suffix resolver.
-fn typed_secret_env_names(secrets: &HashMap<String, ManagedSecretValue>) -> HashSet<&'static str> {
-    let mut names = HashSet::new();
-    for secret in secrets.values() {
-        for (env_name, _) in typed_secret_entries(secret) {
-            names.insert(env_name);
-        }
-    }
-    names
-}
-
-fn typed_secret_entries(secret: &ManagedSecretValue) -> Vec<(&'static str, &str)> {
-    match secret {
-        ManagedSecretValue::RawValue { .. } => vec![],
-        ManagedSecretValue::AnthropicApiKey { api_key } => {
-            vec![("ANTHROPIC_API_KEY", api_key.as_str())]
-        }
-        ManagedSecretValue::AnthropicBedrockApiKey {
-            aws_bearer_token_bedrock,
-            aws_region,
-        } => vec![
-            (
-                "AWS_BEARER_TOKEN_BEDROCK",
-                aws_bearer_token_bedrock.as_str(),
-            ),
-            ("CLAUDE_CODE_USE_BEDROCK", "1"),
-            ("AWS_REGION", aws_region.as_str()),
-        ],
-        ManagedSecretValue::AnthropicBedrockAccessKey {
-            aws_access_key_id,
-            aws_secret_access_key,
-            aws_session_token,
-            aws_region,
-        } => {
-            let mut entries = vec![
-                ("AWS_ACCESS_KEY_ID", aws_access_key_id.as_str()),
-                ("AWS_SECRET_ACCESS_KEY", aws_secret_access_key.as_str()),
-                ("CLAUDE_CODE_USE_BEDROCK", "1"),
-                ("AWS_REGION", aws_region.as_str()),
-            ];
-            if let Some(token) = aws_session_token.as_deref() {
-                entries.push(("AWS_SESSION_TOKEN", token));
-            }
-            entries
-        }
-        ManagedSecretValue::OpenaiApiKey { api_key, .. } => {
-            vec![("OPENAI_API_KEY", api_key.as_str())]
-        }
-        // A registry credential authenticates an image pull, not the agent process, and
-        // is never injected into the terminal session.
-        ManagedSecretValue::DockerRegistry { .. } => vec![],
-        ManagedSecretValue::AwsEcrCredential { .. } => vec![],
     }
 }
 

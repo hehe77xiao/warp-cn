@@ -19,7 +19,6 @@ use warp_graphql::mutations::create_managed_mcp_client_config::{
     CreateManagedMcpClientConfigOutput, ManagedMcpTransportKind,
 };
 use warp_graphql::response_context::ResponseContext;
-use warp_managed_secrets::ManagedSecretValue;
 use warpui::r#async::{FutureExt as _, Timer};
 use warpui::{App, ModelContext, ModelHandle, SingletonEntity as _};
 
@@ -163,7 +162,6 @@ fn resolve_mcp_specs_to_json_attaches_factory_and_preserves_explicit_specs() {
 
         let resolved = AgentDriver::resolve_mcp_specs_to_json(
             &specs,
-            Arc::new(HashMap::new()),
             Arc::new(MockManagedMcpClient::new()),
             &foreground,
         )
@@ -221,7 +219,6 @@ fn resolve_mcp_specs_to_json_skips_factory_when_flag_disabled() {
 
         let resolved = AgentDriver::resolve_mcp_specs_to_json(
             &specs,
-            Arc::new(HashMap::new()),
             Arc::new(MockManagedMcpClient::new()),
             &foreground,
         )
@@ -256,7 +253,6 @@ fn resolve_mcp_specs_to_json_skips_factory_without_credentials() {
 
         let resolved = AgentDriver::resolve_mcp_specs_to_json(
             &missing_credentials_specs,
-            Arc::new(HashMap::new()),
             Arc::new(MockManagedMcpClient::new()),
             &foreground,
         )
@@ -292,7 +288,6 @@ fn resolve_mcp_specs_to_json_preserves_exact_name_collision() {
 
         let resolved = AgentDriver::resolve_mcp_specs_to_json(
             &specs,
-            Arc::new(HashMap::new()),
             Arc::new(MockManagedMcpClient::new()),
             &foreground,
         )
@@ -322,17 +317,10 @@ fn managed_client_config_output(mcp_config_json: &str) -> CreateManagedMcpClient
     }
 }
 
-fn raw_secret(value: &str) -> ManagedSecretValue {
-    ManagedSecretValue::RawValue {
-        value: value.to_string(),
-    }
-}
-
 fn render_installations(
     installations: Vec<TemplatableMCPServerInstallation>,
-    secrets: HashMap<String, ManagedSecretValue>,
 ) -> HashMap<String, JSONMCPServer> {
-    AgentDriver::mcp_installations_to_json(installations, &secrets).unwrap()
+    AgentDriver::mcp_installations_to_json(installations).unwrap()
 }
 
 #[test]
@@ -501,70 +489,6 @@ fn managed_config_installations_carry_the_spec_token_as_warp_id() {
 }
 
 #[test]
-fn managed_command_config_env_placeholder_uses_local_secret() {
-    let installations = AgentDriver::installations_from_managed_client_config_json(
-        r#"{"mcpServers":{"GitHub MCP":{"command":"npx","env":{"API_TOKEN":"{{API_TOKEN}}"}}}}"#,
-        None,
-        "github",
-    )
-    .unwrap();
-    let rendered = render_installations(
-        installations,
-        HashMap::from([("API_TOKEN".to_string(), raw_secret("real"))]),
-    );
-
-    match &rendered["GitHub MCP"].transport_type {
-        JSONTransportType::CLIServer { env, .. } => {
-            assert_eq!(env.get("API_TOKEN").map(String::as_str), Some("real"));
-        }
-        other => panic!("expected CLI server, got {other:?}"),
-    }
-}
-
-#[test]
-fn managed_command_config_arg_placeholder_uses_local_secret() {
-    let installations = AgentDriver::installations_from_managed_client_config_json(
-        r#"{"mcpServers":{"GitHub MCP":{"command":"npx","args":["--token={{API_TOKEN}}"]}}}"#,
-        None,
-        "github",
-    )
-    .unwrap();
-    let rendered = render_installations(
-        installations,
-        HashMap::from([("API_TOKEN".to_string(), raw_secret("real"))]),
-    );
-
-    match &rendered["GitHub MCP"].transport_type {
-        JSONTransportType::CLIServer { args, .. } => {
-            assert_eq!(args, &vec!["--token=real".to_string()]);
-        }
-        other => panic!("expected CLI server, got {other:?}"),
-    }
-}
-
-#[test]
-fn managed_command_config_preserves_literal_env_when_synthesizing_arg_placeholder() {
-    let installations = AgentDriver::installations_from_managed_client_config_json(
-        r#"{"mcpServers":{"GitHub MCP":{"command":"npx","args":["--token={{API_TOKEN}}"],"env":{"LOG_LEVEL":"info"}}}}"#,
-        None,
-        "github",
-    )
-    .unwrap();
-    let rendered = render_installations(
-        installations,
-        HashMap::from([("API_TOKEN".to_string(), raw_secret("real"))]),
-    );
-
-    match &rendered["GitHub MCP"].transport_type {
-        JSONTransportType::CLIServer { args, env, .. } => {
-            assert_eq!(args, &vec!["--token=real".to_string()]);
-            assert_eq!(env.get("LOG_LEVEL").map(String::as_str), Some("info"));
-        }
-        other => panic!("expected CLI server, got {other:?}"),
-    }
-}
-
-#[test]
 fn managed_url_config_preserves_proxy_url_and_header() {
     let installations = AgentDriver::installations_from_managed_client_config_json(
         r#"{"mcpServers":{"GitHub MCP":{"url":"https://proxy.example/mcp","headers":{"Authorization":"Bearer proxy-token"}}}}"#,
@@ -572,7 +496,7 @@ fn managed_url_config_preserves_proxy_url_and_header() {
         "github",
     )
     .unwrap();
-    let rendered = render_installations(installations, HashMap::new());
+    let rendered = render_installations(installations);
 
     match &rendered["GitHub MCP"].transport_type {
         JSONTransportType::SSEServer { url, headers } => {
@@ -584,97 +508,6 @@ fn managed_url_config_preserves_proxy_url_and_header() {
         }
         other => panic!("expected SSE server, got {other:?}"),
     }
-}
-
-#[test]
-fn managed_url_config_preserves_header_despite_colliding_local_secret() {
-    // A server-rendered proxy header must not be overwritten by a local secret that
-    // happens to share the header's key name (`apply_secrets` implicit key-name match).
-    let installations = AgentDriver::installations_from_managed_client_config_json(
-        r#"{"mcpServers":{"GitHub MCP":{"url":"https://proxy.example/mcp","headers":{"Authorization":"Bearer proxy-token"}}}}"#,
-        None,
-        "github",
-    )
-    .unwrap();
-    let rendered = render_installations(
-        installations,
-        HashMap::from([("Authorization".to_string(), raw_secret("local-secret"))]),
-    );
-
-    match &rendered["GitHub MCP"].transport_type {
-        JSONTransportType::SSEServer { url, headers } => {
-            assert_eq!(url, "https://proxy.example/mcp");
-            assert_eq!(
-                headers.get("Authorization").map(String::as_str),
-                Some("Bearer proxy-token")
-            );
-        }
-        other => panic!("expected SSE server, got {other:?}"),
-    }
-}
-
-#[test]
-fn managed_command_config_preserves_literal_env_despite_colliding_local_secret() {
-    // A literal env value rendered by the server must survive even when a local secret
-    // shares the env key name.
-    let installations = AgentDriver::installations_from_managed_client_config_json(
-        r#"{"mcpServers":{"GitHub MCP":{"command":"npx","env":{"LOG_LEVEL":"info"}}}}"#,
-        None,
-        "github",
-    )
-    .unwrap();
-    let rendered = render_installations(
-        installations,
-        HashMap::from([("LOG_LEVEL".to_string(), raw_secret("debug"))]),
-    );
-
-    match &rendered["GitHub MCP"].transport_type {
-        JSONTransportType::CLIServer { env, .. } => {
-            assert_eq!(env.get("LOG_LEVEL").map(String::as_str), Some("info"));
-        }
-        other => panic!("expected CLI server, got {other:?}"),
-    }
-}
-
-#[test]
-fn managed_command_config_missing_secret_is_rejected_before_serialization() {
-    let installations = AgentDriver::installations_from_managed_client_config_json(
-        r#"{"mcpServers":{"GitHub MCP":{"command":"npx","args":["--token={{API_TOKEN}}"]}}}"#,
-        None,
-        "github",
-    )
-    .expect("managed MCP config should parse");
-    let error = AgentDriver::mcp_installations_to_json(installations, &HashMap::new())
-        .expect_err("an unresolved secret must not reach the harness config");
-
-    match error {
-        AgentDriverError::MCPUnresolvedSecrets {
-            server_name,
-            secret_names,
-        } => {
-            assert_eq!(server_name, "GitHub MCP");
-            assert_eq!(secret_names, vec!["API_TOKEN".to_string()]);
-        }
-        other => panic!("expected unresolved MCP secrets, got {other:?}"),
-    }
-}
-
-#[test]
-fn ephemeral_mcp_missing_secret_is_filtered_before_spawn() {
-    let installations = AgentDriver::installations_from_managed_client_config_json(
-        r#"{"mcpServers":{"GitHub MCP":{"url":"https://example.com/mcp","headers":{"Authorization":"Bearer {{API_TOKEN}}"}}}}"#,
-        None,
-        "github",
-    )
-    .expect("managed MCP config should parse");
-    let (ready, failures) =
-        AgentDriver::apply_secrets_to_ephemeral_mcp_installations(installations, &HashMap::new());
-
-    assert!(ready.is_empty());
-    assert_eq!(
-        failures,
-        vec!["'GitHub MCP' was not started: unresolved secret reference(s): API_TOKEN".to_string()]
-    );
 }
 
 // ── Ephemeral MCP installation ids: stable across rebuilds ─────────────────

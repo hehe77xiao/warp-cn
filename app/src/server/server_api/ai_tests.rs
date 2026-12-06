@@ -144,35 +144,9 @@ fn execution_bootstrap_fetches_config_secrets_and_attachments_once() {
             assert_eq!(data.config.repositories[0].owner, "platform/backend");
             assert_eq!(data.config.repositories[0].name, "api");
         }
-        assert!(data.secrets.unwrap().contains_key("API_KEY"));
         assert_eq!(data.attachments.unwrap()[0].filename, "file-one_test.txt");
         request.assert();
     }
-}
-
-#[test]
-fn execution_bootstrap_preserves_secret_errors_with_task_configuration() {
-    let mut response = execution_bootstrap_response();
-    response["data"]["taskSecrets"] = json!({
-        "__typename": "UserFacingError",
-        "error": {"__typename": "InvalidSecretError", "message": "Unable to access task secrets"},
-        "responseContext": {"serverVersion": null}
-    });
-    let request = mock_execution_bootstrap(response, "token-errors", true);
-    let data = block_on(execution_bootstrap_server_api().get_execution_bootstrap(
-        "task-one",
-        "1",
-        "token-errors".into(),
-        true,
-    ))
-    .unwrap();
-    assert_eq!(data.config.execution_id.inner(), "1");
-    assert_eq!(
-        data.secrets.unwrap_err().to_string(),
-        "Unable to access task secrets"
-    );
-    assert_eq!(data.attachments.unwrap()[0].filename, "file-one_test.txt");
-    request.assert();
 }
 
 #[test]

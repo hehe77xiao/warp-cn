@@ -121,7 +121,7 @@ use warp_graphql::queries::task_git_credentials::{
     TaskGitCredentialsLegacyVariables, TaskGitCredentialsResult, TaskGitCredentialsVariables,
 };
 #[cfg(not(target_family = "wasm"))]
-use warp_graphql::queries::task_secrets::{ManagedSecretValue, TaskSecretsInput};
+use warp_graphql::queries::task_secrets::TaskSecretsInput;
 use warp_multi_agent_api::ConversationData;
 
 use super::ServerApi;
@@ -174,7 +174,6 @@ const AI_ASSISTANT_REQUEST_TIMEOUT_SECONDS: u64 = 30;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) struct ExecutionBootstrapData {
     pub config: ExecutionConfiguration,
-    pub secrets: anyhow::Result<HashMap<String, ManagedSecretValue>>,
     pub attachments: anyhow::Result<Vec<TaskAttachment>>,
 }
 
@@ -1058,7 +1057,6 @@ impl ServerApi {
         };
         Ok(ExecutionBootstrapData {
             config,
-            secrets: super::managed_secrets::task_secrets_from_result(response.task_secrets),
             attachments,
         })
     }

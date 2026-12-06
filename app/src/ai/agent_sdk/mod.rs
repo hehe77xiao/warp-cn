@@ -1,7 +1,6 @@
 //! Agent SDK entry points for invoking Agent-related functionality from the app.
 //! For now this provides a simple runner that echoes the received command.
 
-use std::collections::HashMap;
 use std::fmt::Write;
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -30,7 +29,6 @@ use warp_graphql::queries::execution_config::ExecutionConfiguration;
 use warp_isolation_platform::IsolationPlatformError;
 #[cfg(not(target_family = "wasm"))]
 use warp_logging::log_file_path;
-use warp_managed_secrets::{ManagedSecretValue, convert_task_secrets};
 use warp_server_client::iap::{IapManager, IapManagerEvent};
 use warpui::platform::TerminationMode;
 use warpui::{AppContext, ModelSpawner, SingletonEntity};
@@ -67,7 +65,6 @@ use crate::server::retry_strategies::with_retry;
 use crate::server::server_api::ai::{
     AIClient, AgentConfigSnapshot, GitCredential, TaskGitCredentialsError,
 };
-use crate::server::server_api::managed_secrets::AppManagedSecretManager as ManagedSecretManager;
 use crate::server::server_api::{ServerApi, ServerApiProvider};
 use crate::terminal::view::ConversationRestorationInNewPaneType;
 
@@ -499,7 +496,6 @@ fn build_execution_task_and_options(
         parent_run_id: config.parent_run_id.map(|id| id.into_inner()),
         idle_on_complete,
         idle_on_fail,
-        secrets: Default::default(),
         resume: None,
         cloud_providers: Vec::new(),
         workspace: {
@@ -606,7 +602,6 @@ struct ExecutionTaskData {
     server_api: Arc<ServerApi>,
     config: ExecutionConfiguration,
     use_factory_repositories: bool,
-    secrets: HashMap<String, ManagedSecretValue>,
     attachments: anyhow::Result<Vec<TaskAttachment>>,
 }
 
@@ -815,11 +810,11 @@ impl AgentDriverRunner {
         execution_id: &str,
     ) -> Result<ExecutionTaskData, AgentDriverError> {
         let use_factory_repositories = FeatureFlag::FactoryDeferredRepositories.is_enabled();
-        let (workload_token, no_isolation) =
+        let workload_token =
             match warp_isolation_platform::issue_workload_token(Some(Duration::from_mins(5))).await
             {
-                Ok(token) => (token.token, false),
-                Err(IsolationPlatformError::NoIsolationPlatformDetected) => (String::new(), true),
+                Ok(token) => token.token,
+                Err(IsolationPlatformError::NoIsolationPlatformDetected) => String::new(),
                 Err(error) => return Err(AgentDriverError::SecretsFetchFailed(error.into())),
             };
         let api = foreground
@@ -847,17 +842,10 @@ impl AgentDriverRunner {
         )
         .await
         .map_err(AgentDriverError::ConfigBuildFailed)?;
-        let secrets = if no_isolation {
-            HashMap::new()
-        } else {
-            convert_task_secrets(data.secrets.map_err(AgentDriverError::SecretsFetchFailed)?)
-                .map_err(AgentDriverError::SecretsFetchFailed)?
-        };
         Ok(ExecutionTaskData {
             server_api: api,
             config: data.config,
             use_factory_repositories,
-            secrets,
             attachments: data.attachments,
         })
     }
@@ -1128,7 +1116,6 @@ impl AgentDriverRunner {
             server_api: execution_server_api,
             config,
             use_factory_repositories,
-            secrets,
             attachments,
         }) = execution_data
         {
@@ -1162,7 +1149,6 @@ impl AgentDriverRunner {
                     SetupStep::TaskDataFetch,
                     Self::prepare_execution_task_data(
                         execution_server_api,
-                        secrets,
                         attachments,
                         &mut options,
                         &mut task,
@@ -1216,7 +1202,6 @@ impl AgentDriverRunner {
                     parent_run_id: None,
                     idle_on_complete: args.idle_on_complete.map(|d| d.into()),
                     idle_on_fail: args.effective_idle_on_fail().map(|d| d.into()),
-                    secrets: Default::default(),
                     resume: None,
                     cloud_providers: Vec::new(),
                     workspace: driver::environment::WorkspaceConfiguration::default(),
@@ -1242,7 +1227,7 @@ impl AgentDriverRunner {
 
         let environment_id = merged_config.environment_id.clone();
 
-        // Handle secrets/attachments fetch (existing task) or task creation (new run).
+        // Handle task metadata/attachments fetch (existing task) or task creation (new run).
         // The existing-task branch also surfaces the task's `conversation_id` (if any) so
         // the caller can wire up resume without a separate `--conversation` arg.
         let (task_conversation_id, additional_source_repos) = if let Some(task_id_str) = task_id_str
@@ -1250,7 +1235,7 @@ impl AgentDriverRunner {
             setup_events
                 .record_result(
                     SetupStep::TaskDataFetch,
-                    Self::fetch_secrets_and_attachments(
+                    Self::fetch_task_metadata_and_attachments(
                         foreground,
                         server_api,
                         task_id_str,
@@ -1345,7 +1330,6 @@ impl AgentDriverRunner {
     /// Downloads the execution's task attachments before the run begins.
     async fn prepare_execution_task_data(
         server_api: Arc<ServerApi>,
-        secrets: HashMap<String, ManagedSecretValue>,
         attachments: anyhow::Result<Vec<TaskAttachment>>,
         driver_options: &mut AgentDriverOptions,
         task: &mut Task,
@@ -1372,7 +1356,6 @@ impl AgentDriverRunner {
                 None
             }
         };
-        driver_options.secrets = secrets;
         if let AgentRunPrompt::ServerSide {
             attachments_dir: ref mut dir,
             ..
@@ -1383,30 +1366,21 @@ impl AgentDriverRunner {
         Ok(())
     }
 
-    /// For task-only launches, fetch secrets, task metadata, and task attachments (images and
+    /// For task-only launches, fetch task metadata and task attachments (images and
     /// files) from the server and update the driver options.
     ///
     /// Returns the task's `conversation_id` when the server has linked the task to an existing
     /// AI conversation (e.g. a `run-cloud --conversation` spawn). The caller uses this to drive
     /// transcript rehydration without a separate `--conversation` CLI arg.
-    async fn fetch_secrets_and_attachments(
+    async fn fetch_task_metadata_and_attachments(
         foreground: &ModelSpawner<Self>,
         ai_client: &Arc<dyn AIClient>,
         task_id_str: String,
         driver_options: &mut AgentDriverOptions,
         task: &mut Task,
     ) -> Result<(Option<String>, Vec<SourceRepo>), AgentDriverError> {
-        let (task_secrets, server_api) = foreground
-            .spawn({
-                let task_id_str = task_id_str.clone();
-                move |_, ctx| {
-                    let task_secrets = ManagedSecretManager::handle(ctx)
-                        .as_ref(ctx)
-                        .get_task_secrets(task_id_str);
-                    let server_api = ServerApiProvider::handle(ctx).as_ref(ctx).get();
-                    (task_secrets, server_api)
-                }
-            })
+        let server_api = foreground
+            .spawn(|_, ctx| ServerApiProvider::handle(ctx).as_ref(ctx).get())
             .await?;
 
         let parsed_task_id = match task_id_str.parse().context("Failed to parse task ID") {
@@ -1420,7 +1394,7 @@ impl AgentDriverRunner {
         // during setup can still be reported with cloud-agent context.
         Self::set_ambient_agent_task_id(foreground, parsed_task_id).await?;
 
-        // Fetch secrets, task metadata and regular attachments in parallel.
+        // Fetch task metadata and regular attachments in parallel.
         let attachments_download_dir = attachments_download_dir(&driver_options.working_dir);
         let task_ai_client = ai_client.clone();
         let task_metadata = async {
@@ -1433,8 +1407,7 @@ impl AgentDriverRunner {
             }
         };
 
-        let (secrets_result, attachments_result, task_metadata_result) = futures::join!(
-            task_secrets,
+        let (attachments_result, task_metadata_result) = futures::join!(
             driver::attachments::fetch_and_download_attachments(
                 ai_client.clone(),
                 server_api.clone(),
@@ -1453,24 +1426,6 @@ impl AgentDriverRunner {
             }
         };
 
-        let secrets = match secrets_result {
-            Ok(secrets) => secrets,
-            Err(err) => {
-                // Ignore errors due to running in a non-isolated environment.
-                // Otherwise, fail fast - we should not start the driver without secrets
-                // in an environment where they should be available.
-                if err
-                    .downcast_ref::<IsolationPlatformError>()
-                    .is_some_and(|err| {
-                        matches!(err, IsolationPlatformError::NoIsolationPlatformDetected)
-                    })
-                {
-                    Default::default()
-                } else {
-                    return Err(AgentDriverError::SecretsFetchFailed(err));
-                }
-            }
-        };
         let (
             parent_run_id,
             task_conversation_id,
@@ -1534,7 +1489,6 @@ impl AgentDriverRunner {
         driver_options.task_id = parsed_task_id;
         driver_options.parent_run_id = parent_run_id;
         driver_options.experimental = experimental;
-        driver_options.secrets = secrets;
         // CLI flags continue to take precedence so users can still override per-invocation.
         if driver_options.third_party_harness_model_config.is_none() {
             driver_options.third_party_harness_model_config = task_harness_model_config;
