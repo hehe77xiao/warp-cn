@@ -7,7 +7,6 @@ pub mod generated_command_metadata;
 pub mod harness_support;
 pub mod integrations;
 pub mod managed_mcp;
-pub mod managed_secrets;
 pub mod object;
 #[cfg(feature = "tui")]
 pub mod tui_onboarding;
@@ -28,7 +27,6 @@ use chrono::{DateTime, FixedOffset, Utc};
 use factory::FactoryClient;
 use instant::Instant;
 use managed_mcp::ManagedMcpClient;
-use managed_secrets::AppManagedSecretsClient;
 use object::ObjectClient;
 use parking_lot::Mutex;
 use reqwest::StatusCode;
@@ -1387,10 +1385,6 @@ impl ServerApiProvider {
     }
 
     pub fn get_integrations_client(&self) -> Arc<dyn integrations::IntegrationsClient> {
-        self.server_api.clone()
-    }
-
-    pub fn get_managed_secrets_client(&self) -> Arc<AppManagedSecretsClient> {
         self.server_api.clone()
     }
 

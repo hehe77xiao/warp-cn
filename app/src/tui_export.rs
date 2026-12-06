@@ -125,8 +125,7 @@ pub use crate::ai::conversation_export::{
 };
 pub use crate::ai::get_relevant_files::controller::GetRelevantFilesController;
 pub use crate::ai::harness_availability::{
-    AuthSecretEntry, AuthSecretFetchState, HarnessAvailability, HarnessAvailabilityEvent,
-    HarnessAvailabilityModel, HarnessModelInfo,
+    HarnessAvailability, HarnessAvailabilityEvent, HarnessAvailabilityModel, HarnessModelInfo,
 };
 pub use crate::ai::llms::{
     LLMId, LLMInfo, LLMPreferences, LLMPreferencesEvent, should_show_key_icon_for_model,

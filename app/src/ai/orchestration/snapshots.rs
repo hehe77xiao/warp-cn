@@ -12,7 +12,7 @@ use super::config_state::{AuthSecretSelection, OrchestrationConfigState};
 use super::providers::get_base_model_choices;
 use crate::LLMPreferences;
 use crate::ai::auth_secret_types::harness_supports_managed_auth_secret;
-use crate::ai::harness_availability::{AuthSecretFetchState, HarnessAvailabilityModel};
+use crate::ai::harness_availability::HarnessAvailabilityModel;
 use crate::ai::harness_display;
 use crate::ai::local_harness_setup::{
     LocalHarnessSetupState, local_harness_is_product_enabled, local_harness_setup_state,
@@ -22,7 +22,6 @@ const DEFAULT_MODEL_LABEL: &str = "Default model";
 /// Label shown in the auth secret picker when no secret is selected
 /// (the child agent will inherit credentials from its environment).
 pub(crate) const AUTH_SECRET_INHERIT_LABEL: &str = "Skip (advanced)";
-const AUTH_SECRETS_LOAD_FAILED_MESSAGE: &str = "Unable to load secrets";
 
 /// One selectable row in an option snapshot. Carries no GUI types.
 #[derive(Debug, Clone, PartialEq)]
@@ -356,59 +355,27 @@ fn build_non_oz_model_snapshot(
 
 // ── API key ─────────────────────────────────────────────────────────
 
-/// Fetch state reduced to plain data for the pure API-key builder.
-enum AuthSecretNamesInput {
-    NotLoaded,
-    Loaded(Vec<String>),
-    Failed,
-}
-
-/// Builds the API-key options: "Skip (advanced)" (inherit) plus loaded
-/// managed-secret names. Secret values are never included — names only.
-/// Status mirrors `AuthSecretFetchState`; the `CreateNewAuthSecret`
-/// footer is emitted for harnesses with managed-secret types.
-pub fn api_key_snapshot(state: &OrchestrationConfigState, ctx: &AppContext) -> OptionSnapshot {
+/// Builds the API-key options: "Skip (advanced)" (inherit) plus a
+/// `CreateNewAuthSecret` footer for harnesses with managed-secret types.
+pub fn api_key_snapshot(state: &OrchestrationConfigState) -> OptionSnapshot {
     let Some(harness) = Harness::parse_orchestration_harness(&state.harness_type) else {
         return OptionSnapshot::ready(Vec::new(), None);
     };
     if harness == Harness::Oz {
         return OptionSnapshot::ready(Vec::new(), None);
     }
-    let names = match HarnessAvailabilityModel::as_ref(ctx).auth_secrets_for(harness) {
-        AuthSecretFetchState::Loaded(secrets) => {
-            AuthSecretNamesInput::Loaded(secrets.iter().map(|s| s.name.clone()).collect())
-        }
-        AuthSecretFetchState::NotFetched | AuthSecretFetchState::Loading => {
-            AuthSecretNamesInput::NotLoaded
-        }
-        AuthSecretFetchState::Failed(_) => AuthSecretNamesInput::Failed,
-    };
     let supports_create_new = harness_supports_managed_auth_secret(harness);
-    build_api_key_snapshot(names, &state.auth_secret_selection, supports_create_new)
+    build_api_key_snapshot(&state.auth_secret_selection, supports_create_new)
 }
 
 /// Pure core of [`api_key_snapshot`].
 fn build_api_key_snapshot(
-    names: AuthSecretNamesInput,
     selection: &AuthSecretSelection,
     supports_create_new: bool,
 ) -> OptionSnapshot {
-    let mut rows = vec![OptionRow::new(String::new(), AUTH_SECRET_INHERIT_LABEL)];
-    let status = match names {
-        AuthSecretNamesInput::Loaded(names) => {
-            for name in names {
-                rows.push(OptionRow::new(name.clone(), name));
-            }
-            OptionSourceStatus::Ready
-        }
-        AuthSecretNamesInput::NotLoaded => OptionSourceStatus::Loading,
-        AuthSecretNamesInput::Failed => OptionSourceStatus::Failed {
-            message: AUTH_SECRETS_LOAD_FAILED_MESSAGE.to_string(),
-        },
-    };
-    // The selection derives directly from the edit state. `Named` is kept
-    // even while the catalog is loading so a transient refresh never
-    // clears it; `Unset`/`CreatingNew` have no selected row.
+    let rows = vec![OptionRow::new(String::new(), AUTH_SECRET_INHERIT_LABEL)];
+    // The selection derives directly from the edit state; `Unset` and
+    // `CreatingNew` have no selected row.
     let selected_id = match selection {
         AuthSecretSelection::Named(name) => Some(name.clone()),
         AuthSecretSelection::Inherit => Some(String::new()),
@@ -417,7 +384,7 @@ fn build_api_key_snapshot(
     OptionSnapshot {
         rows,
         selected_id,
-        status,
+        status: OptionSourceStatus::Ready,
         footer: supports_create_new.then_some(OptionFooter::CreateNewAuthSecret),
     }
 }

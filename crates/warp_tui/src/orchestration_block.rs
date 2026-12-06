@@ -233,23 +233,18 @@ impl TuiOrchestrationBlock {
             _ => {}
         });
 
-        // Harness and auth-secret catalog changes can invalidate selections,
-        // so revalidate the edit state and rebuild the active page.
+        // Harness catalog changes can invalidate selections, so revalidate
+        // the edit state and rebuild the active page.
         ctx.subscribe_to_model(
             &HarnessAvailabilityModel::handle(ctx),
             |me, _, event, ctx| match event {
-                HarnessAvailabilityEvent::Changed
-                | HarnessAvailabilityEvent::AuthSecretsChanged => {
+                HarnessAvailabilityEvent::Changed => {
                     me.orchestration_edit_state
                         .orchestration_config_state
                         .revalidate_after_catalog_change(ctx);
                     me.refresh_active_page(ctx);
                     ctx.notify();
                 }
-                HarnessAvailabilityEvent::AuthSecretCreated { .. }
-                | HarnessAvailabilityEvent::AuthSecretCreationFailed { .. }
-                | HarnessAvailabilityEvent::AuthSecretDeleted { .. }
-                | HarnessAvailabilityEvent::AuthSecretDeletionFailed { .. } => {}
             },
         );
 
@@ -545,22 +540,6 @@ impl TuiOrchestrationBlock {
         });
     }
 
-    /// Triggers the lazy per-harness auth-secret fetch (also the Retry path
-    /// for a `Failed` API-key page).
-    fn ensure_auth_secrets_fetched(&self, ctx: &mut ViewContext<Self>) {
-        let Some(harness) = Harness::parse_orchestration_harness(
-            &self
-                .orchestration_edit_state
-                .orchestration_config_state
-                .harness_type,
-        ) else {
-            return;
-        };
-        HarnessAvailabilityModel::handle(ctx).update(ctx, |availability, ctx| {
-            availability.ensure_auth_secrets_fetched(harness, ctx);
-        });
-    }
-
     /// Navigates after confirmation using an arrow's requested direction, or
     /// advances normally for Enter.
     fn finish_page_confirmation(&mut self, page: ConfigPage, ctx: &mut ViewContext<Self>) {
@@ -631,7 +610,6 @@ impl TuiOrchestrationBlock {
             | TuiOptionSelectorEvent::CustomTextClosed => {}
             TuiOptionSelectorEvent::RetryRequested => {
                 self.pending_page_navigation = None;
-                self.ensure_auth_secrets_fetched(ctx);
                 self.refresh_active_page(ctx);
             }
             TuiOptionSelectorEvent::Dismissed => {

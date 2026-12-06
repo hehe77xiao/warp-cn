@@ -30,7 +30,6 @@ use crate::auth::AuthStateProvider;
 use crate::network::NetworkStatus;
 use crate::server::server_api::ServerApiProvider;
 use crate::server::server_api::ai::{AIClient, AgentConfigSnapshot, MockAIClient};
-use crate::server::server_api::managed_secrets::AppManagedSecretManager;
 use crate::server::server_api::workspace_metadata::MockWorkspaceMetadataClient;
 use crate::workspaces::data_poller_signal::DataPollerSignal;
 use crate::workspaces::update_manager::WorkspaceUpdateManager;
@@ -514,14 +513,9 @@ fn factory_experiment_bootstrap_subprocess() {
     App::test((), |mut app| async move {
         let _attachments = FeatureFlag::AmbientAgentsImageUpload.override_enabled(false);
         let provider = ServerApiProvider::new_for_test();
-        let managed_secrets_client = provider.get_managed_secrets_client();
         app.add_singleton_model(|_| provider);
         let auth_provider = AuthStateProvider::new_for_test();
-        let auth_state = auth_provider.get().clone();
         app.add_singleton_model(|_| auth_provider);
-        app.add_singleton_model(|_| {
-            AppManagedSecretManager::new(managed_secrets_client, auth_state)
-        });
 
         let runner = app.add_singleton_model(|_| AgentDriverRunner);
         let foreground = runner.update(&mut app, |_, ctx| ctx.spawner());

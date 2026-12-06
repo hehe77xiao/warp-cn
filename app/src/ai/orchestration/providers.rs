@@ -8,7 +8,7 @@ use warpui::{AppContext, SingletonEntity};
 use crate::LLMPreferences;
 use crate::ai::cloud_agent_settings::{AuthSecretPreference, CloudAgentSettings};
 use crate::ai::connected_self_hosted_workers::WARP_WORKER_HOST;
-use crate::ai::harness_availability::{AuthSecretFetchState, HarnessAvailabilityModel};
+use crate::ai::harness_availability::HarnessAvailabilityModel;
 use crate::ai::llms::LLMInfo;
 use crate::ai::orchestration::config_state::AuthSecretSelection;
 use crate::workspaces::user_workspaces::UserWorkspaces;
@@ -107,8 +107,7 @@ pub fn harness_save_key(harness_type: &str) -> &str {
 
 /// Returns the persisted last-selected secret name for this scope and harness, or
 /// `None`. Only promotes a persisted name; never auto-picks the first
-/// loaded secret. Validates against the loaded secrets list when present,
-/// returning `None` if the persisted name has been deleted server-side.
+/// loaded secret.
 pub fn resolve_default_auth_secret_for_harness(
     harness_type: &str,
     ctx: &AppContext,
@@ -117,22 +116,9 @@ pub fn resolve_default_auth_secret_for_harness(
     if harness == Harness::Oz {
         return None;
     }
-    let persisted = match CloudAgentSettings::as_ref(ctx).auth_secret_preference(harness) {
+    match CloudAgentSettings::as_ref(ctx).auth_secret_preference(harness) {
         Some(AuthSecretPreference::Named(name)) if !name.trim().is_empty() => Some(name),
         Some(AuthSecretPreference::Named(_)) | Some(AuthSecretPreference::Inherit) | None => None,
-    };
-
-    let availability = HarnessAvailabilityModel::as_ref(ctx);
-    match availability.auth_secrets_for(harness) {
-        AuthSecretFetchState::Loaded(secrets) => {
-            // Drop the persisted name if the secret was deleted server-side.
-            persisted.filter(|name| secrets.iter().any(|s| s.name == *name))
-        }
-        // Pre-fetch: optimistically show the persisted name; the
-        // `AuthSecretsChanged` subscription will re-resolve.
-        AuthSecretFetchState::NotFetched
-        | AuthSecretFetchState::Loading
-        | AuthSecretFetchState::Failed(_) => persisted,
     }
 }
 

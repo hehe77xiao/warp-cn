@@ -566,9 +566,6 @@ pub enum FeatureFlag {
     /// Enables host selection in cloud mode.
     CloudModeHostSelector,
 
-    /// Enables Warp Managed Secrets functionality.
-    WarpManagedSecrets,
-
     /// Enables support for AM file diffs backed by the V4A patch format.
     V4AFileDiffs,
 
@@ -650,8 +647,6 @@ pub enum FeatureFlag {
     /// Skills are loaded from `.agents/skills/`, `.warp/skills/`, `.claude/skills/`, and `.codex/skills/`
     /// directories to provide base prompts for agent runs.
     OzPlatformSkills,
-    /// Enables Oz identity federation commands.
-    OzIdentityFederation,
 
     /// Gates populating/reading oz updates from channel versions in the changelog model.
     OzChangelogUpdates,

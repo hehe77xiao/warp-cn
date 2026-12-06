@@ -56,32 +56,12 @@ fn harness_change_applies_resolved_auth_selection() {
 }
 
 #[test]
-fn revalidate_drops_deleted_named_secret_and_reseeds_from_resolved() {
-    let mut state =
-        OrchestrationConfigState::from_run_agents_fields(Some("sonnet"), Some("claude"));
-    state.auth_secret_selection = AuthSecretSelection::Named("deleted-key".to_string());
-
-    state.revalidate_after_catalog_change_core(
-        Some(&["other-key".to_string()]),
-        AuthSecretSelection::Named("other-key".to_string()),
-        &model_valid_among(&["sonnet"]),
-        &|_| Some("sonnet".to_string()),
-    );
-
-    assert_eq!(
-        state.auth_secret_selection,
-        AuthSecretSelection::Named("other-key".to_string())
-    );
-}
-
-#[test]
-fn revalidate_keeps_named_secret_still_present() {
+fn revalidate_keeps_named_selection() {
     let mut state =
         OrchestrationConfigState::from_run_agents_fields(Some("sonnet"), Some("claude"));
     state.auth_secret_selection = AuthSecretSelection::Named("my-key".to_string());
 
     state.revalidate_after_catalog_change_core(
-        Some(&["my-key".to_string()]),
         AuthSecretSelection::Unset,
         &model_valid_among(&["sonnet"]),
         &|_| Some("sonnet".to_string()),
@@ -100,7 +80,6 @@ fn revalidate_leaves_explicit_inherit_alone() {
     state.auth_secret_selection = AuthSecretSelection::Inherit;
 
     state.revalidate_after_catalog_change_core(
-        Some(&[]),
         AuthSecretSelection::Named("persisted".to_string()),
         &model_valid_among(&["sonnet"]),
         &|_| Some("sonnet".to_string()),
@@ -114,7 +93,6 @@ fn revalidate_resets_vanished_model_to_default() {
     let mut state = OrchestrationConfigState::from_run_agents_fields(Some("gone"), Some("claude"));
 
     state.revalidate_after_catalog_change_core(
-        None,
         AuthSecretSelection::Unset,
         &model_valid_among(&[""]),
         &|_| Some(String::new()),

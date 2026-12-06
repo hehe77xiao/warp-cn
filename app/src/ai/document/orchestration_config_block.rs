@@ -155,29 +155,12 @@ impl OrchestrationConfigBlockView {
             }
         });
 
-        // Repopulate pickers when the server-provided harness list,
-        // harness model catalogs, or per-harness auth secrets change.
+        // Repopulate pickers when the server-provided harness list or
+        // harness model catalogs change.
         ctx.subscribe_to_model(
             &HarnessAvailabilityModel::handle(ctx),
             |me, _, event, ctx| match event {
-                HarnessAvailabilityEvent::AuthSecretCreated { harness, name } => {
-                    if me.pickers_initialized {
-                        oc::apply_created_auth_secret_if_matches(
-                            &mut me.orchestration_edit_state.orchestration_config_state,
-                            *harness,
-                            name,
-                            ctx,
-                        );
-                        oc::repopulate_all_pickers(
-                            &mut me.orchestration_edit_state.orchestration_config_state,
-                            &me.pickers,
-                            ctx,
-                        );
-                    }
-                    ctx.notify();
-                }
-                HarnessAvailabilityEvent::Changed
-                | HarnessAvailabilityEvent::AuthSecretsChanged => {
+                HarnessAvailabilityEvent::Changed => {
                     if me.pickers_initialized {
                         oc::repopulate_all_pickers(
                             &mut me.orchestration_edit_state.orchestration_config_state,
@@ -187,9 +170,6 @@ impl OrchestrationConfigBlockView {
                     }
                     ctx.notify();
                 }
-                HarnessAvailabilityEvent::AuthSecretCreationFailed { .. }
-                | HarnessAvailabilityEvent::AuthSecretDeleted { .. }
-                | HarnessAvailabilityEvent::AuthSecretDeletionFailed { .. } => {}
             },
         );
 

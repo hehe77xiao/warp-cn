@@ -30,7 +30,7 @@ use crate::ai::harness_availability::HarnessAvailabilityModel;
 use crate::ai::harness_display;
 use crate::ai::orchestration::{
     AUTH_SECRET_INHERIT_LABEL, OptionFooter, OptionRow, OptionSnapshot, OptionSourceStatus,
-    api_key_snapshot, harness_snapshot, model_snapshot, persist_auth_secret_selection,
+    api_key_snapshot, harness_snapshot, model_snapshot,
 };
 pub use crate::ai::orchestration::{
     AuthSecretSelection, OrchestrationConfigState, OrchestrationEditState,
@@ -333,9 +333,7 @@ fn auth_secret_trigger_label(selection: &AuthSecretSelection, supports_create_ne
 }
 
 /// Populates the auth secret picker from [`api_key_snapshot`]: Inherit,
-/// loaded managed secrets, then a "+ New API key…" entry for harnesses
-/// with managed-secret types. Also kicks off a lazy fetch so subsequent
-/// paints replace "Loading…" with real entries.
+/// then a "+ New API key…" entry for harnesses with managed-secret types.
 pub fn populate_auth_secret_picker_for_harness<A: OrchestrationControlAction, V: View>(
     dropdown: &ViewHandle<Dropdown<A>>,
     selection: &AuthSecretSelection,
@@ -348,15 +346,11 @@ pub fn populate_auth_secret_picker_for_harness<A: OrchestrationControlAction, V:
     if harness == Harness::Oz {
         return;
     }
-    // Trigger lazy fetch so the next paint shows real entries.
-    HarnessAvailabilityModel::handle(ctx).update(ctx, |model, ctx| {
-        model.ensure_auth_secrets_fetched(harness, ctx);
-    });
 
     let mut state = OrchestrationConfigState::from_run_agents_fields(None, Some(harness_type));
     state.auth_secret_selection = selection.clone();
     dropdown.update(ctx, |dropdown, ctx_dropdown| {
-        let snapshot = api_key_snapshot(&state, ctx_dropdown);
+        let snapshot = api_key_snapshot(&state);
         let supports_create_new =
             matches!(snapshot.footer, Some(OptionFooter::CreateNewAuthSecret));
         let mut items: Vec<MenuItem<DropdownAction>> = snapshot
@@ -402,28 +396,6 @@ pub fn apply_create_new_auth_secret_requested<V: View>(
     _ctx: &mut ViewContext<V>,
 ) {
     state.select_create_new_auth_secret();
-}
-
-/// Adopts a freshly-created secret as the active selection when its
-/// harness matches the card's current harness. Returns `true` on mutation.
-pub fn apply_created_auth_secret_if_matches<V: View>(
-    state: &mut OrchestrationConfigState,
-    created_harness: Harness,
-    created_name: &str,
-    ctx: &mut ViewContext<V>,
-) -> bool {
-    let Some(card_harness) = Harness::parse_orchestration_harness(&state.harness_type) else {
-        return false;
-    };
-    if card_harness != created_harness {
-        return false;
-    }
-    if matches!(&state.auth_secret_selection, AuthSecretSelection::Named(n) if n == created_name) {
-        return false;
-    }
-    state.auth_secret_selection = AuthSecretSelection::Named(created_name.to_string());
-    persist_auth_secret_selection(&state.harness_type, &state.auth_secret_selection, ctx);
-    true
 }
 
 // ── Shared action helpers ───────────────────────────────────
@@ -517,7 +489,7 @@ pub fn sync_picker_selections<A: OrchestrationControlAction, V: View>(
     }
     if let Some(auth_secret_picker) = handles.auth_secret_picker.clone() {
         let supports_create_new = matches!(
-            api_key_snapshot(state, ctx).footer,
+            api_key_snapshot(state).footer,
             Some(OptionFooter::CreateNewAuthSecret)
         );
         let label = auth_secret_trigger_label(&state.auth_secret_selection, supports_create_new);
