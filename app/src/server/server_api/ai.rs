@@ -120,8 +120,6 @@ use warp_graphql::queries::task_git_credentials::{
     TaskGitCredentialsLegacyInput, TaskGitCredentialsLegacyResult,
     TaskGitCredentialsLegacyVariables, TaskGitCredentialsResult, TaskGitCredentialsVariables,
 };
-#[cfg(not(target_family = "wasm"))]
-use warp_graphql::queries::task_secrets::TaskSecretsInput;
 use warp_multi_agent_api::ConversationData;
 
 use super::ServerApi;
@@ -1027,16 +1025,11 @@ impl ServerApi {
         &self,
         task_id: &str,
         execution_id: &str,
-        workload_token: String,
         supports_deferred_repositories: bool,
     ) -> anyhow::Result<ExecutionBootstrapData> {
         let operation = ExecutionBootstrap::build(ExecutionBootstrapVariables {
             execution_id: execution_id.to_string().into(),
             supports_deferred_repositories,
-            secrets_input: TaskSecretsInput {
-                task_id: task_id.to_string().into(),
-                workload_token,
-            },
             task_input: TaskInput {
                 task_id: task_id.to_string().into(),
             },

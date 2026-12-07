@@ -2,7 +2,6 @@ use cynic::QueryBuilder;
 
 use super::{ExecutionBootstrap, ExecutionBootstrapVariables};
 use crate::api::queries::task_attachments::TaskInput;
-use crate::api::queries::task_secrets::TaskSecretsInput;
 use crate::request_context::{ClientContext, OsContext, RequestContext};
 
 #[test]
@@ -11,10 +10,6 @@ fn bootstrap_fetches_all_task_data_in_one_operation() {
         let operation = ExecutionBootstrap::build(ExecutionBootstrapVariables {
             execution_id: "execution".into(),
             supports_deferred_repositories,
-            secrets_input: TaskSecretsInput {
-                task_id: "task".into(),
-                workload_token: "token".to_owned(),
-            },
             task_input: TaskInput {
                 task_id: "task".into(),
             },
@@ -31,7 +26,6 @@ fn bootstrap_fetches_all_task_data_in_one_operation() {
         let query = operation.query;
         assert_eq!(query.matches("executionConfig(").count(), 1);
         assert!(query.contains("supportsDeferredRepositories: $supportsDeferredRepositories"));
-        assert_eq!(query.matches("taskSecrets(").count(), 1);
         assert_eq!(query.matches("task(").count(), 1);
         for field in [
             "mcpServersJson",
@@ -40,7 +34,6 @@ fn bootstrap_fetches_all_task_data_in_one_operation() {
             "cloneFrom",
             "sessionSharingAcls",
             "snapshotDisabled",
-            "awsSessionToken",
             "downloadUrl",
             "mimeType",
             "deferredRepositories",
@@ -53,8 +46,6 @@ fn bootstrap_fetches_all_task_data_in_one_operation() {
             variables["supportsDeferredRepositories"],
             supports_deferred_repositories
         );
-        assert_eq!(variables["secretsInput"]["taskId"], "task");
-        assert_eq!(variables["secretsInput"]["workloadToken"], "token");
         assert_eq!(variables["taskInput"]["taskId"], "task");
         assert!(!query.contains("executionConfig(input:"));
     }

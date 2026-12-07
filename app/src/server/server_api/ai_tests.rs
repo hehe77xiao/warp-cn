@@ -43,7 +43,6 @@ fn execution_bootstrap_response() -> Value {
                             "codeForge": "GITLAB", "owner": "platform/backend", "repo": "api"
                         }],
                         "setupCommands": [],
-                        "providers": null,
                         "sessionSharingAcls": [],
                         "skipInitialTurn": false,
                         "idleOnCompleteSeconds": null,
@@ -57,23 +56,12 @@ fn execution_bootstrap_response() -> Value {
                         "mimeType": "text/plain"
                     }]
                 }
-            },
-            "taskSecrets": {
-                "__typename": "TaskSecretsOutput",
-                "secrets": [{
-                    "name": "API_KEY",
-                    "value": {"__typename": "ManagedSecretRawValue", "value": "secret"}
-                }]
             }
         }
     })
 }
 
-fn mock_execution_bootstrap(
-    response: Value,
-    workload_token: &str,
-    supports_deferred_repositories: bool,
-) -> Mock {
+fn mock_execution_bootstrap(response: Value, supports_deferred_repositories: bool) -> Mock {
     let mut server = warp_core::channel::ChannelState::mock_server();
     server
         .mock("POST", "/graphql/v2")
@@ -85,7 +73,6 @@ fn mock_execution_bootstrap(
             "variables": {
                 "executionId": "1",
                 "supportsDeferredRepositories": supports_deferred_repositories,
-                "secretsInput": {"taskId": "task-one", "workloadToken": workload_token},
                 "taskInput": {"taskId": "task-one"}
             }
         })))
@@ -114,12 +101,10 @@ fn execution_bootstrap_fetches_config_secrets_and_attachments_once() {
             }]);
             config["deferredRepositories"] = json!([]);
         }
-        let request =
-            mock_execution_bootstrap(response, "token-success", supports_deferred_repositories);
+        let request = mock_execution_bootstrap(response, supports_deferred_repositories);
         let data = block_on(execution_bootstrap_server_api().get_execution_bootstrap(
             "task-one",
             "1",
-            "token-success".into(),
             supports_deferred_repositories,
         ))
         .unwrap();
@@ -157,15 +142,11 @@ fn execution_bootstrap_rejects_configuration_errors() {
         "error": {"__typename": "ResourceUnavailableError", "message": "Required repository is unavailable"},
         "responseContext": {"serverVersion": null}
     });
-    let request = mock_execution_bootstrap(response, "token-config-error", true);
-    let error = block_on(execution_bootstrap_server_api().get_execution_bootstrap(
-        "task-one",
-        "1",
-        "token-config-error".into(),
-        true,
-    ))
-    .err()
-    .expect("configuration errors must abort bootstrap");
+    let request = mock_execution_bootstrap(response, true);
+    let error =
+        block_on(execution_bootstrap_server_api().get_execution_bootstrap("task-one", "1", true))
+            .err()
+            .expect("configuration errors must abort bootstrap");
     assert_eq!(error.to_string(), "Required repository is unavailable");
     request.assert();
 }
@@ -174,15 +155,10 @@ fn execution_bootstrap_rejects_configuration_errors() {
 fn execution_bootstrap_requires_non_null_deferred_inventory() {
     let mut response = execution_bootstrap_response();
     response["data"]["task"]["task"]["executionConfig"]["deferredRepositories"] = Value::Null;
-    let request = mock_execution_bootstrap(response, "token-null-inventory", true);
+    let request = mock_execution_bootstrap(response, true);
     assert!(
-        block_on(execution_bootstrap_server_api().get_execution_bootstrap(
-            "task-one",
-            "1",
-            "token-null-inventory".into(),
-            true,
-        ))
-        .is_err()
+        block_on(execution_bootstrap_server_api().get_execution_bootstrap("task-one", "1", true))
+            .is_err()
     );
     request.assert();
 }

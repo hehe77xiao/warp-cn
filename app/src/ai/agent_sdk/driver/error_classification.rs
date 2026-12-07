@@ -228,13 +228,6 @@ pub fn classify_driver_error(error: &AgentDriverError) -> (AgentTaskState, TaskS
                 PlatformErrorCode::InternalError,
             ),
         ),
-        AgentDriverError::SecretsFetchFailed(err) => (
-            AgentTaskState::Error,
-            TaskStatusUpdate::with_error_code(
-                format!("Failed to fetch task secrets: {err}"),
-                PlatformErrorCode::InternalError,
-            ),
-        ),
         AgentDriverError::TaskMetadataFetchFailed(err) => (
             AgentTaskState::Error,
             TaskStatusUpdate::with_error_code(

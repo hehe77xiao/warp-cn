@@ -803,26 +803,12 @@ impl AgentDriverRunner {
         execution_id: &str,
     ) -> Result<ExecutionTaskData, AgentDriverError> {
         let use_factory_repositories = FeatureFlag::FactoryDeferredRepositories.is_enabled();
-        let workload_token =
-            match warp_isolation_platform::issue_workload_token(Some(Duration::from_mins(5))).await
-            {
-                Ok(token) => token.token,
-                Err(IsolationPlatformError::NoIsolationPlatformDetected) => String::new(),
-                Err(error) => return Err(AgentDriverError::SecretsFetchFailed(error.into())),
-            };
         let api = foreground
             .spawn(|_, ctx| ServerApiProvider::as_ref(ctx).get())
             .await?;
         let data = with_retry(
             "Execution bootstrap",
-            || {
-                api.get_execution_bootstrap(
-                    task_id,
-                    execution_id,
-                    workload_token.clone(),
-                    use_factory_repositories,
-                )
-            },
+            || api.get_execution_bootstrap(task_id, execution_id, use_factory_repositories),
             retry::is_transient_graphql_or_http_error,
             |delay| async move {
                 warpui::r#async::Timer::after(delay).await;

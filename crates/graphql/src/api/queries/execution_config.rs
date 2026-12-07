@@ -1,5 +1,4 @@
 use super::task_attachments::{TaskAttachment, TaskInput};
-use super::task_secrets::{TaskSecretsInput, TaskSecretsResult};
 use crate::ai::AgentHarness;
 use crate::error::UserFacingError;
 use crate::request_context::RequestContext;
@@ -9,7 +8,6 @@ use crate::schema;
 pub struct ExecutionBootstrapVariables {
     pub execution_id: cynic::Id,
     pub supports_deferred_repositories: bool,
-    pub secrets_input: TaskSecretsInput,
     pub task_input: TaskInput,
     pub request_context: RequestContext,
 }
@@ -17,8 +15,6 @@ pub struct ExecutionBootstrapVariables {
 #[derive(cynic::QueryFragment, Debug)]
 #[cynic(graphql_type = "RootQuery", variables = "ExecutionBootstrapVariables")]
 pub struct ExecutionBootstrap {
-    #[arguments(input: $secrets_input, requestContext: $request_context)]
-    pub task_secrets: TaskSecretsResult,
     #[arguments(input: $task_input, requestContext: $request_context)]
     pub task: BootstrapTaskResult,
 }
@@ -69,7 +65,6 @@ pub struct ExecutionConfiguration {
     pub repositories: Vec<ExecutionRepository>,
     pub deferred_repositories: Vec<SourceRepo>,
     pub setup_commands: Vec<String>,
-    pub providers: Option<CloudProviderClientConfigs>,
     pub session_sharing_acls: Vec<SessionSharingAclSpec>,
     pub skip_initial_turn: bool,
     pub idle_on_complete_seconds: Option<i32>,
@@ -127,27 +122,6 @@ pub struct ExecutionRepository {
     pub ref_: Option<ExecutionRepositoryRef>,
     pub clone_from: Option<SourceRepo>,
     pub preserve_origin: bool,
-}
-
-#[derive(cynic::QueryFragment, Debug)]
-pub struct CloudProviderClientConfigs {
-    pub gcp: Option<GcpCloudProviderClientConfig>,
-    pub aws: Option<AwsCloudProviderClientConfig>,
-}
-
-#[derive(cynic::QueryFragment, Debug)]
-#[cynic(graphql_type = "GCPCloudProviderClientConfig")]
-pub struct GcpCloudProviderClientConfig {
-    pub project_number: String,
-    pub pool_id: String,
-    pub provider_id: String,
-    pub service_account_email: Option<String>,
-}
-
-#[derive(cynic::QueryFragment, Debug)]
-#[cynic(graphql_type = "AWSCloudProviderClientConfig")]
-pub struct AwsCloudProviderClientConfig {
-    pub role_arn: String,
 }
 
 #[derive(cynic::QueryFragment, Debug)]

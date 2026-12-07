@@ -57,7 +57,7 @@ fn paired_execution_launch_keeps_inventory_separate_from_eager_membership() {
                 "taskId": TASK_ID, "executionId": "42", "harness": "OZ",
                 "conversationId": null, "parentRunId": null, "teamId": null, "modelId": null,
                 "reasoningLevel": null, "profileId": null, "computerUseModelId": null,
-                "inferenceProviders": null, "providers": null,
+                "inferenceProviders": null,
                 "idleOnCompleteSeconds": null, "idleOnFailSeconds": null,
                 "mcpServersJson": "{}", "skills": [], "factorySkillDirs": [],
                 "computerUseEnabled": false, "repositories": eager,
@@ -155,7 +155,7 @@ fn deferred_capability_bootstrap_subprocess() {
         "taskId": TASK_ID, "executionId": "42", "harness": "OZ",
         "conversationId": null, "parentRunId": null, "teamId": null, "modelId": null,
         "reasoningLevel": null, "profileId": null, "computerUseModelId": null,
-        "inferenceProviders": null, "providers": null,
+        "inferenceProviders": null,
         "idleOnCompleteSeconds": null, "idleOnFailSeconds": null,
         "mcpServersJson": "{}", "skills": [], "factorySkillDirs": [],
         "computerUseEnabled": false, "repositories": eager,
@@ -173,7 +173,6 @@ fn deferred_capability_bootstrap_subprocess() {
         .match_body(Matcher::PartialJson(json!({"variables": {
             "executionId": "42",
             "supportsDeferredRepositories": use_factory_repositories,
-            "secretsInput": {"taskId": TASK_ID, "workloadToken": "test-workload-token"},
             "taskInput": {"taskId": TASK_ID}
         }})))
         .with_status(200)
@@ -181,8 +180,7 @@ fn deferred_capability_bootstrap_subprocess() {
             json!({"data": {
                 "task": {"__typename": "TaskOutput", "task": {
                     "executionConfig": config, "attachments": []
-                }},
-                "taskSecrets": {"__typename": "TaskSecretsOutput", "secrets": []}
+                }}
             }})
             .to_string(),
         )
