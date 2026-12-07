@@ -325,7 +325,6 @@ dependencies = [
  "virtual-fs",
  "warp_core",
  "warp_errors",
- "warp_graphql",
  "warp_multi_agent_api",
  "warp_terminal",
  "warp_util",

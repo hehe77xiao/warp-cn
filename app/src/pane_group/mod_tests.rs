@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ai::index::full_source_code_embedding::manager::CodebaseIndexManager;
+use ai::index::full_source_code_embedding::store_client::MockStoreClient;
 use ai::project_context::model::ProjectContextModel;
 use chrono::Utc;
 use instant::Instant;
@@ -190,7 +191,7 @@ fn initialize_app_with_history(app: &mut App, conversations: Vec<AgentConversati
     app.update(experiments::init);
     AltScreenReporting::register(app);
     app.add_singleton_model(|ctx| {
-        CodebaseIndexManager::new_for_test(ServerApiProvider::as_ref(ctx).get(), ctx)
+        CodebaseIndexManager::new_for_test(Arc::new(MockStoreClient), ctx)
     });
     app.add_singleton_model(|ctx| PersistedWorkspace::new(vec![], HashMap::new(), None, ctx));
     app.add_singleton_model(|_| ProjectContextModel::default());

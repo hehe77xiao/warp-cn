@@ -404,19 +404,12 @@ mod tests {
     }
 
     fn test_fragment(content: &str, path: &Path, range: Range<ByteOffset>) -> Fragment {
-        let content_hash = ContentHash::from_content(content);
-        Fragment::try_from(warp_graphql::queries::rerank_fragments::RerankFragment {
-            content: content.to_string(),
-            content_hash: warp_graphql::full_source_code_embedding::ContentHash(
-                content_hash.to_string(),
-            ),
-            location: warp_graphql::queries::rerank_fragments::FragmentLocation {
-                byte_start: range.start.as_usize() as i32,
-                byte_end: range.end.as_usize() as i32,
-                file_path: path.to_string_lossy().to_string(),
-            },
-        })
-        .expect("test fragment is valid")
+        Fragment::from_byte_range(
+            content.to_string(),
+            ContentHash::from_content(content),
+            path.to_path_buf(),
+            range,
+        )
     }
 
     #[tokio::test]

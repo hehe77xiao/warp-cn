@@ -69,8 +69,8 @@ pub(super) fn input_context_for_request(
 
     // Auggie backend is local + single-MCP, so cross-repo behaviour is implicit;
     // for Cloud, keep the existing CrossRepoContext gate.
-    if crate::ai::codebase_index_backend::is_codebase_index_feature_available(app)
-        && (crate::ai::codebase_index_backend::is_local_codebase_index_backend(app)
+    if crate::ai::codebase_index_backend::is_codebase_index_feature_available()
+        && (crate::ai::codebase_index_backend::is_local_codebase_index_backend()
             || FeatureFlag::CrossRepoContext.is_enabled())
     {
         let session_context = SessionContext::from_session(active_session, app);

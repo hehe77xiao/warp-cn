@@ -27,6 +27,7 @@ use warp_graphql::billing::{
     UsageVisibilityPolicy as GqlUsageVisibilityPolicy, WarpAiPolicy as GqlWarpAiPolicy,
 };
 use warp_graphql::queries::get_conversation_usage as gql_usage;
+use warp_graphql::queries::get_feature_model_choices::LlmProvider as GqlFeatureModelLlmProvider;
 use warp_graphql::queries::get_workspaces_metadata_for_user::User as GqlUser;
 use warp_graphql::subscriptions::get_warp_drive_updates::WarpDriveUpdate;
 use warp_graphql::workspace::{
@@ -37,8 +38,8 @@ use warp_graphql::workspace::{
     ByoEndpointModelMetadata as GqlByoEndpointModelMetadata,
     ByoFirstPartyKey as GqlByoFirstPartyKey,
     ComputerUseAutonomyValue as GqlComputerUseAutonomyValue, FeatureModelChoice,
-    HostEnablementSetting as GqlHostEnablementSetting, MembershipRole as GqlMembershipRole,
-    TeamByoSettings as GqlTeamByoSettings,
+    HostEnablementSetting as GqlHostEnablementSetting, LlmProvider as GqlLlmProvider,
+    MembershipRole as GqlMembershipRole, TeamByoSettings as GqlTeamByoSettings,
     UgcCollectionEnablementSetting as GqlUgcCollectionEnablementSetting, Workspace as GqlWorkspace,
     WorkspaceMember as GqlWorkspaceMember, WorkspaceMemberUsageInfo as GqlWorkspaceMemberUsageInfo,
     WorkspaceSettings as GqlWorkspaceSettings,
@@ -63,7 +64,7 @@ use crate::ai::blocklist::usage::conversation_usage_view::ConversationUsageInfo;
 use crate::ai::execution_profiles::{
     ActionPermission, ComputerUsePermission, WriteToPtyPermission,
 };
-use crate::ai::llms::ModelsByFeature;
+use crate::ai::llms::{LLMProvider, ModelsByFeature};
 use crate::ai::{BonusGrant, BonusGrantScope};
 use crate::auth::UserUid;
 use crate::convert_to_server_experiment;
@@ -106,10 +107,50 @@ impl From<GqlTeamByoSettings> for TeamByoSettings {
     }
 }
 
+/// Cloud model-choice DTO conversions. The `ai` crate must not depend on GraphQL types, so these
+/// live on the app side of the boundary.
+pub(crate) fn llm_provider_from_gql(provider: GqlLlmProvider) -> LLMProvider {
+    match provider {
+        GqlLlmProvider::Openai => LLMProvider::OpenAI,
+        GqlLlmProvider::Anthropic => LLMProvider::Anthropic,
+        GqlLlmProvider::Google => LLMProvider::Google,
+        GqlLlmProvider::Xai => LLMProvider::Xai,
+        GqlLlmProvider::Unknown => LLMProvider::Unknown,
+        GqlLlmProvider::Other(value) => {
+            report_error!(
+                "Invalid LlmProvider; update client GraphQL types",
+                extra: { "provider" => %value },
+                warp_errors::ReportErrorLogMode::OncePerRun
+            );
+            LLMProvider::Unknown
+        }
+    }
+}
+
+pub(crate) fn llm_provider_from_feature_model_choice(
+    provider: GqlFeatureModelLlmProvider,
+) -> LLMProvider {
+    match provider {
+        GqlFeatureModelLlmProvider::Openai => LLMProvider::OpenAI,
+        GqlFeatureModelLlmProvider::Anthropic => LLMProvider::Anthropic,
+        GqlFeatureModelLlmProvider::Google => LLMProvider::Google,
+        GqlFeatureModelLlmProvider::Xai => LLMProvider::Xai,
+        GqlFeatureModelLlmProvider::Unknown => LLMProvider::Unknown,
+        GqlFeatureModelLlmProvider::Other(value) => {
+            report_error!(
+                "Invalid LlmProvider; update client GraphQL types",
+                extra: { "provider" => %value },
+                warp_errors::ReportErrorLogMode::OncePerRun
+            );
+            LLMProvider::Unknown
+        }
+    }
+}
+
 impl From<GqlByoFirstPartyKey> for ByoFirstPartyKey {
     fn from(gql_key: GqlByoFirstPartyKey) -> ByoFirstPartyKey {
         Self {
-            provider: gql_key.provider.into(),
+            provider: llm_provider_from_gql(gql_key.provider),
             credential_uid: gql_key.credential_uid.into_inner(),
         }
     }

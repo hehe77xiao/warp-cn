@@ -25267,7 +25267,7 @@ impl TypedActionView for TerminalView {
                         ctx,
                     );
 
-                if crate::ai::codebase_index_backend::is_codebase_index_feature_available(ctx)
+                if crate::ai::codebase_index_backend::is_codebase_index_feature_available()
                     && codebase_context_enabled
                 {
                     #[cfg(feature = "local_fs")]

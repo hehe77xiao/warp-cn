@@ -142,6 +142,7 @@ use ::ai::index::full_source_code_embedding::SyncTask;
 use ::ai::index::full_source_code_embedding::manager::{
     CodebaseIndexManager, CodebaseIndexManagerConfig,
 };
+use ::ai::index::full_source_code_embedding::store_client::MockStoreClient;
 #[cfg(all(not(target_family = "wasm"), feature = "auggie_codebase_index"))]
 use ::ai::index::full_source_code_embedding::store_client::StoreClient;
 use ::ai::project_context::model::ProjectContextModel;
@@ -248,7 +249,8 @@ use crate::ai::auggie_mcp::AuggieMcpClientModel;
 #[cfg(all(not(target_family = "wasm"), feature = "auggie_codebase_index"))]
 use crate::ai::codebase_index_backend::is_local_codebase_index_backend;
 use crate::ai::codebase_index_backend::{
-    codebase_context_limits_for_backend, is_codebase_context_enabled_for_indexing,
+    codebase_context_limits_for_backend, codebase_index_backend,
+    is_codebase_context_enabled_for_indexing,
 };
 use crate::ai::connected_self_hosted_workers::ConnectedSelfHostedWorkersModel;
 use crate::ai::document::ai_document_model::AIDocumentModel;
@@ -2527,13 +2529,12 @@ pub(crate) fn initialize_app(
     }
 
     ctx.add_singleton_model(|ctx| {
-        // Fork: backend-aware gating. `is_codebase_context_enabled_for_indexing`
-        // already folds in upstream's `UserWorkspaces::is_codebase_context_enabled`
-        // for the WarpCloud backend; OR in upstream's RemoteServerDaemon clause so
-        // the daemon still restores indices.
-        let should_restore_indices = launch_mode.supports_indexing()
-            && (matches!(launch_mode, LaunchMode::RemoteServerDaemon { .. })
-                || is_codebase_context_enabled_for_indexing(ctx));
+        // Building, syncing and restoring indices all drive the store client, so they require a
+        // selected backend; `is_codebase_context_enabled_for_indexing` folds in the user toggle.
+        let indexing_enabled =
+            launch_mode.supports_indexing() && codebase_index_backend().is_some();
+        let should_restore_indices =
+            indexing_enabled && is_codebase_context_enabled_for_indexing(ctx);
         let indices_to_restore = if should_restore_indices {
             persisted_workspaces.clone()
         } else {
@@ -2544,19 +2545,22 @@ pub(crate) fn initialize_app(
         // server-driven `AIRequestUsageModel::codebase_context_limits()`).
         let codebase_limits = codebase_context_limits_for_backend(ctx);
 
+        // Invariant: indices are only built/synced once a backend is selected, and Auggie is the
+        // only backend in this build; the mock just satisfies the config's store-client type for
+        // the no-backend case.
         #[cfg(all(not(target_family = "wasm"), feature = "auggie_codebase_index"))]
-        let store_client: Arc<dyn StoreClient> = if is_local_codebase_index_backend(ctx) {
+        let store_client: Arc<dyn StoreClient> = if is_local_codebase_index_backend() {
             use crate::ai::auggie_store_client::AuggieStoreClient;
 
             let mcp_client =
                 AuggieMcpClientModel::handle(ctx).read(ctx, |model, _| model.client_handle());
             Arc::new(AuggieStoreClient::new(mcp_client))
         } else {
-            server_api_provider.as_ref(ctx).get()
+            Arc::new(MockStoreClient)
         };
 
         #[cfg(not(all(not(target_family = "wasm"), feature = "auggie_codebase_index")))]
-        let store_client = server_api_provider.as_ref(ctx).get();
+        let store_client = Arc::new(MockStoreClient);
 
         let mut codebase_index_config = CodebaseIndexManagerConfig::new(
             indices_to_restore,
@@ -2564,7 +2568,7 @@ pub(crate) fn initialize_app(
             codebase_limits.max_files_per_repo,
             codebase_limits.embedding_generation_batch_size,
             store_client,
-            launch_mode.supports_indexing(),
+            indexing_enabled,
         );
         if matches!(launch_mode, LaunchMode::RemoteServerDaemon { .. }) {
             codebase_index_config = codebase_index_config.defer_persisted_index_restore();

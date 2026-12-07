@@ -239,7 +239,7 @@ impl PersistedWorkspace {
             })
             .collect();
 
-        if crate::ai::codebase_index_backend::is_codebase_index_feature_available(ctx) {
+        if crate::ai::codebase_index_backend::is_codebase_index_feature_available() {
             ctx.subscribe_to_model(&CodebaseIndexManager::handle(ctx), |me, _, event, ctx| {
                 match event {
                     CodebaseIndexManagerEvent::IndexMetadataUpdated { root_path, event } => {
@@ -684,7 +684,7 @@ impl PersistedWorkspace {
                 ctx,
             );
         });
-        if crate::ai::codebase_index_backend::is_codebase_index_feature_available(ctx) {
+        if crate::ai::codebase_index_backend::is_codebase_index_feature_available() {
             let auto_indexing_enabled =
                 crate::ai::codebase_index_backend::is_codebase_context_enabled_for_indexing(ctx)
                     && *CodeSettings::as_ref(ctx).auto_indexing_enabled;

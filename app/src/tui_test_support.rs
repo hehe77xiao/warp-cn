@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use ai::api_keys::ApiKeyManager;
 use ai::index::full_source_code_embedding::manager::CodebaseIndexManager;
+use ai::index::full_source_code_embedding::store_client::MockStoreClient;
 use chrono::{Duration, Local};
 use warp_cli::agent::Harness;
 use warp_core::SessionId;
@@ -348,7 +349,7 @@ pub fn register_tui_session_view_test_singletons(app: &mut warpui::App) {
     app.add_singleton_model(|_| ActiveAgentViewsModel::new());
     app.add_singleton_model(|_| GitRepoModels::new());
     app.add_singleton_model(|ctx| {
-        CodebaseIndexManager::new_for_test(ServerApiProvider::as_ref(ctx).get(), ctx)
+        CodebaseIndexManager::new_for_test(Arc::new(MockStoreClient), ctx)
     });
     app.add_singleton_model(AgentConversationsModel::new);
     let global_resources = crate::GlobalResourceHandles::mock(app);

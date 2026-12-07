@@ -86,7 +86,7 @@ fn remote_codebase_index_limit_reached(status: &RemoteCodebaseIndexStatus) -> bo
 /// The Auggie backend runs locally, so it bypasses the cloud admin policy and
 /// only reports the "MCP unavailable" case.
 fn codebase_indexing_tooltip_text(global_ai_enabled: bool, app: &AppContext) -> Option<String> {
-    if crate::ai::codebase_index_backend::is_local_codebase_index_backend(app) {
+    if crate::ai::codebase_index_backend::is_local_codebase_index_backend() {
         return crate::ai::codebase_index_backend::is_auggie_backend_unavailable(app)
             .then(|| warp_i18n::t!("settings-code-indexing-disabled-auggie-unavailable"));
     }
@@ -668,7 +668,7 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
     context: &ContextPredicate,
     builder: fn(SettingsAction) -> T,
 ) {
-    if crate::ai::codebase_index_backend::is_codebase_index_feature_available(app) {
+    if crate::ai::codebase_index_backend::is_codebase_index_feature_available() {
         ToggleSettingActionPair::add_toggle_setting_action_pairs_as_bindings(
             vec![ToggleSettingActionPair::new(
                 "codebase index",
@@ -2320,8 +2320,8 @@ impl SettingsPageMeta for CodeIndexingPageView {
         self.page.update_filter(query, ctx)
     }
 
-    fn should_render(&self, ctx: &AppContext) -> bool {
-        crate::ai::codebase_index_backend::is_codebase_index_feature_available(ctx)
+    fn should_render(&self, _ctx: &AppContext) -> bool {
+        crate::ai::codebase_index_backend::is_codebase_index_feature_available()
     }
 
     fn on_page_selected(&mut self, _: bool, ctx: &mut ViewContext<Self>) {
