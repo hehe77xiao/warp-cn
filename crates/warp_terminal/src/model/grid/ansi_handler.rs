@@ -1557,9 +1557,10 @@ impl GridHandler {
         let grid_row = &mut self.grid[row][..];
 
         if grid_row[col].flags.contains(Flags::WIDE_CHAR_SPACER) && col > 0 {
-            // Reset the spacer and its WIDE_CHAR partner.
             grid_row[col] = bg.into();
-            grid_row[col - 1] = bg.into();
+            // Demote the leader, which sits outside the operation's range,
+            // instead of erasing its glyph.
+            grid_row[col - 1].flags.remove(Flags::WIDE_CHAR);
         }
 
         if grid_row[col].flags.contains(Flags::WIDE_CHAR) && col + 1 < num_cols {
@@ -1626,7 +1627,10 @@ impl GridHandler {
             // Reset the other half of the wide char pair.
             if cell_flags.contains(Flags::WIDE_CHAR_SPACER) && col > 0 {
                 self.grid[row][col] = bg.into();
-                self.grid[row][col - 1] = bg.into();
+                // Demote the leader instead of erasing it: apps that
+                // reposition onto a spacer (per-grapheme cursor writes)
+                // would otherwise lose the wide glyph outright.
+                self.grid[row][col - 1].flags.remove(Flags::WIDE_CHAR);
             } else if cell_flags.contains(Flags::WIDE_CHAR) && col + 1 < num_cols {
                 self.grid[row][col] = bg.into();
                 self.grid[row][col + 1] = bg.into();

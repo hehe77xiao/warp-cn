@@ -1931,6 +1931,30 @@ fn test_input_overwriting_wide_char_spacer_resets_wide_char() {
 }
 
 #[test]
+fn test_input_overwriting_wide_char_spacer_preserves_leader_glyph() {
+    // TUI-style writes reposition onto a wide char's spacer with an
+    // absolute cursor move (per-grapheme cursor output).  The leader must
+    // keep its glyph, demoted to a narrow cell, instead of being erased.
+    char_width::set_char_width_mode(char_width::CharWidthMode::CjkSymbols);
+    let mut grid = GridHandler::new_for_test(5, 10);
+    grid.input('①'); // Cols 0-1: WIDE_CHAR + spacer.
+    grid.input(' '); // Col 2.
+    grid.input('终'); // Cols 3-4: WIDE_CHAR + spacer.
+    grid.goto(VisibleRow(0), 4);
+    grid.input('端');
+
+    assert_no_orphaned_wide_chars(&grid, VisibleRow(0));
+    assert_eq!(grid.grid_storage()[VisibleRow(0)][3].c, '终');
+    assert!(
+        !grid.grid_storage()[VisibleRow(0)][3]
+            .flags
+            .contains(Flags::WIDE_CHAR)
+    );
+    assert_eq!(grid.grid_storage()[VisibleRow(0)][4].c, '端');
+    char_width::set_char_width_mode(char_width::CharWidthMode::Off);
+}
+
+#[test]
 fn test_input_overwriting_wide_char_resets_spacer() {
     // Input a wide char at col 0-1, move cursor back to col 0 (the
     // WIDE_CHAR), then input a narrow char.  The spacer at col 1 must be
