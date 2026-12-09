@@ -1693,6 +1693,13 @@ impl FontIdCache {
     }
 }
 
+/// Relative tolerance for skipping fallback-glyph scaling. When a fallback
+/// glyph's natural advance is within this fraction of its target cell width,
+/// the glyph is drawn at the natural font size instead of being scaled. This
+/// avoids needless re-rasterization (especially for bitmap emoji) when the
+/// chosen fallback font already aligns to the grid.
+const FALLBACK_GLYPH_SCALE_THRESHOLD: f32 = 0.02;
+
 /// Draw the glyph for the cell here, but don't draw the decorations (underlines and strikethroughs)
 /// yet.
 #[allow(clippy::too_many_arguments)]
@@ -1786,11 +1793,38 @@ fn render_cell_glyph(
         None => {
             // Add FontId as part of the hashkey since characters with different
             // fonts will have different glyph ids.
-            if let Some((glyph_id, font_id)) = glyph_and_font {
-                // If we don't have special handling for the character, draw the
-                // glyph from the font.
-                ctx.scene
-                    .draw_glyph(origin, glyph_id, font_id, font_size, foreground_color);
+            if let Some((glyph_id, actual_font_id)) = glyph_and_font {
+                // When the glyph came from a user-selected fallback font for a
+                // CJK or emoji character, scale it so it fills its cell(s)
+                // exactly (strict 1:2 width for fullwidth characters). Glyphs
+                // from the primary font, or fallbacks the user disabled, are
+                // drawn at the natural terminal font size.
+                let class_char = match cell_content {
+                    CharOrStr::Char(c) => c,
+                    CharOrStr::Str(s) => s.chars().next().unwrap_or(' '),
+                };
+                let mut draw_font_size = font_size;
+                let is_user_fallback_glyph =
+                    actual_font_id != *font_id && ctx.font_cache.has_user_fallback_for(class_char);
+                if is_user_fallback_glyph {
+                    if let Ok(advance) =
+                        ctx.font_cache.glyph_advance(actual_font_id, font_size, glyph_id)
+                    {
+                        if advance.x() > 0.0 {
+                            let scale = cell_size.x() / advance.x();
+                            if (scale - 1.0).abs() >= FALLBACK_GLYPH_SCALE_THRESHOLD {
+                                draw_font_size = font_size * scale;
+                            }
+                        }
+                    }
+                }
+                ctx.scene.draw_glyph(
+                    origin,
+                    glyph_id,
+                    actual_font_id,
+                    draw_font_size,
+                    foreground_color,
+                );
             }
         }
     }

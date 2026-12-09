@@ -19,8 +19,8 @@ pub use warp_core::ui::appearance::{Appearance, AppearanceEvent};
 
 use crate::ASSETS;
 use crate::settings::{
-    FontSettings, FontSettingsChangedEvent, MonospaceFontSize, Settings, ThemeSettings,
-    active_theme_kind,
+    FALLBACK_FONT_AUTO, FALLBACK_FONT_NONE, FontSettings, FontSettingsChangedEvent,
+    MonospaceFontSize, Settings, ThemeSettings, active_theme_kind,
 };
 use crate::themes::theme::{ThemeKind, WarpTheme};
 
@@ -127,6 +127,10 @@ impl AppearanceManager {
                     Appearance::handle(ctx).update(ctx, |appearance, ctx| {
                         appearance.set_ai_line_height_ratio(new_ai_line_height_ratio, ctx);
                     });
+                }
+                FontSettingsChangedEvent::FallbackFontName { .. }
+                | FontSettingsChangedEvent::EmojiFallbackFontName { .. } => {
+                    apply_fallback_font_settings(ctx);
                 }
                 _ => {}
             },
@@ -401,6 +405,80 @@ fn get_or_load_font_family(font_name: &str, ctx: &mut AppContext) -> Option<Fami
     })
 }
 
+/// Candidate CJK fallback fonts tried in order when the setting is "Auto".
+/// Monospace CJK fonts keep the CJK:Latin width ratio closest to a monospace
+/// terminal font (so glyphs align to the grid with little or no scaling); the
+/// proportional PingFang SC is the last resort so Chinese still renders when no
+/// monospace CJK font is installed.
+#[cfg(target_os = "macos")]
+const MONO_CJK_FALLBACK_CANDIDATES: &[&str] = &[
+    "Sarasa Mono SC",
+    "Noto Sans Mono CJK SC",
+    "PingFang SC",
+];
+
+/// Resolves the user's CJK and emoji fallback-font settings and pushes the
+/// resulting font families into the font cache, so the terminal grid renders
+/// CJK/emoji glyphs the primary font lacks from the user's chosen fonts.
+fn apply_fallback_font_settings(ctx: &mut AppContext) {
+    let cjk_setting = FontSettings::as_ref(ctx).fallback_font_name.value().clone();
+    let emoji_setting = FontSettings::as_ref(ctx).emoji_fallback_font_name.value().clone();
+
+    let cjk_family = resolve_cjk_fallback_font(&cjk_setting, ctx);
+    let emoji_family = resolve_emoji_fallback_font(&emoji_setting, ctx);
+
+    warpui::fonts::Cache::handle(ctx).update(ctx, |font_cache, _| {
+        font_cache.set_user_cjk_fallback(cjk_family);
+        font_cache.set_user_emoji_fallback(emoji_family);
+    });
+}
+
+fn resolve_cjk_fallback_font(setting: &str, ctx: &mut AppContext) -> Option<FamilyId> {
+    match setting {
+        FALLBACK_FONT_NONE => None,
+        FALLBACK_FONT_AUTO => detect_cjk_fallback_font(ctx),
+        font_name => get_or_load_font_family(font_name, ctx),
+    }
+}
+
+fn resolve_emoji_fallback_font(setting: &str, ctx: &mut AppContext) -> Option<FamilyId> {
+    match setting {
+        FALLBACK_FONT_NONE => None,
+        FALLBACK_FONT_AUTO => detect_emoji_fallback_font(ctx),
+        font_name => get_or_load_font_family(font_name, ctx),
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn detect_cjk_fallback_font(ctx: &mut AppContext) -> Option<FamilyId> {
+    for name in MONO_CJK_FALLBACK_CANDIDATES {
+        if let Some(family) = get_or_load_font_family(name, ctx) {
+            return Some(family);
+        }
+    }
+    None
+}
+
+#[cfg(not(target_os = "macos"))]
+fn detect_cjk_fallback_font(_ctx: &mut AppContext) -> Option<FamilyId> {
+    // Non-macOS platforms fall back to the platform cascade for now.
+    None
+}
+
+#[cfg(target_os = "macos")]
+fn detect_emoji_fallback_font(ctx: &mut AppContext) -> Option<FamilyId> {
+    // Apple Color Emoji is the macOS system emoji font. It may lack an 'm'
+    // glyph, in which case `get_or_load_font_family`'s validation rejects it
+    // and emoji fall through to the platform cascade (still rendered, just not
+    // scaled to the grid).
+    get_or_load_font_family("Apple Color Emoji", ctx)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn detect_emoji_fallback_font(_ctx: &mut AppContext) -> Option<FamilyId> {
+    None
+}
+
 fn build_appearance(ctx: &mut AppContext) -> Appearance {
     let default_monospace_font_family = load_default_monospace_font_family(ctx)
         .expect("unable to load default monospace font family");
@@ -432,6 +510,10 @@ fn build_appearance(ctx: &mut AppContext) -> Appearance {
     let theme = Settings::theme_for_theme_kind(&theme_kind, ctx);
     #[cfg(target_family = "wasm")]
     emit_theme_background_event(&theme);
+
+    // Apply the user's CJK/emoji fallback-font settings to the font cache so the
+    // terminal grid uses them from the first render.
+    apply_fallback_font_settings(ctx);
 
     Appearance::new(
         theme,

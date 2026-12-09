@@ -12,6 +12,16 @@ pub const DEFAULT_MONOSPACE_FONT_NAME: &str = "Hack";
 pub const DEFAULT_MONOSPACE_FONT_SIZE: f32 = 13.0;
 pub const DEFAULT_MONOSPACE_FONT_WEIGHT: Weight = Weight::Normal;
 
+/// Sentinel for the fallback-font settings meaning "pick a suitable font
+/// automatically": for CJK, detect an installed monospace CJK font and fall
+/// back to the system CJK font; for emoji, use the system emoji font.
+pub const FALLBACK_FONT_AUTO: &str = "Auto";
+/// Sentinel for the fallback-font settings meaning "disabled": use the
+/// platform's default cascade instead of a user-selected fallback font.
+pub const FALLBACK_FONT_NONE: &str = "None";
+pub const DEFAULT_FALLBACK_FONT_NAME: &str = FALLBACK_FONT_AUTO;
+pub const DEFAULT_EMOJI_FALLBACK_FONT_NAME: &str = FALLBACK_FONT_AUTO;
+
 define_settings_group!(FontSettings,
     settings: [
         monospace_font_name: MonospaceFontName {
@@ -128,6 +138,30 @@ define_settings_group!(FontSettings,
             private: false,
             toml_path: "appearance.text.use_thin_strokes",
             description: "Whether to use thin font strokes on macOS.",
+        },
+        fallback_font_name: FallbackFontName {
+            type: String,
+            default: DEFAULT_FALLBACK_FONT_NAME.to_string(),
+            supported_platforms: SupportedPlatforms::ALL,
+            sync_to_cloud: SyncToCloud::Never,
+            surface: settings::SettingSurfaces::GUI,
+            private: false,
+            storage_key: "FallbackFontName",
+            toml_path: "appearance.text.fallback_font_name",
+            description: "The fallback font for CJK characters missing from the terminal font. \
+                          'Auto' picks a monospace CJK font, 'None' disables the override.",
+        },
+        emoji_fallback_font_name: EmojiFallbackFontName {
+            type: String,
+            default: DEFAULT_EMOJI_FALLBACK_FONT_NAME.to_string(),
+            supported_platforms: SupportedPlatforms::ALL,
+            sync_to_cloud: SyncToCloud::Never,
+            surface: settings::SettingSurfaces::GUI,
+            private: false,
+            storage_key: "EmojiFallbackFontName",
+            toml_path: "appearance.text.emoji_fallback_font_name",
+            description: "The fallback font for emoji missing from the terminal font. \
+                          'Auto' uses the system emoji font, 'None' disables the override.",
         },
     ]
 );

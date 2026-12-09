@@ -58,9 +58,10 @@ use crate::settings::app_icon::{AppIcon, AppIconSettings};
 use crate::settings::warp_drive_settings::WarpDriveSettings;
 use crate::settings::{
     AIFontName, AISettings, AppEditorSettings, CodeSettings, CursorBlink, CursorDisplayType,
-    DEFAULT_MONOSPACE_FONT_NAME, EnforceMinimumContrast, FontSettings, FontSettingsChangedEvent,
-    GPUSettings, InputBoxType, InputModeSettings, InputSettings, InputSettingsChangedEvent,
-    MonospaceFontName, PaneSettings, ThemeSettings, active_theme_kind, respect_system_theme,
+    DEFAULT_MONOSPACE_FONT_NAME, EnforceMinimumContrast, FALLBACK_FONT_AUTO, FALLBACK_FONT_NONE,
+    FontSettings, FontSettingsChangedEvent, GPUSettings, InputBoxType, InputModeSettings,
+    InputSettings, InputSettingsChangedEvent, MonospaceFontName, PaneSettings, ThemeSettings,
+    active_theme_kind, respect_system_theme,
 };
 use crate::terminal::block_list_viewport::InputMode;
 use crate::terminal::blockgrid_element::BlockGridElement;
@@ -459,6 +460,8 @@ pub enum AppearancePageAction {
     BlurSliderDragged(f32),
     SetFontFamily(String),
     SetAIFontFamily(String),
+    SetFontFallback(String),
+    SetEmojiFontFallback(String),
     SetThinStrokes(ThinStrokes),
     SetInputMode {
         new_mode: InputMode,
@@ -528,6 +531,8 @@ pub struct AppearanceSettingsPageView {
     opacity_state: SliderStateHandle,
     blur_state: SliderStateHandle,
     font_family_dropdown: ViewHandle<FilterableDropdown<AppearancePageAction>>,
+    fallback_font_dropdown: ViewHandle<FilterableDropdown<AppearancePageAction>>,
+    emoji_fallback_font_dropdown: ViewHandle<FilterableDropdown<AppearancePageAction>>,
     font_weight_dropdown: ViewHandle<Dropdown<AppearancePageAction>>,
     #[allow(dead_code)]
     thin_strokes_dropdown: ViewHandle<Dropdown<AppearancePageAction>>,
@@ -590,6 +595,8 @@ impl TypedActionView for AppearanceSettingsPageView {
             SetOpacity(value) => self.set_opacity(*value, true, ctx),
             SetBlur(value) => self.set_blur(*value, true, ctx),
             SetFontFamily(name) => self.set_font_family(name, ctx),
+            SetFontFallback(name) => self.set_font_fallback(name, ctx),
+            SetEmojiFontFallback(name) => self.set_emoji_font_fallback(name, ctx),
             SetAIFontFamily(name) => {
                 self.set_ai_font_family(name, ctx);
                 FontSettings::handle(ctx).update(ctx, |font_settings, ctx| {
@@ -935,6 +942,10 @@ impl AppearanceSettingsPageView {
                     });
                     ctx.notify();
                 }
+                FontSettingsChangedEvent::FallbackFontName { .. }
+                | FontSettingsChangedEvent::EmojiFallbackFontName { .. } => {
+                    me.update_fallback_font_dropdowns(ctx);
+                }
                 _ => {}
             },
         );
@@ -1140,6 +1151,50 @@ impl AppearanceSettingsPageView {
             // Initialize dropdown with the default font in case system fonts failed to load.
             dropdown.add_items(vec![Self::default_font_item(ctx, true)], ctx);
             dropdown.set_selected_by_index(0, ctx);
+            dropdown
+        });
+
+        let fallback_font_dropdown = ctx.add_typed_action_view(|ctx| {
+            let mut dropdown = FilterableDropdown::new(ctx);
+            dropdown.set_top_bar_max_width(FONT_FAMILY_DROPDOWN_WIDTH);
+            dropdown.set_menu_width(FONT_FAMILY_DROPDOWN_WIDTH, ctx);
+            let current = FontSettings::as_ref(ctx).fallback_font_name.value().clone();
+            dropdown.add_items(
+                vec![
+                    DropdownItem::new(
+                        Self::fallback_font_label(FALLBACK_FONT_AUTO),
+                        AppearancePageAction::SetFontFallback(FALLBACK_FONT_AUTO.to_string()),
+                    ),
+                    DropdownItem::new(
+                        Self::fallback_font_label(FALLBACK_FONT_NONE),
+                        AppearancePageAction::SetFontFallback(FALLBACK_FONT_NONE.to_string()),
+                    ),
+                ],
+                ctx,
+            );
+            dropdown.set_selected_by_name(&Self::fallback_font_label(&current), ctx);
+            dropdown
+        });
+
+        let emoji_fallback_font_dropdown = ctx.add_typed_action_view(|ctx| {
+            let mut dropdown = FilterableDropdown::new(ctx);
+            dropdown.set_top_bar_max_width(FONT_FAMILY_DROPDOWN_WIDTH);
+            dropdown.set_menu_width(FONT_FAMILY_DROPDOWN_WIDTH, ctx);
+            let current = FontSettings::as_ref(ctx).emoji_fallback_font_name.value().clone();
+            dropdown.add_items(
+                vec![
+                    DropdownItem::new(
+                        Self::fallback_font_label(FALLBACK_FONT_AUTO),
+                        AppearancePageAction::SetEmojiFontFallback(FALLBACK_FONT_AUTO.to_string()),
+                    ),
+                    DropdownItem::new(
+                        Self::fallback_font_label(FALLBACK_FONT_NONE),
+                        AppearancePageAction::SetEmojiFontFallback(FALLBACK_FONT_NONE.to_string()),
+                    ),
+                ],
+                ctx,
+            );
+            dropdown.set_selected_by_name(&Self::fallback_font_label(&current), ctx);
             dropdown
         });
 
@@ -1352,6 +1407,8 @@ impl AppearanceSettingsPageView {
             opacity_state: Default::default(),
             blur_state: Default::default(),
             font_family_dropdown,
+            fallback_font_dropdown,
+            emoji_fallback_font_dropdown,
             font_weight_dropdown,
             thin_strokes_dropdown,
             input_mode_dropdown,
@@ -1502,6 +1559,7 @@ impl AppearanceSettingsPageView {
         let font_settings = FontSettings::as_ref(ctx);
         let mut text_settings_widgets: Vec<Box<dyn SettingsWidget<View = Self>>> = vec![
             Box::new(TerminalFontWidget::default()),
+            Box::new(FallbackFontWidget::default()),
             Box::new(AIFontWidget::default()),
             Box::new(NotebookFontSizeWidget::default()),
         ];
@@ -2130,6 +2188,93 @@ impl AppearanceSettingsPageView {
         });
     }
 
+    /// Maps a fallback-font setting value to its dropdown display label. The
+    /// "Auto"/"None" sentinels get localized labels; a concrete font name is
+    /// shown verbatim.
+    fn fallback_font_label(setting_value: &str) -> String {
+        match setting_value {
+            FALLBACK_FONT_AUTO => "自动".to_string(),
+            FALLBACK_FONT_NONE => "无".to_string(),
+            other => other.to_string(),
+        }
+    }
+
+    /// Builds the item list for a fallback-font dropdown: the "Auto" and "None"
+    /// sentinels first, then every available system font. `font_items` must
+    /// already be sorted for a deterministic list.
+    fn build_fallback_items(
+        font_items: &[(String, Option<FamilyId>)],
+        make_action: fn(String) -> AppearancePageAction,
+    ) -> Vec<DropdownItem<AppearancePageAction>> {
+        let mut items = vec![
+            DropdownItem::new(
+                Self::fallback_font_label(FALLBACK_FONT_AUTO),
+                make_action(FALLBACK_FONT_AUTO.to_string()),
+            ),
+            DropdownItem::new(
+                Self::fallback_font_label(FALLBACK_FONT_NONE),
+                make_action(FALLBACK_FONT_NONE.to_string()),
+            ),
+        ];
+        for (name, family) in font_items {
+            let mut item = DropdownItem::new(name.as_str(), make_action(name.clone()));
+            // Rendering each row in its own typeface is too expensive on Linux
+            // (it would pre-load every face), so skip the override there.
+            if cfg!(not(any(target_os = "linux", target_os = "freebsd"))) {
+                if let Some(family_id) = family {
+                    item = item.with_font_override(*family_id);
+                }
+            }
+            items.push(item);
+        }
+        items
+    }
+
+    /// Repopulates the CJK and emoji fallback-font dropdowns from the current
+    /// system-font list and the saved settings.
+    fn update_fallback_font_dropdowns(&mut self, ctx: &mut ViewContext<Self>) {
+        let cjk_setting = FontSettings::as_ref(ctx).fallback_font_name.value().clone();
+        let emoji_setting = FontSettings::as_ref(ctx).emoji_fallback_font_name.value().clone();
+        let mut font_items: Vec<(String, Option<FamilyId>)> = self
+            .available_families
+            .iter()
+            .map(|(name, (family, _))| (name.clone(), *family))
+            .collect();
+        font_items.sort_by(|a, b| a.0.cmp(&b.0));
+
+        self.fallback_font_dropdown.update(ctx, |dropdown, ctx| {
+            let items =
+                Self::build_fallback_items(&font_items, AppearancePageAction::SetFontFallback);
+            dropdown.set_items(items, ctx);
+            dropdown.set_selected_by_name(&Self::fallback_font_label(&cjk_setting), ctx);
+        });
+
+        self.emoji_fallback_font_dropdown.update(ctx, |dropdown, ctx| {
+            let items = Self::build_fallback_items(
+                &font_items,
+                AppearancePageAction::SetEmojiFontFallback,
+            );
+            dropdown.set_items(items, ctx);
+            dropdown.set_selected_by_name(&Self::fallback_font_label(&emoji_setting), ctx);
+        });
+
+        ctx.notify();
+    }
+
+    pub fn set_font_fallback(&mut self, name: &str, ctx: &mut ViewContext<Self>) {
+        FontSettings::handle(ctx).update(ctx, |font_settings, ctx| {
+            report_if_error!(font_settings.fallback_font_name.set_value(name.to_string(), ctx));
+        });
+    }
+
+    pub fn set_emoji_font_fallback(&mut self, name: &str, ctx: &mut ViewContext<Self>) {
+        FontSettings::handle(ctx).update(ctx, |font_settings, ctx| {
+            report_if_error!(
+                font_settings.emoji_fallback_font_name.set_value(name.to_string(), ctx)
+            );
+        });
+    }
+
     fn update_font_dropdown(&mut self, ctx: &mut ViewContext<Self>) {
         let monospace_font_family = Appearance::as_ref(ctx).monospace_font_family();
         let ai_font_family = Appearance::as_ref(ctx).ai_font_family();
@@ -2293,6 +2438,7 @@ impl AppearanceSettingsPageView {
         }
 
         self.update_font_dropdown(ctx);
+        self.update_fallback_font_dropdowns(ctx);
     }
 
     pub fn set_font_family(&mut self, name: &str, ctx: &mut ViewContext<Self>) {
@@ -4290,6 +4436,56 @@ impl SettingsWidget for AIFontWidget {
         );
 
         ai_font_row.finish()
+    }
+}
+
+#[derive(Default)]
+struct FallbackFontWidget;
+
+impl SettingsWidget for FallbackFontWidget {
+    type View = AppearanceSettingsPageView;
+
+    fn search_terms(&self) -> &str {
+        "text fallback font cjk emoji chinese 中文 回落 字体"
+    }
+
+    fn render(
+        &self,
+        view: &Self::View,
+        appearance: &Appearance,
+        _app: &AppContext,
+    ) -> Box<dyn Element> {
+        let mut column = Flex::column();
+
+        column.add_child(render_body_item_label::<AppearancePageAction>(
+            "中文 / CJK 回落字体".to_string(),
+            None,
+            None,
+            LocalOnlyIconState::Hidden,
+            ToggleState::Enabled,
+            appearance,
+        ));
+        column.add_child(
+            Container::new(ChildView::new(&view.fallback_font_dropdown).finish())
+                .with_margin_bottom(10.)
+                .finish(),
+        );
+
+        column.add_child(render_body_item_label::<AppearancePageAction>(
+            "Emoji 回落字体".to_string(),
+            None,
+            None,
+            LocalOnlyIconState::Hidden,
+            ToggleState::Enabled,
+            appearance,
+        ));
+        column.add_child(
+            Container::new(ChildView::new(&view.emoji_fallback_font_dropdown).finish())
+                .with_margin_bottom(10.)
+                .finish(),
+        );
+
+        column.finish()
     }
 }
 

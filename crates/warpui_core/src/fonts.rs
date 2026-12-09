@@ -2,6 +2,9 @@ pub mod canvas;
 mod external_fallback;
 mod metrics;
 mod text_layout_system;
+mod user_fallback;
+
+use user_fallback::{is_cjk, is_emoji};
 
 use std::hash::Hash;
 
@@ -222,6 +225,12 @@ pub struct Cache {
     #[cfg_attr(target_family = "wasm", allow(dead_code))]
     available_system_fonts: Option<Vec<(Option<FamilyId>, FontInfo)>>,
     font_fallback_cache: FontFallbackCache,
+    /// User-selected fallback font for CJK characters, tried before the
+    /// app/web and platform cascade fallbacks. `None` means "no user override".
+    user_cjk_fallback: Option<FamilyId>,
+    /// User-selected fallback font for emoji characters, tried before the
+    /// app/web and platform cascade fallbacks. `None` means "no user override".
+    user_emoji_fallback: Option<FamilyId>,
 }
 
 #[derive(Default)]
@@ -256,6 +265,8 @@ impl Cache {
             raster_bounds: Default::default(),
             available_system_fonts: Default::default(),
             font_fallback_cache: Default::default(),
+            user_cjk_fallback: None,
+            user_emoji_fallback: None,
         }
     }
 
@@ -448,6 +459,69 @@ impl Cache {
             .find_map(|font| self.glyph_for_char(font, ch, false))
     }
 
+    /// Checks for a matching glyph in the user-selected fallback font for the
+    /// character's script (CJK or emoji).
+    ///
+    /// Returns `None` when no user fallback is configured for that script, or
+    /// when the user font lacks the glyph; the caller then falls through to the
+    /// app/web and platform cascade fallbacks.
+    fn user_fallback(&self, ch: char, font: FontId) -> Option<(GlyphId, FontId)> {
+        let user_family = if is_cjk(ch) {
+            self.user_cjk_fallback
+        } else if is_emoji(ch) {
+            self.user_emoji_fallback
+        } else {
+            return None;
+        }?;
+        // Dereference the properties immediately: `select_font` inserts into the
+        // same `font_properties` DashMap, and holding a reference across that
+        // insert can deadlock.
+        let properties = *self.font_properties.get(&font)?;
+        let fallback_font = self.select_font(user_family, properties);
+        self.glyph_for_char(fallback_font, ch, false)
+    }
+
+    /// Sets the user-selected fallback font family for CJK characters.
+    ///
+    /// Passing `None` disables the override, so CJK glyphs fall back to the
+    /// app/web and platform cascades instead. Clears the glyph cache so CJK
+    /// glyphs resolved against a previous font are re-resolved.
+    pub fn set_user_cjk_fallback(&mut self, family_id: Option<FamilyId>) {
+        if self.user_cjk_fallback != family_id {
+            self.user_cjk_fallback = family_id;
+            self.glyphs_by_char.clear();
+        }
+    }
+
+    /// Sets the user-selected fallback font family for emoji characters.
+    ///
+    /// Passing `None` disables the override. Clears the glyph cache so emoji
+    /// glyphs resolved against a previous font are re-resolved.
+    pub fn set_user_emoji_fallback(&mut self, family_id: Option<FamilyId>) {
+        if self.user_emoji_fallback != family_id {
+            self.user_emoji_fallback = family_id;
+            self.glyphs_by_char.clear();
+        }
+    }
+
+    /// Returns `true` when a user-selected fallback font is configured for
+    /// `ch`'s script (CJK or emoji).
+    ///
+    /// The terminal grid renderer uses this to decide whether to scale a
+    /// cell's glyph so it fills its cell(s) exactly. Callers should additionally
+    /// confirm the glyph actually came from a fallback font (its `FontId`
+    /// differs from the primary font) before scaling; this method only reports
+    /// whether the user override is active for the script.
+    pub fn has_user_fallback_for(&self, ch: char) -> bool {
+        if is_cjk(ch) {
+            self.user_cjk_fallback.is_some()
+        } else if is_emoji(ch) {
+            self.user_emoji_fallback.is_some()
+        } else {
+            false
+        }
+    }
+
     // Returns the `GlyphId` for a given a character and font. Optionally returns
     // the font ID of the font the character would be rendered with, which could be
     // a fallback font if the font does not contain the glyph
@@ -484,7 +558,8 @@ impl Cache {
             );
 
             let fallback_glyph_and_font = self
-                .app_font_fallback(char, font)
+                .user_fallback(char, font)
+                .or(self.app_font_fallback(char, font))
                 .or(self.system_font_fallback(char, font));
 
             self.glyphs_by_char
