@@ -216,8 +216,7 @@ impl TuiStatuslineConfigView {
             TuiOptionSelectorEvent::CustomTextSubmitted { .. }
             | TuiOptionSelectorEvent::CustomTextCleared
             | TuiOptionSelectorEvent::CustomTextOpened
-            | TuiOptionSelectorEvent::CustomTextClosed
-            | TuiOptionSelectorEvent::RetryRequested => {}
+            | TuiOptionSelectorEvent::CustomTextClosed => {}
         }
     }
 

@@ -28,7 +28,6 @@ use crate::ai::blocklist::telemetry::{
     OrchestrationHarnessKind, PlanConfigApprovalToggledEvent,
 };
 use crate::ai::document::ai_document_model::AIDocumentModel;
-use crate::ai::harness_availability::{HarnessAvailabilityEvent, HarnessAvailabilityModel};
 use crate::ai::llms::{LLMPreferences, LLMPreferencesEvent};
 use crate::appearance::Appearance;
 use crate::ui_components::blended_colors;
@@ -136,8 +135,8 @@ impl OrchestrationConfigBlockView {
             },
         );
         // Repopulate the model picker when available LLMs change (Oz
-        // harness only — non-Oz harnesses get their catalog from
-        // HarnessAvailabilityModel, not LLMPreferences).
+        // harness only — non-Oz harnesses have no model catalog beyond
+        // the "Default model" entry).
         ctx.subscribe_to_model(&LLMPreferences::handle(ctx), |me, _, event, ctx| {
             if let LLMPreferencesEvent::UpdatedAvailableLLMs = event
                 && let Some(handle) = &me.pickers.model_picker
@@ -154,24 +153,6 @@ impl OrchestrationConfigBlockView {
                 );
             }
         });
-
-        // Repopulate pickers when the server-provided harness list or
-        // harness model catalogs change.
-        ctx.subscribe_to_model(
-            &HarnessAvailabilityModel::handle(ctx),
-            |me, _, event, ctx| match event {
-                HarnessAvailabilityEvent::Changed => {
-                    if me.pickers_initialized {
-                        oc::repopulate_all_pickers(
-                            &mut me.orchestration_edit_state.orchestration_config_state,
-                            &me.pickers,
-                            ctx,
-                        );
-                    }
-                    ctx.notify();
-                }
-            },
-        );
 
         ctx.subscribe_to_model(&UserWorkspaces::handle(ctx), |me, _, event, ctx| {
             let affects_this_window =

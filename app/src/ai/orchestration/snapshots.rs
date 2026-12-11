@@ -12,7 +12,6 @@ use super::config_state::{AuthSecretSelection, OrchestrationConfigState};
 use super::providers::get_base_model_choices;
 use crate::LLMPreferences;
 use crate::ai::auth_secret_types::harness_supports_managed_auth_secret;
-use crate::ai::harness_availability::HarnessAvailabilityModel;
 use crate::ai::harness_display;
 use crate::ai::local_harness_setup::{
     LocalHarnessSetupState, local_harness_is_product_enabled, local_harness_setup_state,
@@ -67,8 +66,6 @@ pub enum OptionBadge {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OptionSourceStatus {
     Ready,
-    Loading,
-    Failed { message: String },
     Empty { message: String },
 }
 
@@ -105,8 +102,8 @@ impl OptionSnapshot {
 
 // ── Harness ─────────────────────────────────────────────────────────
 
-/// Server-provided harness entry decoupled from `HarnessAvailability` so
-/// the pure row builder can be tested directly.
+/// Harness picker entry, decoupled from the snapshot source so the pure row
+/// builder can be tested directly.
 struct HarnessEntryInput {
     harness: Harness,
     display_name: String,
@@ -115,20 +112,16 @@ struct HarnessEntryInput {
 
 /// Builds the harness options, mirroring the GUI's
 /// `populate_harness_picker` filtering, ordering, disabled reasons, and
-/// selection matching.
-pub fn harness_snapshot(state: &OrchestrationConfigState, ctx: &AppContext) -> OptionSnapshot {
-    let availability = HarnessAvailabilityModel::as_ref(ctx);
-    let entries: Vec<HarnessEntryInput> = availability
-        .available_harnesses()
-        .iter()
-        .map(|entry| HarnessEntryInput {
-            harness: entry.harness,
-            display_name: entry.display_name.clone(),
-            enabled: entry.enabled,
-        })
-        .collect();
+/// selection matching. The entry list is the local default (Oz only); the
+/// server-provided catalog leg was removed with the de-clouding campaign.
+pub fn harness_snapshot(state: &OrchestrationConfigState) -> OptionSnapshot {
+    let entries = vec![HarnessEntryInput {
+        harness: Harness::Oz,
+        display_name: harness_display::display_name(Harness::Oz).to_string(),
+        enabled: true,
+    }];
     let target_display = Harness::parse_orchestration_harness(&state.harness_type)
-        .map(|harness| availability.display_name_for(harness).to_string());
+        .map(|harness| harness_display::display_name(harness).to_string());
     build_harness_snapshot(
         entries,
         &state.harness_type,
@@ -241,38 +234,16 @@ struct ModelChoiceInput {
 }
 
 /// Builds the model options for the active harness, mirroring the GUI's
-/// `populate_model_picker_for_harness` three catalog branches:
+/// `populate_model_picker_for_harness` catalog branches:
 /// - **Oz / empty**: the Warp LLM catalog (auto, then custom, then other
 ///   models).
-/// - **Local Codex**: only a "Default model" entry.
-/// - **Other non-Oz harnesses**: "Default model" plus the server-provided
-///   harness model catalog.
+/// - **Other harnesses**: only the "Default model" entry — the server-provided
+///   harness model catalog was removed with the de-clouding campaign.
 pub fn model_snapshot(state: &OrchestrationConfigState, ctx: &AppContext) -> OptionSnapshot {
     let harness = Harness::parse_orchestration_harness(&state.harness_type);
     match harness {
         Some(Harness::Oz) | None => oz_model_snapshot(&state.model_id, ctx),
-        Some(Harness::Codex) => {
-            // Local Codex: only "Default model" entry.
-            OptionSnapshot::ready(
-                vec![OptionRow::new(String::new(), DEFAULT_MODEL_LABEL)],
-                Some(String::new()),
-            )
-        }
-        Some(harness) => {
-            let models = HarnessAvailabilityModel::as_ref(ctx)
-                .models_for(harness)
-                .map(|models| {
-                    models
-                        .iter()
-                        .map(|model| ModelChoiceInput {
-                            id: model.id.clone(),
-                            label: model.display_name.clone(),
-                            disabled_reason: None,
-                        })
-                        .collect::<Vec<_>>()
-                });
-            build_non_oz_model_snapshot(models, &state.model_id)
-        }
+        Some(_) => build_non_oz_model_snapshot(None, &state.model_id),
     }
 }
 
@@ -331,7 +302,7 @@ fn build_oz_model_snapshot(
 }
 
 /// Pure core for the non-Oz branch of [`model_snapshot`]: "Default model"
-/// on top, then server-provided models. Unknown or empty selections fall
+/// on top, then any caller-provided models. Unknown or empty selections fall
 /// back to "Default model" (empty id).
 fn build_non_oz_model_snapshot(
     models: Option<Vec<ModelChoiceInput>>,

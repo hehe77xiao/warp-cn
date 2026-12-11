@@ -116,8 +116,6 @@ pub(crate) enum TuiOptionSelectorEvent {
     CustomTextOpened,
     /// The custom-text editor was left without submitting a new value.
     CustomTextClosed,
-    /// The Retry affordance of a `Failed` catalog was activated.
-    RetryRequested,
     /// The selector asked to be dismissed (element-level Escape fallback for
     /// hosts without their own Escape binding).
     Dismissed,
@@ -168,8 +166,6 @@ pub(crate) enum TuiOptionSelectorMoveDirection {
 enum SelectorItem {
     /// Index into `snapshot.rows`.
     Row(usize),
-    /// The Retry affordance shown for a `Failed` catalog.
-    Retry,
     /// The custom-text footer entry point.
     CustomText,
 }
@@ -520,7 +516,7 @@ impl TuiOptionSelector {
                 SelectorItem::Row(index) => {
                     self.page.snapshot.rows.get(index).map(|row| row.id.clone())
                 }
-                SelectorItem::Retry | SelectorItem::CustomText => None,
+                SelectorItem::CustomText => None,
             })
             .collect::<Vec<_>>();
         let Some(visible_index) = visible_row_ids.iter().position(|id| id == row_id) else {
@@ -806,9 +802,6 @@ impl TuiOptionSelector {
             })
             .map(SelectorItem::Row)
             .collect();
-        if matches!(self.page.snapshot.status, OptionSourceStatus::Failed { .. }) {
-            items.push(SelectorItem::Retry);
-        }
         match &self.page.snapshot.footer {
             Some(OptionFooter::CustomText { .. }) => items.push(SelectorItem::CustomText),
             // Resource creation is out of scope in the TUI.
@@ -827,7 +820,7 @@ impl TuiOptionSelector {
                 .rows
                 .get(index)
                 .is_some_and(|row| row.disabled_reason.is_none()),
-            SelectorItem::Retry | SelectorItem::CustomText => true,
+            SelectorItem::CustomText => true,
         }
     }
 
@@ -846,7 +839,7 @@ impl TuiOptionSelector {
                 .rows
                 .get(*index)
                 .map(|row| row.id.clone()),
-            Some(SelectorItem::Retry) | Some(SelectorItem::CustomText) | None => None,
+            Some(SelectorItem::CustomText) | None => None,
         }
     }
 
@@ -865,7 +858,6 @@ impl TuiOptionSelector {
                     SelectorItem::CustomText => {
                         self.custom_text.committed_value.as_ref() == Some(&id)
                     }
-                    SelectorItem::Retry => false,
                 })
             })
             .or(if items.is_empty() { None } else { Some(0) });
@@ -997,7 +989,6 @@ impl TuiOptionSelector {
                     ctx.emit(TuiOptionSelectorEvent::Confirmed { id: row.id.clone() });
                 }
             }
-            SelectorItem::Retry => ctx.emit(TuiOptionSelectorEvent::RetryRequested),
             SelectorItem::CustomText => {
                 if self.show_selection_markers && self.custom_text.committed_value.is_some() {
                     self.clear_custom_text(ctx);
@@ -1319,14 +1310,6 @@ impl TuiOptionSelector {
                         .or_else(|| digit.and_then(|digit| char::from_digit(digit as u32, 10)));
                     self.render_row(row, shortcut, is_selected, builder)
                 }
-                SelectorItem::Retry => self.render_virtual_row(
-                    "↻ Retry".to_string(),
-                    digit,
-                    is_selected,
-                    None,
-                    builder.error_text_style(),
-                    builder,
-                ),
                 SelectorItem::CustomText => {
                     match (&self.page.snapshot.footer, self.custom_text.is_editing()) {
                         (Some(OptionFooter::CustomText { label }), true) => self
@@ -1385,22 +1368,6 @@ impl TuiOptionSelector {
 
         match &self.page.snapshot.status {
             OptionSourceStatus::Ready => {}
-            OptionSourceStatus::Loading => {
-                column.add_child(
-                    TuiText::new("Loading…")
-                        .with_style(builder.dim_text_style())
-                        .truncate()
-                        .finish(),
-                );
-            }
-            OptionSourceStatus::Failed { message } => {
-                column.add_child(
-                    TuiText::new(message.clone())
-                        .with_style(builder.error_text_style())
-                        .truncate()
-                        .finish(),
-                );
-            }
             OptionSourceStatus::Empty { message } => {
                 column.add_child(
                     TuiText::new(message.clone())

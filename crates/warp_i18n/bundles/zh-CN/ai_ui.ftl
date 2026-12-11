@@ -159,7 +159,6 @@ ai-ui-permission-always-ask = 你的执行档已设置为每次执行命令前�
 # 会话详情面板
 ai-ui-conversation-error = 错误
 ai-ui-conversation-status = 状态
-ai-ui-conversation-harness = 框架
 ai-ui-conversation-artifacts = 制品
 ai-ui-conversation-env-setup = 环境配置命令
 ai-ui-conversation-env-details = 环境详情

@@ -1,10 +1,9 @@
 //! Element construction for the orchestration card.
 
 use warp::tui_export::{
-    AIActionStatus, Harness, HarnessAvailabilityModel, OptionSnapshot, model_snapshot,
+    AIActionStatus, Harness, OptionSnapshot, harness_display_name, model_snapshot,
 };
 use warp_core::features::FeatureFlag;
-use warpui::SingletonEntity;
 use warpui_core::AppContext;
 use warpui_core::elements::CrossAxisAlignment;
 use warpui_core::elements::tui::{
@@ -31,16 +30,14 @@ impl TuiOrchestrationBlock {
     }
 
     /// Returns the harness display label for the current selection.
-    fn harness_label(&self, ctx: &AppContext) -> String {
+    fn harness_label(&self) -> String {
         match Harness::parse_orchestration_harness(
             &self
                 .orchestration_edit_state
                 .orchestration_config_state
                 .harness_type,
         ) {
-            Some(harness) => HarnessAvailabilityModel::as_ref(ctx)
-                .display_name_for(harness)
-                .to_string(),
+            Some(harness) => harness_display_name(harness).to_string(),
             None => "Warp".to_string(),
         }
     }
@@ -90,7 +87,7 @@ impl TuiOrchestrationBlock {
         builder: &TuiUiBuilder,
     ) -> Box<dyn TuiElement> {
         let state = &self.orchestration_edit_state.orchestration_config_state;
-        let mut entries: Vec<(&str, String)> = vec![("Harness", self.harness_label(app))];
+        let mut entries: Vec<(&str, String)> = vec![("Harness", self.harness_label())];
         entries.push((
             "Model",
             Self::label_for_id(

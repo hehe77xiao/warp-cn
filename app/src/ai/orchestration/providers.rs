@@ -8,7 +8,6 @@ use warpui::{AppContext, SingletonEntity};
 use crate::LLMPreferences;
 use crate::ai::cloud_agent_settings::{AuthSecretPreference, CloudAgentSettings};
 use crate::ai::connected_self_hosted_workers::WARP_WORKER_HOST;
-use crate::ai::harness_availability::HarnessAvailabilityModel;
 use crate::ai::llms::LLMInfo;
 use crate::ai::orchestration::config_state::AuthSecretSelection;
 use crate::workspaces::user_workspaces::UserWorkspaces;
@@ -32,7 +31,8 @@ pub(crate) fn get_base_model_choices<'a>(
 
 /// Returns whether the given model_id is present in the harness-filtered
 /// model choices. Used to detect when a harness change invalidates the
-/// current model selection.
+/// current model selection. Non-Oz harnesses have no model catalog beyond
+/// the "Default model" entry (empty id), which is always valid.
 pub fn is_model_in_filtered_choices(
     model_id: &str,
     harness_type: &str,
@@ -46,17 +46,7 @@ pub fn is_model_in_filtered_choices(
             get_base_model_choices(llm_prefs, ctx, is_local)
                 .any(|llm| llm.id.to_string() == model_id)
         }
-        Some(Harness::Codex) if is_local => model_id.is_empty(),
-        Some(harness) => {
-            // Empty string is always valid (the "Default model" entry).
-            if model_id.is_empty() {
-                return true;
-            }
-            let availability = HarnessAvailabilityModel::as_ref(ctx);
-            availability
-                .models_for(harness)
-                .is_some_and(|models| models.iter().any(|m| m.id == model_id))
-        }
+        Some(_) => model_id.is_empty(),
     }
 }
 

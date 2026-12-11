@@ -231,7 +231,7 @@ impl TuiPermissionPrompt {
             | TuiOptionSelectorEvent::CustomTextOpened
             | TuiOptionSelectorEvent::CustomTextClosed => self.invalidate_layout(ctx),
             TuiOptionSelectorEvent::RowsReordered { .. } => {}
-            TuiOptionSelectorEvent::Confirmed { .. } | TuiOptionSelectorEvent::RetryRequested => {}
+            TuiOptionSelectorEvent::Confirmed { .. } => {}
         }
     }
     /// Requests remeasurement by the tool host.

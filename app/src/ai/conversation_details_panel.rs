@@ -50,8 +50,6 @@ use crate::ai::artifacts::{Artifact, ArtifactButtonsRow, ArtifactButtonsRowEvent
 use crate::ai::blocklist::BlocklistAIHistoryModel;
 use crate::ai::blocklist::view_util::{UsageLabelKind, format_credits, usage_label};
 use crate::ai::cloud_environments::{AmbientAgentEnvironment, CloudAmbientAgentEnvironment};
-use crate::ai::harness_availability::HarnessAvailabilityModel;
-use crate::ai::harness_display;
 use crate::ai::runner_display::{self, RunnerPlatform};
 use crate::appearance::Appearance;
 use crate::auth::UserUid;
@@ -80,8 +78,6 @@ use crate::workspaces::user_profiles::{UserProfileWithUID, UserProfiles};
 const FIELD_SPACING: f32 = 16.0;
 const HEADER_SPACING: f32 = 12.0;
 const STATUS_ICON_SIZE: f32 = 12.0;
-const HARNESS_CIRCLE_SIZE: f32 = 16.0;
-const HARNESS_ICON_IN_CIRCLE: f32 = 9.0;
 const PLATFORM_ICON_SIZE: f32 = 14.0;
 const LABEL_VALUE_GAP: f32 = 4.0;
 const SECTION_HEADER_GAP: f32 = 8.0;
@@ -1264,74 +1260,6 @@ impl ConversationDetailsPanel {
         )
     }
 
-    fn render_harness_section(
-        &self,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Option<Box<dyn Element>> {
-        let availability = HarnessAvailabilityModel::as_ref(app);
-        if !availability.should_show_harness_selector() {
-            return None;
-        }
-        let harness = self.data.harness?;
-        let theme = appearance.theme();
-        let ui_font_size = appearance.ui_font_size();
-
-        let label_text = Text::new(
-            t!("ai-ui-conversation-harness"),
-            appearance.ui_font_family(),
-            ui_font_size,
-        )
-        .with_color(blended_colors::text_sub(theme, theme.surface_1()))
-        .finish();
-
-        let circle_bg = harness_display::circle_background(harness, theme);
-        let icon_fill = harness_display::icon_fill_on_circle(harness, theme);
-        let icon_glyph = ConstrainedBox::new(
-            harness_display::icon_for(harness)
-                .to_warpui_icon(icon_fill)
-                .finish(),
-        )
-        .with_width(HARNESS_ICON_IN_CIRCLE)
-        .with_height(HARNESS_ICON_IN_CIRCLE)
-        .finish();
-        let icon_padding = (HARNESS_CIRCLE_SIZE - HARNESS_ICON_IN_CIRCLE) / 2.;
-        let icon = Container::new(icon_glyph)
-            .with_uniform_padding(icon_padding)
-            .with_background(circle_bg)
-            .with_corner_radius(CornerRadius::with_all(Radius::Pixels(
-                HARNESS_CIRCLE_SIZE / 2.,
-            )))
-            .finish();
-
-        let name = Text::new(
-            availability.display_name_for(harness).to_string(),
-            appearance.ui_font_family(),
-            ui_font_size,
-        )
-        .with_color(theme.foreground().into())
-        .with_selectable(true)
-        .finish();
-
-        let value_row = Flex::row()
-            .with_cross_axis_alignment(CrossAxisAlignment::Center)
-            .with_child(Container::new(icon).with_margin_right(4.).finish())
-            .with_child(name)
-            .finish();
-
-        Some(
-            Flex::column()
-                .with_cross_axis_alignment(CrossAxisAlignment::Start)
-                .with_child(
-                    Container::new(label_text)
-                        .with_margin_bottom(LABEL_VALUE_GAP)
-                        .finish(),
-                )
-                .with_child(value_row)
-                .finish(),
-        )
-    }
-
     /// Renders the primary skill that this conversation ran.
     fn render_skill_section(&self, appearance: &Appearance) -> Option<Box<dyn Element>> {
         let skill_spec = self.data.skill_spec.as_ref()?;
@@ -1967,14 +1895,6 @@ impl View for ConversationDetailsPanel {
         if let Some(executor_section) = self.render_executor_section(appearance) {
             content.add_child(
                 Container::new(executor_section)
-                    .with_margin_bottom(FIELD_SPACING)
-                    .finish(),
-            );
-        }
-
-        if let Some(harness_section) = self.render_harness_section(appearance, app) {
-            content.add_child(
-                Container::new(harness_section)
                     .with_margin_bottom(FIELD_SPACING)
                     .finish(),
             );

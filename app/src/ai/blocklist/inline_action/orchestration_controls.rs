@@ -26,11 +26,10 @@ use crate::LLMPreferences;
 use crate::ai::execution_profiles::model_menu_items::{
     CollapsedModelVariants, available_model_menu_items,
 };
-use crate::ai::harness_availability::HarnessAvailabilityModel;
 use crate::ai::harness_display;
 use crate::ai::orchestration::{
-    AUTH_SECRET_INHERIT_LABEL, OptionFooter, OptionRow, OptionSnapshot, OptionSourceStatus,
-    api_key_snapshot, harness_snapshot, model_snapshot,
+    AUTH_SECRET_INHERIT_LABEL, OptionFooter, OptionRow, OptionSnapshot, api_key_snapshot,
+    harness_snapshot, model_snapshot,
 };
 pub use crate::ai::orchestration::{
     AuthSecretSelection, OrchestrationConfigState, OrchestrationEditState,
@@ -283,7 +282,7 @@ pub fn populate_harness_picker<A: OrchestrationControlAction, V: View>(
 ) {
     let state = OrchestrationConfigState::from_run_agents_fields(None, Some(initial_harness));
     dropdown.update(ctx, |dropdown, ctx_dropdown| {
-        let snapshot = harness_snapshot(&state, ctx_dropdown);
+        let snapshot = harness_snapshot(&state);
         let selected_label = selected_row_label(&snapshot);
         let items: Vec<MenuItem<DropdownAction>> = snapshot
             .rows
@@ -365,15 +364,6 @@ pub fn populate_auth_secret_picker_for_harness<A: OrchestrationControlAction, V:
                 ))
             })
             .collect();
-        match snapshot.status {
-            OptionSourceStatus::Loading => items.push(MenuItem::Item(
-                MenuItemFields::new("Loading…").with_disabled(true),
-            )),
-            OptionSourceStatus::Failed { message } => items.push(MenuItem::Item(
-                MenuItemFields::new(&message).with_disabled(true),
-            )),
-            OptionSourceStatus::Ready | OptionSourceStatus::Empty { .. } => {}
-        }
         if supports_create_new {
             items.push(MenuItem::Separator);
             items.push(MenuItem::Item(
@@ -437,7 +427,7 @@ pub fn apply_harness_change<A: OrchestrationControlAction, V: View>(
 
 /// Revalidates the edit state against the latest catalogs via
 /// [`OrchestrationConfigState::revalidate_after_catalog_change`], then
-/// repopulates every picker from the current server-provided data and
+/// repopulates every picker from the current catalog data and
 /// re-syncs dropdown selections.
 pub fn repopulate_all_pickers<A: OrchestrationControlAction, V: View>(
     state: &mut OrchestrationConfigState,
@@ -479,11 +469,9 @@ pub fn sync_picker_selections<A: OrchestrationControlAction, V: View>(
         let harness_type = state.harness_type.clone();
         harness_picker.update(ctx, |dropdown, ctx_dropdown| {
             let target = Harness::parse_orchestration_harness(&harness_type).unwrap_or(Harness::Oz);
-            // Use the server-provided display_name from HarnessAvailabilityModel
-            // so the selection matches the labels (which also use display_name).
-            let display = HarnessAvailabilityModel::as_ref(ctx_dropdown)
-                .display_name_for(target)
-                .to_string();
+            // Source the display name from harness_display so the selection
+            // matches the labels (which also use display_name).
+            let display = harness_display::display_name(target).to_string();
             dropdown.set_selected_by_name(&display, ctx_dropdown);
         });
     }

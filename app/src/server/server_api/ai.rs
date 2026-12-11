@@ -68,9 +68,6 @@ use warp_graphql::queries::free_available_models::{
 use warp_graphql::queries::get_ai_credit_availability::{
     GetAICreditAvailability, GetAICreditAvailabilityVariables,
 };
-use warp_graphql::queries::get_available_harnesses::{
-    GetAvailableHarnesses, GetAvailableHarnessesVariables,
-};
 use warp_graphql::queries::get_chatgpt_connection::{
     GetChatGPTConnection, GetChatGPTConnectionVariables,
 };
@@ -115,7 +112,6 @@ use crate::ai::artifacts::Artifact;
 use crate::ai::generate_code_review_content::api::{
     GenerateCodeReviewContentRequest, GenerateCodeReviewContentResponse,
 };
-use crate::ai::harness_availability::HarnessAvailability;
 use crate::ai::llms::{
     AvailableLLMs, DisableReason, LLMContextWindow, LLMInfo, LLMModelHost, LLMSpec,
     LLMUsageMetadata, ModelsByFeature, RoutingHostConfig,
@@ -786,7 +782,6 @@ pub trait AIClient: 'static + Send + Sync {
 
     async fn get_feature_model_choices(&self) -> Result<ModelsByFeature, anyhow::Error>;
 
-    async fn get_available_harnesses(&self) -> Result<Vec<HarnessAvailability>, anyhow::Error>;
     /// Fetches the free-tier available models without requiring authentication.
     /// Used during pre-login onboarding so logged-out users see an accurate model list
     /// instead of the hard-coded `ModelsByFeature::default()` fallback.
@@ -1442,42 +1437,6 @@ impl AIClient for ServerApi {
                 workspaces.remove(0).feature_model_choice.try_into()
             }
             _ => Err(anyhow!("Failed to get available feature model choices")),
-        }
-    }
-
-    async fn get_available_harnesses(&self) -> Result<Vec<HarnessAvailability>, anyhow::Error> {
-        let variables = GetAvailableHarnessesVariables {
-            request_context: get_request_context(),
-        };
-        let operation = GetAvailableHarnesses::build(variables);
-        let response = self.send_graphql_request(operation, None).await?;
-
-        match response.user {
-            warp_graphql::queries::get_available_harnesses::UserResult::UserOutput(output) => {
-                Ok(output
-                    .user
-                    .available_harnesses
-                    .harnesses
-                    .into_iter()
-                    .map(|h| HarnessAvailability {
-                        harness: convert_harness(h.harness).into(),
-                        display_name: h.display_name,
-                        enabled: h.enabled,
-                        available_models: h
-                            .available_models
-                            .into_iter()
-                            .map(|m| crate::ai::harness_availability::HarnessModelInfo {
-                                id: m.id.into_inner(),
-                                display_name: m.display_name,
-                                reasoning_level: m.reasoning_level,
-                            })
-                            .collect(),
-                    })
-                    .collect())
-            }
-            warp_graphql::queries::get_available_harnesses::UserResult::Unknown => {
-                Err(anyhow!("Failed to get available harnesses"))
-            }
         }
     }
 

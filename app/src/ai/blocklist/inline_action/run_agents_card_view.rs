@@ -45,7 +45,6 @@ use crate::ai::blocklist::telemetry::{
     BlocklistOrchestrationTelemetryEvent, OrchestrationEnteredEvent, OrchestrationEntrySource,
     RunAgentsCardDecision, run_agents_card_decision_event,
 };
-use crate::ai::harness_availability::{HarnessAvailabilityEvent, HarnessAvailabilityModel};
 use crate::ai::llms::{LLMPreferences, LLMPreferencesEvent};
 use crate::appearance::Appearance;
 use crate::features::FeatureFlag;
@@ -332,8 +331,8 @@ impl RunAgentsCardView {
         });
 
         // Repopulate the model picker when available Warp LLMs change.
-        // Only relevant for Oz harness — non-Oz harnesses get their
-        // model catalog from HarnessAvailabilityModel, not LLMPreferences.
+        // Only relevant for Oz harness — non-Oz harnesses have no model
+        // catalog beyond the "Default model" entry.
         ctx.subscribe_to_model(&LLMPreferences::handle(ctx), |me, _, event, ctx| {
             if let LLMPreferencesEvent::UpdatedAvailableLLMs = event
                 && let Some(handle) = &me.handles.pickers.model_picker
@@ -350,23 +349,6 @@ impl RunAgentsCardView {
                 );
             }
         });
-
-        // Repopulate pickers when the server-provided harness list or
-        // harness model catalogs change.
-        ctx.subscribe_to_model(
-            &HarnessAvailabilityModel::handle(ctx),
-            |me, _, event, ctx| match event {
-                HarnessAvailabilityEvent::Changed => {
-                    oc::repopulate_all_pickers(
-                        &mut me.orchestration_edit_state.orchestration_config_state,
-                        &me.handles.pickers,
-                        ctx,
-                    );
-                    me.refresh_accept_button_state(ctx);
-                    ctx.notify();
-                }
-            },
-        );
 
         ctx.subscribe_to_model(&UserWorkspaces::handle(ctx), |me, _, event, ctx| {
             let affects_this_window =

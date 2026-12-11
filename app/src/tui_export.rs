@@ -124,9 +124,7 @@ pub use crate::ai::conversation_export::{
     ConversationFileExport, ConversationFileExportError, export_conversation_markdown,
 };
 pub use crate::ai::get_relevant_files::controller::GetRelevantFilesController;
-pub use crate::ai::harness_availability::{
-    HarnessAvailability, HarnessAvailabilityEvent, HarnessAvailabilityModel, HarnessModelInfo,
-};
+pub use crate::ai::harness_display::display_name as harness_display_name;
 pub use crate::ai::llms::{
     LLMId, LLMInfo, LLMPreferences, LLMPreferencesEvent, should_show_key_icon_for_model,
 };

@@ -695,7 +695,6 @@ fn selected_line(app: &App, selector: &ViewHandle<TuiOptionSelector>) -> String 
         let digit = index - selector.interaction.scroll_offset + 1;
         let label = match selector.items()[index] {
             SelectorItem::Row(row_index) => selector.page.snapshot.rows[row_index].label.clone(),
-            SelectorItem::Retry => "↻ Retry".to_string(),
             SelectorItem::CustomText => selector
                 .custom_text
                 .committed_value
@@ -981,18 +980,9 @@ fn disabled_rows_are_selectable_but_not_confirmable() {
 }
 
 #[test]
-fn loading_and_empty_states_render_non_selectable_status_rows() {
+fn empty_state_renders_non_selectable_status_row() {
     App::test((), |mut app| async move {
         let (selector, events) = add_selector(&mut app);
-        let mut loading = snapshot(&["Skip (advanced)"], None);
-        loading.status = OptionSourceStatus::Loading;
-        set_page(&mut app, &selector, loading);
-        assert!(
-            render_lines(&app, &selector, 60)
-                .iter()
-                .any(|line| line.contains("Loading…"))
-        );
-
         let mut empty = snapshot_of(Vec::new(), None);
         empty.status = OptionSourceStatus::Empty {
             message: "No harnesses available".to_string(),
@@ -1006,32 +996,6 @@ fn loading_and_empty_states_render_non_selectable_status_rows() {
         // Nothing is confirmable in an empty list.
         confirm(&mut app, &selector);
         assert!(primary_events(&events).is_empty());
-    });
-}
-
-#[test]
-fn failed_state_offers_a_retry_row_that_emits_retry_requested() {
-    App::test((), |mut app| async move {
-        let (selector, events) = add_selector(&mut app);
-        let mut failed = snapshot(&["Skip (advanced)"], None);
-        failed.status = OptionSourceStatus::Failed {
-            message: "Unable to load secrets".to_string(),
-        };
-        set_page(&mut app, &selector, failed);
-        let lines = render_lines(&app, &selector, 60);
-        assert!(
-            lines
-                .iter()
-                .any(|line| line.contains("Unable to load secrets"))
-        );
-        assert!(lines.iter().any(|line| line.contains("Retry")));
-        // The Retry row is reachable by keyboard.
-        act(&mut app, &selector, TuiOptionSelectorAction::MoveDown);
-        confirm(&mut app, &selector);
-        assert_eq!(
-            primary_events(&events),
-            [TuiOptionSelectorEvent::RetryRequested],
-        );
     });
 }
 

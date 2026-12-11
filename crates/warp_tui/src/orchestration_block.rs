@@ -16,9 +16,8 @@ use std::rc::Rc;
 use warp::tui_export::{
     AIActionStatus, AIAgentAction, AIAgentActionId, AIAgentActionType, AIConversationId,
     AuthSecretSelection, BlocklistAIActionEvent, BlocklistAIActionModel,
-    BlocklistOrchestrationTelemetryEvent, Harness, HarnessAvailabilityEvent,
-    HarnessAvailabilityModel, LLMPreferences, LLMPreferencesEvent, OptionSnapshot,
-    OrchestrationConfig, OrchestrationConfigState, OrchestrationConfigStatus,
+    BlocklistOrchestrationTelemetryEvent, Harness, LLMPreferences, LLMPreferencesEvent,
+    OptionSnapshot, OrchestrationConfig, OrchestrationConfigState, OrchestrationConfigStatus,
     OrchestrationEditState, OrchestrationEnteredEvent, OrchestrationEntrySource,
     RunAgentsCardDecision, RunAgentsExecutor, RunAgentsExecutorEvent, RunAgentsRequest,
     RunAgentsSpawningSnapshot, UserWorkspaces, UserWorkspacesEvent,
@@ -232,21 +231,6 @@ impl TuiOrchestrationBlock {
             }
             _ => {}
         });
-
-        // Harness catalog changes can invalidate selections, so revalidate
-        // the edit state and rebuild the active page.
-        ctx.subscribe_to_model(
-            &HarnessAvailabilityModel::handle(ctx),
-            |me, _, event, ctx| match event {
-                HarnessAvailabilityEvent::Changed => {
-                    me.orchestration_edit_state
-                        .orchestration_config_state
-                        .revalidate_after_catalog_change(ctx);
-                    me.refresh_active_page(ctx);
-                    ctx.notify();
-                }
-            },
-        );
 
         // Model catalog updates can invalidate the selected model, so
         // revalidate the edit state and rebuild the active model page.
@@ -608,10 +592,6 @@ impl TuiOrchestrationBlock {
             TuiOptionSelectorEvent::CustomTextCleared
             | TuiOptionSelectorEvent::CustomTextOpened
             | TuiOptionSelectorEvent::CustomTextClosed => {}
-            TuiOptionSelectorEvent::RetryRequested => {
-                self.pending_page_navigation = None;
-                self.refresh_active_page(ctx);
-            }
             TuiOptionSelectorEvent::Dismissed => {
                 self.pending_page_navigation = None;
                 self.handle_back(ctx);

@@ -159,7 +159,6 @@ ai-ui-permission-always-ask = Your profile is set to always ask for permission t
 # Conversation details panel
 ai-ui-conversation-error = Error
 ai-ui-conversation-status = Status
-ai-ui-conversation-harness = Harness
 ai-ui-conversation-artifacts = Artifacts
 ai-ui-conversation-env-setup = Environment setup commands
 ai-ui-conversation-env-details = Environment details
