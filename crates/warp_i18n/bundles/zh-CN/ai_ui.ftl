@@ -1,7 +1,6 @@
 # AI / Agent UI 包裹层字符串（非模型回复文本）。
 # Keys MUST start with `ai-ui-`.
 
-
 # 建议气泡的 Tooltip
 ai-ui-tooltip-add-rule = 添加规则：{ $content }
     建议的提示词：
@@ -9,9 +8,6 @@ ai-ui-tooltip-add-rule = 添加规则：{ $content }
 
 # Todos 弹层
 ai-ui-tasks-header = 任务
-
-
-# 云端 Agent 配置向导
 
 # Agent 输入区底栏
 ai-ui-enable-terminal-command-autodetection = 启用终端命令自动识别
@@ -143,8 +139,6 @@ ai-ui-call-web-tools = 调用网页工具
 ai-ui-call-web-tools-desc = 该智能体在完成任务有需要时，可使用网页搜索。
 ai-ui-context-window-label = 上下文窗口
 ai-ui-context-window-desc = 基础模型的工作记忆 —— 一次能考虑多少 token 的对话、代码与文档。窗口越大，对话越长、跨更大代码库的回复越连贯，但代价是延迟与算力消耗更高。
-
-# 云端（ambient）智能体 UI
 
 # 会话列表 / Codex 弹窗
 ai-ui-no-conversations = 暂无会话

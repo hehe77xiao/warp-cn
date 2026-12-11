@@ -140,8 +140,6 @@ a11y-workspace-verbosity-set = 已设置 {$verbosity} 无障碍通报
 a11y-theme-chooser-label = 主题选择器。当前主题选择器窗口暂不支持屏幕阅读器。
 a11y-theme-chooser-help = 按 Esc 关闭。
 
-# reward_view.rs
-
 # notebooks/notebook.rs + notebooks/file/mod.rs（共享 {$title} 后缀）
 a11y-notebook-suffix = {$title} 笔记本
 

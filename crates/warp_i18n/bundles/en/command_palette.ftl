@@ -24,8 +24,6 @@ command-left-panel-agent-conversations = Left Panel: Agent conversations
 command-left-panel-project-explorer = Left Panel: Project explorer
 command-left-panel-global-search = Left Panel: Global search
 
-# Drive: notebooks / workflows / folders / prompts / env vars.
-
 # Repository / configuration.
 command-open-repository = Open repository
 command-open-ai-rules = Open AI Rules

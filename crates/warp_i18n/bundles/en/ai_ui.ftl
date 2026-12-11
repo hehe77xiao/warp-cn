@@ -1,7 +1,6 @@
 # AI / Agent UI wrapper strings (non-model-response user-facing text).
 # Keys MUST start with `ai-ui-`.
 
-
 # Suggestion chip tooltips
 ai-ui-tooltip-add-rule = Add rule: { $content }
     Suggested prompt:
@@ -9,9 +8,6 @@ ai-ui-tooltip-add-rule = Add rule: { $content }
 
 # Todos popup
 ai-ui-tasks-header = Tasks
-
-
-# Cloud setup guide
 
 # Agent input footer
 ai-ui-enable-terminal-command-autodetection = Enable terminal command autodetection
@@ -143,8 +139,6 @@ ai-ui-call-web-tools = Call web tools
 ai-ui-call-web-tools-desc = The agent may use web search when helpful for completing tasks.
 ai-ui-context-window-label = Context window
 ai-ui-context-window-desc = The base model's working memory — how many tokens of your conversation, code, and documents it can consider at once. Larger windows enable longer conversations and more coherent responses over bigger codebases, at the cost of higher latency and compute usage.
-
-# Ambient (cloud) agent UI
 
 # Conversation list / Codex modal
 ai-ui-no-conversations = No conversations yet

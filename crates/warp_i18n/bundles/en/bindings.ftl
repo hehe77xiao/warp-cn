@@ -368,9 +368,6 @@ binding-workspace-view-warp-logs = View Warp logs
 binding-workspace-link-to-privacy-policy = View privacy policy (opens external link)
 binding-workspace-dump-debug-info = Dump debug info
 
-# Scattered files (task #20)
-# notebooks/notebook.rs (4 EditableBinding + 2 FixedBinding::custom)
-
 # code/view.rs (4 EditableBinding) — SAVE_FILE_BINDING reused by ai_document_view
 binding-code-view-save-file = Save file
 binding-code-view-save-file-as = Save file as
@@ -393,8 +390,6 @@ binding-code-review-show-find-bar = Show find bar in code review
 binding-code-review-undo-revert = Undo
 binding-code-review-submit-review-comments = Send code review comments to agent
 
-# workflows/workflow_view.rs (2 EditableBinding)
-
 # view_components/find.rs + code/editor/find/view.rs (shared keys)
 binding-find-next-occurrence = Find the next occurrence of your search query
 binding-find-prev-occurrence = Find the previous occurrence of your search query
@@ -402,8 +397,6 @@ binding-find-prev-occurrence = Find the previous occurrence of your search query
 # root_view.rs (2 EditableBinding)
 binding-root-view-toggle-fullscreen = Toggle fullscreen
 binding-root-view-debug-enter-onboarding = [Debug] Enter Onboarding State
-
-# pane_group/pane/welcome_view.rs (2 EditableBinding)
 
 # notebooks/file/mod.rs (2 EditableBinding)
 binding-notebooks-file-focus-terminal-input = Focus Terminal Input from File
@@ -424,8 +417,6 @@ binding-pane-share-contents = Share pane
 
 # pane_group/pane/get_started_view.rs (1 EditableBinding)
 binding-get-started-terminal-session = Terminal session
-
-# env_vars/view/env_var_collection.rs (1 EditableBinding)
 
 # ai/blocklist/inline_action/requested_command.rs (1 EditableBinding)
 binding-requested-command-edit = Edit requested command

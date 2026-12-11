@@ -140,8 +140,6 @@ a11y-workspace-verbosity-set = {$verbosity} accessibility announcements set
 a11y-theme-chooser-label = Theme chooser. Unfortunately, theme chooser window isn't compatible with screen readers yet.
 a11y-theme-chooser-help = Press escape to close.
 
-# reward_view.rs
-
 # notebooks/notebook.rs + notebooks/file/mod.rs (shared {$title} suffix)
 a11y-notebook-suffix = {$title} notebook
 

@@ -61,10 +61,6 @@ onboarding-feature-agentic-control = Agentic control of long-running commands an
 onboarding-feature-code-review = Review code diffs and send comments directly to agents
 onboarding-feature-warp-drive = Warp Drive
 
-# Free user - no AI
-
-# Subscribe items
-
 # Agent slide
 onboarding-agent-header-title = Customize your Warp Agent
 onboarding-agent-header-subtitle = Select your Warp Agent's defaults.

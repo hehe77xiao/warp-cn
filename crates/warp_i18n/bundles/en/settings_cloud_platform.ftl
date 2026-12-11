@@ -1,8 +1,6 @@
 # Cloud platform settings page strings (Environments).
 # Keys MUST start with `settings-platform-`.
 
-
-
 # Update environment form
 settings-environments-form-setup-help = Setup commands run independently. Each command runs from the workspace root (/workspace). If a command depends on the previous one, combine them with &&.
 settings-environments-form-description-label = Description
@@ -14,8 +12,6 @@ settings-environments-form-repo-input-help = Type owner/repo and press Enter to 
 settings-environments-form-missing-repo = Missing a repo?
 settings-environments-form-configure-on-github = Configure access on GitHub
 settings-environments-form-no-repos-found = No repositories found
-
-# Environments page (list / empty state / cards)
 
 # update_environment_form.rs
 settings-environments-update-form-name-placeholder = Environment name
@@ -43,10 +39,6 @@ settings-environments-update-form-button-authenticate = Authenticate
 settings-environments-update-form-grant-github-access = You need to grant access to your GitHub repos to suggest a Docker image
 settings-environments-update-form-button-launch-agent = Launch agent
 settings-environments-update-form-no-good-match = We couldn't find a good match. We recommend using a custom Docker image for these repos.
-
-# delete_environment_confirmation_dialog.rs
-
-# transfer_ownership_confirmation_modal.rs
 
 # agent_assisted_environment_modal.rs
 settings-platform-custom-endpoint-description = Provide your endpoint details below. You can add as many models from the endpoint as you'd like and can also provide aliases for the model picker in your input.

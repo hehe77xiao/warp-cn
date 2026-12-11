@@ -25,18 +25,12 @@ settings-subpage-third-party-cli-agents = Third party CLI agents
 settings-subpage-code-indexing = Indexing and projects
 settings-subpage-editor-code-review = Editor and Code Review
 
-# Shared settings UI.
-
 # Search empty state.
 settings-search-no-results = No settings match your search.
 settings-search-no-results-hint = You may want to try using different keywords or checking for any possible typos.
 
-# Agent assisted environment modal.
-
 # Settings import flow
 settings-import-restart-hint = Some settings will take effect when you open a new session.
-
-# Environments page
 
 # MCP edit page
 settings-mcp-edit-format-json = JSON

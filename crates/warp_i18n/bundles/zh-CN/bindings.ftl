@@ -368,9 +368,6 @@ binding-workspace-view-warp-logs = 查看 Warp 日志
 binding-workspace-link-to-privacy-policy = 查看隐私政策（打开外部链接）
 binding-workspace-dump-debug-info = 转储调试信息
 
-# 分散文件（任务 #20）
-# notebooks/notebook.rs（4 EditableBinding + 2 FixedBinding::custom）
-
 # code/view.rs（4 EditableBinding）— SAVE_FILE_BINDING 由 ai_document_view 复用
 binding-code-view-save-file = 保存文件
 binding-code-view-save-file-as = 文件另存为
@@ -393,8 +390,6 @@ binding-code-review-show-find-bar = 在代码审查中显示查找栏
 binding-code-review-undo-revert = 撤销
 binding-code-review-submit-review-comments = 将代码审查评论发送给智能体
 
-# workflows/workflow_view.rs（2 EditableBinding）
-
 # view_components/find.rs + code/editor/find/view.rs（共享 key）
 binding-find-next-occurrence = 查找下一个匹配
 binding-find-prev-occurrence = 查找上一个匹配
@@ -402,8 +397,6 @@ binding-find-prev-occurrence = 查找上一个匹配
 # root_view.rs（2 EditableBinding）
 binding-root-view-toggle-fullscreen = 切换全屏
 binding-root-view-debug-enter-onboarding = [调试] 进入引导状态
-
-# pane_group/pane/welcome_view.rs（2 EditableBinding）
 
 # notebooks/file/mod.rs（2 EditableBinding）
 binding-notebooks-file-focus-terminal-input = 从文件聚焦终端输入
@@ -424,8 +417,6 @@ binding-pane-share-contents = 分享窗格
 
 # pane_group/pane/get_started_view.rs（1 EditableBinding）
 binding-get-started-terminal-session = 终端会话
-
-# env_vars/view/env_var_collection.rs（1 EditableBinding）
 
 # ai/blocklist/inline_action/requested_command.rs（1 EditableBinding）
 binding-requested-command-edit = 编辑请求的命令

@@ -14,5 +14,3 @@ settings-warpify-install-ssh-extension = 安装 SSH 扩展
 settings-warpify-description = 配置 Warp 是否尝试"Warpify"（为区块、输入模式等添加支持）特定 Shell。
 settings-warpify-learn-more = 了解更多
 settings-warpify-ssh-extension-description = 控制在远程主机未安装时 Warp SSH 扩展的安装行为。
-
-# 命令面板描述（拼接为 `Enable {suffix}` / `Disable {suffix}`）

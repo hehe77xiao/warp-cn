@@ -6,8 +6,6 @@ settings-code-title = 代码
 # Subpage titles
 settings-code-subpage-indexing = 代码库索引
 
-# Categories
-
 # Initialization Settings section
 settings-code-init-settings-header = 初始化设置
 settings-code-codebase-indexing-label = 代码库索引
@@ -73,8 +71,6 @@ settings-code-lsp-state-busy = 忙碌
 settings-code-lsp-state-failed = 失败
 settings-code-lsp-state-stopped = 已停止
 settings-code-lsp-state-not-running = 未运行
-
-# Editor and Code Review widgets
 
 # 外部编辑器
 settings-code-choose-editor-file-links = 选择打开文件链接的编辑器

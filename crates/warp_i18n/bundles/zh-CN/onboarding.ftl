@@ -61,10 +61,6 @@ onboarding-feature-agentic-control = 智能体化控制长时间运行的命令�
 onboarding-feature-code-review = 审查代码差异并将评论直接发送给智能体
 onboarding-feature-warp-drive = Warp Drive
 
-# 免费用户 - 无 AI
-
-# 订阅特性列表
-
 # 智能体设置页
 onboarding-agent-header-title = 自定义你的 Warp 智能体
 onboarding-agent-header-subtitle = 选择 Warp Agent 的默认设置。

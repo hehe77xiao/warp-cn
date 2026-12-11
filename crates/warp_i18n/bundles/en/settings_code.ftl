@@ -6,8 +6,6 @@ settings-code-title = Code
 # Subpage titles
 settings-code-subpage-indexing = Codebase Indexing
 
-# Categories
-
 # Initialization Settings section
 settings-code-init-settings-header = Initialization Settings
 settings-code-codebase-indexing-label = Codebase indexing
@@ -73,8 +71,6 @@ settings-code-lsp-state-busy = Busy
 settings-code-lsp-state-failed = Failed
 settings-code-lsp-state-stopped = Stopped
 settings-code-lsp-state-not-running = Not running
-
-# Editor and Code Review widgets
 
 # External editor
 settings-code-choose-editor-file-links = Choose an editor to open file links

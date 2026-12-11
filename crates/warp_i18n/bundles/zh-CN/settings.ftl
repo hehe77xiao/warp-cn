@@ -25,18 +25,12 @@ settings-subpage-third-party-cli-agents = 第三方 CLI 智能体
 settings-subpage-code-indexing = 索引与项目
 settings-subpage-editor-code-review = 编辑器与代码审查
 
-# 公共设置页 UI。
-
 # 搜索空状态。
 settings-search-no-results = 未找到匹配的设置项。
 settings-search-no-results-hint = 可尝试更换关键词，或检查是否有拼写错误。
 
-# 智能体辅助环境弹窗。
-
 # 设置导入流程
 settings-import-restart-hint = 部分设置将在你打开新会话后生效。
-
-# 环境页面
 
 # MCP 编辑页
 settings-mcp-edit-format-json = JSON

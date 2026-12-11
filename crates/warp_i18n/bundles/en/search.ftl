@@ -8,5 +8,3 @@ search-global-files-placeholder = Search in files
 search-global-toggle-case-sensitive = Toggle Case Sensitivity
 search-global-toggle-regex = Toggle Regex
 search-global-label = Search
-
-# QueryFilter placeholder texts (data_source.rs)

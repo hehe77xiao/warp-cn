@@ -24,8 +24,6 @@ command-left-panel-agent-conversations = 左侧面板：Agent 会话
 command-left-panel-project-explorer = 左侧面板：项目浏览器
 command-left-panel-global-search = 左侧面板：全局搜索
 
-# Drive：笔记本 / 工作流 / 文件夹 / 提示词 / 环境变量。
-
 # 仓库 / 配置入口。
 command-open-repository = 打开仓库
 command-open-ai-rules = 打开 AI 规则

@@ -14,5 +14,3 @@ settings-warpify-install-ssh-extension = Install SSH extension
 settings-warpify-description = Configure whether Warp attempts to "Warpify" (add support for blocks, input modes, etc) certain shells.
 settings-warpify-learn-more = Learn more
 settings-warpify-ssh-extension-description = Controls the installation behavior for Warp's SSH extension when a remote host doesn't have it installed.
-
-# Command palette descriptions (used as `Enable {suffix}` / `Disable {suffix}`)

@@ -8,5 +8,3 @@ search-global-files-placeholder = 在文件中搜索
 search-global-toggle-case-sensitive = 切换大小写敏感
 search-global-toggle-regex = 切换正则搜索
 search-global-label = 搜索
-
-# 查询过滤器 placeholder（data_source.rs）
