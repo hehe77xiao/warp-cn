@@ -491,7 +491,6 @@ fn build_execution_task_and_options(
         idle_on_complete,
         idle_on_fail,
         resume: None,
-        cloud_providers: Vec::new(),
         workspace: {
             let mut workspace = driver::environment::WorkspaceConfiguration::from_resolved(
                 repositories,
@@ -1172,7 +1171,6 @@ impl AgentDriverRunner {
                     idle_on_complete: args.idle_on_complete.map(|d| d.into()),
                     idle_on_fail: args.effective_idle_on_fail().map(|d| d.into()),
                     resume: None,
-                    cloud_providers: Vec::new(),
                     workspace: driver::environment::WorkspaceConfiguration::default(),
                     computer_use_config: None,
                     selected_harness: args.harness,

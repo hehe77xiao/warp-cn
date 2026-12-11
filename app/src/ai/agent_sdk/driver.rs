@@ -98,7 +98,6 @@ use crate::workspaces::workspace::BillingMetadata;
 pub(crate) mod attachments;
 #[cfg(feature = "local_fs")]
 pub(crate) mod cache_setup;
-pub(crate) mod cloud_provider;
 pub(crate) mod environment;
 #[cfg(feature = "local_fs")]
 pub(crate) mod environment_checkout;
@@ -554,8 +553,6 @@ pub struct AgentDriverOptions {
     /// If set, resume an existing conversation instead of starting fresh. Only the
     /// Oz harness has a restoration path.
     pub resume: Option<ResumeOptions>,
-    /// Cloud providers to configure within the agent's session.
-    pub cloud_providers: Vec<Box<dyn cloud_provider::CloudProvider>>,
     pub workspace: environment::WorkspaceConfiguration,
     pub computer_use_config: Option<(bool, Option<LLMId>)>,
     /// Selected execution harness for this run.
@@ -626,9 +623,6 @@ pub struct AgentDriver {
 
     // The conversation ID to continue (if provided).
     restored_conversation_id: Option<AIConversationId>,
-
-    /// Cloud providers set up within this driver session.
-    cloud_providers: Vec<Box<dyn cloud_provider::CloudProvider>>,
 
     workspace: Option<environment::WorkspaceConfiguration>,
     skill_dirs: Vec<PathBuf>,
@@ -792,8 +786,6 @@ pub enum AgentDriverError {
     },
     #[error("Environment setup failed: {message}")]
     SetupCommandTimedOut { message: String },
-    #[error("Cloud provider setup failed")]
-    CloudProviderSetupFailed(#[from] cloud_provider::CloudProviderSetupError),
     #[error("Could not resolve working directory {}", path.display())]
     InvalidWorkingDirectory {
         path: PathBuf,
@@ -981,7 +973,6 @@ impl AgentDriver {
             idle_on_complete,
             idle_on_fail,
             resume,
-            cloud_providers,
             workspace,
             computer_use_config,
             selected_harness,
@@ -1027,8 +1018,6 @@ impl AgentDriver {
 
         let mut env_vars = HashMap::new();
 
-        // Inject cloud provider env vars.
-        cloud_provider::collect_env_vars(&cloud_providers, &mut env_vars)?;
         // Clone before consuming for env vars; the field on `Self` is
         // also needed at register time.
         let parent_run_id_for_self = parent_run_id.clone();
@@ -1132,7 +1121,6 @@ impl AgentDriver {
             debug_window_refresh_installed: false,
             last_published_debug_deadline: None,
             restored_conversation_id,
-            cloud_providers,
             workspace: Some(workspace),
             skill_dirs,
             has_deferred_repositories,
@@ -1177,7 +1165,6 @@ impl AgentDriver {
             debug_window_refresh_installed: false,
             last_published_debug_deadline: None,
             restored_conversation_id: None,
-            cloud_providers: Vec::new(),
             workspace: Some(environment::WorkspaceConfiguration::default()),
             skill_dirs: parse_skills_dirs_env(),
             has_deferred_repositories: false,
@@ -1444,7 +1431,6 @@ impl AgentDriver {
                         if tx.send(result).is_err() {
                             report_error!("Caller did not wait for agent driver to finish");
                         }
-                        Self::cleanup(foreground.clone()).await;
                     }
                 }
             },
@@ -1989,15 +1975,6 @@ impl AgentDriver {
                             .await
                             .map_err(|error| AgentDriverError::BootstrapFailed { error })
                     })
-                    .await?;
-
-                // Once the terminal session is bootstrapped, perform cloud provider setup before spawning MCP servers.
-                // MCP servers *may* rely on cloud provider credentials.
-                setup_events
-                    .record_result(
-                        SetupStep::CloudProviderSetup,
-                        Self::setup_cloud_providers(&foreground),
-                    )
                     .await?;
 
                 // For the Oz harness only: set up model overrides and profile information.
@@ -4093,66 +4070,6 @@ impl AgentDriver {
                 eprintln!(
                     "Warning: Terminal session is slow to bootstrap. See https://docs.warp.dev/support-and-community/troubleshooting-and-support/known-issues#shells to troubleshoot."
                 );
-            }
-        }
-    }
-
-    /// Set up each cloud provider in sequence.
-    async fn setup_cloud_providers(spawner: &ModelSpawner<Self>) -> Result<(), AgentDriverError> {
-        let (mut providers, terminal_spawner) = spawner
-            .spawn(|me, ctx| {
-                let terminal_spawner = me.terminal_driver.update(ctx, |_, ctx| ctx.spawner());
-                // Temporarily take all cloud providers so we can move them onto the background thread.
-                //
-                // Since the Vec of cloud providers is owned by the AgentDriver model, which is
-                // itself owned by the UI framework, we can only mutate them in-place on the UI thread.
-                // So that `CloudProvider::setup` can be `async` _and_ take `&mut self`, the
-                // `setup_cloud_providers` future takes ownership of all the providers, and then moves
-                // them back to the UI thread. This is somewhat similar to how views and models are removed
-                // from the UI framework temporarily while being mutated.
-                let providers = std::mem::take(&mut me.cloud_providers);
-                (providers, terminal_spawner)
-            })
-            .await?;
-
-        let mut result = Ok(());
-
-        for provider in providers.iter_mut() {
-            let provider_result = provider.setup(terminal_spawner.clone()).await;
-            if provider_result.is_err() {
-                result = provider_result;
-                break;
-            }
-        }
-
-        // Restore the cloud providers.
-        spawner
-            .spawn(move |me, _| {
-                me.cloud_providers = providers;
-            })
-            .await?;
-
-        result?;
-        Ok(())
-    }
-
-    /// Perform cleanup after the agent has finished running.
-    async fn cleanup(spawner: ModelSpawner<Self>) {
-        let Ok((providers, task_id)) = spawner
-            .spawn(|me, _| (std::mem::take(&mut me.cloud_providers), me.task_id))
-            .await
-        else {
-            report_error!("Unable to retrieve cloud providers for cleanup");
-            return;
-        };
-
-        log::info!(
-            "Ambient agent lifecycle: event=driver_cleanup_started task_id={task_id:?} next=terminal_process_exit"
-        );
-
-        for provider in providers {
-            if let Err(err) = provider.cleanup().await {
-                report_error!(anyhow!(err).context("Unable to clean up cloud provider"));
             }
         }
     }

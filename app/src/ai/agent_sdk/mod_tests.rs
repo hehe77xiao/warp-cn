@@ -438,7 +438,6 @@ pub(crate) fn agent_driver_options() -> AgentDriverOptions {
         idle_on_complete: None,
         idle_on_fail: None,
         resume: None,
-        cloud_providers: vec![],
         workspace: WorkspaceConfiguration::default(),
         computer_use_config: None,
         selected_harness: Harness::Oz,
