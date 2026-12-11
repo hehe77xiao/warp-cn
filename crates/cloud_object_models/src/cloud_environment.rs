@@ -174,36 +174,6 @@ impl fmt::Display for BaseImage {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-pub struct GcpProviderConfig {
-    pub project_number: String,
-    pub workload_identity_federation_pool_id: String,
-    pub workload_identity_federation_provider_id: String,
-    /// Service account email for impersonation. When set, the federated token
-    /// is exchanged for a service account access token.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub service_account_email: Option<String>,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-pub struct AwsProviderConfig {
-    pub role_arn: String,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
-pub struct ProvidersConfig {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub gcp: Option<GcpProviderConfig>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub aws: Option<AwsProviderConfig>,
-}
-
-impl ProvidersConfig {
-    pub fn is_empty(&self) -> bool {
-        self.gcp.is_none() && self.aws.is_none()
-    }
-}
-
 /// Identifies a managed secret configured on an environment.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct EnvironmentSecretRef {
@@ -252,9 +222,6 @@ pub struct AmbientAgentEnvironment {
     /// List of setup commands to run after cloning
     #[serde(default)]
     pub setup_commands: Vec<String>,
-    /// Optional cloud provider configurations for automatic auth.
-    #[serde(default, skip_serializing_if = "ProvidersConfig::is_empty")]
-    pub providers: ProvidersConfig,
     /// Default set of managed secrets for runs using this environment.
     ///   - `None`: no environment-level secret scoping (all secrets / defer to run config)
     ///   - `Some([])`: no secrets by default
@@ -283,7 +250,6 @@ impl AmbientAgentEnvironment {
             source_repos: None,
             base_image: Some(BaseImage::DockerImage(docker_image)),
             setup_commands,
-            providers: ProvidersConfig::default(),
             secrets: None,
             default_runner_uid: None,
         }

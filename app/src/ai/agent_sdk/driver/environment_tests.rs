@@ -1182,7 +1182,7 @@ fn clone_requests_reject_a_mixed_repository_missing_forge() {
         ]),
         base_image: None,
         setup_commands: vec![],
-        providers: Default::default(),
+
         secrets: None,
         default_runner_uid: None,
     }
@@ -1220,7 +1220,7 @@ fn clone_requests_reject_an_omitted_forge_when_github_is_paired_with_an_unknown_
         ]),
         base_image: None,
         setup_commands: vec![],
-        providers: Default::default(),
+
         secrets: None,
         default_runner_uid: None,
     }
