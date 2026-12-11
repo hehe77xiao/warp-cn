@@ -11,7 +11,6 @@ coding-error-loading-diffs = Error loading diffs
 coding-cannot-detect-diffs = Cannot detect diffs for this folder
 coding-no-open-changes = No open changes
 coding-no-open-changes-desc = As you or the Agent make changes, you'll be able to track them here.
-coding-diff-too-large = Diff is too large to render
 coding-binary-no-diff = Binary file - no diff available
 coding-file-renamed-no-change = File renamed without changes
 coding-new-empty-file = New empty file
@@ -50,7 +49,6 @@ coding-git-include-unstaged = Include unstaged
 coding-git-commit-message = Commit message
 coding-git-branch = Branch
 coding-git-included-commits = Included commits
-coding-loading = Loading…
 
 # Mermaid diagram render failures
 coding-mermaid-error-rendering = Error rendering Mermaid diagram. Please check syntax.

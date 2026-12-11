@@ -1,7 +1,6 @@
 # 外观设置页字符串。
 # Keys MUST start with `settings-appearance-`.
 
-settings-appearance-title = 外观
 settings-appearance-directory-tab-colors = 目录标签页颜色
 settings-appearance-tab-colors-description = 根据您所在的目录或仓库自动为标签页着色。
 settings-appearance-uniform-padding = 统一内边距（px）
@@ -16,8 +15,6 @@ settings-appearance-input-start-top = 在顶部启动输入框
 settings-appearance-input-pin-top = 输入框固定到顶部
 settings-appearance-input-pin-bottom = 输入框固定到底部
 settings-appearance-toggle-input-mode = 切换输入模式（Warp / 经典）
-settings-appearance-show-code-review-tab = 在标签栏显示代码评审按钮
-settings-appearance-hide-code-review-tab = 在标签栏隐藏代码评审按钮
 
 # 标签栏
 settings-appearance-tab-always-show = 始终显示标签栏
@@ -45,7 +42,6 @@ settings-appearance-zoom = 缩放
 settings-appearance-zoom-desc = 调整所有窗口的默认缩放级别
 settings-appearance-transparency-not-supported = 你的图形驱动不支持透明效果。
 settings-appearance-graphics-no-transparent = 当前图形设置可能不支持渲染透明窗口。
-settings-appearance-use-window-blur = 使用窗口模糊（亚克力质感）
 settings-appearance-window-backdrop = 窗口背景
 settings-appearance-backdrop-hidden-at-full-opacity = 不透明度为 100% 时背景不可见
 settings-appearance-hardware-no-transparent = 当前硬件可能不支持渲染透明窗口。

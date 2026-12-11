@@ -4,7 +4,6 @@
 # terminal/input.rs
 a11y-input-label = Command Input.
 a11y-input-helper = Input your shell command, press enter to execute. Press cmd-up to navigate to output of previously executed commands. Press cmd-l to re-focus command input.
-a11y-input-workflow-arg-help = Press shift-tab to select the next workflow argument
 a11y-input-executed-command = Executed: {$command}
 
 # input_suggestions.rs

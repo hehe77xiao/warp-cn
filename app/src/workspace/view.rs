@@ -4144,7 +4144,7 @@ impl Workspace {
                 });
             }
 
-            // Owned HandoffCloudCloud restores leave NotShared without transcript-viewer
+            // Owned handoff restores leave NotShared without transcript-viewer
             // status; deep-linked WASM workspaces still need the web conversation chrome.
             if self.opened_from_content_deep_link {
                 return Some(SimplifiedWasmTabBarContent::ConversationTranscript {

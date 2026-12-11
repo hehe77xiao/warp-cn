@@ -62,23 +62,8 @@ onboarding-feature-code-review = 审查代码差异并将评论直接发送给�
 onboarding-feature-warp-drive = Warp Drive
 
 # 免费用户 - 无 AI
-onboarding-free-no-ai-header = 让我们开始吧。
-onboarding-free-no-ai-agent-title = 由 Warp 内置智能体驱动的开发
-onboarding-free-no-ai-agent-desc = 与 Warp 内置智能体 Oz 一起迭代、规划和构建。可在本地或云端使用。
-onboarding-free-no-ai-terminal-title = 经典终端 + 第三方智能体
-onboarding-free-no-ai-terminal-desc = 现代化终端，支持第三方智能体（Claude Code、Codex、Gemini CLI）以及传统终端工作流。
-onboarding-free-no-ai-badge-free = 免费
-onboarding-free-no-ai-subscribe-title = 订阅以使用 Warp 中的智能体驱动开发。
-onboarding-free-no-ai-subscribe-button = 订阅
 
 # 订阅特性列表
-onboarding-subscribe-item-credits = 每月 1500 积分
-onboarding-subscribe-item-frontier-models = 使用 OpenAI、Anthropic、Google 的前沿模型
-onboarding-subscribe-item-reload-credits = 充值积分与按量优惠
-onboarding-subscribe-item-cloud-agents = 扩展的云端智能体使用额度
-onboarding-subscribe-item-codebase-indexing = 更高的代码库索引上限
-onboarding-subscribe-item-private-support = 邮件私有支持
-onboarding-subscribe-item-cloud-storage = 不限量的云端会话存储
 
 # 智能体设置页
 onboarding-agent-header-title = 自定义你的 Warp 智能体
@@ -92,11 +77,6 @@ onboarding-agent-autonomy-partial-title = 部分自主
 onboarding-agent-autonomy-partial-desc = Warp Agent 可规划、读取文件并执行低风险命令；进行任何更改或执行敏感命令前会先询问。
 onboarding-agent-autonomy-none-title = 不自主
 onboarding-agent-autonomy-none-desc = 未经你批准，Warp Agent 不会采取任何操作。
-onboarding-agent-auth-bar-prefix = 如果浏览器未启动，
-onboarding-agent-auth-bar-link-copy-url = 复制链接
-onboarding-agent-auth-bar-middle = 并手动打开页面。
-onboarding-agent-auth-bar-link-paste = 点此处
-onboarding-agent-auth-bar-suffix = 以从浏览器粘贴你的令牌。
 onboarding-agent-toast-plan-activated = 方案已成功激活！
 
 # 主题选择
@@ -108,12 +88,7 @@ onboarding-theme-disclaimer-tos-prefix = 继续即表示你同意 Warp 的
 onboarding-theme-disclaimer-tos-link = 服务条款
 
 # 项目页
-onboarding-project-title = 打开项目
-onboarding-project-subtitle = 设置一个项目，以便在 Warp 中为编码场景做优化。
-onboarding-project-open-folder = 打开本地文件夹
 onboarding-project-skip = 跳过
-onboarding-project-init-title = 自动初始化项目
-onboarding-project-init-desc = 准备项目环境、构建代码索引并生成项目规则——让智能体更深入地理解代码并获得更好的性能。
 
 # 通用开关
 onboarding-toggle-enabled = 已启用
@@ -181,22 +156,10 @@ onboarding-callout-talk-agent-title = 和智能体对话
 onboarding-callout-talk-agent-text = 你可以用自然语言与智能体交流。提交下面的查询开始：这个仓库有哪些测试，它们如何组织，覆盖了哪些内容？
 onboarding-callout-submit = 提交
 onboarding-callout-finish = 完成
-onboarding-callout-meet-terminal-input-title = 认识你的终端输入框
-onboarding-callout-meet-updated-terminal-input-title = 认识更新后的终端输入框
-onboarding-callout-meet-terminal-input-text = 你可以在终端中运行命令，也可以使用 <local> 或 <cloud> 分别启动本地或云端智能体，或把内容发送给它们。
-onboarding-callout-nl-overrides-title = 自然语言切换
-onboarding-callout-nl-overrides-text = 你随时可以使用 <keybinding> 覆盖自动判断。
-onboarding-callout-nl-support-title = 自然语言支持
-onboarding-callout-nl-support-text = 自然语言输入默认关闭。启用后，你可以用普通中文或英文提出请求，Warp 会自动判断是否应发送给智能体。你也可以随时使用 <keybinding> 覆盖自动判断。
 onboarding-callout-enable-nl-detection = 启用自然语言检测
-onboarding-callout-agent-experience-title = 认识 Warp 的新智能体体验
-onboarding-callout-agent-experience-text = 智能体会话现在拥有独立的范围化视图，不再混在终端输出中。任何时候按 ESC 即可返回终端。
-onboarding-callout-updated-agent-input-title = 更新后的智能体输入框
-onboarding-callout-updated-agent-input-with-project-text =
     智能体输入框默认会同时识别自然语言和命令。使用 ! 可将输入锁定为 bash 模式来编写命令。
 
     提交下面的查询，让智能体初始化此项目；也可以点 ⊗ 清空输入并开始你自己的任务。
-onboarding-callout-updated-agent-input-text = 智能体输入框默认会同时识别自然语言和命令。使用 ! 可将输入锁定为 bash 模式来编写命令。
 onboarding-callout-skip-initialization = 跳过初始化
 onboarding-callout-initialize = 初始化
 onboarding-callout-back-to-terminal = 返回终端

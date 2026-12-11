@@ -1,8 +1,6 @@
 # 通知 / 横幅 / Toast 字符串。
 # Keys MUST start with `notification-`.
 
-notification-dismiss = 忽略
-notification-close = 关闭
 notification-new-tab-title = 已创建新标签页
 notification-new-tab-body = 前往 Warp 查看新标签页。
 

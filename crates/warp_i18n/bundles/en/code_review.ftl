@@ -52,8 +52,6 @@ code-review-git-push-publishing-label = Publishing…
 # git_dialog/pr.rs (4)
 code-review-git-pr-button-create = Create PR
 code-review-git-pr-loading-label = Creating…
-code-review-git-pr-title-placeholder = PR title
-code-review-git-pr-body-placeholder = PR body (optional)
 
 # git_dialog/commit.rs (8)
 code-review-git-commit-generating-placeholder = Generating commit message…
@@ -136,6 +134,5 @@ code-review-view-menu-show-comment = Show saved comment
 code-review-view-menu-add-comment = Add comment
 code-review-view-menu-discard-all = Discard all
 code-review-view-header-reviewing = Reviewing code changes
-code-review-view-toast-repo-changed = Code Review: Repository changed. Branch list cleared.
 code-review-view-repo-initialized-with-file = Repo is initialized with a { $file_name } file.
 code-review-view-unsaved-file-tooltip = This file has unsaved changes. { $shortcut } to save

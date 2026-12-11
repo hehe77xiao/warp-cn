@@ -1,7 +1,6 @@
 # 核心 UI 字符串：应用外壳、通用按钮、通用对话框。
 # `core-fallback-only` 故意只在 en bundle 中定义，用于验证 fallback chain。
 
-ui-app-name = Warp
 ui-button-ok = 确定
 ui-button-cancel = 取消
 ui-button-save = 保存

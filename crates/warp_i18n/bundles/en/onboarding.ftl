@@ -62,23 +62,8 @@ onboarding-feature-code-review = Review code diffs and send comments directly to
 onboarding-feature-warp-drive = Warp Drive
 
 # Free user - no AI
-onboarding-free-no-ai-header = Let's get started.
-onboarding-free-no-ai-agent-title = Agent driven development with Warp's built-in agent
-onboarding-free-no-ai-agent-desc = Iterate, plan, and build with Oz: Warp's built-in agent. Available locally or in the cloud.
-onboarding-free-no-ai-terminal-title = Classic terminal with third-party agents
-onboarding-free-no-ai-terminal-desc = A modern terminal that supports third-party agents (Claude Code, Codex, Gemini CLI) and classic terminal workflows.
-onboarding-free-no-ai-badge-free = Free
-onboarding-free-no-ai-subscribe-title = Subscribe to access agent driven development in Warp.
-onboarding-free-no-ai-subscribe-button = Subscribe
 
 # Subscribe items
-onboarding-subscribe-item-credits = 1,500 credits per month
-onboarding-subscribe-item-frontier-models = Access to frontier OpenAI, Anthropic, and Google models
-onboarding-subscribe-item-reload-credits = Access to Reload credits and volume-based discounts
-onboarding-subscribe-item-cloud-agents = Extended cloud agents access
-onboarding-subscribe-item-codebase-indexing = Highest codebase indexing limits
-onboarding-subscribe-item-private-support = Private email support
-onboarding-subscribe-item-cloud-storage = Unlimited cloud conversation storage
 
 # Agent slide
 onboarding-agent-header-title = Customize your Warp Agent
@@ -92,11 +77,6 @@ onboarding-agent-autonomy-partial-title = Partial
 onboarding-agent-autonomy-partial-desc = Warp Agent can plan, read files, and execute low-risk commands. Asks before making any changes or executing sensitive commands.
 onboarding-agent-autonomy-none-title = None
 onboarding-agent-autonomy-none-desc = Warp Agent takes no actions without your approval.
-onboarding-agent-auth-bar-prefix = If your browser hasn't launched,
-onboarding-agent-auth-bar-link-copy-url = copy the URL
-onboarding-agent-auth-bar-middle = and open the page manually.
-onboarding-agent-auth-bar-link-paste = Click here
-onboarding-agent-auth-bar-suffix = to paste your token from the browser.
 onboarding-agent-toast-plan-activated = Plan successfully activated!
 
 # Theme picker
@@ -108,12 +88,7 @@ onboarding-theme-disclaimer-tos-prefix = By continuing, you agree to Warp's
 onboarding-theme-disclaimer-tos-link = Terms of Service
 
 # Project slide
-onboarding-project-title = Open a project
-onboarding-project-subtitle = Set up a project to optimize it for coding in Warp.
-onboarding-project-open-folder = Open local folder
 onboarding-project-skip = Skip
-onboarding-project-init-title = Initialize project automatically
-onboarding-project-init-desc = Prepares the project environment, builds an index of your code, and generates project rules—giving the agent deeper understanding and better performance.
 
 # Common toggle
 onboarding-toggle-enabled = Enabled
@@ -181,22 +156,10 @@ onboarding-callout-talk-agent-title = Talk to the agent
 onboarding-callout-talk-agent-text = You can type in natural language to engage the agent. Submit the query below to start: What tests exist in this repo, how are they structured, and what do they cover?
 onboarding-callout-submit = Submit
 onboarding-callout-finish = Finish
-onboarding-callout-meet-terminal-input-title = Meet your terminal input
-onboarding-callout-meet-updated-terminal-input-title = Meet your updated terminal input
-onboarding-callout-meet-terminal-input-text = Run commands from the terminal, or use <local> or <cloud> to start or send to a local or cloud agent respectively.
-onboarding-callout-nl-overrides-title = Natural language overrides
-onboarding-callout-nl-overrides-text = You can always override any auto-detection using <keybinding>.
-onboarding-callout-nl-support-title = Natural language support
-onboarding-callout-nl-support-text = Natural language input is off by default. If enabled, you can type requests in plain English and Warp will autodetect queries for the agent. You can always override them using <keybinding>.
 onboarding-callout-enable-nl-detection = Enable Natural Language Detection
-onboarding-callout-agent-experience-title = Introducing Warp's new agent experience
-onboarding-callout-agent-experience-text = Agent conversations are now their own scoped view outside of your terminal. Simply hit ESC to return to the terminal at any point.
-onboarding-callout-updated-agent-input-title = Updated agent input
-onboarding-callout-updated-agent-input-with-project-text =
     Your agent input will detect natural language as well as commands by default. Use ! to lock the input in bash mode to write commands.
 
     Submit the query below to have the agent initialize this project, or ⊗ to clear the input and start your own!
-onboarding-callout-updated-agent-input-text = Your agent input will detect natural language as well as commands by default. Use ! to lock the input in bash mode to write commands.
 onboarding-callout-skip-initialization = Skip initialization
 onboarding-callout-initialize = Initialize
 onboarding-callout-back-to-terminal = Back to terminal

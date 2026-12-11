@@ -1,9 +1,7 @@
 # 云平台设置页字符串（环境、Oz Cloud API 密钥）。
 # Keys MUST start with `settings-platform-`.
 
-settings-cloud-title = 云平台
 
-settings-platform-api-key-deleted = API 密钥已删除
 
 # 环境表单
 settings-environments-form-setup-help = 设置命令会独立运行。每条命令都在工作区根目录（/workspace）下执行。若命令之间存在依赖，请用 && 连接。
@@ -18,11 +16,6 @@ settings-environments-form-configure-on-github = 在 GitHub 上配置访问权�
 settings-environments-form-no-repos-found = 未找到仓库
 
 # 环境页（列表 / 空状态 / 卡片）
-settings-environments-empty-quick-setup-title = 快速设置
-settings-environments-empty-quick-setup-badge = 推荐
-settings-environments-empty-quick-setup-subtitle = 选择你想要使用的 GitHub 仓库，我们会为你推荐基础镜像和配置
-settings-environments-empty-use-agent-title = 使用智能体
-settings-environments-empty-use-agent-subtitle = 选择一个本地已配置的项目，我们将基于它帮你搭建环境
 
 # update_environment_form.rs
 settings-environments-update-form-name-placeholder = 环境名称
@@ -36,7 +29,6 @@ settings-environments-update-form-button-save-environment = 保存环境
 settings-environments-update-form-button-edit-environment = 编辑环境
 settings-environments-update-form-button-delete-environment = 删除环境
 settings-environments-update-form-error-load-github-repos = 无法加载 GitHub 仓库。你可以粘贴仓库 URL，或重试。
-settings-environments-update-form-error-load-github-repos-with-error = 加载 GitHub 仓库失败：{$error}
 settings-environments-update-form-error-load-github-repositories = 加载 GitHub 仓库失败
 settings-environments-update-form-error-suggest-docker-image = 推荐 Docker 镜像失败
 settings-environments-update-form-error-suggest-docker-image-with-error = 推荐 Docker 镜像失败：{$error}
@@ -53,26 +45,8 @@ settings-environments-update-form-button-launch-agent = 启动 Agent
 settings-environments-update-form-no-good-match = 未找到合适的匹配。建议为这些仓库使用自定义 Docker 镜像。
 
 # delete_environment_confirmation_dialog.rs
-settings-environments-delete-dialog-title = 删除环境？
-settings-environments-delete-dialog-description = 确定要删除 {$name} 环境吗？
-settings-environments-delete-dialog-cancel = 取消
-settings-environments-delete-dialog-confirm = 删除环境
 
 # transfer_ownership_confirmation_modal.rs
-settings-environments-transfer-ownership-modal-description = 确定要将团队所有权转交给 {$email} 吗？转交后你将不再是所有者，无法对该团队执行任何管理操作。
-settings-environments-transfer-ownership-modal-cancel = 取消
-settings-environments-transfer-ownership-modal-confirm = 转交
 
 # agent_assisted_environment_modal.rs
-settings-environments-agent-assisted-modal-add-repo = 添加仓库
-settings-environments-agent-assisted-modal-cancel = 取消
-settings-environments-agent-assisted-modal-create-environment = 创建环境
-settings-environments-agent-assisted-modal-section-selected-repos = 已选仓库
-settings-environments-agent-assisted-modal-section-available-repos = 可用的已索引仓库
-settings-environments-agent-assisted-modal-loading-indexed-repos = 加载本地已索引仓库中…
-settings-environments-agent-assisted-modal-no-indexed-repos = 暂无已索引的本地仓库。请先索引一个仓库后再试。
-settings-environments-agent-assisted-modal-unavailable = 此构建版本不支持本地仓库选择。
-settings-environments-agent-assisted-modal-description-indexed = 选择本地已索引的仓库，为环境创建 Agent 提供上下文。
-settings-environments-agent-assisted-modal-description-default = 选择仓库为环境创建 Agent 提供上下文。
-settings-environments-agent-assisted-modal-title = 为环境选择仓库
 settings-platform-custom-endpoint-description = 在下方填写端点信息。你可以从该端点添加任意数量的模型，也可以为模型选择器中的输入设置别名。

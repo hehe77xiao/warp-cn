@@ -2,7 +2,6 @@
 # These keys must always exist in the en bundle. zh-CN may shadow them; missing zh-CN
 # entries fall back here (loader.rs fallback chain).
 
-ui-app-name = Warp
 ui-button-ok = OK
 ui-button-cancel = Cancel
 ui-button-save = Save

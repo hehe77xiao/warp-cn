@@ -1,9 +1,7 @@
 # Cloud platform settings page strings (Environments).
 # Keys MUST start with `settings-platform-`.
 
-settings-cloud-title = Cloud platform
 
-settings-platform-api-key-deleted = API key deleted
 
 # Update environment form
 settings-environments-form-setup-help = Setup commands run independently. Each command runs from the workspace root (/workspace). If a command depends on the previous one, combine them with &&.
@@ -18,11 +16,6 @@ settings-environments-form-configure-on-github = Configure access on GitHub
 settings-environments-form-no-repos-found = No repositories found
 
 # Environments page (list / empty state / cards)
-settings-environments-empty-quick-setup-title = Quick setup
-settings-environments-empty-quick-setup-badge = Suggested
-settings-environments-empty-quick-setup-subtitle = Select the GitHub repositories you'd like to work with and we'll suggest a base image and config
-settings-environments-empty-use-agent-title = Use the agent
-settings-environments-empty-use-agent-subtitle = Choose a locally set up project and we'll help you set up an environment based on it
 
 # update_environment_form.rs
 settings-environments-update-form-name-placeholder = Environment name
@@ -36,7 +29,6 @@ settings-environments-update-form-button-save-environment = Save environment
 settings-environments-update-form-button-edit-environment = Edit environment
 settings-environments-update-form-button-delete-environment = Delete environment
 settings-environments-update-form-error-load-github-repos = Couldn't load GitHub repos. You can paste repo URL(s), or retry.
-settings-environments-update-form-error-load-github-repos-with-error = Failed to load GitHub repos: {$error}
 settings-environments-update-form-error-load-github-repositories = Failed to load GitHub repositories
 settings-environments-update-form-error-suggest-docker-image = Failed to suggest a Docker image
 settings-environments-update-form-error-suggest-docker-image-with-error = Failed to suggest a Docker image: {$error}
@@ -53,26 +45,8 @@ settings-environments-update-form-button-launch-agent = Launch agent
 settings-environments-update-form-no-good-match = We couldn't find a good match. We recommend using a custom Docker image for these repos.
 
 # delete_environment_confirmation_dialog.rs
-settings-environments-delete-dialog-title = Delete environment?
-settings-environments-delete-dialog-description = Are you sure you want to remove the {$name} environment?
-settings-environments-delete-dialog-cancel = Cancel
-settings-environments-delete-dialog-confirm = Delete environment
 
 # transfer_ownership_confirmation_modal.rs
-settings-environments-transfer-ownership-modal-description = Are you sure you want to transfer team ownership to {$email}? You will no longer be the owner and will not be able to take any administrative actions for this team.
-settings-environments-transfer-ownership-modal-cancel = Cancel
-settings-environments-transfer-ownership-modal-confirm = Transfer
 
 # agent_assisted_environment_modal.rs
-settings-environments-agent-assisted-modal-add-repo = Add repo
-settings-environments-agent-assisted-modal-cancel = Cancel
-settings-environments-agent-assisted-modal-create-environment = Create environment
-settings-environments-agent-assisted-modal-section-selected-repos = Selected repos
-settings-environments-agent-assisted-modal-section-available-repos = Available indexed repos
-settings-environments-agent-assisted-modal-loading-indexed-repos = Loading locally indexed repos…
-settings-environments-agent-assisted-modal-no-indexed-repos = No locally indexed repos found yet. Index a repo, then try again.
-settings-environments-agent-assisted-modal-unavailable = Local repo selection is unavailable in this build.
-settings-environments-agent-assisted-modal-description-indexed = Select locally indexed repos to provide context for the environment creation agent.
-settings-environments-agent-assisted-modal-description-default = Select repos to provide context for the environment creation agent.
-settings-environments-agent-assisted-modal-title = Select repos for your environment
 settings-platform-custom-endpoint-description = Provide your endpoint details below. You can add as many models from the endpoint as you'd like and can also provide aliases for the model picker in your input.

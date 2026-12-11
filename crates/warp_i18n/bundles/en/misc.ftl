@@ -1,14 +1,6 @@
 # Miscellaneous UI strings that don't fit into a specific category.
 # Keys MUST start with `misc-`.
 
-misc-maximize = Maximize
-misc-close-panel = Close panel
-misc-new-tab = New Tab
-misc-tab-configs = Tab configs
-misc-view-options = View options
-misc-offline-warning = Some features may be unavailable offline
-misc-ignore-suggestion = Ignore this suggestion
-misc-cloud-agent-run = Cloud agent run
 
 # Node.js version popup
 misc-node-install-nvm = Install nvm to enable version switching
@@ -25,11 +17,3 @@ misc-image-load-failed = Failed to load image
 misc-loading = Loading...
 
 # Notebook menus
-misc-notebook-untitled = Untitled
-misc-notebook-menu-move-to-space = Move to { $space }
-misc-notebook-menu-attach-active-session = Attach to active session
-misc-notebook-menu-copy-link = Copy link
-misc-notebook-menu-open-on-desktop = Open on Desktop
-misc-notebook-menu-duplicate = Duplicate
-misc-notebook-menu-export = Export
-misc-notebook-menu-trash = Trash

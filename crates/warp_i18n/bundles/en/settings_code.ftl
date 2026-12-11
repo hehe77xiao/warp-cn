@@ -5,11 +5,8 @@ settings-code-title = Code
 
 # Subpage titles
 settings-code-subpage-indexing = Codebase Indexing
-settings-code-subpage-editor-review = Editor and Code Review
 
 # Categories
-settings-code-category-indexing = Codebase Indexing
-settings-code-category-editor-review = Code Editor and Review
 
 # Initialization Settings section
 settings-code-init-settings-header = Initialization Settings
@@ -22,12 +19,7 @@ settings-code-indexing-disabled-global-ai = AI Features must be enabled to use c
 settings-code-index-limit-reached = You have reached the maximum number of codebase indices for your plan. Delete existing indices to auto-index new codebases.
 
 # Auggie backend (warp-cn)
-settings-code-indexing-backend-auggie = Backend: Auggie (local)
-settings-code-indexing-backend-auggie-running = Running on Auggie MCP
-settings-code-indexing-backend-auggie-starting = Starting Auggie...
-settings-code-indexing-backend-auggie-unavailable = Auggie unavailable
 settings-code-indexing-disabled-auggie-unavailable = Start auggie or configure AUGMENT_SESSION_AUTH to use local codebase indexing.
-settings-code-codebase-index-description-auggie = Warp builds the local index and retrieves code context through your Auggie MCP server. No data is sent to Warp servers.
 
 # Index folder action button
 settings-code-index-new-folder = Index new folder
@@ -83,16 +75,6 @@ settings-code-lsp-state-stopped = Stopped
 settings-code-lsp-state-not-running = Not running
 
 # Editor and Code Review widgets
-settings-code-auto-open-review-pane = Auto open code review panel
-settings-code-auto-open-review-pane-desc = When this setting is on, the code review panel will open on the first accepted diff of a conversation
-settings-code-show-review-button = Show code review button
-settings-code-show-review-button-desc = Show a button in the top right of the window to toggle the code review panel.
-settings-code-show-diff-stats = Show diff stats on code review button
-settings-code-show-diff-stats-desc = Show lines added and removed counts on the code review button.
-settings-code-project-explorer = Project explorer
-settings-code-project-explorer-desc = Adds an IDE-style project explorer / file tree to the left side tools panel.
-settings-code-global-search = Global file search
-settings-code-global-search-desc = Adds global file search to the left side tools panel.
 
 # External editor
 settings-code-choose-editor-file-links = Choose an editor to open file links

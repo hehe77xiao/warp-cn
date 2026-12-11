@@ -4087,7 +4087,7 @@ mod simplified_wasm_tab_bar {
         CloudConversationData::Oz(Box::new(conversation))
     }
 
-    fn restore_owned_handoff_cloud_cloud_pane(
+    fn restore_owned_handoff_pane(
         workspace: &mut Workspace,
         ctx: &mut ViewContext<Workspace>,
     ) -> AmbientAgentTaskId {
@@ -4162,13 +4162,12 @@ mod simplified_wasm_tab_bar {
         let _agent_view = FeatureFlag::AgentView.override_enabled(true);
         let _cloud_mode = FeatureFlag::CloudMode.override_enabled(true);
         let _setup_v2 = FeatureFlag::CloudModeSetupV2.override_enabled(true);
-        let _handoff = FeatureFlag::HandoffCloudCloud.override_enabled(true);
 
         App::test((), |mut app| async move {
             initialize_app(&mut app);
             let workspace = mock_workspace(&mut app);
             workspace.update(&mut app, |workspace, ctx| {
-                restore_owned_handoff_cloud_cloud_pane(workspace, ctx);
+                restore_owned_handoff_pane(workspace, ctx);
                 assert!(!workspace.opened_from_content_deep_link);
                 assert_owned_handoff_restore_is_chrome_hostile(workspace, ctx);
                 assert_eq!(workspace.get_simplified_wasm_tab_bar_content(ctx), None);
@@ -4183,17 +4182,16 @@ mod simplified_wasm_tab_bar {
     }
 
     #[test]
-    fn simplified_wasm_tab_bar_stays_some_after_owned_handoff_cloud_cloud_restore() {
+    fn simplified_wasm_tab_bar_stays_some_after_owned_handoff_restore() {
         let _agent_view = FeatureFlag::AgentView.override_enabled(true);
         let _cloud_mode = FeatureFlag::CloudMode.override_enabled(true);
         let _setup_v2 = FeatureFlag::CloudModeSetupV2.override_enabled(true);
-        let _handoff = FeatureFlag::HandoffCloudCloud.override_enabled(true);
 
         App::test((), |mut app| async move {
             initialize_app(&mut app);
             let workspace = mock_workspace_from_cloud_conversation(&mut app);
             workspace.update(&mut app, |workspace, ctx| {
-            let task_id = restore_owned_handoff_cloud_cloud_pane(workspace, ctx);
+            let task_id = restore_owned_handoff_pane(workspace, ctx);
             assert!(workspace.opened_from_content_deep_link);
             assert_owned_handoff_restore_is_chrome_hostile(workspace, ctx);
             assert_eq!(

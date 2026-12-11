@@ -25,7 +25,6 @@ binding-input-toggle-classic-completions = （实验）切换经典补全模式
 binding-input-command-search = 命令搜索
 binding-input-history-search = 历史搜索
 binding-input-open-completions = 打开补全菜单
-binding-input-toggle-workflows = 工作流
 binding-input-ai-command-suggestions = 打开 AI 命令建议
 binding-input-new-agent-conversation = 新建智能体对话
 binding-input-trigger-auto-detection = 触发自动检测
@@ -83,7 +82,6 @@ binding-code-editor-go-to-line = 跳转到行
 binding-terminal-view-alternate-terminal-paste = 备用终端粘贴
 binding-terminal-view-toggle-cli-agent-rich-input = 切换 CLI Agent 富输入
 binding-terminal-view-warpify-subshell = Warp 化子 Shell
-binding-terminal-view-warpify-ssh-session = Warp 化 SSH 会话
 binding-terminal-view-accept-prompt-suggestion = 接受提示建议
 binding-terminal-view-cancel-active-process-mac-linux = 取消当前进程
 binding-terminal-view-cancel-active-process-windows = 复制文本或取消当前进程
@@ -108,7 +106,6 @@ binding-terminal-view-executing-command-delete-line-end = 在执行中的命令�
 binding-terminal-view-backward-tabulation = 在执行中的命令内反向制表
 binding-terminal-view-select-previous-block = 选择上一个块
 binding-terminal-view-select-next-block = 选择下一个块
-binding-terminal-view-share-selected-block = 分享所选块
 binding-terminal-view-bookmark-selected-block = 收藏所选块
 binding-terminal-view-find-within-selected-block = 在所选块中查找
 binding-terminal-view-copy-command-and-output = 复制命令与输出
@@ -132,7 +129,6 @@ binding-terminal-view-debug-onboarding-modality-project = [调试] 引导提示�
 binding-terminal-view-debug-onboarding-modality-no-project = [调试] 引导提示：模式 - 无项目
 binding-terminal-view-debug-onboarding-modality-terminal = [调试] 引导提示：模式 - 终端
 binding-terminal-view-import-external-settings = 导入外部设置
-binding-terminal-view-share-current-session = 分享当前会话
 binding-terminal-view-toggle-block-filter = 切换所选或最后一个块的块过滤
 binding-terminal-view-toggle-snackbar = 切换当前窗格的常驻命令头
 binding-terminal-view-toggle-autoexecute-mode = 切换自动执行模式
@@ -285,8 +281,6 @@ binding-workspace-log-review-comment-send-status = [调试] 记录当前标签�
 binding-workspace-panic = 触发 panic（用于测试 sentry-rust）
 binding-workspace-open-view-tree-debugger = 打开视图树调试器
 binding-workspace-debug-fte-view = [调试] 查看首次用户体验
-binding-workspace-debug-build-plan-migration-modal = [调试] 打开 Build 方案迁移弹窗
-binding-workspace-debug-reset-build-plan-migration = [调试] 重置 Build 方案迁移弹窗状态
 binding-workspace-debug-open-oz-launch-modal = [调试] 打开 Oz 启动弹窗
 binding-workspace-debug-reset-oz-launch-modal = [调试] 重置 Oz 启动弹窗状态
 binding-workspace-debug-open-openwarp-launch-modal = [调试] 打开 OpenWarp 启动弹窗
@@ -376,12 +370,6 @@ binding-workspace-dump-debug-info = 转储调试信息
 
 # 分散文件（任务 #20）
 # notebooks/notebook.rs（4 EditableBinding + 2 FixedBinding::custom）
-binding-notebooks-increase-font-size = 增大笔记本字号
-binding-notebooks-decrease-font-size = 减小笔记本字号
-binding-notebooks-reset-font-size = 重置笔记本字号
-binding-notebooks-focus-terminal-input = 从笔记本聚焦终端输入
-binding-notebooks-fixed-increase-font-size = 增大字号
-binding-notebooks-fixed-decrease-font-size = 减小字号
 
 # code/view.rs（4 EditableBinding）— SAVE_FILE_BINDING 由 ai_document_view 复用
 binding-code-view-save-file = 保存文件
@@ -406,8 +394,6 @@ binding-code-review-undo-revert = 撤销
 binding-code-review-submit-review-comments = 将代码审查评论发送给智能体
 
 # workflows/workflow_view.rs（2 EditableBinding）
-binding-workflow-save = 保存工作流
-binding-workflow-close = 关闭
 
 # view_components/find.rs + code/editor/find/view.rs（共享 key）
 binding-find-next-occurrence = 查找下一个匹配
@@ -418,8 +404,6 @@ binding-root-view-toggle-fullscreen = 切换全屏
 binding-root-view-debug-enter-onboarding = [调试] 进入引导状态
 
 # pane_group/pane/welcome_view.rs（2 EditableBinding）
-binding-welcome-view-terminal-session = 终端会话
-binding-welcome-view-add-repository = 添加仓库
 
 # notebooks/file/mod.rs（2 EditableBinding）
 binding-notebooks-file-focus-terminal-input = 从文件聚焦终端输入
@@ -442,7 +426,6 @@ binding-pane-share-contents = 分享窗格
 binding-get-started-terminal-session = 终端会话
 
 # env_vars/view/env_var_collection.rs（1 EditableBinding）
-binding-env-var-collection-close = 关闭
 
 # ai/blocklist/inline_action/requested_command.rs（1 EditableBinding）
 binding-requested-command-edit = 编辑请求的命令

@@ -25,11 +25,6 @@ command-left-panel-project-explorer = Left Panel: Project explorer
 command-left-panel-global-search = Left Panel: Global search
 
 # Drive: notebooks / workflows / folders / prompts / env vars.
-command-new-personal-notebook = Create a new personal notebook
-command-new-personal-workflow = Create a new personal workflow
-command-new-personal-folder = Create a new personal folder
-command-new-personal-env-vars = Create new personal environment variables
-command-new-personal-prompt = Create a new personal prompt
 
 # Repository / configuration.
 command-open-repository = Open repository
@@ -39,7 +34,6 @@ command-open-mcp-servers = Open MCP Servers
 # Settings entry points.
 command-open-settings = Open Settings
 command-open-settings-appearance = Open Settings: Appearance
-command-open-settings-shared-blocks = Open Settings: Shared Blocks
 command-open-settings-keyboard-shortcuts = Open Settings: Keyboard Shortcuts
 command-open-settings-about = Open Settings: About
 command-open-settings-privacy = Open Settings: Privacy
@@ -63,9 +57,6 @@ command-add-folder-as-project = Add current folder as project
 # macOS menu bar short forms (MAC_MENUS_CONTEXT). Often title-cased and shorter
 # than the command palette descriptions; live alongside their long-form siblings.
 command-project-explorer-mac = Project Explorer
-command-new-personal-notebook-mac = New Personal Notebook
-command-new-personal-workflow-mac = New Personal Workflow
-command-new-personal-folder-mac = New Personal Folder
 command-toggle-code-review-mac = Toggle Code Review
 command-toggle-vertical-tabs-panel-mac = Toggle Vertical Tabs Panel
 command-global-search-mac = Global Search
@@ -74,14 +65,11 @@ command-close-focused-panel-mac = Close focused panel
 command-command-palette-mac = Command Palette
 command-close-window-mac = Close Window
 command-navigation-palette-mac = Navigation Palette
-command-new-personal-env-vars-mac = New Personal Environment Variables
-command-new-personal-prompt-mac = New Personal Prompt
 command-open-repository-mac = Open Repository
 command-open-ai-rules-mac = Open AI Rules
 command-open-mcp-servers-mac = Open MCP Servers
 command-settings-mac = Settings
 command-appearance-mac = Appearance...
-command-view-shared-blocks-mac = View Shared Blocks...
 command-configure-keyboard-shortcuts-mac = Configure Keyboard Shortcuts...
 command-about-warp-mac = About Warp
 command-configure-warpify-mac = Configure Warpify...
@@ -90,7 +78,6 @@ command-attach-selection-as-agent-context-mac = Attach Selection as Agent Contex
 # Static slash command descriptions.
 command-slash-agent-desc = Start a new conversation
 command-slash-add-mcp-desc = Add a new MCP server via the MCP settings page
-command-slash-pr-comments-desc = Pull GitHub PR review comments
 command-slash-docker-sandbox-desc = Create a new docker sandbox terminal session
 command-slash-create-new-project-desc = Have Oz walk you through creating a new coding project
 command-slash-open-skill-desc = Open a skill's markdown file in Warp's built-in editor

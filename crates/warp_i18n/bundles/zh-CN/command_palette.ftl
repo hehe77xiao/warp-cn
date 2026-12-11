@@ -25,11 +25,6 @@ command-left-panel-project-explorer = 左侧面板：项目浏览器
 command-left-panel-global-search = 左侧面板：全局搜索
 
 # Drive：笔记本 / 工作流 / 文件夹 / 提示词 / 环境变量。
-command-new-personal-notebook = 新建个人笔记本
-command-new-personal-workflow = 新建个人工作流
-command-new-personal-folder = 新建个人文件夹
-command-new-personal-env-vars = 新建个人环境变量
-command-new-personal-prompt = 新建个人提示词
 
 # 仓库 / 配置入口。
 command-open-repository = 打开仓库
@@ -39,7 +34,6 @@ command-open-mcp-servers = 打开 MCP 服务器
 # 设置入口。
 command-open-settings = 打开设置
 command-open-settings-appearance = 打开设置：外观
-command-open-settings-shared-blocks = 打开设置：共享块
 command-open-settings-keyboard-shortcuts = 打开设置：键盘快捷键
 command-open-settings-about = 打开设置：关于
 command-open-settings-privacy = 打开设置：隐私
@@ -62,9 +56,6 @@ command-add-folder-as-project = 添加当前文件夹为项目
 
 # macOS 顶部菜单短形式（MAC_MENUS_CONTEXT）。与上方命令面板长描述并列存在。
 command-project-explorer-mac = 项目浏览器
-command-new-personal-notebook-mac = 新建个人笔记本
-command-new-personal-workflow-mac = 新建个人工作流
-command-new-personal-folder-mac = 新建个人文件夹
 command-toggle-code-review-mac = 切换代码评审
 command-toggle-vertical-tabs-panel-mac = 切换垂直标签栏
 command-global-search-mac = 全局搜索
@@ -73,14 +64,11 @@ command-close-focused-panel-mac = 关闭聚焦面板
 command-command-palette-mac = 命令面板
 command-close-window-mac = 关闭窗口
 command-navigation-palette-mac = 导航面板
-command-new-personal-env-vars-mac = 新建个人环境变量
-command-new-personal-prompt-mac = 新建个人提示词
 command-open-repository-mac = 打开仓库
 command-open-ai-rules-mac = 打开 AI 规则
 command-open-mcp-servers-mac = 打开 MCP 服务器
 command-settings-mac = 设置
 command-appearance-mac = 外观…
-command-view-shared-blocks-mac = 查看共享块…
 command-configure-keyboard-shortcuts-mac = 配置键盘快捷键…
 command-about-warp-mac = 关于 Warp
 command-configure-warpify-mac = 配置 Warpify…
@@ -89,7 +77,6 @@ command-attach-selection-as-agent-context-mac = 将所选内容附加为 Agent �
 # 静态斜杠命令描述。
 command-slash-agent-desc = 开始新会话
 command-slash-add-mcp-desc = 通过 MCP 设置页添加新的 MCP 服务器
-command-slash-pr-comments-desc = 拉取 GitHub PR 评审评论
 command-slash-docker-sandbox-desc = 创建新的 Docker 沙箱终端会话
 command-slash-create-new-project-desc = 让 Oz 引导你创建新的编码项目
 command-slash-open-skill-desc = 在 Warp 内置编辑器中打开技能的 Markdown 文件

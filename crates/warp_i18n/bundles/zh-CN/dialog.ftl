@@ -1,14 +1,9 @@
 # 客户端对话框 / 模态窗口通用字符串。
 # Keys MUST start with `dialog-`.
 
-dialog-close = 关闭
 dialog-cancel = 取消
-dialog-confirm = 确认
 dialog-save = 保存
-dialog-discard = 放弃
 dialog-dont-save = 不保存
-dialog-yes = 是
-dialog-no = 否
 dialog-yes-close = 是，关闭
 dialog-yes-quit = 是，退出
 dialog-show-running-processes = 显示正在运行的进程
@@ -39,7 +34,6 @@ dialog-auth-skip-confirm-suffix = 仅登录用户可用。
 dialog-auth-skip-confirm-action = 是，跳过登录
 dialog-auth-force-login-ai = 要使用 Warp 的 AI 功能或与他人协作，请先创建账号。
 dialog-auth-force-login-drive = 要在 Warp Drive 中创建更多对象，请先创建账号。
-dialog-auth-force-login-share = 要进行分享，请先创建账号。
 dialog-auth-welcome = 欢迎使用 Warp！
 dialog-auth-sign-up-for-warp = 注册 Warp
 dialog-auth-browser-title =

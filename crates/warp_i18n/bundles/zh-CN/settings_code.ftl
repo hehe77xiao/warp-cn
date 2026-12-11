@@ -5,11 +5,8 @@ settings-code-title = 代码
 
 # Subpage titles
 settings-code-subpage-indexing = 代码库索引
-settings-code-subpage-editor-review = 编辑器与代码审查
 
 # Categories
-settings-code-category-indexing = 代码库索引
-settings-code-category-editor-review = 代码编辑器与审查
 
 # Initialization Settings section
 settings-code-init-settings-header = 初始化设置
@@ -22,12 +19,7 @@ settings-code-indexing-disabled-global-ai = 必须启用 AI 功能才能使用�
 settings-code-index-limit-reached = 你已达到当前套餐允许的代码库索引数量上限。请删除已有索引后再为新代码库自动建立索引。
 
 # Auggie 后端（warp-cn）
-settings-code-indexing-backend-auggie = 后端：Auggie（本地）
-settings-code-indexing-backend-auggie-running = 正在使用 Auggie MCP
-settings-code-indexing-backend-auggie-starting = 正在启动 Auggie…
-settings-code-indexing-backend-auggie-unavailable = Auggie 不可用
 settings-code-indexing-disabled-auggie-unavailable = 请启动 auggie，或配置 AUGMENT_SESSION_AUTH 后使用本地代码库索引。
-settings-code-codebase-index-description-auggie = Warp 在本地建立索引，并通过你的 Auggie MCP 服务器检索代码上下文。不向 Warp 服务端发送任何数据。
 
 # Index folder action button
 settings-code-index-new-folder = 索引新文件夹
@@ -83,16 +75,6 @@ settings-code-lsp-state-stopped = 已停止
 settings-code-lsp-state-not-running = 未运行
 
 # Editor and Code Review widgets
-settings-code-auto-open-review-pane = 自动打开代码审查面板
-settings-code-auto-open-review-pane-desc = 启用后，会在会话首次接受 diff 时自动打开代码审查面板。
-settings-code-show-review-button = 显示代码审查按钮
-settings-code-show-review-button-desc = 在窗口右上角显示一个按钮，用于切换代码审查面板。
-settings-code-show-diff-stats = 在代码审查按钮上显示 diff 统计
-settings-code-show-diff-stats-desc = 在代码审查按钮上显示新增与删除的行数。
-settings-code-project-explorer = 项目浏览器
-settings-code-project-explorer-desc = 在左侧工具面板加入 IDE 风格的项目浏览器 / 文件树。
-settings-code-global-search = 全局文件搜索
-settings-code-global-search-desc = 在左侧工具面板加入全局文件搜索。
 
 # 外部编辑器
 settings-code-choose-editor-file-links = 选择打开文件链接的编辑器

@@ -1,8 +1,6 @@
 # 向用户展示的错误 / 失败消息字符串。
 # Keys MUST start with `error-`.
 
-error-unknown = 发生未知错误
-error-retry = 重试
 error-report = 报告问题
 
 # 斜杠命令失败提示

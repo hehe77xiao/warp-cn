@@ -61,8 +61,6 @@ code-review-git-push-publishing-label = 正在发布…
 # git_dialog/pr.rs（4 条）
 code-review-git-pr-button-create = 创建 PR
 code-review-git-pr-loading-label = 正在创建…
-code-review-git-pr-title-placeholder = PR 标题
-code-review-git-pr-body-placeholder = PR 正文（可选）
 
 # git_dialog/commit.rs（8 条）
 code-review-git-commit-generating-placeholder = 正在生成提交信息…
@@ -142,6 +140,5 @@ code-review-view-menu-show-comment = 显示已保存的评论
 code-review-view-menu-add-comment = 添加评论
 code-review-view-menu-discard-all = 全部丢弃
 code-review-view-header-reviewing = 正在评审代码更改
-code-review-view-toast-repo-changed = 代码评审：仓库已变更。分支列表已清除。
 code-review-view-repo-initialized-with-file = 仓库已使用 { $file_name } 文件初始化。
 code-review-view-unsaved-file-tooltip = 此文件有未保存的更改。按 { $shortcut } 保存

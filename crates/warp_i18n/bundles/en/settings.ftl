@@ -9,8 +9,6 @@ settings-section-features = Features
 settings-section-keybindings = Keyboard shortcuts
 settings-section-warpify = Warpify
 settings-section-scripting = Scripting
-settings-section-shared-blocks = Shared blocks
-settings-section-mcp-servers = MCP Servers
 settings-section-privacy = Privacy
 settings-section-about = About
 
@@ -28,26 +26,17 @@ settings-subpage-code-indexing = Indexing and projects
 settings-subpage-editor-code-review = Editor and Code Review
 
 # Shared settings UI.
-settings-search-placeholder = Search settings
-settings-close-button = Close
-settings-reset-default = Reset to default
-settings-unsaved-changes = You have unsaved changes
-settings-save-changes = Save changes
-settings-discard-changes = Discard changes
 
 # Search empty state.
 settings-search-no-results = No settings match your search.
 settings-search-no-results-hint = You may want to try using different keywords or checking for any possible typos.
 
 # Agent assisted environment modal.
-settings-agent-env-no-repos-selected = No repos selected yet
-settings-agent-env-all-repos-selected = All locally indexed repos are already selected.
 
 # Settings import flow
 settings-import-restart-hint = Some settings will take effect when you open a new session.
 
 # Environments page
-settings-environments-new-button = New environment
 
 # MCP edit page
 settings-mcp-edit-format-json = JSON

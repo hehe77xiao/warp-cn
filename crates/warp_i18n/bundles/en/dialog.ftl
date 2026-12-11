@@ -1,14 +1,9 @@
 # Dialog / modal UI strings shared across the client.
 # Keys MUST start with `dialog-`.
 
-dialog-close = Close
 dialog-cancel = Cancel
-dialog-confirm = Confirm
 dialog-save = Save
-dialog-discard = Discard
 dialog-dont-save = Don't Save
-dialog-yes = Yes
-dialog-no = No
 dialog-yes-close = Yes, close
 dialog-yes-quit = Yes, quit
 dialog-show-running-processes = Show running processes
@@ -39,7 +34,6 @@ dialog-auth-skip-confirm-suffix = are only available to logged-in users. { " " }
 dialog-auth-skip-confirm-action = Yes, skip login
 dialog-auth-force-login-ai = In order to use Warp's AI features or collaborate with others, please create an account.
 dialog-auth-force-login-drive = In order to create more objects in Warp Drive, please create an account.
-dialog-auth-force-login-share = In order to share, please create an account.
 dialog-auth-welcome = Welcome to Warp!
 dialog-auth-sign-up-for-warp = Sign up for Warp
 dialog-auth-browser-title =

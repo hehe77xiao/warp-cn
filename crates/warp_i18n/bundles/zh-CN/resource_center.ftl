@@ -57,7 +57,6 @@ resource-center-keybindings-section-blocks = 区块
 resource-center-keybindings-section-input-editor = 输入编辑器
 resource-center-keybindings-section-terminal = 终端
 resource-center-keybindings-section-fundamentals = 基础
-resource-center-keybindings-open-new-window = 打开新窗口
 resource-center-keybindings-hide-warp = 隐藏 Warp
 resource-center-keybindings-hide-others = 隐藏其他
 resource-center-keybindings-quit-warp = 退出 Warp

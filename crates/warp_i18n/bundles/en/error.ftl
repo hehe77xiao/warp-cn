@@ -1,8 +1,6 @@
 # Error / failure message strings shown to users.
 # Keys MUST start with `error-`.
 
-error-unknown = An unknown error occurred
-error-retry = Retry
 error-report = Report issue
 
 # Slash command failures

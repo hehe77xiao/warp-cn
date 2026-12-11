@@ -1,7 +1,6 @@
 # 功能设置页字符串。
 # Keys MUST start with `settings-features-`.
 
-settings-features-title = 功能
 settings-features-word-characters = 视为单词组成部分的字符
 settings-features-wd-new-window = 新窗口
 settings-features-wd-new-tab = 新标签页
@@ -25,7 +24,6 @@ settings-features-changelog-toast = 更新后显示变更日志提示
 settings-features-mouse-wheel-lines = 鼠标滚轮单次滚动行数
 settings-features-auto-open-code-review = 自动打开代码评审面板
 settings-features-max-block-rows = 区块最大行数
-settings-features-ssh-wrapper = Warp SSH 包装
 settings-features-desktop-notifications = 接收 Warp 桌面通知
 settings-features-in-app-agent-notifications = 显示应用内代理通知
 settings-features-default-shell = 新会话默认 shell
@@ -59,7 +57,6 @@ settings-features-help-zero-state = 在新会话中显示帮助区块
 settings-features-copy-on-select = 选中即复制
 settings-features-new-tab-placement = 新标签页放置位置
 settings-features-default-session-mode = 新会话默认模式
-settings-features-global-workflows-search = 在命令搜索（ctrl-r）中显示全局工作流
 settings-features-linux-selection-clipboard = 遵循 Linux 选区剪贴板
 settings-features-wayland-window-management = 使用 Wayland 进行窗口管理
 settings-features-graphics-backend = 首选图形后端
@@ -84,7 +81,6 @@ settings-features-cat-text-editing = 文本编辑
 settings-features-cat-terminal-input = 终端输入
 settings-features-cat-terminal = 终端
 settings-features-cat-notifications = 通知
-settings-features-cat-workflows = 工作流
 settings-features-cat-system = 系统
 
 # 提示文本
@@ -109,7 +105,6 @@ settings-features-start-at-login-mac = 登录时启动 Warp（需要 macOS 13+�
 settings-features-start-at-login = 登录时启动 Warp
 settings-features-auto-open-code-review-desc = 启用后，会话首次接受 diff 时将自动打开代码评审面板
 settings-features-warp-is-default-terminal = Warp 已是默认终端
-settings-features-takes-effect-new-sessions = 此更改将在新会话中生效
 settings-features-notif-agent-completed = 代理完成任务时通知
 settings-features-notif-needs-attention = 命令或代理需要关注以继续时通知
 settings-features-notif-play-sound = 播放通知声音
@@ -136,7 +131,6 @@ settings-features-cmd-suffix-syntax-highlighting = 语法高亮
 settings-features-cmd-suffix-audible-bell = 终端响铃
 settings-features-cmd-suffix-autosuggestions = 自动建议
 settings-features-cmd-suffix-autosuggestion-hint = 自动建议快捷键提示
-settings-features-cmd-suffix-warp-ssh-wrapper = Warp SSH 包装器
 settings-features-cmd-suffix-link-tooltip = 链接点击工具提示
 settings-features-cmd-suffix-switch-input-method = 窗格激活时切换英文输入法
 settings-features-cmd-suffix-quit-warning = 退出确认弹窗

@@ -25,7 +25,6 @@ binding-input-toggle-classic-completions = (Experimental) Toggle classic complet
 binding-input-command-search = Command Search
 binding-input-history-search = History Search
 binding-input-open-completions = Open completions menu
-binding-input-toggle-workflows = Workflows
 binding-input-ai-command-suggestions = Open AI Command Suggestions
 binding-input-new-agent-conversation = New agent conversation
 binding-input-trigger-auto-detection = Trigger Auto Detection
@@ -83,7 +82,6 @@ binding-code-editor-go-to-line = Go to line
 binding-terminal-view-alternate-terminal-paste = Alternate terminal paste
 binding-terminal-view-toggle-cli-agent-rich-input = Toggle CLI Agent Rich Input
 binding-terminal-view-warpify-subshell = Warpify subshell
-binding-terminal-view-warpify-ssh-session = Warpify ssh session
 binding-terminal-view-accept-prompt-suggestion = Accept Prompt Suggestion
 binding-terminal-view-cancel-active-process-mac-linux = Cancel active process
 binding-terminal-view-cancel-active-process-windows = Copy text or cancel active process
@@ -108,7 +106,6 @@ binding-terminal-view-executing-command-delete-line-end = Delete to line end wit
 binding-terminal-view-backward-tabulation = Backward tabulation within an executing command
 binding-terminal-view-select-previous-block = Select previous block
 binding-terminal-view-select-next-block = Select next block
-binding-terminal-view-share-selected-block = Share selected block
 binding-terminal-view-bookmark-selected-block = Bookmark selected block
 binding-terminal-view-find-within-selected-block = Find within selected block
 binding-terminal-view-copy-command-and-output = Copy command and output
@@ -132,7 +129,6 @@ binding-terminal-view-debug-onboarding-modality-project = [Debug] Onboarding Cal
 binding-terminal-view-debug-onboarding-modality-no-project = [Debug] Onboarding Callout: Modality - No Project
 binding-terminal-view-debug-onboarding-modality-terminal = [Debug] Onboarding Callout: Modality - Terminal
 binding-terminal-view-import-external-settings = Import External Settings
-binding-terminal-view-share-current-session = Share current session
 binding-terminal-view-toggle-block-filter = Toggle block filter on selected or last block
 binding-terminal-view-toggle-snackbar = Toggle Sticky Command Header in Active Pane
 binding-terminal-view-toggle-autoexecute-mode = Toggle Auto-execute Mode
@@ -285,8 +281,6 @@ binding-workspace-log-review-comment-send-status = [Debug] Log review comment se
 binding-workspace-panic = Trigger a panic (for testing sentry-rust)
 binding-workspace-open-view-tree-debugger = Open view tree debugger
 binding-workspace-debug-fte-view = [Debug] View first-time user experience
-binding-workspace-debug-build-plan-migration-modal = [Debug] Open Build Plan Migration Modal
-binding-workspace-debug-reset-build-plan-migration = [Debug] Reset Build Plan Migration Modal State
 binding-workspace-debug-open-oz-launch-modal = [Debug] Open Oz Launch Modal
 binding-workspace-debug-reset-oz-launch-modal = [Debug] Reset Oz Launch Modal State
 binding-workspace-debug-open-openwarp-launch-modal = [Debug] Open OpenWarp Launch Modal
@@ -376,12 +370,6 @@ binding-workspace-dump-debug-info = Dump debug info
 
 # Scattered files (task #20)
 # notebooks/notebook.rs (4 EditableBinding + 2 FixedBinding::custom)
-binding-notebooks-increase-font-size = Increase notebook font size
-binding-notebooks-decrease-font-size = Decrease notebook font size
-binding-notebooks-reset-font-size = Reset notebook font size
-binding-notebooks-focus-terminal-input = Focus Terminal Input from Notebook
-binding-notebooks-fixed-increase-font-size = Increase font size
-binding-notebooks-fixed-decrease-font-size = Decrease font size
 
 # code/view.rs (4 EditableBinding) — SAVE_FILE_BINDING reused by ai_document_view
 binding-code-view-save-file = Save file
@@ -406,8 +394,6 @@ binding-code-review-undo-revert = Undo
 binding-code-review-submit-review-comments = Send code review comments to agent
 
 # workflows/workflow_view.rs (2 EditableBinding)
-binding-workflow-save = Save workflow
-binding-workflow-close = Close
 
 # view_components/find.rs + code/editor/find/view.rs (shared keys)
 binding-find-next-occurrence = Find the next occurrence of your search query
@@ -418,8 +404,6 @@ binding-root-view-toggle-fullscreen = Toggle fullscreen
 binding-root-view-debug-enter-onboarding = [Debug] Enter Onboarding State
 
 # pane_group/pane/welcome_view.rs (2 EditableBinding)
-binding-welcome-view-terminal-session = Terminal session
-binding-welcome-view-add-repository = Add repository
 
 # notebooks/file/mod.rs (2 EditableBinding)
 binding-notebooks-file-focus-terminal-input = Focus Terminal Input from File
@@ -442,7 +426,6 @@ binding-pane-share-contents = Share pane
 binding-get-started-terminal-session = Terminal session
 
 # env_vars/view/env_var_collection.rs (1 EditableBinding)
-binding-env-var-collection-close = Close
 
 # ai/blocklist/inline_action/requested_command.rs (1 EditableBinding)
 binding-requested-command-edit = Edit requested command

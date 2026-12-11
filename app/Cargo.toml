@@ -679,7 +679,6 @@ default = [
     "directory_tab_colors",
     "auggie_codebase_index",
     "direct_llm_backend",
-    "git_credential_refresh",
     "oz_handoff",
     "handoff_local_cloud",
     "pending_user_query_indicator",
@@ -687,7 +686,6 @@ default = [
     "queued_prompts_v2",
     "cloud_mode_input_v2",
     "cloud_mode_setup_v2",
-    "handoff_cloud_cloud",
     "solo_user_byok",
     "custom_model_routers",
     "supergrok",
@@ -1029,8 +1027,6 @@ codex_notifications = []
 codex_plugin = []
 cloud_mode_setup_v2 = ["cloud_mode"]
 cloud_mode_input_v2 = ["cloud_mode"]
-handoff_cloud_cloud = ["cloud_mode_setup_v2"]
-git_credential_refresh = []
 factory_deferred_repositories = []
 prompt_cache_expiry_warning = []
 osc_hyperlinks = []

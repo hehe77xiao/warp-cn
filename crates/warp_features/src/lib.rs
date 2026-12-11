@@ -821,9 +821,6 @@ pub enum FeatureFlag {
 
     CloudModeInputV2,
 
-    /// Enables continuing cloud mode conversations in the cloud after an execution ends.
-    HandoffCloudCloud,
-
     /// warp-cn fork: route all AI traffic (chat, command suggestion, multi-agent
     /// stream) through a user-configured LLM provider (OpenAI / Anthropic /
     /// Gemini / OpenAI-compatible gateway) instead of Warp cloud. When enabled,
@@ -841,10 +838,6 @@ pub enum FeatureFlag {
     CloudAgentExecutionConfig,
     /// Enables on-demand Factory repository checkouts and their credential scope.
     FactoryDeferredRepositories,
-    /// Gates the driver behavior that writes GitHub credentials to disk
-    /// (`~/.git-credentials`, `~/.config/gh/hosts.yaml`) and runs the
-    /// background refresh loop that keeps them fresh during a task run.
-    GitCredentialRefresh,
 
     /// Gates the v2 billing and usage page redesign.
     BillingAndUsagePageV2,

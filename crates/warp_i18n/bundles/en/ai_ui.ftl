@@ -1,36 +1,19 @@
 # AI / Agent UI wrapper strings (non-model-response user-facing text).
 # Keys MUST start with `ai-ui-`.
 
-ai-ui-thinking = Thinking...
-ai-ui-generating = Generating...
-ai-ui-cancelled = Cancelled
-ai-ui-error-occurred = An error occurred
-ai-ui-retry = Retry
-ai-ui-accept = Accept
-ai-ui-reject = Reject
 
 # Suggestion chip tooltips
 ai-ui-tooltip-add-rule = Add rule: { $content }
-ai-ui-tooltip-suggested-prompt =
     Suggested prompt:
     { $prompt }
 
 # Todos popup
 ai-ui-tasks-header = Tasks
 
-ai-ui-suggested-badge = Suggested
 
 # Cloud setup guide
-ai-ui-cloud-setup-title = Getting started with Oz cloud agents
-ai-ui-cloud-setup-intro = Start Oz cloud agents directly in Warp from an integration (Linear, Slack), with an event (GitHub, built-in schedule), or programmatically with the Oz SDK or CLI.
-ai-ui-cloud-setup-manual-section = Manual setup: Create a Slack or Linear integration with the Oz CLI
-ai-ui-cloud-setup-create-env = Create an environment
-ai-ui-cloud-setup-env-first = First, set up an environment to create an integration.
-ai-ui-cloud-setup-custom-image = Or, supply your own existing docker image.
-ai-ui-cloud-setup-create-integration = Create an integration
 
 # Agent input footer
-ai-ui-using-default-model = Now using Full Terminal Agent's default model.
 ai-ui-enable-terminal-command-autodetection = Enable terminal command autodetection
 ai-ui-disable-terminal-command-autodetection = Disable terminal command autodetection
 ai-ui-voice-input = Voice input
@@ -55,7 +38,6 @@ ai-ui-plugin-update-instructions = Plugin update instructions
 ai-ui-plugin-update-instructions-tooltip = View instructions to update the Warp plugin
 ai-ui-dismiss = Dismiss
 ai-ui-context-window-usage = Context window usage
-ai-ui-choose-environment = Choose an environment
 ai-ui-show-version-history = Show version history
 ai-ui-update-agent = Update Agent
 ai-ui-update-agent-tooltip = This plan has changes the agent isn't aware of. { $shortcut } to stop the agent's current task and send the updated plan
@@ -78,14 +60,6 @@ ai-ui-manage = Manage
 ai-ui-manage-api-keys = Manage API keys
 ai-ui-profiles = Profiles
 ai-ui-manage-profiles = Manage profiles
-ai-ui-open-github = Open in GitHub
-ai-ui-open-code-review = Open in code review
-ai-ui-manage-rules = Manage rules
-ai-ui-review-changes = Review changes
-ai-ui-open-all-code-review = Open all in code review
-ai-ui-dont-show-again = Don't show again
-ai-ui-rewind = Rewind
-ai-ui-rewind-before-block = Rewind to before this block
 ai-ui-learn-more = Learn more
 
 # Agent tips
@@ -106,7 +80,6 @@ ai-ui-agent-tip-interactive-tools = Prompt the agent to control interactive tool
 ai-ui-agent-tip-code-review-panel = <keybinding> to open the code review panel and review the agent's changes.
 ai-ui-agent-tip-add-mcp = `/add-mcp` to add an MCP server to your workspace.
 ai-ui-agent-tip-open-mcp-servers = `/open-mcp-servers` to view and share MCP servers with your team.
-ai-ui-agent-tip-add-prompt = `/add-prompt` to create a reusable prompt for repeatable workflows.
 ai-ui-agent-tip-add-rule = `/add-rule` to create a global agent rule.
 ai-ui-agent-tip-fork-command = `/fork` to create a fresh copy of the current conversation, optionally with a new prompt.
 ai-ui-agent-tip-open-code-review = `/open-code-review` to open the code review panel and inspect agent-generated diffs.
@@ -147,7 +120,6 @@ ai-ui-view-changelog = View changelog
 ai-ui-recommended = Recommended
 ai-ui-queued = Queued
 ai-ui-check-now-suffix = { " · " }Check now
-ai-ui-invalid-api-key = Provided API key is not valid
 ai-ui-debug-output = Debug output
 
 # Code diff view
@@ -162,7 +134,6 @@ ai-ui-conversation-status = Status
 ai-ui-conversation-artifacts = Artifacts
 ai-ui-conversation-env-setup = Environment setup commands
 ai-ui-conversation-env-details = Environment details
-ai-ui-conversation-credits-used = Credits used
 
 # Execution profile editor
 ai-ui-profile-name = Name
@@ -174,7 +145,6 @@ ai-ui-context-window-label = Context window
 ai-ui-context-window-desc = The base model's working memory — how many tokens of your conversation, code, and documents it can consider at once. Larger windows enable longer conversations and more coherent responses over bigger codebases, at the cost of higher latency and compute usage.
 
 # Ambient (cloud) agent UI
-ai-ui-ambient-free-usage = Free usage
 
 # Conversation list / Codex modal
 ai-ui-no-conversations = No conversations yet
@@ -187,18 +157,12 @@ ai-ui-conversation-list-active-section = ACTIVE
 ai-ui-conversation-list-past-section = PAST
 ai-ui-conversation-list-delete = Delete
 ai-ui-conversation-list-cannot-delete = This conversation cannot be deleted
-ai-ui-conversation-list-share = Share conversation
 ai-ui-conversation-list-fork-new-pane = Fork in new pane
 ai-ui-conversation-list-fork-new-tab = Fork in new tab
 ai-ui-codex-new = New
 
 # Agent management
-ai-ui-agent-owner-all = All
-ai-ui-agent-owner-all-tooltip = View your agent tasks plus all shared team tasks
-ai-ui-agent-owner-personal = Personal
-ai-ui-agent-owner-personal-tooltip = View agent tasks you created
 ai-ui-agent-get-started = Get started
-ai-ui-agent-metadata-usage = Usage: { $usage }
 
 # Agent notifications
 ai-ui-notifications-close = Close
@@ -216,7 +180,6 @@ ai-ui-conversation-details-agent = Agent
 ai-ui-conversation-details-initial-query = Initial query
 ai-ui-orchestration-modal-title = Orchestrate any agent, anywhere
 ai-ui-orchestration-modal-description = We've made major improvements to Warp's cloud agent orchestration platform, Oz.
-ai-ui-openai-base-url-prompt = OpenAI base URL (optional, press Enter to skip):
 ai-ui-queued-prompts-to-send = to send
 
 # warp-cn: 2026-08 sync — newly localized upstream strings
@@ -231,14 +194,6 @@ ai-ui-agent-cli-modal-whats-special-desc = Each Warp Agent creates its own PTY, 
 ai-ui-run-agents-child-agents-note = These agents may start their own child agents
 ai-ui-context-window-other-tooltip = Includes other request context and temporary instructions added to help the agent better respond.
 
-ai-ui-request-turn = Turn
-ai-ui-usage-conversation-title = Conversation
-ai-ui-usage-view-account-usage = View account usage
-ai-ui-usage-all-models = All models
-ai-ui-usage-no-detailed-breakdown = No detailed breakdown available
-ai-ui-usage-diffs-applied = Diffs applied
 ai-ui-chatgpt-plan-modal-title = You're using your ChatGPT plan
 ai-ui-chatgpt-plan-modal-description = Eligible requests in Warp will use your ChatGPT plan. You can manage usage for Warp in your ChatGPT settings.
 ai-ui-chatgpt-plan-connect-description = Connect your ChatGPT plan to use OpenAI models in the Warp Agent through your OpenAI account.
-ai-ui-registry-host-prompt = Registry host (e.g. ghcr.io):
-ai-ui-registry-username-prompt = Registry username:

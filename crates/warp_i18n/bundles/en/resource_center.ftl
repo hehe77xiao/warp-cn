@@ -57,7 +57,6 @@ resource-center-keybindings-section-blocks = Blocks
 resource-center-keybindings-section-input-editor = Input Editor
 resource-center-keybindings-section-terminal = Terminal
 resource-center-keybindings-section-fundamentals = Fundamentals
-resource-center-keybindings-open-new-window = Open New Window
 resource-center-keybindings-hide-warp = Hide Warp
 resource-center-keybindings-hide-others = Hide Others
 resource-center-keybindings-quit-warp = Quit Warp

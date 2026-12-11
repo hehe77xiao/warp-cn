@@ -1,7 +1,6 @@
 # Features settings page strings.
 # Keys MUST start with `settings-features-`.
 
-settings-features-title = Features
 settings-features-word-characters = Characters considered part of a word
 settings-features-wd-new-window = New window
 settings-features-wd-new-tab = New tab
@@ -25,7 +24,6 @@ settings-features-changelog-toast = Show changelog toast after updates
 settings-features-mouse-wheel-lines = Lines scrolled by mouse wheel interval
 settings-features-auto-open-code-review = Auto open code review panel
 settings-features-max-block-rows = Maximum rows in a block
-settings-features-ssh-wrapper = Warp SSH Wrapper
 settings-features-desktop-notifications = Receive desktop notifications from Warp
 settings-features-in-app-agent-notifications = Show in-app agent notifications
 settings-features-default-shell = Default shell for new sessions
@@ -59,7 +57,6 @@ settings-features-help-zero-state = Show help block in new sessions
 settings-features-copy-on-select = Copy on select
 settings-features-new-tab-placement = New tab placement
 settings-features-default-session-mode = Default mode for new sessions
-settings-features-global-workflows-search = Show Global Workflows in Command Search (ctrl-r)
 settings-features-linux-selection-clipboard = Honor linux selection clipboard
 settings-features-wayland-window-management = Use Wayland for window management
 settings-features-graphics-backend = Preferred graphics backend
@@ -84,7 +81,6 @@ settings-features-cat-text-editing = Text Editing
 settings-features-cat-terminal-input = Terminal Input
 settings-features-cat-terminal = Terminal
 settings-features-cat-notifications = Notifications
-settings-features-cat-workflows = Workflows
 settings-features-cat-system = System
 
 # Tooltips
@@ -109,7 +105,6 @@ settings-features-start-at-login-mac = Start Warp at login (requires macOS 13+)
 settings-features-start-at-login = Start Warp at login
 settings-features-auto-open-code-review-desc = When this setting is on, the code review panel will open on the first accepted diff of a conversation
 settings-features-warp-is-default-terminal = Warp is the default terminal
-settings-features-takes-effect-new-sessions = This change will take effect in new sessions
 settings-features-notif-agent-completed = Notify when an agent completes a task
 settings-features-notif-needs-attention = Notify when a command or agent needs your attention to continue
 settings-features-notif-play-sound = Play notification sounds
@@ -136,7 +131,6 @@ settings-features-cmd-suffix-syntax-highlighting = syntax highlighting
 settings-features-cmd-suffix-audible-bell = audible terminal bell
 settings-features-cmd-suffix-autosuggestions = autosuggestions
 settings-features-cmd-suffix-autosuggestion-hint = autosuggestion keybinding hint
-settings-features-cmd-suffix-warp-ssh-wrapper = Warp SSH wrapper
 settings-features-cmd-suffix-link-tooltip = show tooltip on click on links
 settings-features-cmd-suffix-switch-input-method = force English input method on pane activation
 settings-features-cmd-suffix-quit-warning = quit warning modal

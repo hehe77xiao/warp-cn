@@ -11,7 +11,6 @@ coding-error-loading-diffs = 加载差异时出错
 coding-cannot-detect-diffs = 无法检测此目录中的差异
 coding-no-open-changes = 暂无未提交的更改
 coding-no-open-changes-desc = 当你或智能体作出更改时，可在此查看。
-coding-diff-too-large = 差异内容过大，无法渲染
 coding-binary-no-diff = 二进制文件 — 无可显示差异
 coding-file-renamed-no-change = 文件仅重命名，内容未改
 coding-new-empty-file = 新建空文件
@@ -50,7 +49,6 @@ coding-git-include-unstaged = 包含未暂存
 coding-git-commit-message = 提交信息
 coding-git-branch = 分支
 coding-git-included-commits = 包含的提交
-coding-loading = 加载中…
 
 # Mermaid 图渲染失败提示
 coding-mermaid-error-rendering = Mermaid 图渲染出错，请检查语法。

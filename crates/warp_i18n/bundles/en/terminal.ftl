@@ -9,15 +9,12 @@ terminal-invert-filter-tooltip = Invert filter
 terminal-type-search-phrase = Type searched phrase.
 terminal-press-escape = Press escape to quit
 terminal-tag-agent = Tag agent for assistance
-terminal-save-as-workflow = Save as Workflow
-terminal-workflow-secrets-warning = Blocks containing secrets cannot be saved.
 terminal-conversation-restored = Conversation restored
 terminal-previous-session = Previous session
 terminal-copy = Copy
 terminal-cut = Cut
 terminal-paste = Paste
 terminal-select-all = Select all
-terminal-share-block = Share block
 terminal-copy-url = Copy URL
 terminal-copy-path = Copy path
 terminal-show-in-finder = Show in Finder
@@ -50,7 +47,6 @@ terminal-scroll-top-block = Scroll to top of block
 terminal-scroll-top-blocks = Scroll to top of blocks
 terminal-scroll-bottom-block = Scroll to bottom of block
 terminal-scroll-bottom-blocks = Scroll to bottom of blocks
-terminal-share-block-menu = Share block...
 terminal-fork-last-query = Fork from last query
 terminal-fork-query = Fork from "{ $query }"
 terminal-fork-from-here = Fork from here (dev only)
@@ -65,9 +61,6 @@ terminal-edit-agent-toolbelt = Edit agent toolbelt
 terminal-edit-prompt = Edit prompt
 terminal-hide-input-hint = Hide input hint text
 terminal-show-input-hint = Show input hint text
-terminal-share-session = Share session...
-terminal-stop-sharing = Stop sharing
-terminal-copy-session-sharing-link = Copy session sharing link
 terminal-copy-debugging-link = Copy debugging link
 terminal-copy-conversation-id = Copy conversation ID
 terminal-copy-debugging-id = Copy debugging ID
@@ -86,21 +79,6 @@ terminal-ssh-dont-ask-again = Don't ask me this again
 # SSH remote-server failed banner
 terminal-ssh-failed-banner-title = Couldn't connect to the Warp SSH extension
 terminal-ssh-failed-banner-body = While advanced features like file browsing and code review are currently disabled, the rest of your Warpified experience is fully available.
-terminal-init-env-mode-prompt = Choose how you'd like to set up your environment
-terminal-init-env-suggested = Suggested
-terminal-thinking = Thinking...
-terminal-onboarding-welcome = Welcome to Warp!
-terminal-onboarding-ai-examples-prefix = Here are a few examples of how to leverage the power of AI in your terminal using
-terminal-onboarding-agent-mode = Agent Mode
-terminal-onboarding-snake-title = Create a snake game in Python from scratch
-terminal-onboarding-snake-desc = Have Agent Mode walk you through creating a snake game from end-to-end
-terminal-onboarding-git-history-title = Explore git history in { $repo }
-terminal-onboarding-git-history-desc = Work with Agent Mode to understand recent changes to a git repository
-terminal-onboarding-matrix-title = Create a Matrix-styled custom theme
-terminal-onboarding-matrix-desc = Make your terminal look like you entered the Matrix
-terminal-onboarding-other-title = Something else?
-terminal-onboarding-other-desc = Pair with an Agent to accomplish another task
-terminal-onboarding-other-prompt = What can you help me with?
 
 # CLI agent plugin instructions
 terminal-plugin-install-warp-plugin = Install the Warp plugin
@@ -134,7 +112,6 @@ terminal-plugin-opencode-restart-update = Restart OpenCode to load the updated p
 
 # Terminal input
 terminal-no-results = No results
-terminal-billed-to-api = Billed to API
 terminal-or-separator = { " or " }
 
 # Input suggestions mode placeholder texts (terminal/input.rs InputSuggestionsMode)
@@ -150,4 +127,3 @@ terminal-input-placeholder-search-indexed-repos = Search indexed repos
 terminal-input-placeholder-search-plans = Search plans
 terminal-input-placeholder-ai-command-prediction = AI predicting the next command…
 terminal-fork = Fork
-terminal-copy-share-link = Copy share link

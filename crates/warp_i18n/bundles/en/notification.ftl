@@ -1,8 +1,6 @@
 # Notification / banner / toast strings.
 # Keys MUST start with `notification-`.
 
-notification-dismiss = Dismiss
-notification-close = Close
 notification-new-tab-title = New tab created
 notification-new-tab-body = Go to Warp to see your new tab.
 

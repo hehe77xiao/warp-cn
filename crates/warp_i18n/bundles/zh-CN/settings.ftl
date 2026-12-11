@@ -9,8 +9,6 @@ settings-section-features = 功能
 settings-section-keybindings = 键盘快捷键
 settings-section-warpify = Warpify
 settings-section-scripting = 脚本
-settings-section-shared-blocks = 共享区块
-settings-section-mcp-servers = MCP 服务器
 settings-section-privacy = 隐私
 settings-section-about = 关于
 
@@ -28,26 +26,17 @@ settings-subpage-code-indexing = 索引与项目
 settings-subpage-editor-code-review = 编辑器与代码审查
 
 # 公共设置页 UI。
-settings-search-placeholder = 搜索设置
-settings-close-button = 关闭
-settings-reset-default = 恢复默认
-settings-unsaved-changes = 有未保存的更改
-settings-save-changes = 保存更改
-settings-discard-changes = 放弃更改
 
 # 搜索空状态。
 settings-search-no-results = 未找到匹配的设置项。
 settings-search-no-results-hint = 可尝试更换关键词，或检查是否有拼写错误。
 
 # 智能体辅助环境弹窗。
-settings-agent-env-no-repos-selected = 尚未选择任何仓库
-settings-agent-env-all-repos-selected = 所有已本地索引的仓库都已被选中。
 
 # 设置导入流程
 settings-import-restart-hint = 部分设置将在你打开新会话后生效。
 
 # 环境页面
-settings-environments-new-button = 新建环境
 
 # MCP 编辑页
 settings-mcp-edit-format-json = JSON

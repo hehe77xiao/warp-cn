@@ -1,7 +1,6 @@
 # Appearance settings page strings.
 # Keys MUST start with `settings-appearance-`.
 
-settings-appearance-title = Appearance
 settings-appearance-directory-tab-colors = Directory tab colors
 settings-appearance-tab-colors-description = Automatically color tabs based on the directory or repo you're working in.
 settings-appearance-uniform-padding = Uniform padding (px)
@@ -16,8 +15,6 @@ settings-appearance-input-start-top = Start Input at the Top
 settings-appearance-input-pin-top = Pin Input to the Top
 settings-appearance-input-pin-bottom = Pin Input to the Bottom
 settings-appearance-toggle-input-mode = Toggle Input Mode (Warp/Classic)
-settings-appearance-show-code-review-tab = Show code review button in tab bar
-settings-appearance-hide-code-review-tab = Hide code review button in tab bar
 
 # Tab bar
 settings-appearance-tab-always-show = Always show tab bar
@@ -45,7 +42,6 @@ settings-appearance-zoom = Zoom
 settings-appearance-zoom-desc = Adjusts the default zoom level across all windows
 settings-appearance-transparency-not-supported = Transparency is not supported with your graphics drivers.
 settings-appearance-graphics-no-transparent = The selected graphics settings may not support rendering transparent windows.
-settings-appearance-use-window-blur = Use Window Blur (Acrylic texture)
 settings-appearance-window-backdrop = Window backdrop
 settings-appearance-backdrop-hidden-at-full-opacity = Backdrop is not visible at opacity 100%
 settings-appearance-hardware-no-transparent = The selected hardware may not support rendering transparent windows.

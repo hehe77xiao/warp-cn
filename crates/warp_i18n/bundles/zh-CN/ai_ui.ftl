@@ -1,36 +1,19 @@
 # AI / Agent UI 包裹层字符串（非模型回复文本）。
 # Keys MUST start with `ai-ui-`.
 
-ai-ui-thinking = 思考中...
-ai-ui-generating = 生成中...
-ai-ui-cancelled = 已取消
-ai-ui-error-occurred = 发生错误
-ai-ui-retry = 重试
-ai-ui-accept = 接受
-ai-ui-reject = 拒绝
 
 # 建议气泡的 Tooltip
 ai-ui-tooltip-add-rule = 添加规则：{ $content }
-ai-ui-tooltip-suggested-prompt =
     建议的提示词：
     { $prompt }
 
 # Todos 弹层
 ai-ui-tasks-header = 任务
 
-ai-ui-suggested-badge = 建议
 
 # 云端 Agent 配置向导
-ai-ui-cloud-setup-title = 开始使用 Oz 云智能体
-ai-ui-cloud-setup-intro = 直接在 Warp 中通过集成（Linear、Slack）、事件（GitHub、内置计划任务），或通过 Oz SDK / CLI 以编程方式启动 Oz 云智能体。
-ai-ui-cloud-setup-manual-section = 手动配置：使用 Oz CLI 创建 Slack 或 Linear 集成
-ai-ui-cloud-setup-create-env = 创建环境
-ai-ui-cloud-setup-env-first = 首先配置一个环境，以便创建集成。
-ai-ui-cloud-setup-custom-image = 或者，提供你自己已有的 Docker 镜像。
-ai-ui-cloud-setup-create-integration = 创建集成
 
 # Agent 输入区底栏
-ai-ui-using-default-model = 当前使用全终端智能体的默认模型。
 ai-ui-enable-terminal-command-autodetection = 启用终端命令自动识别
 ai-ui-disable-terminal-command-autodetection = 禁用终端命令自动识别
 ai-ui-voice-input = 语音输入
@@ -55,7 +38,6 @@ ai-ui-plugin-update-instructions = 插件更新说明
 ai-ui-plugin-update-instructions-tooltip = 查看更新 Warp 插件的说明
 ai-ui-dismiss = 关闭
 ai-ui-context-window-usage = 上下文窗口用量
-ai-ui-choose-environment = 选择环境
 ai-ui-show-version-history = 显示版本历史
 ai-ui-update-agent = 更新智能体
 ai-ui-update-agent-tooltip = 此计划包含智能体尚不知道的更改。按 { $shortcut } 可停止智能体当前任务并发送更新后的计划
@@ -78,14 +60,6 @@ ai-ui-manage = 管理
 ai-ui-manage-api-keys = 管理 API 密钥
 ai-ui-profiles = 配置文件
 ai-ui-manage-profiles = 管理配置文件
-ai-ui-open-github = 在 GitHub 中打开
-ai-ui-open-code-review = 在代码审查中打开
-ai-ui-manage-rules = 管理规则
-ai-ui-review-changes = 审查更改
-ai-ui-open-all-code-review = 全部在代码审查中打开
-ai-ui-dont-show-again = 不再显示
-ai-ui-rewind = 回退
-ai-ui-rewind-before-block = 回退到此区块之前
 ai-ui-learn-more = 了解更多
 
 # 智能体提示
@@ -106,7 +80,6 @@ ai-ui-agent-tip-interactive-tools = 可以提示智能体控制 node、python、
 ai-ui-agent-tip-code-review-panel = 使用 <keybinding> 打开代码审查面板，审查智能体的更改。
 ai-ui-agent-tip-add-mcp = 使用 `/add-mcp` 将 MCP 服务器添加到工作区。
 ai-ui-agent-tip-open-mcp-servers = 使用 `/open-mcp-servers` 查看 MCP 服务器，并与团队共享。
-ai-ui-agent-tip-add-prompt = 使用 `/add-prompt` 创建可复用提示词，用于重复工作流。
 ai-ui-agent-tip-add-rule = 使用 `/add-rule` 创建全局智能体规则。
 ai-ui-agent-tip-fork-command = 使用 `/fork` 创建当前对话的新副本，也可以附带新的提示词。
 ai-ui-agent-tip-open-code-review = 使用 `/open-code-review` 打开代码审查面板，查看智能体生成的 diff。
@@ -147,7 +120,6 @@ ai-ui-view-changelog = 查看更新日志
 ai-ui-recommended = 推荐
 ai-ui-queued = 排队中
 ai-ui-check-now-suffix = { " · " }立即检查
-ai-ui-invalid-api-key = 提供的 API 密钥无效
 ai-ui-debug-output = 调试输出
 
 # 代码 Diff 视图
@@ -162,7 +134,6 @@ ai-ui-conversation-status = 状态
 ai-ui-conversation-artifacts = 制品
 ai-ui-conversation-env-setup = 环境配置命令
 ai-ui-conversation-env-details = 环境详情
-ai-ui-conversation-credits-used = 已用额度
 
 # 执行档编辑器
 ai-ui-profile-name = 名称
@@ -174,7 +145,6 @@ ai-ui-context-window-label = 上下文窗口
 ai-ui-context-window-desc = 基础模型的工作记忆 —— 一次能考虑多少 token 的对话、代码与文档。窗口越大，对话越长、跨更大代码库的回复越连贯，但代价是延迟与算力消耗更高。
 
 # 云端（ambient）智能体 UI
-ai-ui-ambient-free-usage = 免费用量
 
 # 会话列表 / Codex 弹窗
 ai-ui-no-conversations = 暂无会话
@@ -187,18 +157,12 @@ ai-ui-conversation-list-active-section = 活动
 ai-ui-conversation-list-past-section = 历史
 ai-ui-conversation-list-delete = 删除
 ai-ui-conversation-list-cannot-delete = 此会话无法删除
-ai-ui-conversation-list-share = 共享会话
 ai-ui-conversation-list-fork-new-pane = 在新窗格中 fork
 ai-ui-conversation-list-fork-new-tab = 在新标签页中 fork
 ai-ui-codex-new = 新建
 
 # 智能体管理
-ai-ui-agent-owner-all = 全部
-ai-ui-agent-owner-all-tooltip = 查看你的智能体任务和团队共享任务
-ai-ui-agent-owner-personal = 个人
-ai-ui-agent-owner-personal-tooltip = 查看你创建的智能体任务
 ai-ui-agent-get-started = 开始使用
-ai-ui-agent-metadata-usage = 用量：{ $usage }
 
 # 智能体通知
 ai-ui-notifications-close = 关闭
@@ -216,7 +180,6 @@ ai-ui-conversation-details-agent = 智能体
 ai-ui-conversation-details-initial-query = 初始提问
 ai-ui-orchestration-modal-title = 随时随地编排任意智能体
 ai-ui-orchestration-modal-description = 我们对 Warp 的云智能体编排平台 Oz 做了重大改进。
-ai-ui-openai-base-url-prompt = OpenAI base URL（可选，按回车跳过）：
 ai-ui-queued-prompts-to-send = 发送
 
 # warp-cn: 2026-08 sync — 新增上游字符串汉化
@@ -231,14 +194,6 @@ ai-ui-agent-cli-modal-whats-special-desc = 每个 Warp Agent 都会创建自己�
 ai-ui-run-agents-child-agents-note = 这些智能体可能会启动它们自己的子智能体
 ai-ui-context-window-other-tooltip = 包含其他请求上下文，以及为帮助智能体更好地响应而添加的临时指令。
 
-ai-ui-request-turn = 轮次
-ai-ui-usage-conversation-title = 对话
-ai-ui-usage-view-account-usage = 查看账户用量
-ai-ui-usage-all-models = 全部模型
-ai-ui-usage-no-detailed-breakdown = 暂无详细明细
-ai-ui-usage-diffs-applied = 已应用差异
 ai-ui-chatgpt-plan-modal-title = 你正在使用 ChatGPT 套餐
 ai-ui-chatgpt-plan-modal-description = Warp 中符合条件的请求将使用你的 ChatGPT 套餐。你可以在 ChatGPT 设置中管理 Warp 的用量。
 ai-ui-chatgpt-plan-connect-description = 连接你的 ChatGPT 套餐，通过 OpenAI 账户在 Warp Agent 中使用 OpenAI 模型。
-ai-ui-registry-host-prompt = 镜像仓库主机（例如 ghcr.io）：
-ai-ui-registry-username-prompt = 镜像仓库用户名：

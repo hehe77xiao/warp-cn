@@ -4,7 +4,6 @@
 # terminal/input.rs
 a11y-input-label = 命令输入。
 a11y-input-helper = 输入 Shell 命令，按 Enter 执行。按 cmd-up 浏览之前已执行命令的输出。按 cmd-l 重新聚焦命令输入。
-a11y-input-workflow-arg-help = 按 shift-tab 选择下一个工作流参数
 a11y-input-executed-command = 已执行：{$command}
 
 # input_suggestions.rs

@@ -9,15 +9,12 @@ terminal-invert-filter-tooltip = 反向筛选
 terminal-type-search-phrase = 输入搜索内容。
 terminal-press-escape = 按 Escape 退出
 terminal-tag-agent = 标记智能体以获取帮助
-terminal-save-as-workflow = 保存为工作流
-terminal-workflow-secrets-warning = 包含密钥的区块无法保存。
 terminal-conversation-restored = 对话已恢复
 terminal-previous-session = 上一会话
 terminal-copy = 复制
 terminal-cut = 剪切
 terminal-paste = 粘贴
 terminal-select-all = 全选
-terminal-share-block = 分享区块
 terminal-copy-url = 复制 URL
 terminal-copy-path = 复制路径
 terminal-show-in-finder = 在 Finder 中显示
@@ -50,7 +47,6 @@ terminal-scroll-top-block = 滚动到区块顶部
 terminal-scroll-top-blocks = 滚动到区块顶部
 terminal-scroll-bottom-block = 滚动到区块底部
 terminal-scroll-bottom-blocks = 滚动到区块底部
-terminal-share-block-menu = 分享区块...
 terminal-fork-last-query = 从上一条提问 fork
 terminal-fork-query = 从“{ $query }”fork
 terminal-fork-from-here = 从这里 fork（仅开发）
@@ -65,9 +61,6 @@ terminal-edit-agent-toolbelt = 编辑智能体工具栏
 terminal-edit-prompt = 编辑提示符
 terminal-hide-input-hint = 隐藏输入提示文本
 terminal-show-input-hint = 显示输入提示文本
-terminal-share-session = 分享会话...
-terminal-stop-sharing = 停止分享
-terminal-copy-session-sharing-link = 复制会话分享链接
 terminal-copy-debugging-link = 复制调试链接
 terminal-copy-conversation-id = 复制会话 ID
 terminal-copy-debugging-id = 复制调试 ID
@@ -86,21 +79,6 @@ terminal-ssh-dont-ask-again = 不再询问
 # SSH 远程服务端启动失败横幅
 terminal-ssh-failed-banner-title = 无法连接到 Warp SSH 扩展
 terminal-ssh-failed-banner-body = 文件浏览、代码审查等高级功能暂不可用，但 Warpify 体验的其他部分仍完全可用。
-terminal-init-env-mode-prompt = 选择你希望如何设置环境
-terminal-init-env-suggested = 建议
-terminal-thinking = 思考中...
-terminal-onboarding-welcome = 欢迎使用 Warp！
-terminal-onboarding-ai-examples-prefix = 下面是几个例子，展示如何在终端中使用 AI 能力和
-terminal-onboarding-agent-mode = 智能体模式
-terminal-onboarding-snake-title = 从零用 Python 创建贪吃蛇游戏
-terminal-onboarding-snake-desc = 让智能体模式带你完整创建一个贪吃蛇游戏
-terminal-onboarding-git-history-title = 查看 { $repo } 的 Git 历史
-terminal-onboarding-git-history-desc = 与智能体模式一起理解 Git 仓库的近期变更
-terminal-onboarding-matrix-title = 创建 Matrix 风格的自定义主题
-terminal-onboarding-matrix-desc = 让你的终端看起来像进入了 Matrix
-terminal-onboarding-other-title = 其他任务？
-terminal-onboarding-other-desc = 和智能体一起完成其他任务
-terminal-onboarding-other-prompt = 你可以帮我做什么？
 
 # CLI 智能体插件说明
 terminal-plugin-install-warp-plugin = 安装 Warp 插件
@@ -134,7 +112,6 @@ terminal-plugin-opencode-restart-update = 重启 OpenCode 以加载更新后的�
 
 # 终端输入
 terminal-no-results = 无结果
-terminal-billed-to-api = 按 API 计费
 terminal-or-separator = { " 或 " }
 
 # 输入建议模式 placeholder 文案（terminal/input.rs InputSuggestionsMode）
@@ -150,4 +127,3 @@ terminal-input-placeholder-search-indexed-repos = 搜索已索引仓库
 terminal-input-placeholder-search-plans = 搜索计划
 terminal-input-placeholder-ai-command-prediction = AI 正在预测下一条命令…
 terminal-fork = Fork
-terminal-copy-share-link = 复制分享链接
