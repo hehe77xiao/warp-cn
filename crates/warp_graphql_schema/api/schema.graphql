@@ -4680,22 +4680,6 @@ type ExecutionRepository {
 }
 
 
-type GCPCloudProviderClientConfig {
-  projectNumber: String!
-  poolId: String!
-  providerId: String!
-  serviceAccountEmail: String
-}
-
-type AWSCloudProviderClientConfig {
-  roleArn: String!
-}
-
-type CloudProviderClientConfigs {
-  gcp: GCPCloudProviderClientConfig
-  aws: AWSCloudProviderClientConfig
-}
-
 type AWSBedrockInferenceClientConfig {
   roleArn: String!
   region: String
@@ -4724,7 +4708,6 @@ type ExecutionConfiguration {
   repositories: [ExecutionRepository!]!
   deferredRepositories: [SourceRepo!]!
   setupCommands: [String!]!
-  providers: CloudProviderClientConfigs
   skipInitialTurn: Boolean!
   idleOnCompleteSeconds: Int
   idleOnFailSeconds: Int
