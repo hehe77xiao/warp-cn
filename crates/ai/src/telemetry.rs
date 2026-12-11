@@ -212,7 +212,7 @@ impl TelemetryEventDesc for AITelemetryEventDiscriminants {
             | Self::SyncCodebaseContextFailed
             | Self::SyncCodebaseContextSuccess
             | Self::BuildTreeFailed
-            | Self::BuildTreeSuccess => EnablementState::Flag(FeatureFlag::FullSourceCodeEmbedding),
+            | Self::BuildTreeSuccess => EnablementState::Flag(FeatureFlag::AuggieCodebaseIndex),
         }
     }
 }

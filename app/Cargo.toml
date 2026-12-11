@@ -501,9 +501,8 @@ crash_reporting = [
 ]
 creating_shared_sessions = []
 cross_repo_context = []
-codebase_index_persistence = ["full_source_code_embedding"]
-# warp-cn: routes codebase indexing through a local Auggie MCP backend instead
-# of the Warp-cloud GraphQL StoreClient. Independent of full_source_code_embedding.
+codebase_index_persistence = []
+# warp-cn: routes codebase indexing through a local Auggie MCP backend.
 auggie_codebase_index = []
 well_known_mcp_ids = []
 factory_mcp = []
@@ -750,7 +749,6 @@ create_project_flow = []
 agent_mode_evals = [
     "integration_tests",
     "warpui/defer_scene_build",
-    "full_source_code_embedding",
     "cross_repo_context",
     "cloud_object_models/agent_mode_evals",
     "rust-embed/debug-embed",
@@ -904,7 +902,6 @@ autoupdate_ui_revamp = []
 warp_packs = []
 suggested_rules = []
 command_correction_key = []
-full_source_code_embedding = []
 use_tantivy_search = []
 simulate_github_unauthed = []
 reload_stale_conversation_files = []

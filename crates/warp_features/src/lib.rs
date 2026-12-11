@@ -249,14 +249,9 @@ pub enum FeatureFlag {
     /// Enables prediction of Agent Mode queries.
     PredictAMQueries,
 
-    /// Enables full source code embedding of repos when using codebase context.
-    FullSourceCodeEmbedding,
-
     /// Routes codebase index retrieval through a local Auggie (Augment context
-    /// engine) MCP server instead of the Warp-cloud GraphQL StoreClient.
-    /// Designed for warp-cn users without a Warp account. Coexists with
-    /// `FullSourceCodeEmbedding`; cloud path wins when both are enabled and
-    /// the user is logged in.
+    /// engine) MCP server. This is the only codebase index backend in this
+    /// fork; designed for warp-cn users without a Warp account.
     AuggieCodebaseIndex,
 
     /// If enabled, command palette searches will use Tantivy search instead of the default fuzzy search.
@@ -1033,7 +1028,6 @@ pub const DOGFOOD_FLAGS: &[FeatureFlag] = &[
     // but we need to enable here for dogfood builds.
     FeatureFlag::CrossRepoContext,
     FeatureFlag::CodebaseIndexPersistence,
-    FeatureFlag::FullSourceCodeEmbedding,
     FeatureFlag::CodebaseIndexSpeedbump,
     // End manually enabled Code features.
     FeatureFlag::EditableMarkdownMermaid,

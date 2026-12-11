@@ -18,13 +18,10 @@ settings-code-codebase-index-description = Warp 可以在你浏览代码仓库�
 settings-code-warp-indexing-ignore-description = 若要将特定文件或目录排除在索引之外，请将其加入仓库目录下的 .warpindexingignore 文件。这些文件仍可供 AI 功能访问，但不会包含在代码库嵌入中。
 settings-code-auto-index-feature-name = 默认对新文件夹建立索引
 settings-code-auto-index-description = 启用后，Warp 会在你浏览代码仓库时自动建立索引，帮助 Agent 快速理解上下文并提供针对性的解决方案。
-settings-code-indexing-disabled-admin = 团队管理员已禁用代码库索引。
-settings-code-indexing-workspace-enabled-admin = 团队管理员已启用代码库索引。
 settings-code-indexing-disabled-global-ai = 必须启用 AI 功能才能使用代码库索引。
 settings-code-index-limit-reached = 你已达到当前套餐允许的代码库索引数量上限。请删除已有索引后再为新代码库自动建立索引。
 
 # Auggie 后端（warp-cn）
-settings-code-indexing-backend-cloud = 后端：Warp Cloud
 settings-code-indexing-backend-auggie = 后端：Auggie（本地）
 settings-code-indexing-backend-auggie-running = 正在使用 Auggie MCP
 settings-code-indexing-backend-auggie-starting = 正在启动 Auggie…

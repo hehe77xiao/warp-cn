@@ -1,7 +1,7 @@
 //! Backend selection for codebase indexing.
 //!
-//! Single source of truth: when upstream renames `FullSourceCodeEmbedding` or
-//! reshapes the gate logic, only this module needs to change.
+//! Single source of truth for which backend serves codebase context; the
+//! Auggie MCP backend is the only one in this fork.
 
 use settings::Setting;
 use warpui::{AppContext, SingletonEntity};
@@ -103,12 +103,10 @@ mod tests {
 
     fn assert_backend(
         logged_in: bool,
-        cloud: bool,
         auggie: bool,
         expected: Option<CodebaseIndexBackend>,
     ) {
         App::test((), |mut app| async move {
-            let _c = FeatureFlag::FullSourceCodeEmbedding.override_enabled(cloud);
             let _a = FeatureFlag::AuggieCodebaseIndex.override_enabled(auggie);
             install_auth(&mut app, logged_in);
             assert_eq!(codebase_index_backend(), expected);
@@ -116,19 +114,18 @@ mod tests {
     }
 
     #[test]
-    fn auggie_when_only_auggie_flag_on() {
-        assert_backend(true, false, true, Some(CodebaseIndexBackend::Auggie));
+    fn auggie_when_auggie_flag_on() {
+        assert_backend(true, true, Some(CodebaseIndexBackend::Auggie));
     }
 
     #[test]
     fn none_when_no_flags_on() {
-        assert_backend(false, false, false, None);
+        assert_backend(false, false, None);
     }
 
     #[test]
     fn auggie_limits_when_flag_on_and_logged_out() {
         App::test((), |mut app| async move {
-            let _c = FeatureFlag::FullSourceCodeEmbedding.override_enabled(false);
             let _a = FeatureFlag::AuggieCodebaseIndex.override_enabled(true);
             install_auth(&mut app, false);
 
@@ -150,7 +147,6 @@ mod tests {
         use crate::ai::auggie_mcp::AuggieMcpClientModel;
 
         App::test((), |mut app| async move {
-            let _c = FeatureFlag::FullSourceCodeEmbedding.override_enabled(false);
             let _a = FeatureFlag::AuggieCodebaseIndex.override_enabled(true);
             install_auth(&mut app, false);
             app.add_singleton_model(|_| AuggieMcpClientModel::new_for_test_unavailable());
@@ -163,7 +159,6 @@ mod tests {
     #[test]
     fn auggie_unavailable_false_when_backend_not_auggie() {
         App::test((), |mut app| async move {
-            let _c = FeatureFlag::FullSourceCodeEmbedding.override_enabled(false);
             let _a = FeatureFlag::AuggieCodebaseIndex.override_enabled(false);
             install_auth(&mut app, false);
 

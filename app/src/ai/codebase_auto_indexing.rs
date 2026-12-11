@@ -1,7 +1,6 @@
 use std::collections::HashSet;
 use std::hash::Hash;
 
-use warp_core::features::FeatureFlag;
 use warpui::{AppContext, SingletonEntity};
 
 use crate::settings::CodeSettings;
@@ -18,9 +17,7 @@ pub(crate) fn codebase_auto_indexing_enabled(
     codebase_context_enabled: bool,
     auto_indexing_enabled: bool,
 ) -> bool {
-    FeatureFlag::FullSourceCodeEmbedding.is_enabled()
-        && codebase_context_enabled
-        && auto_indexing_enabled
+    codebase_context_enabled && auto_indexing_enabled
 }
 
 pub(crate) fn auto_index_candidate_roots<Root>(

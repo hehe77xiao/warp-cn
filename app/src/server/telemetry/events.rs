@@ -4904,7 +4904,7 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             }
             Self::FullEmbedCodebaseContextSearchFailed { .. }
             | Self::FullEmbedCodebaseContextSearchSuccess { .. } => {
-                EnablementState::Flag(FeatureFlag::FullSourceCodeEmbedding)
+                EnablementState::Flag(FeatureFlag::AuggieCodebaseIndex)
             }
             Self::ObjectLinkCopied => EnablementState::Always,
             Self::FileTreeToggled => EnablementState::Flag(FeatureFlag::FileTree),
