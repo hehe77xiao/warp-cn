@@ -255,7 +255,6 @@ pub struct CodebaseIndexManagerConfig {
     embedding_generation_batch_size: usize,
     store_client: Arc<dyn StoreClient>,
     indexing_enabled: bool,
-    restore_persisted_indices_on_startup: bool,
 }
 
 impl CodebaseIndexManagerConfig {
@@ -274,13 +273,7 @@ impl CodebaseIndexManagerConfig {
             embedding_generation_batch_size,
             store_client,
             indexing_enabled,
-            restore_persisted_indices_on_startup: true,
         }
-    }
-
-    pub fn defer_persisted_index_restore(mut self) -> Self {
-        self.restore_persisted_indices_on_startup = false;
-        self
     }
 }
 
@@ -370,7 +363,6 @@ impl CodebaseIndexManager {
             embedding_generation_batch_size,
             store_client,
             indexing_enabled,
-            restore_persisted_indices_on_startup,
         } = config;
         cfg_if::cfg_if! {
             if #[cfg(feature = "local_fs")] {
@@ -426,8 +418,7 @@ impl CodebaseIndexManager {
         }
 
         // For the moment, we've decided to load all snapshots regardless of the index count.
-        let build_queue =
-            BuildQueue::new_with_persisted(valid_metadata, restore_persisted_indices_on_startup);
+        let build_queue = BuildQueue::new_with_persisted(valid_metadata);
 
         let mut me = Self {
             codebase_indices: HashMap::new(),
@@ -815,15 +806,6 @@ impl CodebaseIndexManager {
 
     pub fn is_indexing_enabled(&self) -> bool {
         self.indexing_enabled
-    }
-
-    pub fn start_persisted_index_restore(&mut self, ctx: &mut ModelContext<Self>) {
-        if !self.is_indexing_enabled() {
-            return;
-        }
-        if self.build_queue.start() {
-            self.start_next_queued_index(ctx);
-        }
     }
 
     pub fn index_directory(&mut self, directory: PathBuf, ctx: &mut ModelContext<Self>) -> bool {
