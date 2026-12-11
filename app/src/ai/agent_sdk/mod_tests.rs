@@ -186,34 +186,7 @@ fn deferred_capability_bootstrap_subprocess() {
         )
         .expect(1)
         .create();
-    let mut credentials_input = json!({
-        "taskId": TASK_ID, "workloadToken": "test-workload-token",
-        "acceptsPartialRefresh": false
-    });
-    if use_factory_repositories {
-        credentials_input["useFactoryRepositories"] = json!(true);
-    }
-    let credentials = server
-        .mock("POST", "/graphql/v2")
-        .match_query(Matcher::UrlEncoded(
-            "op".into(),
-            "TaskGitCredentials".into(),
-        ))
-        .match_request(move |request| {
-            let body: serde_json::Value = serde_json::from_slice(request.body().unwrap()).unwrap();
-            body["variables"]["input"] == credentials_input
-        })
-        .with_status(200)
-        .with_body(
-            json!({"data": {"taskGitCredentials": {
-                "__typename": "TaskGitCredentialsOutput", "credentials": [], "failedHosts": []
-            }}})
-            .to_string(),
-        )
-        .expect(1)
-        .create();
     App::test((), |mut app| async move {
-        let _refresh = FeatureFlag::GitCredentialRefresh.override_enabled(true);
         let capability =
             FeatureFlag::FactoryDeferredRepositories.override_enabled(use_factory_repositories);
         let provider = app.add_singleton_model(|_| ServerApiProvider::new_for_test());
@@ -257,7 +230,6 @@ fn deferred_capability_bootstrap_subprocess() {
         );
     });
     bootstrap.assert();
-    credentials.assert();
 }
 #[test]
 fn paired_task_data_downloads_listed_attachment_without_refetching_it() {

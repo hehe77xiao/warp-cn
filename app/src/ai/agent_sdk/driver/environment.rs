@@ -31,7 +31,7 @@ use super::environment_checkout_protocol::{
     sanitize_git_author_name, sanitize_git_credential_username,
 };
 use super::terminal::TerminalDriver;
-use super::{AgentDriverError, Harness, failure_output, git_credentials};
+use super::{AgentDriverError, Harness, failure_output};
 use crate::ai::agent_sdk::environment_snapshot::{
     EnvironmentSnapshot, EnvironmentSnapshotReporter, RepositoryRevision,
 };
@@ -666,13 +666,6 @@ async fn prepare_environment_impl(
     }
     let mut codebase_context_receivers = Vec::new();
 
-    // Snapshot the process-wide identity bootstrap set, before anything below
-    // (cloning, setup commands) has a chance to change it for a given repo.
-    // The post-setup-commands fallback below compares each repo's effective
-    // identity against this baseline to tell whether the customer already
-    // claimed that repo's identity, rather than assuming so from forge count.
-    let git_identity_baseline = git_credentials::global_git_identity();
-
     let environment_snapshot = if repository_clone_requests.is_empty() {
         EnvironmentSnapshot::empty()
     } else {
@@ -811,22 +804,6 @@ async fn prepare_environment_impl(
         result => result,
     };
 
-    // Fill in a forge-appropriate identity for any repo whose effective
-    // identity is still exactly what bootstrap set — i.e. nothing (a setup
-    // command, or anything else run above) has claimed it yet. This runs
-    // after setup commands specifically so a customer's own git identity
-    // config always wins: repo-local config always beats `--global` config
-    // regardless of write order, so applying Warp's own fallback any earlier
-    // would permanently shadow a later customer override. Runs even if a
-    // setup command failed, so whatever happens next (e.g. a failure-linger
-    // session) still has a usable identity for every repo.
-    for request in &repository_clone_requests {
-        git_credentials::configure_repository_git_identity_if_unset(
-            &working_dir.join(&request.checkout_name),
-            request.remote.code_forge.map(CodeForge::host).unwrap_or(""),
-            git_identity_baseline.clone(),
-        );
-    }
     let remove_origins_result =
         remove_repository_origins_from_repos(&repository_clone_requests, working_dir, spawner)
             .await;

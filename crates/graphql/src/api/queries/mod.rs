@@ -19,7 +19,6 @@ pub mod get_workspaces_metadata_for_user;
 pub mod list_ai_conversations;
 pub mod suggest_cloud_environment_image;
 pub mod task_attachments;
-pub mod task_git_credentials;
 pub mod tui_onboarding_markers;
 pub mod user_github_info;
 pub mod user_repo_auth_status;

@@ -26,7 +26,6 @@ use warp_cli::{CliCommand, GlobalOptions};
 use warp_core::features::FeatureFlag;
 use warp_errors::report_error;
 use warp_graphql::queries::execution_config::ExecutionConfiguration;
-use warp_isolation_platform::IsolationPlatformError;
 #[cfg(not(target_family = "wasm"))]
 use warp_logging::log_file_path;
 use warp_server_client::iap::{IapManager, IapManagerEvent};
@@ -62,9 +61,7 @@ use crate::cloud_object::model::persistence::CloudModel;
 use crate::send_telemetry_sync_from_app_ctx;
 use crate::server::ids::{ServerId, SyncId};
 use crate::server::retry_strategies::with_retry;
-use crate::server::server_api::ai::{
-    AIClient, AgentConfigSnapshot, GitCredential, TaskGitCredentialsError,
-};
+use crate::server::server_api::ai::{AIClient, AgentConfigSnapshot};
 use crate::server::server_api::{ServerApi, ServerApiProvider};
 use crate::terminal::view::ConversationRestorationInNewPaneType;
 
@@ -828,59 +825,13 @@ impl AgentDriverRunner {
         })
     }
 
-    async fn fetch_task_git_credentials(
-        task_id_str: String,
-        ai_client: Arc<dyn AIClient>,
-        use_factory_repositories: bool,
-    ) -> Result<Vec<GitCredential>, TaskGitCredentialsError> {
-        with_retry(
-            "Git credentials bootstrap",
-            || {
-                let task_id_str = task_id_str.clone();
-                let ai_client = Arc::clone(&ai_client);
-                async move {
-                    driver::git_credentials::ensure_workload_token_available()?;
-
-                    let workload_token = warp_isolation_platform::issue_workload_token(Some(
-                        std::time::Duration::from_secs(5 * 60),
-                    ))
-                    .await
-                    .map_err(|error| TaskGitCredentialsError::Request(error.into()))?
-                    .token;
-                    let response = ai_client
-                        .get_task_git_credentials(
-                            task_id_str,
-                            workload_token,
-                            false,
-                            use_factory_repositories,
-                        )
-                        .await?;
-                    driver::git_credentials::credentials_for_bootstrap(response)
-                        .map_err(TaskGitCredentialsError::Request)
-                }
-            },
-            driver::git_credentials::is_retryable,
-            |delay| async move {
-                warpui::r#async::Timer::after(delay).await;
-            },
-            |attempts_made| {
-                driver::git_credentials::GIT_CREDENTIALS_BOOTSTRAP_BACKOFF
-                    .get(attempts_made)
-                    .copied()
-            },
-        )
-        .await
-    }
-
     async fn bootstrap_git_credentials_for_task(
         foreground: &ModelSpawner<Self>,
-        task_id_str: &str,
         args: &RunAgentArgs,
-        use_factory_repositories: bool,
     ) -> Result<(), AgentDriverError> {
-        // The gh CLI only covers github.com, so this must not replace the
-        // server fetch below — other forges (GitLab, Azure DevOps) get their
-        // credentials exclusively from the server.
+        // The gh CLI only covers github.com; other forges (GitLab, Azure
+        // DevOps) have no credential source — the server-fetch leg was
+        // removed with the de-clouding campaign.
         let git_credentials_configured_with_gh = warp_isolation_platform::detect().is_none()
             && args.configure_git_credentials_with_github;
         if git_credentials_configured_with_gh {
@@ -898,83 +849,6 @@ impl AgentDriverRunner {
                 .await?
                 .map(|_| ())?;
         }
-
-        if !FeatureFlag::GitCredentialRefresh.is_enabled() {
-            return Ok(());
-        }
-
-        if task_id_str.parse::<AmbientAgentTaskId>().is_err() {
-            log::debug!(
-                "Skipping git credentials bootstrap: could not parse task ID '{task_id_str}'"
-            );
-            return Ok(());
-        }
-
-        let (ai_client, task_id_str) = foreground
-            .spawn({
-                let task_id_str = task_id_str.to_string();
-                move |_, ctx| {
-                    let ai_client = ServerApiProvider::handle(ctx)
-                        .as_ref(ctx)
-                        .get_ai_client()
-                        .clone();
-                    (ai_client, task_id_str)
-                }
-            })
-            .await?;
-
-        let credentials = match Self::fetch_task_git_credentials(
-            task_id_str.clone(),
-            Arc::clone(&ai_client),
-            use_factory_repositories,
-        )
-        .await
-        {
-            Ok(credentials) => credentials,
-            Err(TaskGitCredentialsError::Request(err))
-                if err
-                    .downcast_ref::<IsolationPlatformError>()
-                    .is_some_and(|err| {
-                        matches!(err, IsolationPlatformError::NoIsolationPlatformDetected)
-                    }) =>
-            {
-                log::debug!("Skipping git credentials bootstrap: {err}");
-                return Ok(());
-            }
-            Err(err) if git_credentials_configured_with_gh => {
-                // gh already configured github.com above, so a failed server fetch degrades to
-                // GitHub-only credentials instead of failing a run that previously worked without
-                // the fetch.
-                log::warn!(
-                    "Failed to fetch git credentials; continuing with gh-configured GitHub credentials only: {err:#}"
-                );
-                return Ok(());
-            }
-            Err(err) => {
-                log::warn!("Failed to fetch git credentials before skill resolution: {err:#}");
-                tracing::warn!(
-                    error = ?err,
-                    "Failed to fetch git credentials before skill resolution"
-                );
-                return Err(AgentDriverError::GitCredentialsFetchFailed(err));
-            }
-        };
-        if credentials.is_empty() {
-            log::debug!("No git credentials returned before skill resolution");
-            return Ok(());
-        }
-
-        driver::git_credentials::configure_git_credentials(&credentials).map_err(|err| {
-            log::warn!("Failed to write git credentials before skill resolution: {err:#}");
-            tracing::warn!(
-                error = ?err,
-                "Failed to write git credentials before skill resolution"
-            );
-            AgentDriverError::SkillResolutionFailed(format!(
-                "Failed to write git credentials before skill resolution: {err:#}"
-            ))
-        })?;
-        log::info!("Git credentials configured before task setup");
         Ok(())
     }
 
@@ -1079,16 +953,8 @@ impl AgentDriverRunner {
         }
         .map_err(AgentDriverError::ConfigBuildFailed)?;
 
-        if let Some(task_id_str) = args.task_id.as_ref() {
-            Self::bootstrap_git_credentials_for_task(
-                foreground,
-                task_id_str,
-                &args,
-                execution_data
-                    .as_ref()
-                    .is_some_and(|data| data.use_factory_repositories),
-            )
-            .await?;
+        if args.task_id.is_some() {
+            Self::bootstrap_git_credentials_for_task(foreground, &args).await?;
         }
         if let Some(ExecutionTaskData {
             server_api: execution_server_api,

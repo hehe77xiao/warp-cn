@@ -19,7 +19,6 @@ use warp_core::features::FeatureFlag;
 use warp_errors::report_error;
 use warp_graphql::ai::{AgentTaskState, PlatformErrorCode};
 use warp_graphql::client::Operation;
-use warp_graphql::error::{UserFacingError, UserFacingErrorInterface};
 use warp_graphql::mutations::create_agent_task::{
     CreateAgentTask, CreateAgentTaskInput, CreateAgentTaskResult, CreateAgentTaskVariables,
 };
@@ -84,11 +83,6 @@ use warp_graphql::queries::get_request_limit_info::{
 use warp_graphql::queries::task_attachments::{
     Task as TaskAttachmentsQuery, TaskInput, TaskResult, TaskVariables,
 };
-use warp_graphql::queries::task_git_credentials::{
-    TaskGitCredentials, TaskGitCredentialsInput, TaskGitCredentialsLegacy,
-    TaskGitCredentialsLegacyInput, TaskGitCredentialsLegacyResult,
-    TaskGitCredentialsLegacyVariables, TaskGitCredentialsResult, TaskGitCredentialsVariables,
-};
 use warp_multi_agent_api::ConversationData;
 
 use super::ServerApi;
@@ -151,45 +145,6 @@ pub struct TaskStatusUpdate {
     pub message: String,
     pub error_code: Option<PlatformErrorCode>,
     pub platform_error: Option<Box<PlatformErrorInfo>>,
-}
-
-/// Error fetching git credentials for a task, either a structured platform error
-/// (potentially retryable) or a request-layer failure (workload-token issuance,
-/// network transport).
-#[derive(Debug, thiserror::Error)]
-pub enum TaskGitCredentialsError {
-    #[error("{message}")]
-    Platform {
-        message: String,
-        detail: Option<String>,
-        info: Box<PlatformErrorInfo>,
-    },
-    #[error("{message}")]
-    Unstructured { message: String },
-    #[error("Failed to fetch task git credentials")]
-    Request(#[source] anyhow::Error),
-}
-
-impl TaskGitCredentialsError {
-    pub(crate) fn from_user_facing(error: UserFacingError) -> Self {
-        let UserFacingError {
-            error,
-            response_context,
-        } = error;
-        match error {
-            UserFacingErrorInterface::PlatformError(error) => Self::Platform {
-                message: error.message,
-                detail: error.detail,
-                info: Box::new(error.info.into()),
-            },
-            error => Self::Unstructured {
-                message: get_user_facing_error_message(UserFacingError {
-                    error,
-                    response_context,
-                }),
-            },
-        }
-    }
 }
 
 fn agent_task_status_message_input(update: TaskStatusUpdate) -> AgentTaskStatusMessageInput {
@@ -452,37 +407,6 @@ pub struct AttachmentDownloadInfo {
 #[derive(Debug, Clone, serde::Deserialize)]
 pub struct DownloadAttachmentsResponse {
     pub attachments: Vec<AttachmentDownloadInfo>,
-}
-
-/// A single git credential entry returned by `taskGitCredentials`.
-#[derive(Clone)]
-pub struct GitCredential {
-    /// The provider's OAuth or installation access token.
-    pub token: String,
-    /// The provider-specific git username, when available.
-    pub username: Option<String>,
-    /// The provider account's email, when available.
-    pub email: Option<String>,
-    /// The managed git host, such as `"github.com"` or `"gitlab.com"`.
-    pub host: String,
-}
-
-impl std::fmt::Debug for GitCredential {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("GitCredential")
-            .field("host", &self.host)
-            .field("username_present", &self.username.is_some())
-            .field("email_present", &self.email.is_some())
-            .field("token_present", &!self.token.is_empty())
-            .finish()
-    }
-}
-
-/// One credential-retrieval cycle's outcome.
-#[derive(Clone, Default)]
-pub struct TaskGitCredentialsResponse {
-    pub credentials: Vec<GitCredential>,
-    pub failed_hosts: Vec<String>,
 }
 
 /// Filter parameters for listing ambient agent tasks.
@@ -899,14 +823,6 @@ pub trait AIClient: 'static + Send + Sync {
         task_id: &AmbientAgentTaskId,
     ) -> anyhow::Result<(), anyhow::Error>;
 
-    async fn get_task_git_credentials(
-        &self,
-        task_id: String,
-        workload_token: String,
-        accepts_partial_refresh: bool,
-        use_factory_repositories: bool,
-    ) -> Result<TaskGitCredentialsResponse, TaskGitCredentialsError>;
-
     async fn get_task_attachments(
         &self,
         task_id: String,
@@ -1021,110 +937,6 @@ impl ServerApi {
         let response = response.json::<SendAgentMessageResponse>().await?;
         Ok(response)
     }
-
-    async fn get_task_git_credentials_current(
-        &self,
-        task_id: String,
-        workload_token: String,
-        accepts_partial_refresh: bool,
-        use_factory_repositories: bool,
-    ) -> Result<TaskGitCredentialsResponse, TaskGitCredentialsError> {
-        let variables = TaskGitCredentialsVariables {
-            input: TaskGitCredentialsInput {
-                task_id: cynic::Id::new(task_id),
-                workload_token,
-                accepts_partial_refresh: Some(accepts_partial_refresh),
-                use_factory_repositories: use_factory_repositories.then_some(true),
-            },
-            request_context: get_request_context(),
-        };
-        let operation = TaskGitCredentials::build(variables);
-        let response = self
-            .send_graphql_request(operation, None)
-            .await
-            .map_err(TaskGitCredentialsError::Request)?;
-
-        match response.task_git_credentials {
-            TaskGitCredentialsResult::TaskGitCredentialsOutput(output) => {
-                Ok(TaskGitCredentialsResponse {
-                    credentials: output
-                        .credentials
-                        .into_iter()
-                        .map(into_git_credential)
-                        .collect(),
-                    failed_hosts: output.failed_hosts,
-                })
-            }
-            TaskGitCredentialsResult::UserFacingError(error) => {
-                Err(TaskGitCredentialsError::from_user_facing(error))
-            }
-            TaskGitCredentialsResult::Unknown => Err(TaskGitCredentialsError::Request(anyhow!(
-                "Unknown taskGitCredentials response"
-            ))),
-        }
-    }
-
-    async fn get_task_git_credentials_legacy(
-        &self,
-        task_id: String,
-        workload_token: String,
-    ) -> Result<TaskGitCredentialsResponse, TaskGitCredentialsError> {
-        let variables = TaskGitCredentialsLegacyVariables {
-            input: TaskGitCredentialsLegacyInput {
-                task_id: cynic::Id::new(task_id),
-                workload_token,
-            },
-            request_context: get_request_context(),
-        };
-        let operation = TaskGitCredentialsLegacy::build(variables);
-        let response = self
-            .send_graphql_request(operation, None)
-            .await
-            .map_err(TaskGitCredentialsError::Request)?;
-
-        match response.task_git_credentials {
-            TaskGitCredentialsLegacyResult::TaskGitCredentialsOutput(output) => {
-                Ok(TaskGitCredentialsResponse {
-                    credentials: output
-                        .credentials
-                        .into_iter()
-                        .map(into_git_credential)
-                        .collect(),
-                    failed_hosts: Vec::new(),
-                })
-            }
-            TaskGitCredentialsLegacyResult::UserFacingError(error) => {
-                Err(TaskGitCredentialsError::from_user_facing(error))
-            }
-            TaskGitCredentialsLegacyResult::Unknown => Err(TaskGitCredentialsError::Request(
-                anyhow!("Unknown taskGitCredentials response"),
-            )),
-        }
-    }
-}
-
-fn into_git_credential(
-    credential: warp_graphql::queries::task_git_credentials::TaskGitCredential,
-) -> GitCredential {
-    GitCredential {
-        token: credential.token,
-        username: credential.username,
-        email: credential.email,
-        host: credential.host,
-    }
-}
-
-fn is_unknown_git_credential_schema_error(error: &TaskGitCredentialsError) -> bool {
-    let TaskGitCredentialsError::Request(error) = error else {
-        return false;
-    };
-    let message = error.to_string();
-    let names_partial_refresh_field =
-        message.contains("failedHosts") || message.contains("acceptsPartialRefresh");
-    names_partial_refresh_field
-        && (message.contains("Cannot query field")
-            || message.contains("Unknown argument")
-            || message.contains("is not defined by type"))
 }
 
 #[cfg_attr(not(target_family = "wasm"), async_trait)]
@@ -1856,36 +1668,6 @@ impl AIClient for ServerApi {
             .post_public_api(&format!("agent/tasks/{task_id}/cancel"), &())
             .await?;
         Ok(())
-    }
-
-    async fn get_task_git_credentials(
-        &self,
-        task_id: String,
-        workload_token: String,
-        accepts_partial_refresh: bool,
-        use_factory_repositories: bool,
-    ) -> Result<TaskGitCredentialsResponse, TaskGitCredentialsError> {
-        match self
-            .get_task_git_credentials_current(
-                task_id.clone(),
-                workload_token.clone(),
-                accepts_partial_refresh,
-                use_factory_repositories,
-            )
-            .await
-        {
-            Ok(response) => Ok(response),
-            Err(error)
-                if !use_factory_repositories && is_unknown_git_credential_schema_error(&error) =>
-            {
-                log::info!(
-                    "taskGitCredentials partial-refresh fields are unavailable; falling back to the pre-deploy schema"
-                );
-                self.get_task_git_credentials_legacy(task_id, workload_token)
-                    .await
-            }
-            Err(error) => Err(error),
-        }
     }
 
     #[tracing::instrument(skip_all, err, fields(tags.cloud_agent = true))]

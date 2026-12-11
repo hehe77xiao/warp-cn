@@ -9,11 +9,11 @@ use warp_server_client::base_client::CLOUD_AGENT_ID_HEADER;
 
 use super::super::ServerApi;
 use super::{
-    AIClient, AgentSource, AmbientAgentTaskState, Artifact, ArtifactType, ExecutionLocation,
+    AgentSource, AmbientAgentTaskState, Artifact, ArtifactType, ExecutionLocation,
     ForkConversationResponse, ListRunsResponse, RunFollowupRequest, RunSortBy, RunSortOrder,
-    SpawnAgentRequest, TaskGitCredentialsError, TaskListFilter, TaskStatusUpdate, UserQueryMode,
+    SpawnAgentRequest, TaskListFilter, TaskStatusUpdate, UserQueryMode,
     agent_task_status_message_input, build_fork_conversation_url, build_list_agent_runs_url,
-    build_run_followup_url, is_unknown_git_credential_schema_error,
+    build_run_followup_url,
 };
 
 fn execution_bootstrap_response() -> Value {
@@ -161,130 +161,6 @@ fn execution_bootstrap_requires_non_null_deferred_inventory() {
             .is_err()
     );
     request.assert();
-}
-
-fn mock_git_credentials(input: Value, response: Value, operation: &str) -> Mock {
-    let mut server = warp_core::channel::ChannelState::mock_server();
-    server
-        .mock("POST", "/graphql/v2")
-        .match_query(Matcher::UrlEncoded("op".into(), operation.into()))
-        .match_request(move |request| {
-            let body: Value = serde_json::from_slice(request.body().unwrap()).unwrap();
-            body["variables"]["input"] == input
-        })
-        .with_status(200)
-        .with_body(response.to_string())
-        .expect(1)
-        .create()
-}
-
-#[test]
-fn git_credentials_keep_repository_scope_for_bootstrap_and_partial_refresh() {
-    for use_factory_repositories in [false, true] {
-        for accepts_partial_refresh in [false, true] {
-            let mut input = json!({
-                "taskId": "task-one",
-                "workloadToken": "token-request",
-                "acceptsPartialRefresh": accepts_partial_refresh
-            });
-            if use_factory_repositories {
-                input["useFactoryRepositories"] = json!(true);
-            }
-            let request = mock_git_credentials(
-                input,
-                json!({"data": {"taskGitCredentials": {
-                    "__typename": "TaskGitCredentialsOutput",
-                    "credentials": [],
-                    "failedHosts": []
-                }}}),
-                "TaskGitCredentials",
-            );
-            let response = block_on(execution_bootstrap_server_api().get_task_git_credentials(
-                "task-one".into(),
-                "token-request".into(),
-                accepts_partial_refresh,
-                use_factory_repositories,
-            ))
-            .unwrap();
-            assert!(response.credentials.is_empty());
-            assert!(response.failed_hosts.is_empty());
-            request.assert();
-        }
-    }
-}
-
-#[test]
-fn factory_git_credentials_do_not_fall_back_after_schema_errors() {
-    let request = mock_git_credentials(
-        json!({
-            "taskId": "task-one",
-            "workloadToken": "token-request",
-            "acceptsPartialRefresh": false,
-            "useFactoryRepositories": true
-        }),
-        json!({"errors": [{
-            "message": "Cannot query field \"failedHosts\" on type \"TaskGitCredentialsOutput\""
-        }]}),
-        "TaskGitCredentials",
-    );
-    let mut server = warp_core::channel::ChannelState::mock_server();
-    let fallback = server
-        .mock("POST", "/graphql/v2")
-        .match_query(Matcher::UrlEncoded(
-            "op".into(),
-            "TaskGitCredentialsLegacy".into(),
-        ))
-        .expect(0)
-        .create();
-
-    let error = block_on(execution_bootstrap_server_api().get_task_git_credentials(
-        "task-one".into(),
-        "token-request".into(),
-        false,
-        true,
-    ))
-    .err()
-    .expect("Factory credential scope must not fall back after schema errors");
-    let TaskGitCredentialsError::Request(error) = error else {
-        panic!("expected the credential schema request error");
-    };
-    assert!(error.to_string().contains("failedHosts"));
-    request.assert();
-    fallback.assert();
-}
-
-#[test]
-fn legacy_git_credentials_keep_partial_refresh_schema_fallback() {
-    let request = mock_git_credentials(
-        json!({
-            "taskId": "task-one",
-            "workloadToken": "token-request",
-            "acceptsPartialRefresh": true
-        }),
-        json!({"errors": [{
-            "message": "Cannot query field \"failedHosts\" on type \"TaskGitCredentialsOutput\""
-        }]}),
-        "TaskGitCredentials",
-    );
-    let fallback = mock_git_credentials(
-        json!({"taskId": "task-one", "workloadToken": "token-request"}),
-        json!({"data": {"taskGitCredentials": {
-            "__typename": "TaskGitCredentialsOutput",
-            "credentials": []
-        }}}),
-        "TaskGitCredentialsLegacy",
-    );
-
-    let response = block_on(execution_bootstrap_server_api().get_task_git_credentials(
-        "task-one".into(),
-        "token-request".into(),
-        true,
-        false,
-    ))
-    .unwrap();
-    assert!(response.credentials.is_empty());
-    request.assert();
-    fallback.assert();
 }
 
 #[test]
@@ -1289,21 +1165,4 @@ fn deserialize_fork_conversation_response() {
         response.forked_conversation_id,
         "abcdef01-2345-6789-abcd-ef0123456789"
     );
-}
-
-#[test]
-fn unknown_git_credential_schema_error_matches_undeployed_partial_refresh_fields() {
-    assert!(is_unknown_git_credential_schema_error(
-        &TaskGitCredentialsError::Request(anyhow::anyhow!(
-            "Cannot query field \"failedHosts\" on type \"TaskGitCredentialsOutput\""
-        ))
-    ));
-    assert!(is_unknown_git_credential_schema_error(
-        &TaskGitCredentialsError::Request(anyhow::anyhow!(
-            "Unknown argument \"acceptsPartialRefresh\" on field \"taskGitCredentials\""
-        ))
-    ));
-    assert!(!is_unknown_git_credential_schema_error(
-        &TaskGitCredentialsError::Request(anyhow::anyhow!("Failed to fetch task git credentials"))
-    ));
 }
