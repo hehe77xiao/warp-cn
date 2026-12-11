@@ -32,7 +32,6 @@ fn bootstrap_fetches_all_task_data_in_one_operation() {
             "factorySkillDirs",
             "preserveOrigin",
             "cloneFrom",
-            "sessionSharingAcls",
             "snapshotDisabled",
             "downloadUrl",
             "mimeType",

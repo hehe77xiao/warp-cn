@@ -4680,23 +4680,6 @@ type ExecutionRepository {
 }
 
 
-enum SessionSharingSubjectType {
-  TEAM
-  USER_EMAIL
-  PUBLIC
-}
-
-enum SessionSharingAccessLevel {
-  VIEW
-  EDIT
-}
-
-type SessionSharingAclSpec {
-  subjectType: SessionSharingSubjectType!
-  email: String
-  access: SessionSharingAccessLevel!
-}
-
 type GCPCloudProviderClientConfig {
   projectNumber: String!
   poolId: String!
@@ -4742,7 +4725,6 @@ type ExecutionConfiguration {
   deferredRepositories: [SourceRepo!]!
   setupCommands: [String!]!
   providers: CloudProviderClientConfigs
-  sessionSharingAcls: [SessionSharingAclSpec!]!
   skipInitialTurn: Boolean!
   idleOnCompleteSeconds: Int
   idleOnFailSeconds: Int

@@ -65,7 +65,6 @@ pub struct ExecutionConfiguration {
     pub repositories: Vec<ExecutionRepository>,
     pub deferred_repositories: Vec<SourceRepo>,
     pub setup_commands: Vec<String>,
-    pub session_sharing_acls: Vec<SessionSharingAclSpec>,
     pub skip_initial_turn: bool,
     pub idle_on_complete_seconds: Option<i32>,
     pub idle_on_fail_seconds: Option<i32>,
@@ -134,35 +133,6 @@ pub struct InferenceProviderClientConfigs {
 pub struct AwsBedrockInferenceClientConfig {
     pub role_arn: String,
     pub region: Option<String>,
-}
-
-#[derive(cynic::Enum, Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SessionSharingSubjectType {
-    #[cynic(rename = "TEAM")]
-    Team,
-    #[cynic(rename = "USER_EMAIL")]
-    UserEmail,
-    #[cynic(rename = "PUBLIC")]
-    Public,
-    #[cynic(fallback)]
-    Unknown,
-}
-
-#[derive(cynic::Enum, Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SessionSharingAccessLevel {
-    #[cynic(rename = "VIEW")]
-    View,
-    #[cynic(rename = "EDIT")]
-    Edit,
-    #[cynic(fallback)]
-    Unknown,
-}
-
-#[derive(cynic::QueryFragment, Debug, Clone)]
-pub struct SessionSharingAclSpec {
-    pub subject_type: SessionSharingSubjectType,
-    pub email: Option<String>,
-    pub access: SessionSharingAccessLevel,
 }
 
 #[cfg(test)]

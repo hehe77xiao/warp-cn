@@ -513,7 +513,6 @@ default = [
     "viewing_shared_sessions",
     "render_continuous_block_selections_with_single_border",
     "shared_with_me",
-    "session_sharing_acls",
     "external_agent_mode_context",
     "shell_selector",
     "minimalist_ui",
@@ -837,7 +836,6 @@ runtime_feature_flags = []
 selectable_prompt = []
 settings_file = []
 sequential_storage = []
-session_sharing_acls = []
 skip_login = ["warp_server_client/skip_login"]
 # warp-cn fork: route AI traffic to user-configured LLM providers (OpenAI /
 # Anthropic / Gemini / OpenAI-compatible gateways) and bypass Warp cloud auth.

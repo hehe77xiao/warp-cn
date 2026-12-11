@@ -43,7 +43,6 @@ fn execution_bootstrap_response() -> Value {
                             "codeForge": "GITLAB", "owner": "platform/backend", "repo": "api"
                         }],
                         "setupCommands": [],
-                        "sessionSharingAcls": [],
                         "skipInitialTurn": false,
                         "idleOnCompleteSeconds": null,
                         "idleOnFailSeconds": null,

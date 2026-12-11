@@ -64,7 +64,7 @@ fn paired_execution_launch_keeps_inventory_separate_from_eager_membership() {
                 "deferredRepositories": [{
                     "codeForge": deferred_forge, "owner": "platform/backend", "repo": "api",
                 }],
-                "setupCommands": [], "sessionSharingAcls": [],
+                "setupCommands": [],
                 "skipInitialTurn": false, "snapshotDisabled": false,
             }))
             .unwrap();
@@ -160,7 +160,7 @@ fn deferred_capability_bootstrap_subprocess() {
         "mcpServersJson": "{}", "skills": [], "factorySkillDirs": [],
         "computerUseEnabled": false, "repositories": eager,
         "deferredRepositories": deferred,
-        "setupCommands": [], "sessionSharingAcls": [],
+        "setupCommands": [],
         "skipInitialTurn": false, "snapshotDisabled": false,
     });
     let mut server = warp_core::channel::ChannelState::mock_server();
