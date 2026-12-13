@@ -1,5 +1,3 @@
-use std::collections::HashMap;
-
 use cloud_objects::cloud_object::{
     GenericCloudObject, GenericServerObject, GenericStringModel, JsonObjectType,
 };
@@ -220,8 +218,6 @@ pub type CloudScheduledAmbientAgentModel =
     GenericStringModel<ScheduledAmbientAgent, JsonSerializer>;
 pub type ServerScheduledAmbientAgent =
     GenericServerObject<GenericStringObjectId, CloudScheduledAmbientAgentModel>;
-
-pub type AgentConfigMap = HashMap<String, serde_json::Value>;
 
 #[cfg(test)]
 #[path = "scheduled_ambient_agent_tests.rs"]

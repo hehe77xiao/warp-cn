@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 /// Serialized representation of a notebook for sync queue
 /// The AIDocumentID and ConversationID are stored here to avoid polluting the
-/// generic CreateObjectRequest type.
+/// generic notebook model.
 #[derive(Serialize, Deserialize)]
 pub struct SerializedNotebook {
     pub data: String,
