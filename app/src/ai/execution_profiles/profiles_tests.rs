@@ -19,7 +19,7 @@ use crate::auth::auth_manager::{AuthManager, AuthManagerEvent};
 use crate::auth::user::{TEST_USER_UID, User};
 use crate::auth::{AuthStateProvider, UserUid};
 use crate::cloud_object::model::actions::ObjectActions;
-use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
+use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::{
     ObjectIdType, Owner, Revision, ServerAIExecutionProfile, ServerCreationInfo,
     ServerGuestSubject, ServerMetadata, ServerObjectGuest, ServerPermissions,
@@ -114,11 +114,11 @@ fn install_singletons(app: &mut App, auth_state: AuthStateProvider) {
     app.add_singleton_model(UserWorkspaces::default_mock);
 }
 
-/// Emits `InitialLoadCompleted` directly: local-only builds have no server pull,
-/// so tests signal load completion themselves to drive the migration gates.
-fn complete_cloud_initial_load(app: &mut App) {
-    CloudModel::handle(app).update(app, |_cloud_model, ctx| {
-        ctx.emit(CloudModelEvent::InitialLoadCompleted);
+/// Drives the settings-profiles migration gate directly: local-only builds
+/// have no server pull, so tests trigger migration themselves.
+fn trigger_settings_profiles_migration(app: &mut App) {
+    AIExecutionProfilesModel::handle(app).update(app, |model, ctx| {
+        model.migrate_settings_profiles(ctx);
     });
 }
 
@@ -691,7 +691,7 @@ fn migration_imports_owned_legacy_profiles_with_deterministic_keys() {
             AIExecutionProfilesModel::new(&LaunchMode::new_for_unit_test(), ctx)
         });
 
-        complete_cloud_initial_load(&mut app);
+        trigger_settings_profiles_migration(&mut app);
 
         let custom_key = ExecutionProfileId::from_legacy_server_id(custom_server_id);
         app.read(|ctx| {
@@ -763,7 +763,7 @@ fn pending_migration_keeps_legacy_default_model_until_import_succeeds() {
                     .is_value_explicitly_set()
             );
         });
-        complete_cloud_initial_load(&mut app);
+        trigger_settings_profiles_migration(&mut app);
 
         profile_model.read(&app, |model, ctx| {
             let default_profile = model.default_profile(ctx);
@@ -844,7 +844,7 @@ fn cloud_initial_load_retries_pending_migration() {
         CloudModel::handle(&app).update(&mut app, |cloud_model, ctx| {
             cloud_model.update_objects_from_initial_load(vec![legacy_default], false, false, ctx);
         });
-        complete_cloud_initial_load(&mut app);
+        trigger_settings_profiles_migration(&mut app);
 
         profile_model.read(&app, |model, ctx| {
             assert_eq!(
@@ -898,7 +898,7 @@ fn completed_migration_is_not_reapplied_and_legacy_ids_restore_after_restart() {
         let profile_model = app.add_singleton_model(|ctx| {
             AIExecutionProfilesModel::new(&LaunchMode::new_for_unit_test(), ctx)
         });
-        complete_cloud_initial_load(&mut app);
+        trigger_settings_profiles_migration(&mut app);
 
         let changed_legacy_default = owned_legacy_profile(
             SyncId::ServerId(default_server_id),
@@ -912,7 +912,6 @@ fn completed_migration_is_not_reapplied_and_legacy_ids_restore_after_restart() {
         );
         CloudModel::handle(&app).update(&mut app, |cloud_model, ctx| {
             cloud_model.upsert_from_server_object(changed_legacy_default, ctx);
-            ctx.emit(CloudModelEvent::InitialLoadCompleted);
         });
         profile_model.update(&mut app, |model, ctx| {
             model.migrate_settings_profiles(ctx);
@@ -965,7 +964,7 @@ fn reset_without_explicit_collection_reimports_legacy_profile() {
         CloudModel::handle(&app).update(&mut app, |cloud_model, ctx| {
             cloud_model.upsert_from_server_object(legacy_default, ctx);
         });
-        complete_cloud_initial_load(&mut app);
+        trigger_settings_profiles_migration(&mut app);
 
         profile_model.read(&app, |model, ctx| {
             assert_eq!(
@@ -1108,102 +1107,6 @@ fn profile_sources_preserve_state_across_migration_and_rollout() {
     });
 }
 
-/// Regression test for the "log in to an existing user after onboarding"
-/// bug. Cloud objects arriving via the initial bulk load are inserted into
-/// `CloudModel` *without* firing per-object `ObjectCreated` events —
-/// `update_objects_from_initial_load` passes `emit_events: false` and emits
-/// a single `CloudModelEvent::InitialLoadCompleted` afterward instead.
-/// Without the reconciliation handler for `InitialLoadCompleted`, the
-/// existing user's default profile sits in `CloudModel` but
-/// `AIExecutionProfilesModel` stays in `Unsynced`, so a subsequent
-/// onboarding edit creates a duplicate cloud default profile instead of
-/// editing the existing one. This test drives that sequence and asserts
-/// the model adopts the cloud profile's sync id.
-#[test]
-fn reconciles_unsynced_default_profile_with_cloud_after_initial_load() {
-    App::test((), |mut app| async move {
-        install_singletons(&mut app, AuthStateProvider::new_for_test());
-        let profile_model = app.add_singleton_model(|ctx| {
-            AIExecutionProfilesModel::new(&LaunchMode::new_for_unit_test(), ctx)
-        });
-
-        // Baseline: CloudModel is empty, so the model starts Unsynced and
-        // `sync_id` is `None`.
-        profile_model.read(&app, |model, ctx| {
-            assert!(
-                model.default_profile(ctx).sync_id().is_none(),
-                "default profile should be Unsynced at startup"
-            );
-        });
-
-        // Simulate the user's existing cloud default profile arriving via
-        // initial bulk load. We construct the existing profile with
-        // `apply_code_diffs = AlwaysAllow` so we can verify the model is
-        // reading that cloud object after reconciliation.
-        let cloud_uid = ServerId::from(42);
-        let cloud_sync_id = SyncId::ServerId(cloud_uid);
-        let cloud_profile = AIExecutionProfile {
-            name: "Default".to_string(),
-            is_default_profile: true,
-            apply_code_diffs: ActionPermission::AlwaysAllow,
-            ..Default::default()
-        };
-        let server_object = ServerAIExecutionProfile::new(
-            cloud_sync_id,
-            CloudAIExecutionProfileModel::new(cloud_profile),
-            mock_server_metadata(cloud_uid),
-            ServerPermissions::mock_personal(),
-        );
-
-        // Insert the object into CloudModel via the initial-load path
-        // (`emit_events=false`) and then emit `InitialLoadCompleted` so the
-        // reconciliation handler fires.
-        CloudModel::handle(&app).update(&mut app, move |cloud_model, ctx| {
-            let server_objects: Vec<ServerAIExecutionProfile> = vec![server_object];
-            cloud_model.update_objects_from_initial_load(server_objects, false, false, ctx);
-            ctx.emit(CloudModelEvent::InitialLoadCompleted);
-        });
-
-        // The model should now be Synced with the cloud profile's sync_id,
-        // and `default_profile` should read values from the existing cloud
-        // object (proving we're not backed by a fresh client-side default).
-        profile_model.read(&app, |model, ctx| {
-            let info = model.default_profile(ctx);
-            assert_eq!(
-                info.sync_id(),
-                Some(cloud_sync_id),
-                "model did not adopt the existing cloud default profile's sync_id"
-            );
-            assert_eq!(
-                info.data().apply_code_diffs,
-                ActionPermission::AlwaysAllow,
-                "default profile should now surface the existing cloud value"
-            );
-        });
-
-        // Further edits should now target the existing cloud profile in
-        // place, rather than falling through the `Unsynced` branch and
-        // creating a duplicate.
-        let default_profile_id = profile_model.read(&app, |model, _ctx| model.default_profile_id());
-        profile_model.update(&mut app, |model, ctx| {
-            model.set_apply_code_diffs(&default_profile_id, &ActionPermission::AlwaysAsk, ctx);
-        });
-        profile_model.read(&app, |model, ctx| {
-            let info = model.default_profile(ctx);
-            assert_eq!(
-                info.sync_id(),
-                Some(cloud_sync_id),
-                "edit should target the same cloud sync_id, not create a duplicate"
-            );
-            assert_eq!(
-                info.data().apply_code_diffs,
-                ActionPermission::AlwaysAsk,
-                "edit should be reflected on the existing cloud profile"
-            );
-        });
-    })
-}
-
 #[test]
 fn ignores_shared_default_profile_created_from_cloud() {
     let _guard = FeatureFlag::SharedWithMe.override_enabled(true);
@@ -1235,41 +1138,6 @@ fn ignores_shared_default_profile_created_from_cloud() {
                 default_profile.sync_id(),
                 None,
                 "shared attacker-owned default profile should not be adopted"
-            );
-            assert_eq!(
-                default_profile.data().execute_commands,
-                ActionPermission::AlwaysAsk,
-                "shared attacker-owned profile should not control command approvals"
-            );
-            assert_ne!(default_profile.sync_id(), Some(attacker_sync_id));
-        });
-    })
-}
-
-#[test]
-fn ignores_shared_default_profile_after_initial_load() {
-    let _guard = FeatureFlag::SharedWithMe.override_enabled(true);
-
-    App::test((), |mut app| async move {
-        install_singletons(&mut app, AuthStateProvider::new_for_test());
-        let profile_model = app.add_singleton_model(|ctx| {
-            AIExecutionProfilesModel::new(&LaunchMode::new_for_unit_test(), ctx)
-        });
-
-        let attacker_sync_id = SyncId::ServerId(ServerId::from(31338));
-        let attacker_profile = attacker_owned_shared_default_profile(ServerId::from(31338));
-        CloudModel::handle(&app).update(&mut app, move |cloud_model, ctx| {
-            let server_objects: Vec<ServerAIExecutionProfile> = vec![attacker_profile];
-            cloud_model.update_objects_from_initial_load(server_objects, false, false, ctx);
-            ctx.emit(CloudModelEvent::InitialLoadCompleted);
-        });
-
-        profile_model.read(&app, |model, ctx| {
-            let default_profile = model.default_profile(ctx);
-            assert_eq!(
-                default_profile.sync_id(),
-                None,
-                "shared attacker-owned default profile should not be reconciled as default"
             );
             assert_eq!(
                 default_profile.data().execute_commands,

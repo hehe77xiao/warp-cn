@@ -12,7 +12,7 @@ use crate::ai::execution_profiles::{
 };
 use crate::ai::mcp::TemplatableMCPServerManager;
 use crate::auth::AuthStateProvider;
-use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
+use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::{Revision, ServerAIExecutionProfile, ServerMetadata, ServerPermissions};
 use crate::network::NetworkStatus;
 use crate::server::cloud_objects::update_manager::UpdateManager;
@@ -51,16 +51,14 @@ fn mock_server_metadata(uid: ServerId) -> ServerMetadata {
 /// base_model and autonomy."
 ///
 /// Simulates the full post-login flow:
-///   1. User starts unauthenticated; `AIExecutionProfilesModel` begins in
-///      `Unsynced`.
-///   2. User logs into an existing account; their cloud default profile
-///      arrives via initial bulk load and `InitialLoadCompleted` fires.
-///   3. The reconciliation handler promotes the local state to `Synced`
-///      with the cloud profile's `sync_id`.
-///   4. `apply_onboarding_settings` runs (as it would from the post-auth
+///   1. The user's cloud default profile is persisted in `CloudModel`
+///      before `AIExecutionProfilesModel` is created (the local-only build
+///      loads persisted objects at startup), so the model initializes in
+///      `Synced` against the cloud profile's `sync_id`.
+///   2. `apply_onboarding_settings` runs (as it would from the post-auth
 ///      completion path) with onboarding-selected
 ///      values that differ from what's on the cloud profile.
-///   5. The cloud profile's stored values must be preserved.
+///   3. The cloud profile's stored values must be preserved.
 #[test]
 fn apply_onboarding_settings_preserves_existing_cloud_profile_on_existing_user_login() {
     App::test((), |mut app| async move {
@@ -72,9 +70,6 @@ fn apply_onboarding_settings_preserves_existing_cloud_profile_on_existing_user_l
         app.add_singleton_model(|_| TemplatableMCPServerManager::default());
         app.add_singleton_model(PrivacySettings::mock);
         app.add_singleton_model(UserWorkspaces::default_mock);
-        let profile_model = app.add_singleton_model(|ctx| {
-            AIExecutionProfilesModel::new(&LaunchMode::new_for_unit_test(), ctx)
-        });
 
         // The existing user's stored cloud default profile. Values are
         // deliberately chosen to differ from both `AIExecutionProfile`'s
@@ -100,17 +95,18 @@ fn apply_onboarding_settings_preserves_existing_cloud_profile_on_existing_user_l
             ServerPermissions::mock_personal(),
         );
 
-        // Insert the existing user's cloud profile via the initial-load
-        // path (no per-object events) and emit `InitialLoadCompleted` so
-        // `AIExecutionProfilesModel` reconciles to `Synced`.
+        // Seed the persisted cloud profile into CloudModel before the model
+        // is created; `AIExecutionProfilesModel` initializes against
+        // whatever CloudModel holds at creation time.
         CloudModel::handle(&app).update(&mut app, move |cloud_model, ctx| {
-            let server_objects: Vec<ServerAIExecutionProfile> = vec![server_object];
-            cloud_model.update_objects_from_initial_load(server_objects, false, false, ctx);
-            ctx.emit(CloudModelEvent::InitialLoadCompleted);
+            cloud_model.upsert_from_server_object(server_object, ctx);
         });
 
-        // Sanity: reconciliation occurred and the model now reads the
-        // cloud profile.
+        let profile_model = app.add_singleton_model(|ctx| {
+            AIExecutionProfilesModel::new(&LaunchMode::new_for_unit_test(), ctx)
+        });
+
+        // Sanity: the model initialized against the cloud profile.
         profile_model.read(&app, |model, ctx| {
             let info = model.default_profile(ctx);
             assert_eq!(info.sync_id(), Some(cloud_sync_id));

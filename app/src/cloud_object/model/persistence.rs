@@ -89,8 +89,6 @@ pub enum CloudModelEvent {
         client_id: ClientId,
         server_id: ServerId,
     },
-    /// The initial bulk load of cloud objects from the server has completed.
-    InitialLoadCompleted,
     /// Environment last-task timestamps fetched outside the generic cloud-object sync were merged.
     EnvironmentLastTaskRunTimestampsUpdated,
 }
@@ -302,8 +300,8 @@ impl CloudModel {
         ctx.notify();
     }
 
-    // Does not emit events or notify — used during initial load where
-    // InitialLoadCompleted is emitted once afterward instead.
+    // Does not emit events or notify — used by the event-suppressed bulk
+    // insertion path in `update_objects_from_initial_load`.
     fn create_object_internal(&mut self, id: SyncId, object: impl CloudObject + 'static) {
         self.objects_by_id.insert(id.uid(), Box::new(object));
     }
@@ -451,8 +449,8 @@ impl CloudModel {
         ctx.notify();
     }
 
-    // Does not emit events or notify — used during initial load where
-    // InitialLoadCompleted is emitted once afterward instead.
+    // Does not emit events or notify — used by the event-suppressed bulk
+    // insertion path in `update_objects_from_initial_load`.
     fn upsert_from_server_object_internal<K, M>(&mut self, server_object: GenericServerObject<K, M>)
     where
         K: HashableId + ToServerId + std::fmt::Debug + Into<String> + Clone + 'static,
@@ -1502,10 +1500,9 @@ impl CloudModel {
         Self::new(None, Vec::new(), None)
     }
 
-    /// When `emit_events` is false (on the first load after login), per-object events
-    /// are suppressed to avoid blocking the main thread. Subscribers react to the single
-    /// `InitialLoadCompleted` event emitted afterward instead. Subsequent periodic polls
-    /// pass `true` so that normal per-object events fire for incremental updates.
+    /// When `emit_events` is false, per-object events are suppressed so bulk
+    /// loading doesn't wake subscribers; incremental updates go through the
+    /// emitting paths instead.
     pub fn update_objects_from_initial_load<K, M>(
         &mut self,
         cloud_objects: Vec<GenericServerObject<K, M>>,
