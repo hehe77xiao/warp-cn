@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use chrono::Utc;
 use cloud_object_models::{CloudAIFact, CloudFolderModel};
+use cloud_objects::ids::FolderId;
 use lazy_static::lazy_static;
-use warp_server_client::ids::FolderId;
 use warpui::{App, ModelHandle};
 
 use super::*;

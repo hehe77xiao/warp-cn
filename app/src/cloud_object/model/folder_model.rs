@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 pub use cloud_object_models::{CloudFolder, CloudFolderModel};
-// Re-exported from warp_server_client.
-pub use warp_server_client::ids::FolderId;
+// Re-exported from cloud_objects.
+pub use cloud_objects::ids::FolderId;
 
 use crate::cloud_object::{
     CloudModelType, CloudObjectTypeAndId, CloudObjectUpsertParams, ObjectType, Space,
