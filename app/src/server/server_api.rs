@@ -7,7 +7,6 @@ pub mod generated_command_metadata;
 pub mod harness_support;
 pub mod integrations;
 pub mod managed_mcp;
-pub mod object;
 #[cfg(feature = "tui")]
 pub mod tui_onboarding;
 pub mod workspace;
@@ -27,7 +26,6 @@ use chrono::{DateTime, FixedOffset, Utc};
 use factory::FactoryClient;
 use instant::Instant;
 use managed_mcp::ManagedMcpClient;
-use object::ObjectClient;
 use parking_lot::Mutex;
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
@@ -1377,10 +1375,6 @@ impl ServerApiProvider {
     }
 
     pub fn get_ai_client(&self) -> Arc<dyn AIClient> {
-        self.server_api.clone()
-    }
-
-    pub fn get_cloud_objects_client(&self) -> Arc<dyn ObjectClient> {
         self.server_api.clone()
     }
 
