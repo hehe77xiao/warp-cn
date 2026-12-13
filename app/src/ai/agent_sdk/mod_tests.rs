@@ -1,6 +1,7 @@
 use std::fs;
 use std::sync::Arc;
 
+use crate::ai::agent_task::AgentTaskState;
 use crate::cloud_object_models::CodeForge;
 use chrono::Utc;
 use clap::Parser;
@@ -13,7 +14,6 @@ use warp_cli::agent::{
 };
 use warp_cli::{Args, CliCommand, Command};
 use warp_core::features::FeatureFlag;
-use warp_graphql::ai::AgentTaskState;
 use warpui::App;
 
 use super::{

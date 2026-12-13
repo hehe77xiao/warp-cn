@@ -1,9 +1,9 @@
+use crate::ai::agent_task::PlatformErrorCode;
+use crate::ai::agent_task::{PlatformErrorInfo, PlatformErrorMessageFormat};
 use chrono::{TimeZone, Utc};
 use futures::executor::block_on;
 use mockito::{Matcher, Mock};
 use serde_json::{Value, json};
-use warp_graphql::ai::PlatformErrorCode;
-use warp_graphql::platform_error::{PlatformErrorInfo, PlatformErrorMessageFormat};
 use warp_graphql::queries::execution_config::CodeForge;
 use warp_server_client::base_client::CLOUD_AGENT_ID_HEADER;
 
@@ -193,11 +193,14 @@ fn task_status_message_input_preserves_full_platform_error() {
         error.error_message.as_deref(),
         Some("GitHub is temporarily unavailable.")
     );
-    assert_eq!(error.code, PlatformErrorCode::ResourceUnavailable);
+    assert_eq!(error.code, PlatformErrorCode::ResourceUnavailable.into());
     assert_eq!(error.http_status, Some(503));
     let messages = error.user_facing_messages.unwrap();
     assert_eq!(messages.len(), 1);
-    assert_eq!(messages[0].format, PlatformErrorMessageFormat::PlainText);
+    assert_eq!(
+        messages[0].format,
+        PlatformErrorMessageFormat::PlainText.into()
+    );
     assert_eq!(messages[0].message, "GitHub is temporarily unavailable.");
     assert_eq!(
         error.detail.as_deref(),

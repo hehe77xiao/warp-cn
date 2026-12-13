@@ -1,6 +1,6 @@
 use std::collections::{HashMap, VecDeque};
 
-use warp_graphql::ai::AgentTaskState;
+use crate::ai::agent_task::AgentTaskState;
 
 use super::LocalTaskUpdate;
 use crate::ai::ambient_agents::AmbientAgentTaskId;

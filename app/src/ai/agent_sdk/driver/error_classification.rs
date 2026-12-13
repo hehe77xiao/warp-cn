@@ -1,5 +1,5 @@
-use warp_graphql::ai::{AgentTaskState, PlatformErrorCode};
-use warp_graphql::platform_error::{PlatformErrorInfo, PlatformErrorMessageFormat};
+use crate::ai::agent_task::{AgentTaskState, PlatformErrorCode};
+use crate::ai::agent_task::{PlatformErrorInfo, PlatformErrorMessageFormat};
 
 use super::AgentDriverError;
 use crate::ai::blocklist::local_agent_task_sync_model::classify_renderable_error;

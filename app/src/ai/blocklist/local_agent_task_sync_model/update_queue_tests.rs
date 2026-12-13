@@ -1,4 +1,4 @@
-use warp_graphql::ai::AgentTaskState;
+use crate::ai::agent_task::AgentTaskState;
 
 use super::{LocalTaskUpdate, LocalTaskUpdateQueue};
 use crate::ai::ambient_agents::AmbientAgentTaskId;

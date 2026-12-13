@@ -2,6 +2,8 @@
 use std::path::Path;
 use std::time::Duration;
 
+use crate::ai::agent_task::PlatformErrorInfo;
+use crate::ai::agent_task::{AgentTaskState, PlatformErrorCode};
 use crate::cloud_object_models::CodeForge;
 use ai::api_keys::{ChatGPTConnection, ChatGPTConnectionStatus};
 use anyhow::anyhow;
@@ -17,7 +19,6 @@ use prost::Message;
 use warp_core::channel::ChannelState;
 use warp_core::features::FeatureFlag;
 use warp_errors::report_error;
-use warp_graphql::ai::{AgentTaskState, PlatformErrorCode};
 use warp_graphql::client::Operation;
 use warp_graphql::mutations::create_agent_task::{
     CreateAgentTask, CreateAgentTaskInput, CreateAgentTaskResult, CreateAgentTaskVariables,
@@ -54,7 +55,6 @@ use warp_graphql::mutations::update_agent_task::{
     AgentTaskStatusMessageInput, UpdateAgentTask, UpdateAgentTaskInput, UpdateAgentTaskResult,
     UpdateAgentTaskVariables,
 };
-use warp_graphql::platform_error::PlatformErrorInfo;
 #[cfg(not(target_family = "wasm"))]
 use warp_graphql::queries::execution_config::{
     BootstrapTaskResult, ExecutionBootstrap, ExecutionBootstrapVariables, ExecutionConfiguration,
@@ -150,7 +150,7 @@ pub struct TaskStatusUpdate {
 fn agent_task_status_message_input(update: TaskStatusUpdate) -> AgentTaskStatusMessageInput {
     AgentTaskStatusMessageInput {
         message: update.message,
-        error_code: update.error_code,
+        error_code: update.error_code.map(Into::into),
         error: update.platform_error.map(|info| (*info).into()),
     }
 }
@@ -1397,7 +1397,7 @@ impl AIClient for ServerApi {
         let variables = UpdateAgentTaskVariables {
             input: UpdateAgentTaskInput {
                 task_id: task_id.to_string().into(),
-                task_state,
+                task_state: task_state.map(Into::into),
                 session_id: session_id.map(|id| id.to_string().into()),
                 conversation_id: conversation_id.map(|id| id.into()),
                 status_message: status_message.map(agent_task_status_message_input),

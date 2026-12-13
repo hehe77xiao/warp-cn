@@ -2,8 +2,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
+use crate::ai::agent_task::{AgentTaskState, PlatformErrorCode};
 use anyhow::anyhow;
-use warp_graphql::ai::{AgentTaskState, PlatformErrorCode};
 use warpui::r#async::FutureExt as _;
 use warpui::{App, EntityId, SingletonEntity};
 

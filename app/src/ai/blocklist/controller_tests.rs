@@ -1,9 +1,9 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
+use crate::ai::agent_task::{AgentTaskState, PlatformErrorCode};
 use chrono::Local;
 use uuid::Uuid;
-use warp_graphql::ai::{AgentTaskState, PlatformErrorCode};
 use warp_multi_agent_api::{AgentType, response_event};
 use warpui::{App, ModelHandle, SingletonEntity, ViewHandle};
 

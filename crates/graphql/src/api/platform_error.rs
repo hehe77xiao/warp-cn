@@ -1,44 +1,6 @@
-use std::collections::BTreeMap;
-
 use crate::ai::PlatformErrorCode;
 use crate::schema;
 
-/// Canonical client representation of structured platform-error information.
-///
-/// GraphQL exposes separate output and input object types for this data. This
-/// type provides the stable representation used between those wire boundaries.
-#[derive(Clone, Debug, PartialEq)]
-pub struct PlatformErrorInfo {
-    pub error_message: Option<String>,
-    pub code: PlatformErrorCode,
-    pub http_status: Option<i32>,
-    pub user_facing_messages: BTreeMap<PlatformErrorMessageFormat, String>,
-    pub detail: Option<String>,
-    pub retryable: bool,
-    pub is_user_error: Option<bool>,
-    pub metadata: BTreeMap<String, String>,
-    pub debug: Option<String>,
-    pub metrics_category: Option<String>,
-    pub trace_id: Option<String>,
-}
-
-impl PlatformErrorInfo {
-    pub fn new(code: PlatformErrorCode, retryable: bool) -> Self {
-        Self {
-            error_message: None,
-            code,
-            http_status: None,
-            user_facing_messages: BTreeMap::new(),
-            detail: None,
-            retryable,
-            is_user_error: None,
-            metadata: BTreeMap::new(),
-            debug: None,
-            metrics_category: None,
-            trace_id: None,
-        }
-    }
-}
 #[derive(cynic::Enum, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum PlatformErrorMessageFormat {
     #[cynic(rename = "PLAIN_TEXT")]
@@ -80,32 +42,6 @@ pub struct PlatformErrorMetadataResponse {
     pub value: String,
 }
 
-impl From<PlatformErrorInfoResponse> for PlatformErrorInfo {
-    fn from(response: PlatformErrorInfoResponse) -> Self {
-        Self {
-            error_message: Some(response.error_message),
-            code: response.code,
-            http_status: Some(response.http_status),
-            user_facing_messages: response
-                .user_facing_messages
-                .into_iter()
-                .map(|entry| (entry.format, entry.message))
-                .collect(),
-            detail: response.detail,
-            retryable: response.retryable,
-            is_user_error: Some(response.is_user_error),
-            metadata: response
-                .metadata
-                .into_iter()
-                .map(|entry| (entry.key, entry.value))
-                .collect(),
-            debug: response.debug,
-            metrics_category: Some(response.metrics_category),
-            trace_id: response.trace_id,
-        }
-    }
-}
-
 /// GraphQL input-side representation of [`PlatformErrorInfo`].
 #[derive(cynic::InputObject, Clone, Debug)]
 pub struct PlatformErrorInput {
@@ -141,34 +77,3 @@ pub struct PlatformErrorMetadataInput {
     pub key: String,
     pub value: String,
 }
-
-impl From<PlatformErrorInfo> for PlatformErrorInput {
-    fn from(info: PlatformErrorInfo) -> Self {
-        Self {
-            error_message: info.error_message,
-            code: info.code,
-            http_status: info.http_status,
-            user_facing_messages: Some(
-                info.user_facing_messages
-                    .into_iter()
-                    .map(|(format, message)| PlatformErrorMessageInput { format, message })
-                    .collect(),
-            ),
-            detail: info.detail,
-            retryable: info.retryable,
-            is_user_error: info.is_user_error,
-            metadata: info
-                .metadata
-                .into_iter()
-                .map(|(key, value)| PlatformErrorMetadataInput { key, value })
-                .collect(),
-            debug: info.debug,
-            metrics_category: info.metrics_category,
-            trace_id: info.trace_id,
-        }
-    }
-}
-
-#[cfg(test)]
-#[path = "platform_error_tests.rs"]
-mod tests;

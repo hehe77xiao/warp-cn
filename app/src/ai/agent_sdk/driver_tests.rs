@@ -4,6 +4,8 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::ai::agent_task::AgentTaskState;
+use crate::ai::agent_task::PlatformErrorMessageFormat;
 use crate::cloud_object_models::CodeForge;
 use command::blocking::Command as ProcessCommand;
 use futures::channel::oneshot;
@@ -18,8 +20,6 @@ use warp_cli::{
     SESSION_SHARING_SERVER_URL_OVERRIDE_ENV, WS_SERVER_URL_OVERRIDE_ENV,
 };
 use warp_core::channel::ChannelState;
-use warp_graphql::ai::AgentTaskState;
-use warp_graphql::platform_error::PlatformErrorMessageFormat;
 use warp_util::standardized_path::StandardizedPath;
 use warpui::{App, SingletonEntity as _};
 
