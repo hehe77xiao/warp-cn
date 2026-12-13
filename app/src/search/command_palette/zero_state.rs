@@ -90,9 +90,6 @@ impl ZeroState {
             valid_filters.push(QueryFilter::Files);
         }
 
-        if show_warp_drive {
-            valid_filters.push(QueryFilter::Drive);
-        }
         valid_filters.extend([QueryFilter::Actions, QueryFilter::Sessions]);
 
         if ContextFlag::LaunchConfigurations.is_enabled() {
