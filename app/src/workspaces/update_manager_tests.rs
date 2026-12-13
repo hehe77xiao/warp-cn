@@ -14,7 +14,6 @@ use crate::cloud_object::{
 use crate::server::ids::SyncId;
 use crate::server::server_api::workspace::{MockWorkspaceClient, WorkspaceClient};
 use crate::server::server_api::workspace_metadata::MockWorkspaceMetadataClient;
-use crate::server::sync_queue::SyncQueue;
 use crate::server::telemetry::context_provider::AppTelemetryContextProvider;
 use crate::settings::PrivacySettings;
 use crate::system::SystemStats;
@@ -29,7 +28,6 @@ fn initialize_app(
     app.add_singleton_model(|_| NetworkStatus::new());
     app.add_singleton_model(|_| SystemStats::new());
     app.add_singleton_model(|ctx| UserWorkspaces::mock(workspace_client.clone(), workspaces, ctx));
-    app.add_singleton_model(SyncQueue::mock);
     app.add_singleton_model(CloudModel::mock);
     app.add_singleton_model(|_| ObjectActions::new(vec![]));
     app.add_singleton_model(PrivacySettings::mock);

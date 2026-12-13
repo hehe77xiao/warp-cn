@@ -42,7 +42,6 @@ use crate::ai::request_usage_model::AIRequestUsageModel;
 use crate::ai_assistant::requests::REQUEST_LIMIT_INFO_CACHE_KEY;
 use crate::cloud_object::model::persistence::CloudModel;
 use crate::root_view::RootView;
-use crate::server::sync_queue::SyncQueue;
 use crate::server::telemetry::TelemetryEvent;
 use crate::settings::{
     AISettings, CRASH_REPORTING_ENABLED_DEFAULTS_KEY, PrivacySettings,
@@ -142,10 +141,6 @@ pub fn log_out(app: &mut AppContext) {
     });
     CloudModel::handle(app).update(app, |cloud_model, _| {
         cloud_model.reset();
-    });
-    // Clear the sync queue so that we don't try to sync the old user's objects to the new user.
-    SyncQueue::handle(app).update(app, |sync_queue, _| {
-        sync_queue.clear();
     });
 
     // Stop the workspace metadata polling loop that was started on login.

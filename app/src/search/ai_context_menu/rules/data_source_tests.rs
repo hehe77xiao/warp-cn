@@ -21,7 +21,6 @@ use crate::server::cloud_objects::update_manager::UpdateManager;
 use crate::server::ids::{ServerId, SyncId};
 use crate::server::server_api::ServerApiProvider;
 use crate::server::server_api::workspace::MockWorkspaceClient;
-use crate::server::sync_queue::SyncQueue;
 use crate::settings::AISettings;
 use crate::system::SystemStats;
 use crate::workspaces::user_profiles::UserProfiles;
@@ -66,7 +65,6 @@ fn initialize_app(app: &mut App) {
     app.add_singleton_model(|_| SystemStats::new());
     let mock_workspace_client = Arc::new(MockWorkspaceClient::new());
     app.add_singleton_model(|ctx| UserWorkspaces::mock(mock_workspace_client.clone(), vec![], ctx));
-    app.add_singleton_model(SyncQueue::mock);
     app.add_singleton_model(CloudModel::mock);
     app.add_singleton_model(|_| UpdateManager::new(None, Arc::new(MockObjectClient::new())));
     app.add_singleton_model(|_| UserProfiles::new(Vec::new()));

@@ -35,7 +35,6 @@ use crate::network::NetworkStatus;
 use crate::search_bar::SearchBar;
 use crate::server::cloud_objects::update_manager::{UpdateManager, UpdateManagerEvent};
 use crate::server::ids::{ClientId, SyncId};
-use crate::server::sync_queue::SyncQueue;
 use crate::settings::{AISettings, AISettingsChangedEvent};
 use crate::ui_components::icons::Icon;
 use crate::util::path::display_path_with_host;
@@ -674,12 +673,12 @@ impl RuleView {
         app: &AppContext,
     ) -> Option<Box<dyn Element>> {
         // Don't show icon if the syncing is in progress.
-        if is_syncing(ai_row.fact.clone(), app) {
+        if is_syncing(ai_row.fact.clone()) {
             return None;
         }
 
         let icon = ai_row.fact.metadata.pending_changes_statuses.render_icon(
-            SyncQueue::as_ref(app).is_dequeueing(),
+            false,
             ai_row.mouse_states.sync_status_icon.clone(),
             appearance,
         )?;

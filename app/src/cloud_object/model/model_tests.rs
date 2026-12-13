@@ -27,7 +27,6 @@ use crate::server::ids::{ServerId, ServerIdAndType};
 use crate::server::server_api::ServerApiProvider;
 use crate::server::server_api::object::ObjectClient;
 use crate::server::server_api::workspace::MockWorkspaceClient;
-use crate::server::sync_queue::SyncQueue;
 use crate::server::telemetry::context_provider::AppTelemetryContextProvider;
 use crate::system::SystemStats;
 use crate::workspaces::user_profiles::UserProfiles;
@@ -75,7 +74,6 @@ fn initialize_app(
             ctx,
         )
     });
-    app.add_singleton_model(SyncQueue::mock);
     app.add_singleton_model(|_ctx| CloudModel::new(None, cached_objects, None));
     app.add_singleton_model(|_| UpdateManager::new(None, cloud_object_server_api_mock));
     app.add_singleton_model(|_| UserProfiles::new(Vec::new()));
