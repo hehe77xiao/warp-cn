@@ -2,10 +2,6 @@
 # Keys MUST start with `settings-account-`.
 
 settings-account-title = Account
-settings-account-log-out = Log out
-settings-account-sign-up = Sign up
-settings-account-free = Free
-settings-account-compare-plans = Compare plans
 settings-account-up-to-date = Up to date
 settings-account-check-for-updates = Check for updates
 settings-account-update-available = Update available

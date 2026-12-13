@@ -18,7 +18,6 @@ menu-app-preferences = 偏好设置
 menu-app-privacy-policy = 隐私政策…
 menu-app-debug-submenu = 调试
 menu-app-set-as-default-terminal = 将 Warp 设为默认终端
-menu-app-log-out = 退出登录
 
 # 文件菜单。
 menu-file-new-window = 新建窗口
@@ -99,9 +98,6 @@ menu-user-documentation = 文档
 menu-user-feedback = 反馈
 menu-user-view-warp-logs = 查看 Warp 日志
 menu-user-slack = Slack
-menu-user-sign-up = 注册
-menu-user-upgrade = 升级
-menu-user-log-out = 退出登录
 
 # 工作区菜单与标签页上下文菜单。
 menu-workspace-search-repos = 搜索仓库

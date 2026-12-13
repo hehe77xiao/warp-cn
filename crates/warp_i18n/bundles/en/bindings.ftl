@@ -346,7 +346,6 @@ binding-workspace-save-launch-configuration = Save new launch configuration
 binding-workspace-update-and-relaunch = Install update and relaunch
 binding-workspace-check-for-updates = Check for updates
 # Misc
-binding-workspace-log-out = Log out
 binding-workspace-toggle-resource-center = Toggle resource center
 binding-workspace-export-warp-drive-objects = Export all Warp Drive objects
 binding-workspace-install-cli = Install Oz CLI globally for use outside of Warp

@@ -9,12 +9,13 @@
 //! Each function here pins that fallback as the only answer, keeping a blocked-cloud build's
 //! behavior byte-for-byte unchanged while removing the data layer that computed it. A getter
 //! whose fallback denied is left denying; one that permitted is left permitting. Nothing here
-//! widens access relative to today.
+//! widens access relative to today — with one deliberate exception: the BYO getters drop the
+//! upstream login gate, because the local-only builds run without an account and BYO keys are
+//! the fork's primary inference path.
 
 use settings::Setting;
 use warpui::{AppContext, SingletonEntity};
 
-use crate::auth::AuthStateProvider;
 use crate::settings::AgentModeCommandExecutionPredicate;
 use crate::workspaces::workspace::{
     AdminEnablementSetting, AiAutonomySettings, PurchaseAddOnCreditsPolicy,
@@ -45,12 +46,6 @@ pub fn is_voice_enabled() -> bool {
 /// flag; with no workspace the flag decided. This fork's `direct_llm_backend` builds serve
 /// inference in-process, so the paywall must not hide the user's own keys.
 pub fn is_byo_api_key_enabled(app: &AppContext) -> bool {
-    if AuthStateProvider::as_ref(app)
-        .get()
-        .is_anonymous_or_logged_out()
-    {
-        return false;
-    }
     #[cfg(feature = "direct_llm_backend")]
     {
         return true;
@@ -59,13 +54,10 @@ pub fn is_byo_api_key_enabled(app: &AppContext) -> bool {
     FeatureFlag::SoloUserByok.is_enabled()
 }
 
+/// Custom inference endpoints: this fork's builds serve inference in-process,
+/// so there is no login gate and no BYO_ENDPOINT paywall.
 pub fn is_byo_endpoint_enabled(app: &AppContext) -> bool {
-    if cfg!(feature = "direct_llm_backend") {
-        return true;
-    }
-    !AuthStateProvider::as_ref(app)
-        .get()
-        .is_anonymous_or_logged_out()
+    true
 }
 
 /// No workspace tier means no member-configurable add-on purchases.

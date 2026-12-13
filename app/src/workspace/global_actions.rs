@@ -99,7 +99,6 @@ pub fn init_global_actions(app: &mut AppContext) {
     );
     app.add_global_action("workspace:open_repository", open_repository);
     app.add_global_action("app:undo_close", undo_close);
-    app.add_global_action("app:maybe_log_out", trigger_maybe_log_out);
     app.add_global_action("app:log_out", trigger_log_out);
 }
 
@@ -198,10 +197,6 @@ fn undo_close(_: &(), ctx: &mut AppContext) {
     UndoCloseStack::handle(ctx).update(ctx, |stack, ctx| {
         stack.undo_close(ctx);
     });
-}
-
-fn trigger_maybe_log_out(_: &(), ctx: &mut AppContext) {
-    auth::maybe_log_out(ctx)
 }
 
 /// Dispatches an action to the active workspace, if one exists.

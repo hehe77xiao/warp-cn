@@ -1,7 +1,10 @@
 //! UI language preference (D13).
 //!
-//! Disk shape: top-level TOML key `language = "zh-CN" | "en" | "system"`. Missing value
-//! is mapped to `Language::default() == Zh` per fork policy.
+//! Disk shape: top-level TOML key `language = "zh_cn" | "en" | "system"`. Missing value
+//! is mapped to `Language::default() == Zh` per fork policy. The settings-file layer
+//! serializes enum variants as snake_case of their `serde` rename (the codebase-wide
+//! `SettingsValue` convention, cf. `AccessibilityVerbosity`), so `zh-CN` lands on disk as
+//! `zh_cn`; the `schemars` rename keeps the published schema in sync with that shape.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -24,6 +27,7 @@ use warpui::{AppContext, SingletonEntity};
 pub enum Language {
     #[default]
     #[serde(rename = "zh-CN")]
+    #[schemars(rename = "zh_cn")]
     Zh,
     #[serde(rename = "en")]
     En,
@@ -53,7 +57,7 @@ define_settings_group!(LanguageSettings, settings: [
         surface: settings::SettingSurfaces::GUI,
         private: false,
         toml_path: "language",
-        description: "UI language preference. \"zh-CN\" or \"en\" forces a locale; \"system\" follows the host OS.",
+        description: "UI language preference. \"zh_cn\" or \"en\" forces a locale; \"system\" follows the host OS.",
     },
 ]);
 

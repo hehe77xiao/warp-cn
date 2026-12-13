@@ -1,10 +1,9 @@
 //! Workspace-level billing/plan accessors: reads of `workspace.billing_metadata` (tier and
 //! policy entitlements) that hold regardless of which workspace the active window uses.
 
-use warpui::{AppContext, SingletonEntity};
+use warpui::AppContext;
 
 use super::UserWorkspaces;
-use crate::auth::AuthStateProvider;
 use crate::workspaces::workspace::{BillingMetadata, PurchaseAddOnCreditsPolicy, Workspace};
 
 impl UserWorkspaces {
@@ -126,20 +125,12 @@ impl UserWorkspaces {
     /// Whether BYO API key is enabled for the current user, based on the active policies.
     /// Note that the value may be incorrect if called before the team's billing metadata has been fetched.
     /// For solo users (no workspace), this is controlled by the `SoloUserByok` feature flag.
-    /// Anonymous or logged-out users are not allowed to use BYO API keys.
     ///
-    /// warp-cn fork: when the `direct_llm_backend` cargo feature is on, this fork's BYO key
-    /// path is the entire point — unconditionally unlock the upstream BYOK paywall (for
-    /// logged-in users) so they can fill in OpenAI / Anthropic / Google keys via the settings
-    /// UI without subscribing to Warp's Build plan. Upstream behavior is preserved when the
-    /// feature is off.
+    /// warp-cn fork: the `direct_llm_backend` cargo feature unlocks the upstream BYOK paywall
+    /// unconditionally — there is no login gate, because the local-only builds run without an
+    /// account and BYO keys are the primary inference path. Upstream behavior is preserved
+    /// when the feature is off.
     pub fn is_byo_api_key_enabled(&self, app: &AppContext) -> bool {
-        if AuthStateProvider::as_ref(app)
-            .get()
-            .is_anonymous_or_logged_out()
-        {
-            return false;
-        }
         #[cfg(feature = "direct_llm_backend")]
         {
             return true;
@@ -151,23 +142,15 @@ impl UserWorkspaces {
     }
 
     /// Whether custom inference endpoints are enabled for the current user.
-    /// Anonymous or logged-out users are not allowed to use custom inference.
     /// Controlled by the BYO_ENDPOINT billing policy.
     ///
     /// warp-cn fork: when `direct_llm_backend` is compiled in, inference is served
     /// by this process, so neither the login requirement nor the BYO_ENDPOINT
-    /// paywall may hide the user's own endpoints — this fork's builds run
-    /// logged-out. Upstream behavior is preserved when the feature is off.
+    /// paywall may hide the user's own endpoints. Upstream behavior is preserved
+    /// when the feature is off.
     pub fn is_byo_endpoint_enabled(&self, app: &AppContext) -> bool {
         if cfg!(feature = "direct_llm_backend") {
             return true;
-        }
-
-        if AuthStateProvider::as_ref(app)
-            .get()
-            .is_anonymous_or_logged_out()
-        {
-            return false;
         }
 
         self.current_workspace()

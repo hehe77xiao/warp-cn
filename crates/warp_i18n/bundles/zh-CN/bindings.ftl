@@ -346,7 +346,6 @@ binding-workspace-save-launch-configuration = 另存为新启动配置
 binding-workspace-update-and-relaunch = 安装更新并重启
 binding-workspace-check-for-updates = 检查更新
 # 杂项
-binding-workspace-log-out = 退出登录
 binding-workspace-toggle-resource-center = 切换资源中心
 binding-workspace-export-warp-drive-objects = 导出全部 Warp 云盘对象
 binding-workspace-install-cli = 全局安装 Oz CLI（可在 Warp 之外使用）

@@ -14,7 +14,7 @@ pub use warp_server_auth::{auth_state, credentials, user, user_uid};
 #[cfg(target_family = "wasm")]
 pub mod web_handoff;
 
-use ::settings::{Setting, ToggleableSetting};
+use ::settings::Setting;
 use ai::index::full_source_code_embedding::manager::CodebaseIndexManager;
 pub use auth_manager::AuthManager;
 pub use auth_state::AuthStateProvider;
@@ -23,11 +23,11 @@ pub use login_failure_notification::LoginFailureReason;
 #[cfg(feature = "tui")]
 use url::Url;
 pub use user_uid::UserUid;
+#[cfg(feature = "tui")]
 use warp_core::channel::ChannelState;
 use warp_core::features::FeatureFlag;
 use warp_core::user_preferences::GetUserPreferences as _;
-use warp_errors::{report_error, report_if_error};
-use warpui::modals::{AlertDialogWithCallbacks, ModalButton};
+use warp_errors::report_error;
 use warpui::{AppContext, SingletonEntity};
 
 use crate::ai::agent_conversations_model::AgentConversationsModel;
@@ -41,24 +41,16 @@ use crate::ai::mcp::TemplatableMCPServerManager;
 use crate::ai::request_usage_model::AIRequestUsageModel;
 use crate::ai_assistant::requests::REQUEST_LIMIT_INFO_CACHE_KEY;
 use crate::cloud_object::model::persistence::CloudModel;
-use crate::code::editor_management::{CodeEditorStatus, CodeEditorSummary};
-use crate::palette::PaletteMode;
 use crate::root_view::RootView;
 use crate::server::cloud_objects::update_manager::UpdateManager;
 use crate::server::sync_queue::SyncQueue;
-use crate::server::telemetry::{PaletteSource, TelemetryEvent};
-use crate::session_management::{RunningSessionSummary, SessionNavigationData};
+use crate::server::telemetry::TelemetryEvent;
 use crate::settings::{
     AISettings, CRASH_REPORTING_ENABLED_DEFAULTS_KEY, PrivacySettings,
     TELEMETRY_ENABLED_DEFAULTS_KEY,
 };
-use crate::terminal::general_settings::GeneralSettings;
-use crate::workspace::{Workspace, WorkspaceAction};
 use crate::workspaces::update_manager::WorkspaceUpdateManager;
-use crate::{
-    GlobalResourceHandlesProvider, focus_running_window_and_show_native_modal, persistence,
-    send_telemetry_sync_from_app_ctx,
-};
+use crate::{GlobalResourceHandlesProvider, persistence, send_telemetry_sync_from_app_ctx};
 
 pub fn init(app: &mut AppContext) {
     auth_view_modal::init(app);
@@ -72,6 +64,7 @@ pub fn init(app: &mut AppContext) {
 ///
 /// Keep this derived from the channel's server root so local and non-production
 /// builds log out of the same web session they use for authentication.
+#[cfg(feature = "tui")]
 pub fn web_logout_url() -> String {
     format!(
         "{}/logout",
@@ -108,148 +101,6 @@ pub fn web_logout_url_with_continue(continue_url: &str) -> Option<String> {
         .query_pairs_mut()
         .append_pair("continue", continue_url.as_str());
     Some(logout_url.into())
-}
-
-/// If the app has running processes or dirty objects, we'll show a confirmation modal before logging out.
-/// If the user aborts, the user will not be logged out.
-pub fn maybe_log_out(app: &mut AppContext) {
-    send_telemetry_sync_from_app_ctx!(TelemetryEvent::UserInitiatedLogOut, app);
-
-    let sessions = SessionNavigationData::all_sessions(app).collect_vec();
-    let num_long_running_commands = RunningSessionSummary::new(&sessions)
-        .long_running_cmds
-        .len();
-    let num_unsaved_objects =
-        CloudModel::as_ref(app).num_unsaved_objects_to_warn_about_before_quitting();
-
-    let code_editors = CodeEditorStatus::all_editors(app).collect_vec();
-    let code_editor_summary = CodeEditorSummary::new(&code_editors);
-
-    let num_unsaved_files = code_editor_summary.unsaved_changes.len();
-
-    let show_warning_before_log_out = *GeneralSettings::as_ref(app)
-        .show_warning_before_quitting
-        .value();
-    if show_warning_before_log_out
-        && (num_long_running_commands > 0 || num_unsaved_objects > 0 || num_unsaved_files > 0)
-    {
-        send_telemetry_sync_from_app_ctx!(TelemetryEvent::LogOutModalShown, app);
-        let mut button_data = vec![ModalButton::for_app("Yes, log out", |ctx| {
-            log_out_and_open_web(ctx);
-        })];
-
-        let mut info_text_vec: Vec<String> = vec![];
-        if num_long_running_commands > 0 {
-            let plural = if num_long_running_commands > 1 {
-                "processes"
-            } else {
-                "process"
-            };
-            info_text_vec.push(format!(
-                "You have {num_long_running_commands} {plural} running."
-            ));
-
-            button_data.push(ModalButton::for_app("Show running processes", move |ctx| {
-                send_telemetry_sync_from_app_ctx!(
-                    TelemetryEvent::LogOutModalCancel { nav_palette: true },
-                    ctx
-                );
-                let windowing_model = ctx.windows();
-                let window_id = if let Some(active_window_id) = windowing_model.active_window() {
-                    active_window_id
-                } else if let Some(window_id) = ctx.window_ids().collect_vec().first() {
-                    let window_id = *window_id;
-                    windowing_model.show_window_and_focus_app(window_id);
-                    window_id
-                } else {
-                    return;
-                };
-
-                if let Some(workspaces) = ctx.views_of_type::<Workspace>(window_id)
-                    && let Some(handle) = workspaces.first()
-                {
-                    ctx.dispatch_typed_action_for_view(
-                        window_id,
-                        handle.id(),
-                        &WorkspaceAction::OpenPalette {
-                            mode: PaletteMode::Navigation,
-                            source: PaletteSource::LogOutModal,
-                            query: Some("running".to_owned()),
-                        },
-                    );
-                }
-            }))
-        }
-
-        if num_unsaved_objects > 0 {
-            let plural = if num_unsaved_objects > 1 {
-                "objects"
-            } else {
-                "object"
-            };
-            info_text_vec.push(format!(
-                "You have {num_unsaved_objects} unsynced Warp Drive {plural}. \
-            Logging out will cause you to lose the {plural}."
-            ));
-        }
-
-        if num_unsaved_files > 0 {
-            let plural = if num_unsaved_files > 1 {
-                "files"
-            } else {
-                "file"
-            };
-            info_text_vec.push(format!(
-                "You have {num_unsaved_files} unsaved {plural}. \
-            Logging out will cause you to lose the {plural}."
-            ));
-        }
-
-        button_data.push(ModalButton::for_app("Cancel", move |ctx| {
-            send_telemetry_sync_from_app_ctx!(
-                TelemetryEvent::LogOutModalCancel { nav_palette: false },
-                ctx
-            );
-        }));
-
-        let alert_data = AlertDialogWithCallbacks::for_app(
-            "Log out?",
-            info_text_vec.join("\n"),
-            button_data,
-            move |ctx| {
-                GeneralSettings::handle(ctx).update(ctx, |general_settings, ctx| {
-                    report_if_error!(
-                        general_settings
-                            .show_warning_before_quitting
-                            .toggle_and_save_value(ctx)
-                    );
-                });
-            },
-        );
-
-        // On mac, we show the native platform modal. On platforms that don't support a native modal,
-        // we show the custom warp modal.
-        if cfg!(all(not(target_family = "wasm"), target_os = "macos")) {
-            app.show_native_platform_modal(alert_data);
-        } else {
-            let sessions = SessionNavigationData::all_sessions(app).collect_vec();
-            let sessions_summary = RunningSessionSummary::new(&sessions);
-            focus_running_window_and_show_native_modal(sessions_summary, alert_data, app);
-        }
-    } else {
-        log_out_and_open_web(app);
-    }
-}
-
-/// Logs out locally and sends the user to Warp web's logout endpoint.
-///
-/// This is intentionally separate from [`log_out`], which is also used for
-/// non-user-initiated auth recovery paths where opening a browser would be
-/// surprising.
-pub fn log_out_and_open_web(app: &mut AppContext) {
-    log_out(app);
-    let logout_url = web_logout_url();
-    app.open_url(&logout_url);
 }
 
 // Log out the user, clears workspace state, stops running processes, and deletes database.
@@ -381,6 +232,6 @@ fn remove_cloud_persisted_settings(app: &mut AppContext) {
     });
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "tui"))]
 #[path = "mod_tests.rs"]
 mod tests;

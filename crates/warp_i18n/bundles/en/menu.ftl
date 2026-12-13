@@ -18,7 +18,6 @@ menu-app-preferences = Preferences
 menu-app-privacy-policy = Privacy Policy...
 menu-app-debug-submenu = Debug
 menu-app-set-as-default-terminal = Set Warp as Default Terminal
-menu-app-log-out = Log out
 
 # File menu.
 menu-file-new-window = New Window
@@ -99,9 +98,6 @@ menu-user-documentation = Documentation
 menu-user-feedback = Feedback
 menu-user-view-warp-logs = View Warp logs
 menu-user-slack = Slack
-menu-user-sign-up = Sign up
-menu-user-upgrade = Upgrade
-menu-user-log-out = Log out
 
 # Workspace menus and tab context menus.
 menu-workspace-search-repos = Search repos

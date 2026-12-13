@@ -1,45 +1,30 @@
-use std::sync::Arc;
-
 use pathfinder_color::ColorU;
-use pathfinder_geometry::vector::vec2f;
 use warp_core::channel::ChannelState;
 use warp_core::context_flag::ContextFlag;
-use warp_core::features::FeatureFlag;
-use warp_core::ui::icons::Icon;
 use warp_errors::report_error;
 #[cfg(not(target_family = "wasm"))]
 use warp_server_client::iap::{IapCredentialsState, IapManager, IapManagerEvent};
-use warpui::assets::asset_cache::AssetSource;
 use warpui::elements::{
-    Align, Border, CacheOption, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment,
-    Element, Empty, Flex, Image, MainAxisAlignment, MainAxisSize, MouseStateHandle, ParentElement,
-    Radius, Shrinkable, Text,
+    Align, Container, CrossAxisAlignment, Element, Empty, Flex, MouseStateHandle, ParentElement,
+    Shrinkable, Text,
 };
-use warpui::fonts::Weight;
 use warpui::platform::Cursor;
-use warpui::ui_components::button::{ButtonVariant, TextAndIcon, TextAndIconAlignment};
+use warpui::ui_components::button::ButtonVariant;
 use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::{
     AppContext, Entity, ModelHandle, SingletonEntity, TypedActionView, View, ViewContext,
-    ViewHandle, WeakViewHandle,
+    ViewHandle,
 };
 
 use super::SettingsSection;
 use super::settings_page::{
-    HEADER_PADDING, MatchData, PageTitle, PageType, SettingsPageMeta, SettingsPageViewHandle,
-    SettingsWidget, render_customer_type_badge,
+    MatchData, PageTitle, PageType, SettingsPageMeta, SettingsPageViewHandle, SettingsWidget,
 };
 use crate::appearance::Appearance;
-use crate::auth::auth_manager::{AuthManager, LoginGatedFeature};
-use crate::auth::auth_state::AuthState;
-use crate::auth::auth_view_modal::AuthViewVariant;
-use crate::auth::{AuthStateProvider, UserUid};
-use crate::autoupdate::{self, AutoupdateStage, AutoupdateState};
+use crate::autoupdate::{self, AutoupdateStage};
 use crate::github_update::{self, GithubUpdateState, InstallableRelease};
 use crate::workspace::WorkspaceAction;
-use crate::workspaces::user_workspaces::UserWorkspaces;
 
-const PHOTO_SIZE: f32 = 40.;
 const REGULAR_TEXT_FONT_SIZE: f32 = 12.;
 const VERTICAL_MARGIN: f32 = 24.;
 #[derive(Debug, Clone)]
@@ -49,46 +34,18 @@ pub enum MainPageAction {
     CheckForUpdate,
     CheckGithubUpdate,
     InstallGithubUpdate(InstallableRelease),
-    Upgrade {
-        user_id: UserUid,
-    },
-    SignupAnonymousUser,
     OpenUrl(String),
     #[cfg(not(target_family = "wasm"))]
     RefreshIapCredentials,
 }
 
-/// Upstream derived the plan badge and the upgrade CTA from workspace/team billing metadata,
-/// which this build never has; the degenerate answer is pinned here.
-const SHOW_PERSONAL_UPGRADE_CTA: bool = true;
-
-impl MainPageAction {
-    fn blocked_for_anonymous_user(&self) -> bool {
-        use MainPageAction::*;
-        matches!(self, Upgrade { .. },)
-    }
-}
-
-impl From<&MainPageAction> for LoginGatedFeature {
-    fn from(val: &MainPageAction) -> LoginGatedFeature {
-        use MainPageAction::*;
-        match val {
-            Upgrade { .. } => "Upgrade Plan",
-            _ => "Unknown reason",
-        }
-    }
-}
-
 #[derive(Clone, Copy)]
 pub enum MainSettingsPageEvent {
     CheckForUpdate,
-    SignupAnonymousUser,
 }
 
 pub struct MainSettingsPageView {
-    self_handle: WeakViewHandle<Self>,
     page: PageType<Self>,
-    auth_state: Arc<AuthState>,
 }
 
 impl Entity for MainSettingsPageView {
@@ -99,22 +56,6 @@ impl TypedActionView for MainSettingsPageView {
     type Action = MainPageAction;
 
     fn handle_action(&mut self, action: &Self::Action, ctx: &mut ViewContext<Self>) {
-        // Block anonymous users from upgrading
-        if AuthStateProvider::as_ref(ctx)
-            .get()
-            .is_anonymous_or_logged_out()
-            && action.blocked_for_anonymous_user()
-        {
-            AuthManager::handle(ctx).update(ctx, |auth_manager, ctx| {
-                auth_manager.attempt_login_gated_feature(
-                    action.into(),
-                    AuthViewVariant::RequireLoginCloseable,
-                    ctx,
-                )
-            });
-            return;
-        }
-
         match action {
             MainPageAction::Relaunch => {
                 autoupdate::initiate_relaunch_for_update(ctx);
@@ -131,12 +72,6 @@ impl TypedActionView for MainSettingsPageView {
             }
             MainPageAction::InstallGithubUpdate(target) => {
                 GithubUpdateState::trigger_install(ctx, target.clone());
-            }
-            MainPageAction::Upgrade { user_id } => {
-                ctx.open_url(&UserWorkspaces::upgrade_link(*user_id));
-            }
-            MainPageAction::SignupAnonymousUser => {
-                ctx.emit(MainSettingsPageEvent::SignupAnonymousUser);
             }
             MainPageAction::OpenUrl(url) => {
                 ctx.open_url(url);
@@ -162,29 +97,13 @@ impl View for MainSettingsPageView {
 
 impl MainSettingsPageView {
     pub fn new(ctx: &mut ViewContext<MainSettingsPageView>) -> Self {
-        let auth_state = AuthStateProvider::as_ref(ctx).get().clone();
-
-        let autoupdate_state_handle = AutoupdateState::handle(ctx);
-        ctx.observe(
-            &autoupdate_state_handle,
-            Self::handle_autoupdate_state_change,
-        );
-
         let github_update_state_handle = GithubUpdateState::handle(ctx);
         ctx.observe(
             &github_update_state_handle,
             Self::handle_github_update_state_change,
         );
 
-        let auth_manager_handle = AuthManager::handle(ctx);
-        ctx.subscribe_to_model(&auth_manager_handle, |_, _, _, ctx| {
-            ctx.notify();
-        });
-
-        let mut widgets: Vec<Box<dyn SettingsWidget<View = Self>>> = vec![
-            Box::new(AccountWidget::default()),
-            Box::new(DividerWidget {}),
-        ];
+        let mut widgets: Vec<Box<dyn SettingsWidget<View = Self>>> = vec![];
 
         #[cfg(not(target_family = "wasm"))]
         if IapManager::as_ref(ctx).is_enabled() {
@@ -202,8 +121,6 @@ impl MainSettingsPageView {
         // its own version string, so it is always registered.
         widgets.push(Box::new(GithubVersionInfoWidget::default()));
 
-        widgets.push(Box::new(LogoutWidget::default()));
-
         let page = PageType::new_uncategorized(
             widgets,
             Some(PageTitle::new(warp_i18n::t_static!(
@@ -211,19 +128,7 @@ impl MainSettingsPageView {
             ))),
         );
 
-        MainSettingsPageView {
-            self_handle: ctx.handle(),
-            page,
-            auth_state,
-        }
-    }
-
-    fn handle_autoupdate_state_change(
-        &mut self,
-        _: ModelHandle<AutoupdateState>,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        ctx.notify();
+        MainSettingsPageView { page }
     }
 
     fn handle_github_update_state_change(
@@ -232,289 +137,6 @@ impl MainSettingsPageView {
         ctx: &mut ViewContext<Self>,
     ) {
         ctx.notify();
-    }
-}
-
-#[derive(Default)]
-struct AccountWidgetStateHandles {
-    upgrade_link: MouseStateHandle,
-    anonymous_user_sign_up_button: MouseStateHandle,
-    enterprise_contact_us_link: MouseStateHandle,
-    stripe_billing_portal_link: MouseStateHandle,
-}
-
-#[derive(Default)]
-struct AccountWidget {
-    ui_state_handles: AccountWidgetStateHandles,
-}
-
-impl AccountWidget {
-    fn render_anonymous_account_info(
-        &self,
-        auth_state: &AuthState,
-        appearance: &Appearance,
-    ) -> Box<dyn Element> {
-        let button_styles = UiComponentStyles {
-            font_size: Some(14.),
-            font_weight: Some(Weight::Semibold),
-            border_radius: Some(CornerRadius::with_all(Radius::Pixels(4.))),
-            padding: Some(Coords {
-                top: 12.,
-                bottom: 12.,
-                left: 40.,
-                right: 40.,
-            }),
-            ..Default::default()
-        };
-
-        let user_info = appearance
-            .ui_builder()
-            .button(
-                ButtonVariant::Accent,
-                self.ui_state_handles.anonymous_user_sign_up_button.clone(),
-            )
-            .with_style(button_styles)
-            .with_text_label(warp_i18n::t!("settings-account-sign-up"))
-            .build()
-            .on_click(move |ctx, _, _| {
-                ctx.dispatch_typed_action(MainPageAction::SignupAnonymousUser);
-            })
-            .finish();
-
-        let mut plan_info = Flex::column()
-            .with_main_axis_alignment(MainAxisAlignment::SpaceEvenly)
-            .with_cross_axis_alignment(CrossAxisAlignment::End);
-        let current_user_id = auth_state.user_id().unwrap_or_default();
-
-        plan_info.add_child(render_customer_type_badge(
-            appearance,
-            warp_i18n::t!("settings-account-free"),
-        ));
-        plan_info.add_child(
-            Container::new(
-                appearance
-                    .ui_builder()
-                    .button(
-                        ButtonVariant::Link,
-                        self.ui_state_handles.upgrade_link.clone(),
-                    )
-                    .with_text_and_icon_label(
-                        TextAndIcon::new(
-                            TextAndIconAlignment::IconFirst,
-                            warp_i18n::t!("settings-account-compare-plans"),
-                            Icon::CoinsStacked.to_warpui_icon(appearance.theme().accent()),
-                            MainAxisSize::Min,
-                            MainAxisAlignment::Center,
-                            vec2f(14., 14.),
-                        )
-                        .with_inner_padding(4.),
-                    )
-                    .build()
-                    .on_click(move |ctx, _, _| {
-                        ctx.dispatch_typed_action(MainPageAction::Upgrade {
-                            user_id: current_user_id,
-                        });
-                    })
-                    .finish(),
-            )
-            .with_margin_top(8.)
-            .finish(),
-        );
-
-        Flex::row()
-            .with_child(
-                Shrinkable::new(
-                    1.0,
-                    Flex::row()
-                        .with_child(user_info)
-                        .with_main_axis_alignment(MainAxisAlignment::Start)
-                        .with_main_axis_size(MainAxisSize::Max)
-                        .finish(),
-                )
-                .finish(),
-            )
-            .with_child(Align::new(plan_info.finish()).right().finish())
-            .with_cross_axis_alignment(CrossAxisAlignment::Start)
-            .finish()
-    }
-
-    fn render_account_info(
-        &self,
-        view: &MainSettingsPageView,
-        profile_image_source: Option<&AssetSource>,
-        auth_state: &AuthState,
-        app: &AppContext,
-        appearance: &Appearance,
-    ) -> Box<dyn Element> {
-        let mut user_info = Flex::row().with_cross_axis_alignment(CrossAxisAlignment::Center);
-        if let Some(profile_image_source) = profile_image_source {
-            // Only continue if profile_image_source is a source with a non empty url/path
-            if matches!(profile_image_source, AssetSource::Async { id, .. } if !id.key().is_empty())
-                || matches!(profile_image_source, AssetSource::Bundled { path, .. } if !path.is_empty())
-                || matches!(profile_image_source, AssetSource::LocalFile { path, .. } if !path.is_empty())
-            {
-                let photo = Image::new(profile_image_source.clone(), CacheOption::BySize)
-                    .with_corner_radius(CornerRadius::with_all(Radius::Percentage(50.)));
-                user_info.add_child(
-                    Container::new(
-                        ConstrainedBox::new(photo.finish())
-                            .with_height(PHOTO_SIZE)
-                            .with_width(PHOTO_SIZE)
-                            .finish(),
-                    )
-                    .with_margin_right(HEADER_PADDING)
-                    .finish(),
-                );
-            }
-        }
-
-        let display_name = auth_state.username_for_display().map(|screen_name| {
-            let email = auth_state.user_email();
-            match email {
-                Some(email) => {
-                    if !screen_name.is_empty() && screen_name != email {
-                        Flex::column()
-                            .with_main_axis_alignment(MainAxisAlignment::SpaceEvenly)
-                            .with_cross_axis_alignment(CrossAxisAlignment::Start)
-                            .with_child(
-                                Text::new_inline(screen_name, appearance.ui_font_family(), 16.)
-                                    .with_color(appearance.theme().active_ui_text_color().into())
-                                    .finish(),
-                            )
-                            .with_child(
-                                appearance
-                                    .ui_builder()
-                                    .paragraph(email)
-                                    .with_style(UiComponentStyles {
-                                        font_color: Some(
-                                            appearance
-                                                .theme()
-                                                .active_ui_text_color()
-                                                .with_opacity(60)
-                                                .into(),
-                                        ),
-                                        font_size: Some(REGULAR_TEXT_FONT_SIZE),
-                                        ..Default::default()
-                                    })
-                                    .build()
-                                    .finish(),
-                            )
-                            .finish()
-                    } else {
-                        Text::new_inline(email, appearance.ui_font_family(), 16.)
-                            .with_color(appearance.theme().active_ui_text_color().into())
-                            .finish()
-                    }
-                }
-                _ => Text::new_inline(screen_name, appearance.ui_font_family(), 16.)
-                    .with_color(appearance.theme().active_ui_text_color().into())
-                    .finish(),
-            }
-        });
-
-        if let Some(display_name) = display_name {
-            user_info.add_child(display_name);
-        }
-
-        let mut plan_info = Flex::column()
-            .with_main_axis_alignment(MainAxisAlignment::SpaceEvenly)
-            .with_cross_axis_alignment(CrossAxisAlignment::End);
-        let current_user_id = auth_state.user_id().unwrap_or_default();
-        plan_info.add_child(render_customer_type_badge(
-            appearance,
-            warp_i18n::t!("settings-account-free"),
-        ));
-        if SHOW_PERSONAL_UPGRADE_CTA {
-            plan_info.add_child(
-                appearance
-                    .ui_builder()
-                    .link(
-                        warp_i18n::t!("settings-account-compare-plans").into(),
-                        None,
-                        Some(Box::new(move |ctx| {
-                            ctx.dispatch_typed_action(MainPageAction::Upgrade {
-                                user_id: current_user_id,
-                            });
-                        })),
-                        self.ui_state_handles.upgrade_link.clone(),
-                    )
-                    .soft_wrap(false)
-                    .build()
-                    .with_margin_top(8.)
-                    .finish(),
-            );
-        }
-
-        let mut row = Flex::row()
-            .with_child(
-                Shrinkable::new(1.0, Align::new(user_info.finish()).left().finish()).finish(),
-            )
-            .with_cross_axis_alignment(CrossAxisAlignment::Start);
-
-        if !FeatureFlag::UsageBasedPricing.is_enabled() {
-            row.add_child(Align::new(plan_info.finish()).right().finish());
-        }
-
-        row.finish()
-    }
-}
-
-impl SettingsWidget for AccountWidget {
-    type View = MainSettingsPageView;
-
-    fn search_terms(&self) -> &str {
-        "account sign up"
-    }
-
-    fn render(
-        &self,
-        view: &Self::View,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        let account_info = if view.auth_state.is_anonymous_or_logged_out() {
-            self.render_anonymous_account_info(view.auth_state.as_ref(), appearance)
-        } else {
-            let profile_image_source = view.auth_state.user_photo_url().map(|url| {
-                asset_cache::url_source_with_persistence(url, &warp_core::paths::cache_dir())
-            });
-            self.render_account_info(
-                view,
-                profile_image_source.as_ref(),
-                view.auth_state.as_ref(),
-                app,
-                appearance,
-            )
-        };
-
-        Flex::column()
-            .with_child(Container::new(account_info).finish())
-            .finish()
-    }
-}
-
-struct DividerWidget {}
-
-impl SettingsWidget for DividerWidget {
-    type View = MainSettingsPageView;
-
-    fn search_terms(&self) -> &str {
-        ""
-    }
-
-    fn render(
-        &self,
-        _view: &Self::View,
-        appearance: &Appearance,
-        _app: &AppContext,
-    ) -> Box<dyn Element> {
-        Container::new(
-            Container::new(Empty::new().finish())
-                .with_border(Border::bottom(1.).with_border_fill(appearance.theme().outline()))
-                .finish(),
-        )
-        .with_margin_top(VERTICAL_MARGIN)
-        .finish()
     }
 }
 
@@ -1043,30 +665,6 @@ impl SettingsWidget for GithubVersionInfoWidget {
     }
 }
 
-#[derive(Default)]
-struct LogoutWidget {
-    mouse_state: MouseStateHandle,
-}
-
-impl LogoutWidget {
-    fn render_logout_button(&self, appearance: &Appearance) -> Box<dyn Element> {
-        appearance
-            .ui_builder()
-            .button(ButtonVariant::Secondary, self.mouse_state.clone())
-            .with_text_label(warp_i18n::t!("settings-account-log-out"))
-            .with_style(UiComponentStyles {
-                font_size: Some(14.),
-                padding: Some(Coords::uniform(8.).left(32.).right(32.)),
-                ..Default::default()
-            })
-            .build()
-            .on_click(|ctx, _, _| {
-                ctx.dispatch_typed_action(WorkspaceAction::LogOut);
-            })
-            .finish()
-    }
-}
-
 /// Widget displaying IAP credential state and a refresh button. Only
 /// visible on staging channels where IAP is active.
 #[cfg(not(target_family = "wasm"))]
@@ -1171,35 +769,6 @@ impl SettingsWidget for IapCredentialsWidget {
                 .with_child(label)
                 .with_child(status)
                 .with_child(button_row)
-                .finish(),
-        )
-        .with_margin_top(VERTICAL_MARGIN)
-        .finish()
-    }
-}
-
-impl SettingsWidget for LogoutWidget {
-    type View = MainSettingsPageView;
-
-    fn search_terms(&self) -> &str {
-        "sign out log out logout"
-    }
-
-    fn should_render(&self, app: &AppContext) -> bool {
-        !AuthStateProvider::as_ref(app)
-            .get()
-            .is_anonymous_or_logged_out()
-    }
-
-    fn render(
-        &self,
-        _view: &Self::View,
-        appearance: &Appearance,
-        _app: &AppContext,
-    ) -> Box<dyn Element> {
-        Container::new(
-            Align::new(self.render_logout_button(appearance))
-                .left()
                 .finish(),
         )
         .with_margin_top(VERTICAL_MARGIN)
