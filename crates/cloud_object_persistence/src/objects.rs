@@ -14,10 +14,7 @@ use persistence::model::{
     NewObjectPermissions, ObjectMetadata, ObjectPermissions,
 };
 use persistence::schema;
-use warp_core::features::FeatureFlag;
 use warp_graphql::scalars::time::ServerTimestamp;
-
-use crate::{decode_guests, decode_link_sharing, encode_guests, encode_link_sharing};
 
 /// The SQLite id of a cloud object.
 pub type CloudObjectId = i32;
@@ -149,8 +146,8 @@ pub fn upsert_cloud_object(
         metadata_last_updated_ts, object_metadata, revision_ts, server_id, trashed_ts,
     };
     use schema::object_permissions::dsl::{
-        anyone_with_link_access_level, anyone_with_link_source, object_guests, object_metadata_id,
-        object_permissions, permissions_last_updated_at, subject_id, subject_type, subject_uid,
+        object_metadata_id, object_permissions, permissions_last_updated_at, subject_id,
+        subject_type, subject_uid,
     };
 
     let (subject_type_value, subject_id_value, subject_uid_value) =
@@ -160,34 +157,6 @@ pub fn upsert_cloud_object(
     let permissions_ts = cloud_object_permissions
         .permissions_last_updated_ts
         .map(|ts| ts.timestamp_micros());
-    let guests = if FeatureFlag::SharedWithMe.is_enabled() {
-        match encode_guests(&cloud_object_permissions.guests) {
-            Ok(guests) => Some(guests),
-            Err(err) => {
-                log::warn!("Unable to encode guests: {err:#}");
-                None
-            }
-        }
-    } else {
-        None
-    };
-    let (anyone_with_link_access_level_value, anyone_with_link_source_value) =
-        if FeatureFlag::SharedWithMe.is_enabled() {
-            match cloud_object_permissions
-                .anyone_with_link
-                .as_ref()
-                .map(encode_link_sharing)
-            {
-                Some(Ok((access_level, source))) => (Some(access_level), source),
-                Some(Err(err)) => {
-                    log::warn!("Unable to encode link-sharing setting: {err:#}");
-                    (None, None)
-                }
-                None => (None, None),
-            }
-        } else {
-            (None, None)
-        };
 
     let revision = cloud_object_metadata
         .revision
@@ -257,9 +226,6 @@ pub fn upsert_cloud_object(
                         subject_id.eq(subject_id_value),
                         subject_uid.eq(subject_uid_value),
                         permissions_last_updated_at.eq(permissions_ts),
-                        object_guests.eq(guests),
-                        anyone_with_link_access_level.eq(anyone_with_link_access_level_value),
-                        anyone_with_link_source.eq(anyone_with_link_source_value),
                     ))
                     .execute(conn)?;
             }
@@ -325,9 +291,9 @@ pub fn upsert_cloud_object(
                 subject_id: subject_id_value,
                 subject_uid: subject_uid_value,
                 permissions_last_updated_at: permissions_ts,
-                object_guests: guests,
-                anyone_with_link_access_level: anyone_with_link_access_level_value,
-                anyone_with_link_source: anyone_with_link_source_value,
+                object_guests: None,
+                anyone_with_link_access_level: None,
+                anyone_with_link_source: None,
             };
             diesel::insert_into(schema::object_permissions::dsl::object_permissions)
                 .values(new_object_permissions)
@@ -606,36 +572,9 @@ pub fn to_cloud_object_permissions(
         .permissions_last_updated_at
         .and_then(|ts| ServerTimestamp::from_unix_timestamp_micros(ts).ok());
 
-    // If deserializing guests fails, default to None and wait for an eventual refresh.
-    let guests = if FeatureFlag::SharedWithMe.is_enabled() {
-        permissions
-            .object_guests
-            .as_deref()
-            .and_then(|guests| decode_guests(guests).ok())
-            .unwrap_or_default()
-    } else {
-        Default::default()
-    };
-
-    // If deserializing link sharing fails, default to None and wait for an
-    // eventual refresh.
-    let anyone_with_link = if FeatureFlag::SharedWithMe.is_enabled() {
-        permissions
-            .anyone_with_link_access_level
-            .as_deref()
-            .and_then(|access_level| {
-                decode_link_sharing(access_level, permissions.anyone_with_link_source.as_deref())
-                    .ok()
-            })
-    } else {
-        None
-    };
-
     Some(CloudObjectPermissions {
         owner,
         permissions_last_updated_ts,
-        guests,
-        anyone_with_link,
     })
 }
 
@@ -655,7 +594,3 @@ fn owner_for_permissions(
         _ => None,
     }
 }
-
-#[cfg(test)]
-#[path = "objects_tests.rs"]
-mod tests;

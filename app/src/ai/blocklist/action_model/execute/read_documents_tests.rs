@@ -67,9 +67,7 @@ fn add_saved_plan_notebook(app: &mut App, document_id: AIDocumentId, content: &s
         },
         CloudObjectPermissions {
             owner: Owner::mock_current_user(),
-            guests: Vec::new(),
             permissions_last_updated_ts: None,
-            anyone_with_link: None,
         },
     );
     CloudModel::handle(app).update(app, |cloud_model, _| {

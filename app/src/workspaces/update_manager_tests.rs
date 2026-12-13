@@ -60,8 +60,6 @@ fn mock_server_workflow(id: WorkflowId, owner: Owner) -> ServerWorkflow {
         ServerPermissions {
             space: owner,
             permissions_last_updated_ts: Utc::now().into(),
-            anyone_link_sharing: None,
-            guests: vec![],
         },
     )
 }

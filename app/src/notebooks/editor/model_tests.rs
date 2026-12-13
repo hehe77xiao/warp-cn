@@ -1862,9 +1862,7 @@ fn mock_server_workflow(id: i64, app: &mut App) {
         server_metadata,
         ServerPermissions {
             space: Owner::mock_current_user(),
-            guests: Vec::new(),
             permissions_last_updated_ts: ts.into(),
-            anyone_link_sharing: None,
         },
     );
 

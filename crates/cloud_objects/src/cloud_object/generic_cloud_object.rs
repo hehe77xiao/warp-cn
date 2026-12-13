@@ -124,8 +124,6 @@ impl<K, M> GenericCloudObject<K, M> {
             },
             permissions: CloudObjectPermissions {
                 owner,
-                anyone_with_link: None,
-                guests: Default::default(),
                 permissions_last_updated_ts: None,
             },
             conflict_status: ConflictStatus::NoConflicts,

@@ -51,8 +51,6 @@ fn mock_server_prompt(id: WorkflowId, owner: Owner, name: &str) -> ServerWorkflo
         },
         ServerPermissions {
             space: owner,
-            guests: Vec::new(),
-            anyone_link_sharing: None,
             permissions_last_updated_ts: Utc::now().into(),
         },
     )

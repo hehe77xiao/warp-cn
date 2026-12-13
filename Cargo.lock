@@ -2913,15 +2913,12 @@ name = "cloud_object_persistence"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "bincode",
  "chrono",
  "cloud_objects",
  "diesel",
- "lazy_static",
  "log",
  "persistence",
  "serde",
- "session-sharing-protocol",
  "warp_core",
  "warp_graphql",
 ]
@@ -2939,7 +2936,6 @@ dependencies = [
  "pathfinder_geometry",
  "schemars 1.0.4",
  "serde",
- "session-sharing-protocol",
  "settings_value",
  "thiserror 2.0.17",
  "uuid",

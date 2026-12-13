@@ -90,18 +90,14 @@ fn mock_server_metadata() -> ServerMetadata {
 fn mock_server_permissions(owner: Owner) -> ServerPermissions {
     ServerPermissions {
         space: owner,
-        guests: Vec::new(),
         permissions_last_updated_ts: Utc::now().into(),
-        anyone_link_sharing: None,
     }
 }
 
 fn mock_permissions() -> CloudObjectPermissions {
     CloudObjectPermissions {
         owner: Owner::mock_current_user(),
-        guests: Vec::new(),
         permissions_last_updated_ts: None,
-        anyone_with_link: None,
     }
 }
 
@@ -572,9 +568,7 @@ fn test_shared_personal_object() {
                 owner: Owner::User {
                     user_uid: other_user,
                 },
-                guests: Vec::new(),
                 permissions_last_updated_ts: None,
-                anyone_with_link: None,
             },
         );
 
@@ -610,9 +604,7 @@ fn test_unshared_personal_object() {
                 owner: Owner::User {
                     user_uid: UserUid::new(TEST_USER_UID),
                 },
-                guests: Vec::new(),
                 permissions_last_updated_ts: None,
-                anyone_with_link: None,
             },
         );
 
@@ -650,9 +642,7 @@ fn test_shared_object_in_unshared_folder() {
                 owner: Owner::User {
                     user_uid: other_user,
                 },
-                guests: Vec::new(),
                 permissions_last_updated_ts: None,
-                anyone_with_link: None,
             },
         );
         shared_notebook.metadata_mut().folder_id = Some(unshared_folder_id);

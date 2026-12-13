@@ -955,8 +955,6 @@ fn test_deserialize_corrupted_guests() {
                 user_uid: UserUid::new("user_uid123456789123456"),
             },
             permissions_last_updated_ts: Some(permissions_ts),
-            anyone_with_link: None,
-            guests: vec![],
         })
     );
 }

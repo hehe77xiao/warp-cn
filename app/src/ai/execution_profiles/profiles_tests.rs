@@ -1,7 +1,6 @@
 use chrono::{DateTime, Utc};
 use settings::Setting as _;
 use warp_core::features::FeatureFlag;
-use warp_graphql::object_permissions::AccessLevel;
 use warp_util::path::EscapeChar;
 use warpui::{App, EntityId, SingletonEntity};
 
@@ -16,13 +15,13 @@ use crate::ai::execution_profiles::{
 use crate::ai::llms::LLMId;
 use crate::ai::mcp::TemplatableMCPServerManager;
 use crate::auth::auth_manager::{AuthManager, AuthManagerEvent};
-use crate::auth::user::{TEST_USER_UID, User};
+use crate::auth::user::User;
 use crate::auth::{AuthStateProvider, UserUid};
 use crate::cloud_object::model::actions::ObjectActions;
 use crate::cloud_object::model::persistence::CloudModel;
 use crate::cloud_object::{
-    ObjectIdType, Owner, Revision, ServerAIExecutionProfile, ServerCreationInfo,
-    ServerGuestSubject, ServerMetadata, ServerObjectGuest, ServerPermissions,
+    ObjectIdType, Owner, Revision, ServerAIExecutionProfile, ServerCreationInfo, ServerMetadata,
+    ServerPermissions,
 };
 use crate::network::NetworkStatus;
 use crate::server::cloud_objects::update_manager::UpdateManager;
@@ -86,14 +85,6 @@ fn attacker_owned_shared_default_profile(cloud_uid: ServerId) -> ServerAIExecuti
         mock_server_metadata(cloud_uid),
         ServerPermissions {
             space: attacker_owner,
-            guests: vec![ServerObjectGuest {
-                subject: ServerGuestSubject::User {
-                    firebase_uid: TEST_USER_UID.to_string(),
-                },
-                access_level: AccessLevel::Editor,
-                source: None,
-            }],
-            anyone_link_sharing: None,
             permissions_last_updated_ts: Utc::now().into(),
         },
     )
@@ -1174,14 +1165,6 @@ fn filters_non_owned_non_default_profile_from_list() {
             mock_server_metadata(ServerId::from(99999)),
             ServerPermissions {
                 space: attacker_owner,
-                guests: vec![ServerObjectGuest {
-                    subject: ServerGuestSubject::User {
-                        firebase_uid: TEST_USER_UID.to_string(),
-                    },
-                    access_level: AccessLevel::Editor,
-                    source: None,
-                }],
-                anyone_link_sharing: None,
                 permissions_last_updated_ts: Utc::now().into(),
             },
         );

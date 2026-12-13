@@ -1417,8 +1417,6 @@ fn create_mock_server_metadata() -> ServerMetadata {
 fn create_mock_server_permissions() -> ServerPermissions {
     ServerPermissions {
         space: Owner::mock_current_user(),
-        guests: Vec::new(),
-        anyone_link_sharing: None,
         permissions_last_updated_ts: Utc::now().into(),
     }
 }

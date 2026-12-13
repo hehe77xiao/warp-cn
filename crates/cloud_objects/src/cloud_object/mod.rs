@@ -7,11 +7,9 @@ use chrono::{DateTime, Utc};
 use derivative::Derivative;
 use pathfinder_geometry::vector::vec2f;
 use serde::{Deserialize, Serialize};
-use warp_core::features::FeatureFlag;
 use warp_core::ui::Icon;
 use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::Fill;
-use warp_graphql::object_permissions::AccessLevel;
 use warp_graphql::scalars::time::ServerTimestamp;
 use warpui_core::Element;
 use warpui_core::elements::{
@@ -21,7 +19,6 @@ use warpui_core::elements::{
 use warpui_core::ui_components::components::UiComponent;
 
 use crate::auth::UserUid;
-use crate::drive::sharing::{SharingAccessLevel, Subject, UserKind};
 use crate::ids::{FolderId, ServerId, SyncId};
 
 mod creation;
@@ -332,43 +329,6 @@ impl Owner {
     }
 }
 
-/// Server representation of an object's container. This corresponds to the `Container` GraphQL
-/// type.
-///
-/// Containers are similar to, but not quite the same as, the [`CloudObjectLocation`] type.
-/// Locations depend on object and user state - an object might currently be in the trash, or
-/// it could be in one user's shared space but another's personal space. Containers, on the
-/// other hand, represent an object's canonical
-/// parent - its one parent folder or drive that permissions are inherited from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ServerObjectContainer {
-    Folder { folder_uid: ServerId },
-    Drive { owner: Owner },
-}
-
-/// Server representation of a user object guest, as part of [`ServerObjectGuest`].
-#[derive(Clone, Debug, PartialEq)]
-pub enum ServerGuestSubject {
-    User { firebase_uid: String },
-    PendingUser { email: Option<String> },
-}
-
-/// Server representation of a link-sharing setting.
-#[derive(Clone, Debug, PartialEq)]
-pub struct ServerLinkSharing {
-    pub access_level: AccessLevel,
-    pub source: Option<ServerObjectContainer>,
-}
-
-/// Server representation of an object guest. This corresponds to the `ObjectGuest` GraphQL type.
-#[derive(Clone, Debug, PartialEq)]
-pub struct ServerObjectGuest {
-    pub subject: ServerGuestSubject,
-    pub access_level: AccessLevel,
-    /// If this guest is inherited, this is the ancestor that it's inherited from.
-    pub source: Option<ServerObjectContainer>,
-}
-
 /// Metadata for a cloud object that was fetched from the server.
 #[derive(Clone, Debug)]
 pub struct ServerMetadata {
@@ -386,12 +346,7 @@ pub struct ServerMetadata {
 /// Permissions for a cloud object that was fetched from the server.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ServerPermissions {
-    /// The GraphQL definition of a `Space` is closer to the client's definition of an `Owner` (due
-    /// to sharing). This is also going to migrate back to [ServerMetadata] as part of the
-    /// `Container` migration.
     pub space: Owner,
-    pub guests: Vec<ServerObjectGuest>,
-    pub anyone_link_sharing: Option<ServerLinkSharing>,
     pub permissions_last_updated_ts: ServerTimestamp,
 }
 
@@ -400,8 +355,6 @@ impl ServerPermissions {
     pub fn mock_personal() -> Self {
         Self {
             space: Owner::mock_current_user(),
-            guests: Vec::new(),
-            anyone_link_sharing: None,
             permissions_last_updated_ts: DateTime::<Utc>::default().into(),
         }
     }
@@ -438,35 +391,13 @@ const SYNC_STATUS_TOOLTIP_ERROR: &str = "Failed to save";
 pub struct CloudObjectPermissions {
     pub owner: Owner,
     pub permissions_last_updated_ts: Option<ServerTimestamp>,
-    pub anyone_with_link: Option<CloudLinkSharing>,
-    pub guests: Vec<CloudObjectGuest>,
 }
 
 impl CloudObjectPermissions {
     pub fn new_from_server(server_permissions: ServerPermissions) -> Self {
-        let guests = if FeatureFlag::SharedWithMe.is_enabled() {
-            server_permissions
-                .guests
-                .into_iter()
-                .map(CloudObjectGuest::from_server)
-                .collect()
-        } else {
-            Vec::new()
-        };
-
-        let anyone_with_link = if FeatureFlag::SharedWithMe.is_enabled() {
-            server_permissions
-                .anyone_link_sharing
-                .map(CloudLinkSharing::from_server)
-        } else {
-            None
-        };
-
         Self {
             owner: server_permissions.space,
             permissions_last_updated_ts: Some(server_permissions.permissions_last_updated_ts),
-            guests,
-            anyone_with_link,
         }
     }
 
@@ -476,74 +407,18 @@ impl CloudObjectPermissions {
         Self {
             owner: Owner::mock_current_user(),
             permissions_last_updated_ts: Some(Utc::now().into()),
-            guests: Vec::new(),
-            anyone_with_link: None,
         }
     }
 
-    /// Returns `true` if the given user has direct personal access to this object —
-    /// either via an explicit user guest ACL entry or via link sharing.
-    /// Returns `false` if the only access is through a team guest ACL.
+    /// Returns `true` if the given user owns this object.
     pub fn has_direct_user_access(&self, user_uid: UserUid) -> bool {
-        self.anyone_with_link.is_some() || self.guests.iter().any(|g| g.subject.is_user(user_uid))
+        self.owner == Owner::User { user_uid }
     }
 
     /// Updates self from new permissions information received from the server
     pub fn update_from_new_permissions_ts(&mut self, server_permissions: ServerPermissions) {
         self.owner = server_permissions.space;
         self.permissions_last_updated_ts = Some(server_permissions.permissions_last_updated_ts);
-        if FeatureFlag::SharedWithMe.is_enabled() {
-            self.guests = server_permissions
-                .guests
-                .into_iter()
-                .map(CloudObjectGuest::from_server)
-                .collect();
-            self.anyone_with_link = server_permissions
-                .anyone_link_sharing
-                .map(CloudLinkSharing::from_server);
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct CloudLinkSharing {
-    pub access_level: SharingAccessLevel,
-    // If this sharing setting was inherited, the `source` identifies the container it's inherited
-    // from.
-    pub source: Option<ServerObjectContainer>,
-}
-
-impl CloudLinkSharing {
-    pub fn from_server(server_link_sharing: ServerLinkSharing) -> Self {
-        Self {
-            access_level: server_link_sharing.access_level.into(),
-            source: server_link_sharing.source,
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct CloudObjectGuest {
-    pub subject: Subject,
-    pub access_level: SharingAccessLevel,
-    /// If this guest was added to a container object, the `source` identifies that object.
-    pub source: Option<ServerObjectContainer>,
-}
-
-impl CloudObjectGuest {
-    pub fn from_server(server_guest: ServerObjectGuest) -> Self {
-        let subject = match server_guest.subject {
-            ServerGuestSubject::User { firebase_uid } => {
-                Subject::User(UserKind::Account(UserUid::new(&firebase_uid)))
-            }
-            ServerGuestSubject::PendingUser { email } => Subject::PendingUser { email },
-        };
-
-        Self {
-            subject,
-            access_level: server_guest.access_level.into(),
-            source: server_guest.source,
-        }
     }
 }
 
@@ -931,91 +806,10 @@ impl TryFrom<warp_graphql::object_permissions::ObjectPermissions> for ServerPerm
     fn try_from(
         value: warp_graphql::object_permissions::ObjectPermissions,
     ) -> Result<Self, Self::Error> {
-        let server_object_guests: Result<Vec<ServerObjectGuest>, _> = value
-            .guests
-            .into_iter()
-            .map(|guest| guest.try_into())
-            .collect();
-        let object_permissions = ServerPermissions {
+        Ok(ServerPermissions {
             space: value.space.try_into()?,
-            guests: server_object_guests?,
-            anyone_link_sharing: match value.anyone_link_sharing {
-                Some(sharing) => Some(sharing.try_into()?),
-                None => None,
-            },
             permissions_last_updated_ts: value.last_updated_ts,
-        };
-        Ok(object_permissions)
-    }
-}
-
-impl TryFrom<warp_graphql::object_permissions::ObjectGuest> for ServerObjectGuest {
-    type Error = anyhow::Error;
-
-    fn try_from(value: warp_graphql::object_permissions::ObjectGuest) -> Result<Self, Self::Error> {
-        let object_guest = ServerObjectGuest {
-            subject: value.subject.try_into()?,
-            access_level: value.access_level,
-            source: match value.source {
-                Some(container) => Some(container.try_into()?),
-                None => None,
-            },
-        };
-        Ok(object_guest)
-    }
-}
-
-impl TryFrom<warp_graphql::object_permissions::GuestSubject> for ServerGuestSubject {
-    type Error = anyhow::Error;
-
-    fn try_from(
-        value: warp_graphql::object_permissions::GuestSubject,
-    ) -> Result<Self, Self::Error> {
-        match value {
-            warp_graphql::object_permissions::GuestSubject::UserGuest(user_guest) => {
-                let guest_subject = ServerGuestSubject::User {
-                    firebase_uid: user_guest.firebase_uid.into_inner(),
-                };
-                Ok(guest_subject)
-            }
-            warp_graphql::object_permissions::GuestSubject::PendingUserGuest(guest) => {
-                Ok(ServerGuestSubject::PendingUser { email: guest.email })
-            }
-            warp_graphql::object_permissions::GuestSubject::Unknown => {
-                anyhow::bail!("Unknown GuestSubject type")
-            }
-        }
-    }
-}
-
-impl TryFrom<warp_graphql::object_permissions::LinkSharing> for ServerLinkSharing {
-    type Error = anyhow::Error;
-
-    fn try_from(value: warp_graphql::object_permissions::LinkSharing) -> Result<Self, Self::Error> {
-        Ok(ServerLinkSharing {
-            access_level: value.access_level,
-            source: value.source.map(TryInto::try_into).transpose()?,
         })
-    }
-}
-
-impl TryFrom<warp_graphql::object::Container> for ServerObjectContainer {
-    type Error = anyhow::Error;
-
-    fn try_from(value: warp_graphql::object::Container) -> Result<Self, Self::Error> {
-        match value {
-            warp_graphql::object::Container::FolderContainer(folder) => {
-                Ok(ServerObjectContainer::Folder {
-                    folder_uid: ServerId::from_string_lossy(folder.folder_uid.inner()),
-                })
-            }
-            warp_graphql::object::Container::Space(space) => Ok(ServerObjectContainer::Drive {
-                owner: space.try_into()?,
-            }),
-            warp_graphql::object::Container::Unknown => {
-                anyhow::bail!("Unknown Container type")
-            }
-        }
     }
 }
 
