@@ -1,3 +1,6 @@
+pub mod transport;
+pub use transport::{CLIServer, ServerSentEvents, StaticEnvVar, StaticHeader, TransportType};
+
 #[cfg(not(target_family = "wasm"))]
 pub mod oauth;
 #[cfg(not(target_family = "wasm"))]

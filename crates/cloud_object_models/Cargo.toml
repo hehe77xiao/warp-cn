@@ -19,6 +19,7 @@ cloud_objects.workspace = true
 handlebars.workspace = true
 lazy_static.workspace = true
 log.workspace = true
+mcp.workspace = true
 regex.workspace = true
 schemars.workspace = true
 serde.workspace = true

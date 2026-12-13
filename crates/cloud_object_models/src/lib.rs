@@ -27,6 +27,7 @@ pub mod user_profile;
 pub mod workflow;
 pub mod workflow_enum;
 
+pub use crate::mcp::*;
 pub use ai_execution_profile::*;
 pub use ai_fact::*;
 pub use cloud_agent_config::*;
@@ -34,7 +35,6 @@ pub use cloud_environment::*;
 pub use env_vars::*;
 pub use folder::*;
 pub use json_model::*;
-pub use mcp::*;
 pub use notebook::*;
 pub use preference::*;
 pub use scheduled_ambient_agent::*;
