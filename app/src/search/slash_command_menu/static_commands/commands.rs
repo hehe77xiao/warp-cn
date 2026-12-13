@@ -169,16 +169,6 @@ pub const STATUS: StaticCommand = StaticCommand {
     argument: None,
 };
 
-pub const LOGOUT: StaticCommand = StaticCommand {
-    name: "/logout",
-    description_key: "command-slash-logout-desc",
-    kind: SlashCommandKind::Logout,
-    supported_surfaces: SlashCommandSurfaces::TuiOnly,
-    availability: Availability::ALWAYS,
-    auto_enter_ai_mode: false,
-    argument: None,
-};
-
 pub const CREATE_DOCKER_SANDBOX: StaticCommand = StaticCommand {
     name: "/docker-sandbox",
     description_key: "command-slash-docker-sandbox-desc",
@@ -841,7 +831,6 @@ fn all_commands_for_all_surfaces() -> Vec<StaticCommand> {
         API_KEYS,
         CONNECT_GROK,
         UPGRADE,
-        LOGOUT,
         MCP,
         OPEN_PROJECT_RULES,
         OPEN_MCP_SERVERS,

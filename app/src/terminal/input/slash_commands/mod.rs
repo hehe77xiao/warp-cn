@@ -1028,7 +1028,6 @@ impl Input {
             | SlashCommandKind::Theme
             | SlashCommandKind::VimMode
             | SlashCommandKind::Exit
-            | SlashCommandKind::Logout
             | SlashCommandKind::Clear
             | SlashCommandKind::Status => {
                 debug_assert!(
