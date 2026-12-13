@@ -35,7 +35,7 @@ pub fn initialize_settings_for_tests_with_mode(
         BlockVisibilitySettings, ChangelogSettings, CodeSettings, DebugSettings,
         EmacsBindingsSettings, FontSettings, GPUSettings, InputModeSettings, InputSettings,
         LocalControlSettings, NativePreferenceSettings, PaneSettings, SameLinePromptBlockSettings,
-        ScrollSettings, SelectionSettings, SharedObjectLimitBannerSettings, SshSettings,
+        ScrollSettings, SelectionSettings, SshSettings,
         ThemeSettings, TuiVoiceSettings, VimBannerSettings, init_and_register_user_preferences,
     };
     use crate::terminal::BlockListSettings;
@@ -111,7 +111,6 @@ pub fn initialize_settings_for_tests_with_mode(
     TuiVoiceSettings::register(app);
     UndoCloseSettings::register(app);
     VimBannerSettings::register(app);
-    SharedObjectLimitBannerSettings::register(app);
     WarpDriveSettings::register(app);
     WindowSettings::register(app);
     CodeSettings::register(app);

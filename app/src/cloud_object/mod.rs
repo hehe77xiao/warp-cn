@@ -34,7 +34,6 @@ use crate::workspaces::user_profiles::UserProfiles;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 
 pub mod breadcrumbs;
-pub mod drive_helpers;
 pub mod export;
 pub mod model;
 pub mod sharing;
