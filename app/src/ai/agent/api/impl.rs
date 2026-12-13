@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::sync::Arc;
 
 use futures_util::StreamExt;
 use warp_core::features::FeatureFlag;
@@ -8,15 +7,9 @@ use warp_multi_agent_api as api;
 use super::convert_to::convert_input;
 use super::{ConvertToAPITypeError, RequestParams, ResponseStream};
 use crate::ai::agent::redaction;
-use crate::server::server_api::{AIApiError, ServerApi};
 use crate::terminal::model::session::SessionType;
 
-#[cfg_attr(
-    feature = "direct_llm_backend",
-    allow(unreachable_code, unused_variables)
-)]
 pub async fn generate_multi_agent_output(
-    server_api: Arc<ServerApi>,
     mut params: RequestParams,
     cancellation_rx: futures::channel::oneshot::Receiver<()>,
 ) -> Result<ResponseStream, ConvertToAPITypeError> {
@@ -149,57 +142,11 @@ pub async fn generate_multi_agent_output(
         mcp_context: params.mcp_context.map(Into::into),
     };
 
-    // warp-cn fork (M4.2.1): the Warp cloud Agent Mode backend is disabled —
-    // every agent request is served by the user-configured provider through
-    // `app/src/server/direct_backend/multi_agent/`. The cloud call below is
-    // deliberately unreachable while `direct_llm_backend` is compiled in.
-    #[cfg(feature = "direct_llm_backend")]
-    {
-        let stream = crate::server::direct_backend::multi_agent::run(&request);
-        return Ok(Box::pin(stream.take_until(cancellation_rx)));
-    }
-
-    let response_stream =
-        warp_multi_agent_client::generate_multi_agent_output(server_api.as_ref(), &request).await;
-    match response_stream {
-        Ok(stream) => {
-            let output_stream = stream
-                .then(|result| async {
-                    match result {
-                        Ok(event) => Ok(event),
-                        Err(error) => Err(convert_multi_agent_client_error(error).await),
-                    }
-                })
-                .take_until(cancellation_rx);
-            Ok(Box::pin(output_stream))
-        }
-        Err(e) => {
-            let (tx, rx) = async_channel::unbounded();
-            let _ = tx
-                .send(Err(convert_multi_agent_client_error(e).await))
-                .await;
-            Ok(Box::pin(rx))
-        }
-    }
-}
-
-async fn convert_multi_agent_client_error(
-    error: warp_multi_agent_client::Error,
-) -> Arc<AIApiError> {
-    let error = match error {
-        warp_multi_agent_client::Error::Authentication(error)
-        | warp_multi_agent_client::Error::AmbientHeaders(error) => AIApiError::Other(error),
-        warp_multi_agent_client::Error::Base64Decode(error) => {
-            AIApiError::Other(anyhow::Error::from(error))
-        }
-        warp_multi_agent_client::Error::ProtobufDecode(error) => {
-            AIApiError::Other(anyhow::Error::from(error))
-        }
-        warp_multi_agent_client::Error::EventSource(error) => {
-            AIApiError::from_stream_error("GenerateMultiAgentOutput", *error).await
-        }
-    };
-    Arc::new(error)
+    // warp-cn fork: the Warp cloud Agent Mode backend is removed — every
+    // agent request is served by the user-configured provider through
+    // `app/src/server/direct_backend/multi_agent/`.
+    let stream = crate::server::direct_backend::multi_agent::run(&request);
+    Ok(Box::pin(stream.take_until(cancellation_rx)))
 }
 
 fn api_keys_with_warp_credit_fallback_setting(

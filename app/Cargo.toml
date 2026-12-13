@@ -263,7 +263,6 @@ vim.workspace = true
 rmcp.workspace = true
 warp_isolation_platform.workspace = true
 warp_ripgrep.workspace = true
-warp_multi_agent_client.workspace = true
 local_control.workspace = true
 hashbrown.workspace = true
 rustc-hash.workspace = true
@@ -750,7 +749,6 @@ agent_mode_evals = [
     "rust-embed/debug-embed",
     "warpui/log_named_telemetry_events",
     "warp_logging/agent_mode_evals",
-    "warp_multi_agent_client/agent_mode_evals",
     "warp_server_client/agent_mode_evals",
 ]
 ambient_agents_command_line = []
