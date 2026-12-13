@@ -24,14 +24,6 @@ lazy_static! {
         primary_text: "history:",
         aliases: vec!["h:"]
     };
-    static ref WORKFLOWS_FILTER_ATOM: FilterAtom = FilterAtom {
-        primary_text: "workflows:",
-        aliases: vec!["w:"]
-    };
-    static ref AGENT_MODE_WORKFLOWS_FILTER_ATOM: FilterAtom = FilterAtom {
-        primary_text: "prompts:",
-        aliases: vec!["p:"]
-    };
     static ref NATURAL_LANGUAGE_FILTER_ATOM: FilterAtom = FilterAtom {
         primary_text: "#",
         aliases: vec![]
@@ -133,12 +125,6 @@ pub enum QueryFilter {
     /// Only include results from HistoryDataSource.
     History,
 
-    /// Only include command workflows from WorkflowsDataSource.
-    Workflows,
-
-    /// Only include agent mode workflows (prompts) from WorkflowsDataSource.
-    AgentModeWorkflows,
-
     /// Only include the Natural Language (AI) command search result.
     NaturalLanguage,
 
@@ -207,8 +193,6 @@ impl QueryFilter {
     pub fn placeholder_text(&self) -> &'static str {
         match self {
             QueryFilter::History => "Search history",
-            QueryFilter::Workflows => "Search workflows",
-            QueryFilter::AgentModeWorkflows => "Search prompts",
             QueryFilter::NaturalLanguage => "e.g. replace string in file",
             QueryFilter::Actions => "Search actions",
             QueryFilter::Sessions => "Search sessions",
@@ -237,8 +221,6 @@ impl QueryFilter {
     pub fn filter_atom(&self) -> &'static FilterAtom {
         match self {
             QueryFilter::History => &HISTORY_FILTER_ATOM,
-            QueryFilter::Workflows => &WORKFLOWS_FILTER_ATOM,
-            QueryFilter::AgentModeWorkflows => &AGENT_MODE_WORKFLOWS_FILTER_ATOM,
             QueryFilter::NaturalLanguage => &NATURAL_LANGUAGE_FILTER_ATOM,
             QueryFilter::Actions => &ACTIONS_FILTER_ATOM,
             QueryFilter::Sessions => &SESSIONS_FILTER_ATOM,
@@ -265,8 +247,6 @@ impl QueryFilter {
     pub fn display_name(&self) -> &'static str {
         match self {
             QueryFilter::History => "history",
-            QueryFilter::Workflows => "workflows",
-            QueryFilter::AgentModeWorkflows => "prompts",
             QueryFilter::NaturalLanguage => "AI command suggestions",
             QueryFilter::Actions => "actions",
             QueryFilter::Sessions => "sessions",
@@ -293,7 +273,6 @@ impl QueryFilter {
     pub fn icon_svg_path(&self) -> Option<&'static str> {
         match self {
             QueryFilter::History => Some("bundled/svg/history.svg"),
-            QueryFilter::Workflows => Some("bundled/svg/workflow.svg"),
             QueryFilter::NaturalLanguage => {
                 if !FeatureFlag::AgentMode.is_enabled() {
                     Some(Icon::AiAssistant.into())
@@ -306,9 +285,7 @@ impl QueryFilter {
             QueryFilter::Tabs => Some("bundled/svg/terminal-input.svg"),
             QueryFilter::Conversations => Some("bundled/svg/conversation.svg"),
             QueryFilter::LaunchConfigurations => Some("bundled/svg/navigation.svg"),
-            QueryFilter::AgentModeWorkflows | QueryFilter::PromptHistory => {
-                Some(Icon::Prompt.into())
-            }
+            QueryFilter::PromptHistory => Some(Icon::Prompt.into()),
             QueryFilter::Files => Some("bundled/svg/completion-file.svg"),
             QueryFilter::Commands => Some("bundled/svg/terminal.svg"),
             QueryFilter::Blocks => Some("bundled/svg/block.svg"),

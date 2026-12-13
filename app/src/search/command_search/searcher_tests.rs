@@ -334,7 +334,7 @@ fn test_no_query_filter_runs_all_data_sources() {
             );
             mixer.add_async_source(
                 history_data_source(vec![HistoryEntry::command_only("git checkout".to_owned())]),
-                HashSet::from([QueryFilter::Workflows]),
+                HashSet::from([QueryFilter::Commands]),
                 AddAsyncSourceOptions {
                     debounce_interval: None,
                     run_in_zero_state: false,
@@ -382,7 +382,7 @@ fn test_query_filter_limits_data_sources() {
             );
             mixer.add_async_source(
                 history_data_source(vec![HistoryEntry::command_only("git checkout".to_owned())]),
-                HashSet::from([QueryFilter::Workflows]),
+                HashSet::from([QueryFilter::Commands]),
                 AddAsyncSourceOptions {
                     debounce_interval: None,
                     run_in_zero_state: false,
@@ -418,7 +418,7 @@ fn test_query_filter_limits_data_sources() {
             // Specifying both filters should produce results from both sources.
             mixer.run_query(
                 Query {
-                    filters: HashSet::from([QueryFilter::History, QueryFilter::Workflows]),
+                    filters: HashSet::from([QueryFilter::History, QueryFilter::Commands]),
                     text: "git".into(),
                 },
                 ctx,

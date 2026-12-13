@@ -13,7 +13,6 @@ use crate::appearance::Appearance;
 use crate::search::QueryFilter;
 use crate::search::command_palette::FilterChipRenderer;
 use crate::settings::AISettings;
-use crate::settings::warp_drive_settings::WarpDriveSettings;
 
 /// A zero-state view for the command palette.
 pub struct ZeroState {
@@ -74,17 +73,7 @@ impl ZeroState {
 
     /// Returns the set of valid query filters for this zero state view.
     fn valid_query_filters(app: &AppContext) -> impl Iterator<Item = QueryFilter> + use<> {
-        let show_warp_drive = WarpDriveSettings::is_warp_drive_enabled(app);
-
         let mut valid_filters = vec![];
-        if show_warp_drive {
-            valid_filters.push(QueryFilter::Workflows);
-            if FeatureFlag::AgentModeWorkflows.is_enabled()
-                && AISettings::as_ref(app).is_any_ai_enabled(app)
-            {
-                valid_filters.push(QueryFilter::AgentModeWorkflows);
-            }
-        }
 
         if FeatureFlag::CommandPaletteFileSearch.is_enabled() {
             valid_filters.push(QueryFilter::Files);
