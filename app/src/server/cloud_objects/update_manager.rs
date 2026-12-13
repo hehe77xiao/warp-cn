@@ -26,7 +26,6 @@ use warpui::{
     duration_with_jitter,
 };
 
-use super::listener::ObjectUpdateMessage;
 use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::ai::ambient_agents::scheduled::{
@@ -80,6 +79,7 @@ use crate::server::sync_queue::{
 use crate::workspaces::data_poller_signal::{DataPollerSignal, DataPollerSignalEvent};
 use crate::workspaces::user_profiles::{UserProfileWithUID, UserProfiles};
 use crate::workspaces::user_workspaces::UserWorkspaces;
+use cloud_object_client::ObjectUpdateMessage;
 
 lazy_static! {
     /// For online-only operations, we want to quickly determine if the operation can succeed,

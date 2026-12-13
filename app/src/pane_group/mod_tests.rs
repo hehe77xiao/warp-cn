@@ -67,7 +67,6 @@ use crate::notebooks::editor::keys::NotebookKeybindings;
 use crate::pricing::PricingInfoModel;
 use crate::resource_center::TipsCompleted;
 use crate::search::files::model::FileSearchModel;
-use crate::server::cloud_objects::listener::Listener;
 use crate::server::cloud_objects::update_manager::UpdateManager;
 use crate::server::ids::ServerId;
 use crate::server::server_api::ServerApiProvider;
@@ -129,7 +128,6 @@ fn initialize_app_with_history(app: &mut App, conversations: Vec<AgentConversati
     app.add_singleton_model(UserWorkspaces::default_mock);
     app.add_singleton_model(DataPollerSignal::mock);
     app.add_singleton_model(WorkspaceUpdateManager::mock);
-    app.add_singleton_model(Listener::mock);
     app.add_singleton_model(UpdateManager::mock);
 
     // Initialize file-based MCP dependencies.
