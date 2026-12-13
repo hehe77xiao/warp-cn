@@ -1,9 +1,7 @@
 use std::any::Any;
 use std::collections::HashSet;
 use std::fmt::Debug;
-use std::sync::Arc;
 
-use anyhow::Result;
 use async_trait::async_trait;
 use chrono::{Duration, Utc};
 pub use cloud_object_models::{CloudWorkflow, CloudWorkflowModel, WorkflowId};
@@ -12,11 +10,9 @@ use lazy_static::lazy_static;
 use regex::Regex;
 use warp_core::channel::Channel;
 use warp_core::features::FeatureFlag;
-use warp_graphql::queries::get_updated_cloud_objects::UpdatedObjectInput;
 use warp_graphql::scalars::time::ServerTimestamp;
 use warpui::{AppContext, SingletonEntity};
 
-use self::model::actions::ObjectActions;
 use self::model::generic_string_model::{
     GenericStringModel, GenericStringObjectId, Serializer, StringModel,
 };
@@ -26,7 +22,6 @@ use crate::channel::ChannelState;
 use crate::cloud_object::breadcrumbs::ContainingObject;
 use crate::persistence::ModelEvent;
 use crate::server::ids::{HashableId, HashedSqliteId, ObjectUid, ServerId, SyncId, ToServerId};
-use crate::server::server_api::object::ObjectClient;
 use crate::util::time_format::format_approx_duration_from_now_utc;
 use crate::workspaces::user_profiles::UserProfiles;
 use crate::workspaces::user_workspaces::UserWorkspaces;
@@ -131,10 +126,6 @@ pub trait CloudObject: Debug {
 
     // Returns the name of the object.
     fn display_name(&self) -> String;
-
-    /// Returns an optional UpdatedObjectInput to use during initial load, where
-    /// the object's timestamps are sent to the server for comparison
-    fn versions(&self, app: &AppContext) -> Option<UpdatedObjectInput>;
 
     /// Returns whether this model type should render as a warp drive item.
     fn renders_in_warp_drive(&self) -> bool;
@@ -452,20 +443,6 @@ pub trait CloudModelType: Debug + Clone + Send + Sync {
     /// Returns a serialized model.
     fn serialized(&self) -> SerializedModel;
 
-    /// Sends a request to the server to create this model.
-    async fn send_create_request(
-        object_client: Arc<dyn ObjectClient>,
-        request: CreateObjectRequest,
-    ) -> Result<CreateCloudObjectResult>;
-
-    /// Sends a request to the server to update this model.
-    async fn send_update_request(
-        &self,
-        object_client: Arc<dyn ObjectClient>,
-        server_id: ServerId,
-        revision: Option<Revision>,
-    ) -> Result<UpdateCloudObjectResult<GenericServerObject<Self::IdType, Self>>>;
-
     /// Returns whether this model type supports being moved to the given space.
     fn can_move_to_space(&self, _current_space: Space, _new_space: Space) -> bool {
         true
@@ -689,24 +666,6 @@ where
 
     fn display_name(&self) -> String {
         self.model().display_name()
-    }
-
-    fn versions(&self, app: &AppContext) -> Option<UpdatedObjectInput> {
-        match (self.id, self.metadata.revision.as_ref()) {
-            (SyncId::ServerId(id), Some(revision)) => {
-                let actions_ts = ObjectActions::as_ref(app)
-                    .get_latest_processed_at_ts(&self.id.uid())
-                    .map(|t| t.into());
-                Some(UpdatedObjectInput {
-                    uid: id.into(),
-                    revision_ts: revision.timestamp(),
-                    metadata_ts: self.metadata.metadata_last_updated_ts,
-                    permissions_ts: self.permissions.permissions_last_updated_ts,
-                    actions_ts,
-                })
-            }
-            _ => None,
-        }
     }
 
     fn renders_in_warp_drive(&self) -> bool {

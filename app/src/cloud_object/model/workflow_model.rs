@@ -1,16 +1,11 @@
-use std::sync::Arc;
-
-use anyhow::Result;
 use async_trait::async_trait;
 pub use cloud_object_models::{CloudWorkflow, CloudWorkflowModel, WorkflowId};
 
 use crate::cloud_object::{
-    CloudModelType, CloudObjectTypeAndId, CloudObjectUpsertParams, CreateCloudObjectResult,
-    CreateObjectRequest, GenericServerObject, ObjectType, Revision, UpdateCloudObjectResult,
+    CloudModelType, CloudObjectTypeAndId, CloudObjectUpsertParams, ObjectType,
 };
 use crate::persistence::ModelEvent;
-use crate::server::ids::{ServerId, SyncId};
-use crate::server::server_api::object::ObjectClient;
+use crate::server::ids::SyncId;
 use cloud_objects::cloud_object::SerializedModel;
 
 #[cfg_attr(not(target_family = "wasm"), async_trait)]
@@ -61,28 +56,6 @@ impl CloudModelType for CloudWorkflowModel {
         SerializedModel::new(
             serde_json::to_string(&self.data).expect("failed to serialize workflow"),
         )
-    }
-
-    async fn send_create_request(
-        object_client: Arc<dyn ObjectClient>,
-        request: CreateObjectRequest,
-    ) -> Result<CreateCloudObjectResult> {
-        object_client.create_workflow(request).await
-    }
-
-    async fn send_update_request(
-        &self,
-        object_client: Arc<dyn ObjectClient>,
-        server_id: ServerId,
-        revision: Option<Revision>,
-    ) -> Result<UpdateCloudObjectResult<GenericServerObject<WorkflowId, Self>>> {
-        object_client
-            .update_workflow(
-                server_id.into(),
-                serde_json::to_string(&self.data)?.into(),
-                revision,
-            )
-            .await
     }
 
     fn renders_in_warp_drive(&self) -> bool {

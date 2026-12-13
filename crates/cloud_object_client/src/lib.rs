@@ -256,12 +256,6 @@ pub trait ObjectClient: 'static + Send + Sync {
         stream_ready_sender: Sender<()>,
     ) -> Result<()>;
 
-    async fn fetch_changed_objects(
-        &self,
-        objects_to_update: ObjectsToUpdate,
-        force_refresh: bool,
-    ) -> Result<InitialLoadResponse>;
-
     async fn fetch_single_cloud_object(&self, id: ServerId) -> Result<GetCloudObjectResponse>;
 
     // Transfers a notebook to the given owner
