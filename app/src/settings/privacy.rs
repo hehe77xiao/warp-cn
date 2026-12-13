@@ -115,20 +115,6 @@ define_settings_group!(WarpDrivePrivacySettings, settings: [
         toml_path: "agents.cloud_conversation_storage_enabled",
         description: "Whether conversations are stored in the cloud.",
     },
-    block_warp_cloud_services: BlockWarpCloudServices {
-        type: bool,
-        default: true,
-        supported_platforms: SupportedPlatforms::ALL,
-        // Device-local: blocking another device's servers from this one's
-        // settings sync would be surprising, and the value must apply at boot
-        // before any cloud settings fetch completes.
-        sync_to_cloud: SyncToCloud::Never,
-        surface: settings::SettingSurfaces::GUI,
-        private: false,
-        storage_key: "BlockWarpCloudServices",
-        toml_path: "privacy.block_warp_cloud_services",
-        description: "Whether Warp cloud service endpoints are black-holed locally.",
-    },
 ]);
 
 maybe_define_setting!(CustomSecretRegexList, group: PrivacySettings, {
@@ -264,12 +250,11 @@ impl PrivacySettings {
             .is_cloud_conversation_storage_enabled
             .value();
 
-        // Apply the cloud-services block from disk before any server client can
-        // use the URLs; the binary default is already blocked, so this only ever
-        // lifts the block (or is a no-op).
-        ChannelState::set_cloud_services_blocked(
-            *warp_drive_privacy.block_warp_cloud_services.value(),
-        );
+        // Hard-code the cloud-services block: the local-only build never connects
+        // to Warp servers and offers no toggle to lift it. The OSS binaries already
+        // start blackholed; this re-asserts it before any server client can use
+        // the URLs (defense in depth for legacy builds/settings).
+        ChannelState::set_cloud_services_blocked(true);
 
         // Listen for changes to the cloud model and update ourselves when they happen.
         ctx.subscribe_to_model(
@@ -297,11 +282,6 @@ impl PrivacySettings {
                                 .is_cloud_conversation_storage_enabled
                                 .value(),
                             ctx,
-                        );
-                    }
-                    WarpDrivePrivacySettingsChangedEvent::BlockWarpCloudServices { .. } => {
-                        ChannelState::set_cloud_services_blocked(
-                            *privacy_settings.block_warp_cloud_services.value(),
                         );
                     }
                 }

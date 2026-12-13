@@ -17,8 +17,8 @@ fn main() -> Result<()> {
         ChannelConfig {
             app_id: AppId::new("dev", "warp", "WarpCn"),
             logfile_name: "warp-oss.log".into(),
-            // Blocked by default; PrivacySettings re-enables the production
-            // endpoints when the "Block Warp cloud services" setting is off.
+            // Blocked by default; the local-only build never lifts this block
+            // (there is no user-facing toggle anymore).
             server_config: WarpServerConfig::blackhole(),
             oz_config: OzConfig::blackhole(),
             telemetry_config: None,

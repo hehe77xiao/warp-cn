@@ -16,8 +16,10 @@ fn main() -> Result<()> {
         ChannelConfig {
             app_id: AppId::new("dev", "warp", "WarpTui"),
             logfile_name: "warp-tui.log".into(),
-            server_config: WarpServerConfig::production(),
-            oz_config: OzConfig::production(),
+            // Blocked by default, mirroring the GUI OSS binary: the local-only
+            // build must never reach Warp's production servers.
+            server_config: WarpServerConfig::blackhole(),
+            oz_config: OzConfig::blackhole(),
             telemetry_config: None,
             crash_reporting_config: None,
             autoupdate_config: None,

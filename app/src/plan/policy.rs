@@ -3,7 +3,7 @@
 //! Upstream resolved AI plan entitlements and admin policies through `UserWorkspaces`: a
 //! team-scoped admin policy when a window had a team selected, the current workspace's value
 //! when it did not, and a per-getter fallback when there was no workspace at all. This fork
-//! ships with cloud services blocked (`BlockWarpCloudServices`, default on), so the metadata
+//! ships with cloud services hard-blocked (no user-facing toggle), so the metadata
 //! fetch never succeeds and every read already landed on that last fallback.
 //!
 //! Each function here pins that fallback as the only answer, keeping a blocked-cloud build's
