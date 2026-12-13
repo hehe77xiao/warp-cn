@@ -7,10 +7,10 @@ use chrono::{DateTime, Utc};
 use derivative::Derivative;
 use pathfinder_geometry::vector::vec2f;
 use serde::{Deserialize, Serialize};
+use warp_core::ServerTimestamp;
 use warp_core::ui::Icon;
 use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::Fill;
-use warp_graphql::scalars::time::ServerTimestamp;
 use warpui_core::Element;
 use warpui_core::elements::{
     Align, ChildAnchor, ConstrainedBox, Hoverable, MouseStateHandle, OffsetPositioning,
@@ -787,9 +787,9 @@ impl TryFrom<warp_graphql::object::ObjectMetadata> for ServerMetadata {
         };
         let metadata = ServerMetadata {
             uid: ServerId::from_string_lossy(value.uid.inner()),
-            revision: value.revision_ts.into(),
-            metadata_last_updated_ts: value.metadata_last_updated_ts,
-            trashed_ts: value.trashed_ts,
+            revision: value.revision_ts.inner().into(),
+            metadata_last_updated_ts: value.metadata_last_updated_ts.into(),
+            trashed_ts: value.trashed_ts.map(Into::into),
             folder_id,
             is_welcome_object: value.is_welcome_object,
             creator_uid: value.creator_uid.map(|uid| uid.into_inner()),
@@ -808,7 +808,7 @@ impl TryFrom<warp_graphql::object_permissions::ObjectPermissions> for ServerPerm
     ) -> Result<Self, Self::Error> {
         Ok(ServerPermissions {
             space: value.space.try_into()?,
-            permissions_last_updated_ts: value.last_updated_ts,
+            permissions_last_updated_ts: value.last_updated_ts.into(),
         })
     }
 }

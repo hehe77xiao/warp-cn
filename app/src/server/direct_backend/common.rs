@@ -6,7 +6,7 @@
 use anyhow::{Context, anyhow};
 use chrono::Utc;
 use serde_json::Value;
-use warp_graphql::scalars::time::ServerTimestamp;
+use warp_core::ServerTimestamp;
 
 use crate::ai::predict::generate_ai_input_suggestions::GenerateAIInputSuggestionsRequest;
 use crate::ai::request_usage_model::{RequestLimitInfo, RequestLimitRefreshDuration};

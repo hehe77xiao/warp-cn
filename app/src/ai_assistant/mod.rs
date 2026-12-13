@@ -187,7 +187,7 @@ impl From<RequestLimitInfoGraphql> for RequestLimitInfo {
             num_requests_used_since_refresh: value.requests_used_since_last_refresh as usize,
             included_usage_cents: value.included_usage_cents,
             usage_cents_used_since_last_refresh: value.usage_cents_used_since_last_refresh,
-            next_refresh_time: value.next_refresh_time,
+            next_refresh_time: value.next_refresh_time.into(),
             request_limit_refresh_duration: value.request_limit_refresh_duration.into(),
             is_unlimited_voice: value.is_unlimited_voice,
             voice_request_limit: value.voice_request_limit as usize,

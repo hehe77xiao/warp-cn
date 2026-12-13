@@ -14,7 +14,7 @@ use persistence::model::{
     NewObjectPermissions, ObjectMetadata, ObjectPermissions,
 };
 use persistence::schema;
-use warp_graphql::scalars::time::ServerTimestamp;
+use warp_core::ServerTimestamp;
 
 /// The SQLite id of a cloud object.
 pub type CloudObjectId = i32;

@@ -5,9 +5,9 @@ use crate::cloud_object_models::{CloudFolder, CloudFolderModel, Workflow};
 use chrono::{DateTime, Duration, Utc};
 use itertools::Itertools;
 use rand::Rng;
+use warp_core::ServerTimestamp;
 use warp_core::features::FeatureFlag;
 use warp_errors::report_error;
-use warp_graphql::scalars::time::ServerTimestamp;
 use warpui::{AppContext, Entity, ModelContext, SingletonEntity};
 
 use super::generic_string_model::GenericStringObjectId;

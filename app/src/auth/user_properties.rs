@@ -27,7 +27,7 @@ impl From<GqlUserOutput> for UserProperties {
         let linked_at = user_properties
             .anonymous_user_info
             .as_ref()
-            .and_then(|info| info.linked_at);
+            .and_then(|info| info.linked_at.map(Into::into));
 
         let anonymous_user_type = user_properties
             .anonymous_user_info
