@@ -87,8 +87,6 @@ pub struct WorkspaceState {
     pub is_resource_center_open: bool,
     pub is_command_search_open: bool,
     pub is_ai_assistant_panel_open: bool,
-    pub is_auth_override_modal_open: bool,
-    pub is_require_login_modal_open: bool,
     pub is_workflow_modal_open: bool,
     pub is_prompt_editor_open: bool,
     pub is_agent_toolbar_editor_open: bool,
@@ -167,8 +165,6 @@ impl WorkspaceState {
         self.is_agent_toolbar_editor_open = false;
         self.is_header_toolbar_editor_open = false;
         self.is_import_modal_open = false;
-        self.is_auth_override_modal_open = false;
-        self.is_require_login_modal_open = false;
         self.is_suggested_rule_modal_open = false;
         self.is_codex_modal_open = false;
         self.is_prompt_suggestions_unavailable_modal_open = false;

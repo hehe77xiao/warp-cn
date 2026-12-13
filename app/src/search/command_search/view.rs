@@ -32,9 +32,7 @@ use super::zero_state::{CommandSearchZeroStateEvent, CommandSearchZeroStateView}
 use crate::ai_assistant::GenerateCommandsFromNaturalLanguageError;
 use crate::ai_assistant::execution_context::WarpAiExecutionContext;
 use crate::appearance::Appearance;
-use crate::auth::auth_manager::AuthManager;
 use crate::auth::auth_state::AuthState;
-use crate::auth::auth_view_modal::AuthViewVariant;
 use crate::auth::{AuthStateProvider, UserUid};
 use crate::completer::SessionContext;
 use crate::search::QueryFilter;
@@ -98,7 +96,6 @@ pub enum CommandSearchAction {
     Close,
     Resize,
     OpenUpgradeLink(String),
-    AttemptLoginGatedUpgrade,
 }
 
 struct CommandSearchViewState {
@@ -508,14 +505,13 @@ impl CommandSearchView {
 
     fn render_error_header(
         &self,
-        app: &AppContext,
         message: String,
         is_ratelimit_error: bool,
         appearance: &Appearance,
     ) -> Box<dyn Element> {
         if is_ratelimit_error {
             let current_user_id = self.auth_state.user_id().unwrap_or_default();
-            self.render_error_header_with_upgrade_link(app, appearance, current_user_id)
+            self.render_error_header_with_upgrade_link(appearance, current_user_id)
         } else {
             self.render_error_header_text(message, appearance)
         }
@@ -553,7 +549,6 @@ impl CommandSearchView {
 
     fn render_error_header_with_upgrade_link(
         &self,
-        app: &AppContext,
         appearance: &Appearance,
         user_id: UserUid,
     ) -> Box<dyn Element> {
@@ -563,36 +558,19 @@ impl CommandSearchView {
 
         let upgrade_link = UserWorkspaces::upgrade_link(user_id);
 
-        let link = if AuthStateProvider::as_ref(app)
-            .get()
-            .is_anonymous_or_logged_out()
-        {
-            appearance
-                .ui_builder()
-                .link(
-                    "Upgrade".into(),
-                    None,
-                    Some(Box::new(move |ctx| {
-                        ctx.dispatch_typed_action(CommandSearchAction::AttemptLoginGatedUpgrade);
-                    })),
-                    self.upgrade_link.clone(),
-                )
-                .soft_wrap(false)
-        } else {
-            appearance
-                .ui_builder()
-                .link(
-                    "Upgrade".into(),
-                    None,
-                    Some(Box::new(move |ctx| {
-                        ctx.dispatch_typed_action(CommandSearchAction::OpenUpgradeLink(
-                            upgrade_link.clone(),
-                        ));
-                    })),
-                    self.upgrade_link.clone(),
-                )
-                .soft_wrap(false)
-        };
+        let link = appearance
+            .ui_builder()
+            .link(
+                "Upgrade".into(),
+                None,
+                Some(Box::new(move |ctx| {
+                    ctx.dispatch_typed_action(CommandSearchAction::OpenUpgradeLink(
+                        upgrade_link.clone(),
+                    ));
+                })),
+                self.upgrade_link.clone(),
+            )
+            .soft_wrap(false);
 
         row.add_child(
             appearance
@@ -731,7 +709,6 @@ impl CommandSearchView {
                         })
                         .unwrap_or(false);
                     column.add_child(self.render_error_header(
-                        app,
                         error.user_facing_error(),
                         is_ratelimit_error,
                         appearance,
@@ -862,15 +839,6 @@ impl TypedActionView for CommandSearchView {
             Resize => ctx.emit(CommandSearchEvent::Resize),
             OpenUpgradeLink(upgrade_link) => {
                 ctx.open_url(upgrade_link);
-            }
-            AttemptLoginGatedUpgrade => {
-                AuthManager::handle(ctx).update(ctx, |auth_manager, ctx| {
-                    auth_manager.attempt_login_gated_feature(
-                        "Upgrade AI Usage",
-                        AuthViewVariant::RequireLoginCloseable,
-                        ctx,
-                    )
-                });
             }
         }
     }

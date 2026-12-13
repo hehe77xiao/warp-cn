@@ -5,7 +5,7 @@ use warpui::elements::{
     ConstrainedBox, Container, CrossAxisAlignment, Flex, FormattedTextElement,
     HighlightedHyperlink, HyperlinkLens, MainAxisAlignment, MainAxisSize, ParentElement,
 };
-use warpui::{AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext};
+use warpui::{AppContext, Element, Entity, SingletonEntity, View, ViewContext};
 
 use crate::ai::AIRequestUsageModel;
 use crate::ai::blocklist::error_color;
@@ -32,7 +32,6 @@ const UNASSIGNED_USER_SPEND_LIMIT_PRIMARY_TEXT: &str =
     "Spend limit reached for members without a team";
 const WORKSPACE_SPEND_LIMIT_PRIMARY_TEXT: &str = "You've reached this workspace's spend limit";
 
-const ANONYMOUS_USER_REQUEST_LIMIT_ACTION_TEXT: &str = "Sign up for more AI credits";
 const MANAGE_LIMIT_TEXT: &str = "Manage limit";
 const UPGRADE_TEXT: &str = "Upgrade";
 const NON_ADMIN_CONTACT_ADMIN_TEXT: &str = ", contact a team admin";
@@ -81,16 +80,6 @@ fn enterprise_limit_cta(
         ]);
     }
     Some(vec![FormattedTextFragment::plain_text(non_admin_text)])
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PromptAlertAction {
-    SignUpClickedForAnonymousUser,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PromptAlertEvent {
-    SignupAnonymousUser,
 }
 
 /// The alert state of the chip that appears to the right of certain parts of the prompt.
@@ -345,15 +334,9 @@ impl PromptAlertView {
         let current_workspace = UserWorkspaces::as_ref(app).current_workspace();
 
         match state {
-            PromptAlertState::NoConnection => {}
-            PromptAlertState::AnonymousUserRequestLimitSoftGate
-            | PromptAlertState::AnonymousUserRequestLimitHardGate => {
-                text_fragments.push(FormattedTextFragment::plain_text("  "));
-                text_fragments.push(FormattedTextFragment::hyperlink_action(
-                    ANONYMOUS_USER_REQUEST_LIMIT_ACTION_TEXT,
-                    PromptAlertAction::SignUpClickedForAnonymousUser,
-                ));
-            }
+            PromptAlertState::NoConnection
+            | PromptAlertState::AnonymousUserRequestLimitSoftGate
+            | PromptAlertState::AnonymousUserRequestLimitHardGate => {}
             PromptAlertState::DelinquentDueToPaymentIssue => {
                 text_fragments.push(FormattedTextFragment::plain_text(
                     NON_ADMIN_CONTACT_ADMIN_TEXT,
@@ -427,7 +410,7 @@ fn does_alert_block_ai_requests(state: &PromptAlertState) -> bool {
 }
 
 impl Entity for PromptAlertView {
-    type Event = PromptAlertEvent;
+    type Event = ();
 }
 
 impl View for PromptAlertView {
@@ -461,11 +444,7 @@ impl View for PromptAlertView {
                     ctx.open_url(url);
                 }
                 HyperlinkLens::Action(action_ref) => {
-                    if let Some(action) = action_ref.as_any().downcast_ref::<PromptAlertAction>() {
-                        event.dispatch_typed_action(action.clone());
-                    } else if let Some(action) =
-                        action_ref.as_any().downcast_ref::<WorkspaceAction>()
-                    {
+                    if let Some(action) = action_ref.as_any().downcast_ref::<WorkspaceAction>() {
                         event.dispatch_typed_action(action.clone());
                     }
                 }
@@ -497,18 +476,6 @@ impl View for PromptAlertView {
         Container::new(chip_row.finish())
             .with_margin_right(16.)
             .finish()
-    }
-}
-
-impl TypedActionView for PromptAlertView {
-    type Action = PromptAlertAction;
-
-    fn handle_action(&mut self, action: &Self::Action, ctx: &mut ViewContext<Self>) {
-        match action {
-            PromptAlertAction::SignUpClickedForAnonymousUser => {
-                ctx.emit(PromptAlertEvent::SignupAnonymousUser);
-            }
-        }
     }
 }
 

@@ -58,8 +58,6 @@ use crate::ai::paths::host_native_absolute_path;
 use crate::ai::{AIRequestUsageModel, AIRequestUsageModelEvent};
 use crate::appearance::Appearance;
 use crate::auth::AuthStateProvider;
-use crate::auth::auth_manager::{AuthManager, LoginGatedFeature};
-use crate::auth::auth_view_modal::AuthViewVariant;
 use crate::cloud_object::GenericStringObjectFormat::Json;
 use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
 use crate::cloud_object::{JsonObjectType, ObjectType};
@@ -1460,7 +1458,6 @@ impl Entity for AgentProfilesPageView {
 pub enum AgentProfilesPageAction {
     HyperlinkClick(HyperlinkUrl),
     ToggleCodebaseContext,
-    AttemptLoginGatedUpgrade,
     RemoveFromCommandExecutionAllowlist(AgentModeCommandExecutionPredicate),
     RemoveFromCommandExecutionDenylist(AgentModeCommandExecutionPredicate),
     OpenMCPServerCollection,
@@ -1492,16 +1489,6 @@ pub enum AgentProfilesPageAction {
     CreateProfile,
 }
 
-impl From<&AgentProfilesPageAction> for LoginGatedFeature {
-    fn from(val: &AgentProfilesPageAction) -> LoginGatedFeature {
-        use AgentProfilesPageAction::*;
-        match val {
-            AttemptLoginGatedUpgrade => "Upgrade AI Usage",
-            _ => "Unknown reason",
-        }
-    }
-}
-
 impl TypedActionView for AgentProfilesPageView {
     type Action = AgentProfilesPageAction;
 
@@ -1528,15 +1515,6 @@ impl TypedActionView for AgentProfilesPageView {
             AgentProfilesPageAction::HyperlinkClick(hyperlink) => {
                 ctx.notify();
                 ctx.open_url(&hyperlink.url);
-            }
-            AgentProfilesPageAction::AttemptLoginGatedUpgrade => {
-                AuthManager::handle(ctx).update(ctx, |auth_manager, ctx| {
-                    auth_manager.attempt_login_gated_feature(
-                        action.into(),
-                        AuthViewVariant::RequireLoginCloseable,
-                        ctx,
-                    )
-                });
             }
             AgentProfilesPageAction::RemoveFromCommandExecutionAllowlist(cmd) => {
                 BlocklistAIPermissions::handle(ctx).update(ctx, |model, ctx| {
@@ -2116,18 +2094,9 @@ impl SettingsWidget for UsageWidget {
         )
         .with_hyperlink_font_color(appearance.theme().accent().into_solid());
 
-        if AuthStateProvider::as_ref(app)
-            .get()
-            .is_anonymous_or_logged_out()
-        {
-            upgrade_cta = upgrade_cta.register_default_click_handlers(|_, ctx, _| {
-                ctx.dispatch_typed_action(AgentProfilesPageAction::AttemptLoginGatedUpgrade);
-            });
-        } else {
-            upgrade_cta = upgrade_cta.register_default_click_handlers(|url, ctx, _| {
-                ctx.dispatch_typed_action(AgentProfilesPageAction::HyperlinkClick(url));
-            })
-        }
+        upgrade_cta = upgrade_cta.register_default_click_handlers(|url, ctx, _| {
+            ctx.dispatch_typed_action(AgentProfilesPageAction::HyperlinkClick(url));
+        });
 
         Flex::column()
             .with_children([
