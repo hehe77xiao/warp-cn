@@ -1,12 +1,12 @@
 mod catalog;
-pub use catalog::CloudEnvironmentCatalog;
-#[cfg(feature = "tui")]
-pub use catalog::{CloudEnvironment, CloudEnvironmentCatalogEvent};
 #[cfg_attr(target_family = "wasm", expect(unused_imports))]
-pub use cloud_object_models::{
+pub use crate::cloud_object_models::{
     AmbientAgentEnvironment, CloudAmbientAgentEnvironment, CloudAmbientAgentEnvironmentModel,
     GithubRepo, SourceRepo,
 };
+pub use catalog::CloudEnvironmentCatalog;
+#[cfg(feature = "tui")]
+pub use catalog::{CloudEnvironment, CloudEnvironmentCatalogEvent};
 
 use crate::cloud_object::model::generic_string_model::StringModel;
 use crate::cloud_object::model::json_model::JsonModel;

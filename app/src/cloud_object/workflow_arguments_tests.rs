@@ -1,7 +1,7 @@
 use std::fmt::Debug;
 use std::iter::zip;
 
-use cloud_object_models::Argument;
+use crate::cloud_object_models::Argument;
 use warpui::App;
 
 use super::ArgumentsState;

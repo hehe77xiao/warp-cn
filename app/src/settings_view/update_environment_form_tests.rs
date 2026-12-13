@@ -1,4 +1,4 @@
-use cloud_object_models::BaseImage;
+use crate::cloud_object_models::BaseImage;
 use serial_test::serial;
 use url::Url;
 use warp_core::ui::appearance::Appearance;

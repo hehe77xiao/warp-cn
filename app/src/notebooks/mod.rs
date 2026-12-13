@@ -5,17 +5,19 @@ pub mod link;
 mod styles;
 pub mod telemetry;
 
+pub use crate::cloud_object_models::{
+    CloudNotebook, CloudNotebookModel, NotebookId, SerializedNotebook,
+};
 use async_trait::async_trait;
-pub use cloud_object_models::{CloudNotebook, CloudNotebookModel, NotebookId, SerializedNotebook};
 use serde::{Deserialize, Serialize};
 use warpui::AppContext;
 
 use crate::cloud_object::{
     CloudModelType, CloudObjectTypeAndId, CloudObjectUpsertParams, ObjectType, Owner,
 };
+use crate::cloud_objects::cloud_object::SerializedModel;
 use crate::persistence::ModelEvent;
 use crate::server::ids::SyncId;
-use cloud_objects::cloud_object::SerializedModel;
 
 #[cfg_attr(not(target_family = "wasm"), async_trait)]
 #[cfg_attr(target_family = "wasm", async_trait(?Send))]

@@ -1,4 +1,4 @@
-use cloud_object_models::CloudFolder;
+use crate::cloud_object_models::CloudFolder;
 use warpui::AppContext;
 
 use super::{CloudObject, Space};

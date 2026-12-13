@@ -5,8 +5,8 @@
 use core::fmt;
 use std::path::PathBuf;
 
+pub use crate::cloud_object_models::{ExternalSecret, LastPassSecret, OnePasswordSecret};
 use anyhow::anyhow;
-pub use cloud_object_models::{ExternalSecret, LastPassSecret, OnePasswordSecret};
 use itertools::Itertools;
 use lazy_static::lazy_static;
 use serde::{Deserialize, Serialize};

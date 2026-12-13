@@ -1,4 +1,4 @@
-pub use cloud_object_models::{CloudWorkflowEnum, CloudWorkflowEnumModel, WorkflowEnum};
+pub use crate::cloud_object_models::{CloudWorkflowEnum, CloudWorkflowEnumModel, WorkflowEnum};
 
 use crate::cloud_object::model::generic_string_model::StringModel;
 use crate::cloud_object::model::json_model::JsonModel;

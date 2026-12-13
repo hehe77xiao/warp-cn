@@ -2,9 +2,9 @@ use std::any::Any;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+use crate::cloud_object_models::EnvVarValue;
 use anyhow::{Result, anyhow};
 use async_trait::async_trait;
-use cloud_object_models::EnvVarValue;
 use command::r#async::Command;
 use itertools::Itertools as _;
 

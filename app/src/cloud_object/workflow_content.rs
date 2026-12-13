@@ -3,7 +3,7 @@
 //! The Workflows feature itself has been removed; these types remain because prompts and
 //! notebook commands store their content in the same workflow content model.
 
-use cloud_object_models::{CloudWorkflow, Workflow, WorkflowId};
+use crate::cloud_object_models::{CloudWorkflow, Workflow, WorkflowId};
 use serde::{Deserialize, Serialize};
 
 use crate::cloud_object::{CloudObjectTypeAndId, Owner};

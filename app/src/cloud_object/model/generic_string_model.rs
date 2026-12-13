@@ -1,18 +1,18 @@
 use std::fmt::Debug;
 
+use crate::cloud_objects::cloud_object::CloudObjectUpsertParams;
 use async_trait::async_trait;
-use cloud_objects::cloud_object::CloudObjectUpsertParams;
 // Re-exported from cloud_objects.
-pub use cloud_objects::cloud_object::{GenericStringModel, Serializer};
-pub use cloud_objects::ids::GenericStringObjectId;
+pub use crate::cloud_objects::cloud_object::{GenericStringModel, Serializer};
+pub use crate::cloud_objects::ids::GenericStringObjectId;
 
 use crate::cloud_object::{
     CloudModelType, CloudObject, CloudObjectTypeAndId, GenericCloudObject,
     GenericStringObjectFormat, GenericStringObjectUniqueKey, ObjectType,
 };
+use crate::cloud_objects::cloud_object::SerializedModel;
 use crate::persistence::ModelEvent;
 use crate::server::ids::SyncId;
-use cloud_objects::cloud_object::SerializedModel;
 
 /// A trait that generic string-based objects should implement.
 pub trait CloudStringObject: CloudObject + Send + Sync {

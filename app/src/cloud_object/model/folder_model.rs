@@ -1,14 +1,14 @@
+pub use crate::cloud_object_models::{CloudFolder, CloudFolderModel};
 use async_trait::async_trait;
-pub use cloud_object_models::{CloudFolder, CloudFolderModel};
 // Re-exported from cloud_objects.
-pub use cloud_objects::ids::FolderId;
+pub use crate::cloud_objects::ids::FolderId;
 
 use crate::cloud_object::{
     CloudModelType, CloudObjectTypeAndId, CloudObjectUpsertParams, ObjectType, Space,
 };
+use crate::cloud_objects::cloud_object::SerializedModel;
 use crate::persistence::ModelEvent;
 use crate::server::ids::SyncId;
-use cloud_objects::cloud_object::SerializedModel;
 
 #[cfg_attr(not(target_family = "wasm"), async_trait)]
 #[cfg_attr(target_family = "wasm", async_trait(?Send))]

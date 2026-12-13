@@ -6,12 +6,12 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use ::ai::api_keys::CustomEndpointDefinitions;
-use chrono::{DateTime, Utc};
-pub use cloud_object_models::{
+pub use crate::cloud_object_models::{
     AgentModeCommandExecutionPredicate, DEFAULT_COMMAND_EXECUTION_ALLOWLIST,
     DEFAULT_COMMAND_EXECUTION_DENYLIST,
 };
+use ::ai::api_keys::CustomEndpointDefinitions;
+use chrono::{DateTime, Utc};
 use indexmap::IndexMap;
 use regex::Regex;
 use serde::de::Deserializer;

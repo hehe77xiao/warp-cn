@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use cloud_object_models::{Argument, Workflow};
+use crate::cloud_object_models::{Argument, Workflow};
 use lazy_static::lazy_static;
 
 use super::{compute_workflow_display_data, compute_workflow_display_data_for_history_command};

@@ -3,9 +3,9 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use crate::cloud_object_models::SourceRepo;
 use build_cache::metadata::CacheUsage;
 use build_cache::{CacheSetupError, CacheSetupReport, RepoIdentity, RepositoryCacheSource};
-use cloud_object_models::SourceRepo;
 use warp_completer::completer::CommandExitStatus;
 use warp_errors::report_error;
 use warp_isolation_platform::IsolationPlatformType;

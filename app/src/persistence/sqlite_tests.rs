@@ -2,9 +2,9 @@ use std::ffi::OsStr;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use crate::cloud_object_persistence::objects::to_cloud_object_permissions;
 use ai::workspace::WorkspaceMetadata;
 use chrono::{Local, Utc};
-use cloud_object_persistence::to_cloud_object_permissions;
 use diesel::connection::SimpleConnection;
 use pathfinder_geometry::rect::RectF;
 use pathfinder_geometry::vector::Vector2F;

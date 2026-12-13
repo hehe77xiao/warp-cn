@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use cloud_object_models::Workflow;
+use crate::cloud_object_models::Workflow;
 use ordered_float::OrderedFloat;
 
 use super::{SavedPromptCandidate, SavedPromptsSnapshot, fuzzy_match_saved_prompts};

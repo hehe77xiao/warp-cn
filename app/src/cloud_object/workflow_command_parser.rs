@@ -4,7 +4,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::ops::Range;
 
-use cloud_object_models::{ArgumentType, Workflow};
+use crate::cloud_object_models::{ArgumentType, Workflow};
 use itertools::Itertools;
 use lazy_static::lazy_static;
 use regex::Regex;

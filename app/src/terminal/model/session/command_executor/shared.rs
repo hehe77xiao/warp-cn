@@ -1,5 +1,5 @@
+use crate::cloud_object_models::EnvVarValue;
 use async_channel::Sender;
-use cloud_object_models::EnvVarValue;
 use itertools::Itertools as _;
 pub use warp_terminal::shell::{shell_escape_single_quotes, shell_quote_arg};
 use warp_util::path::ShellFamily;

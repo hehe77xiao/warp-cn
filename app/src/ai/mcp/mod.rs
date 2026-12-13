@@ -46,10 +46,10 @@ pub use gallery::MCPGalleryManager;
 pub mod builtin;
 pub mod templatable;
 #[cfg(not(target_family = "wasm"))]
-pub use cloud_object_models::{
+pub use crate::cloud_object_models::{
     CLIServer, JSONMCPServer, JSONTransportType, ServerSentEvents, StaticEnvVar, StaticHeader,
 };
-pub use cloud_object_models::{CloudMCPServer, MCPServer, MCPServerState, TransportType};
+pub use crate::cloud_object_models::{CloudMCPServer, MCPServer, MCPServerState, TransportType};
 pub use templatable::{JsonTemplate, TemplatableMCPServer, TemplateVariable};
 pub mod logs;
 pub mod templatable_installation;

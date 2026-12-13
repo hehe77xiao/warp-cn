@@ -8,8 +8,8 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::cloud_object_models::Workflow;
 use anyhow::Context;
-use cloud_object_models::Workflow;
 pub use driver::AgentDriver;
 use driver::AgentDriverError;
 pub(crate) use driver::harness::{task_env_vars, validate_cli_installed};

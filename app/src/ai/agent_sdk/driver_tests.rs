@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use cloud_object_models::CodeForge;
+use crate::cloud_object_models::CodeForge;
 use command::blocking::Command as ProcessCommand;
 use futures::channel::oneshot;
 use futures::poll;

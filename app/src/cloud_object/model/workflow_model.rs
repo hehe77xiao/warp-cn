@@ -1,12 +1,12 @@
+pub use crate::cloud_object_models::{CloudWorkflow, CloudWorkflowModel, WorkflowId};
 use async_trait::async_trait;
-pub use cloud_object_models::{CloudWorkflow, CloudWorkflowModel, WorkflowId};
 
 use crate::cloud_object::{
     CloudModelType, CloudObjectTypeAndId, CloudObjectUpsertParams, ObjectType,
 };
+use crate::cloud_objects::cloud_object::SerializedModel;
 use crate::persistence::ModelEvent;
 use crate::server::ids::SyncId;
-use cloud_objects::cloud_object::SerializedModel;
 
 #[cfg_attr(not(target_family = "wasm"), async_trait)]
 #[cfg_attr(target_family = "wasm", async_trait(?Send))]

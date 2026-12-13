@@ -2,7 +2,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use cloud_object_models::{Argument, Workflow};
+use crate::cloud_object_models::{Argument, Workflow};
 use itertools::Itertools;
 use lazy_static::lazy_static;
 use pathfinder_color::ColorU;

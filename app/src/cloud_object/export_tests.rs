@@ -3,7 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use cloud_object_models::Workflow;
+use crate::cloud_object_models::Workflow;
 use futures::channel::oneshot;
 use parking_lot::Mutex;
 use tempfile::TempDir;
