@@ -34,7 +34,6 @@ use crate::workspaces::user_workspaces::UserWorkspaces;
 pub mod breadcrumbs;
 pub mod export;
 pub mod model;
-pub mod sharing;
 pub mod styling;
 pub mod toast_message;
 pub mod workflow_arguments;
@@ -871,9 +870,6 @@ fn get_top_folder_trashed_ts(
     None
 }
 
-pub use cloud_object_client::{
-    ObjectDeleteResult, ObjectMetadataUpdateResult, ObjectPermissionsUpdateData,
-};
 pub use cloud_object_models::{
     ServerAIExecutionProfile, ServerAIFact, ServerAmbientAgentEnvironment, ServerCloudObject,
     ServerEnvVarCollection, ServerFolder, ServerMCPServer, ServerNotebook, ServerPreference,

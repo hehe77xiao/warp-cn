@@ -2605,7 +2605,7 @@ impl BackingView for SettingsView {
 
     fn render_header_content(
         &self,
-        _ctx: &view::HeaderRenderContext<'_>,
+        _ctx: &view::HeaderRenderContext,
         _app: &AppContext,
     ) -> view::HeaderContent {
         view::HeaderContent::simple(warp_i18n::t!("settings-section-title"))

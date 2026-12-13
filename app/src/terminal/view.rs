@@ -269,7 +269,7 @@ use crate::banner::{
     Banner, BannerAction, BannerEvent, BannerState, BannerTextButton, BannerTextContent,
     DismissalType,
 };
-use crate::cloud_object::sharing::ShareableObject;
+use crate::cloud_object::model::persistence::CloudModel;
 #[cfg(feature = "local_fs")]
 use crate::code::editor_management::CodeSource;
 #[cfg(feature = "local_fs")]
@@ -18933,10 +18933,11 @@ impl TerminalView {
             }
             AIBlockEvent::OpenCitation(citation) => match citation {
                 AIAgentCitation::WarpDriveObject { uid } => {
-                    let Ok(server_id) = ServerId::try_from(uid.clone()) else {
-                        return;
-                    };
-                    if let Some(link) = ShareableObject::WarpDriveObject(server_id).link(ctx) {
+                    if let Ok(server_id) = ServerId::try_from(uid.clone())
+                        && let Some(link) = CloudModel::as_ref(ctx)
+                            .get_by_uid(&server_id.uid())
+                            .and_then(|object| object.object_link())
+                    {
                         ctx.open_url(&link);
                     }
                 }

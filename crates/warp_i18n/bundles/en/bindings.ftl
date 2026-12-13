@@ -411,9 +411,6 @@ binding-right-panel-toggle-maximize-code-review = Toggle Maximize Code Review Pa
 # undo_close/mod.rs (1 EditableBinding)
 binding-undo-close-reopen = Reopen closed session
 
-# pane_group/pane/view/mod.rs (1 EditableBinding)
-binding-pane-share-contents = Share pane
-
 # pane_group/pane/get_started_view.rs (1 EditableBinding)
 binding-get-started-terminal-session = Terminal session
 

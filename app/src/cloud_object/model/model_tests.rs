@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use chrono::Utc;
-use cloud_object_client::MockObjectClient;
 use cloud_object_models::{CloudAIFact, CloudFolderModel};
 use lazy_static::lazy_static;
 use warp_server_client::ids::FolderId;
@@ -13,9 +12,7 @@ use crate::auth::auth_manager::AuthManager;
 use crate::auth::user::TEST_USER_UID;
 use crate::auth::{AuthStateProvider, UserUid};
 use crate::cloud_object::model::actions::ObjectActions;
-use crate::cloud_object::model::view::{
-    CloudViewModel, EDITOR_TIMEOUT_DURATION_MINUTES, EditorState,
-};
+use crate::cloud_object::model::view::CloudViewModel;
 use crate::cloud_object::{
     CloudObjectMetadata, CloudObjectPermissions, CloudObjectStatuses, CloudObjectSyncStatus,
     CloudWorkflowModel, NumInFlightRequests, ObjectIdType, Owner, ServerMetadata,
@@ -25,7 +22,6 @@ use crate::features::FeatureFlag;
 use crate::notebooks::{CloudNotebookModel, NotebookId};
 use crate::server::ids::{ServerId, ServerIdAndType};
 use crate::server::server_api::ServerApiProvider;
-use crate::server::server_api::object::ObjectClient;
 use crate::server::server_api::workspace::MockWorkspaceClient;
 use crate::server::telemetry::context_provider::AppTelemetryContextProvider;
 use crate::system::SystemStats;
@@ -53,11 +49,7 @@ lazy_static! {
     };
 }
 
-fn initialize_app(
-    app: &mut App,
-    cached_objects: Vec<Box<dyn CloudObject>>,
-    cloud_object_server_api_mock: Arc<impl ObjectClient>,
-) {
+fn initialize_app(app: &mut App, cached_objects: Vec<Box<dyn CloudObject>>) {
     let workspace_client_mock = Arc::new(MockWorkspaceClient::new());
 
     // Add the necessary singleton models to the App
@@ -75,7 +67,7 @@ fn initialize_app(
         )
     });
     app.add_singleton_model(|_ctx| CloudModel::new(None, cached_objects, None));
-    app.add_singleton_model(|_| UpdateManager::new(None, cloud_object_server_api_mock));
+    app.add_singleton_model(|_| UpdateManager::new(None));
     app.add_singleton_model(|_| UserProfiles::new(Vec::new()));
     app.add_singleton_model(CloudViewModel::new);
     app.add_singleton_model(|_| ObjectActions::new(Vec::new()));
@@ -530,62 +522,6 @@ fn test_update_object_server_id_for_folder() {
     })
 }
 
-fn base_mock_cloud_object_server_api() -> MockObjectClient {
-    MockObjectClient::new()
-}
-
-#[test]
-fn test_object_editor_timeout() {
-    App::test((), |mut app| async move {
-        // Setup the app and APIs
-        let cloud_object_server_api_mock = base_mock_cloud_object_server_api();
-        initialize_app(&mut app, Vec::new(), Arc::new(cloud_object_server_api_mock));
-        let notebook_id: SyncId = SyncId::ServerId(1.into());
-        let cloud_notebook = mock_cloud_notebook(notebook_id, "test1".into(), None);
-
-        CloudModel::handle(&app).update(&mut app, |model, _ctx| {
-            // Add a notebook to CloudModel
-            model.add_object(notebook_id, cloud_notebook.clone());
-
-            let notebook = model
-                .get_notebook_mut(&notebook_id)
-                .expect("notebook should exist");
-
-            // Set the editor to be somebody else.
-            notebook.metadata.current_editor_uid = Some("ian@warp.dev".to_string());
-        });
-
-        let current_editor = CloudViewModel::handle(&app).read(&app, |view_model, ctx| {
-            view_model
-                .object_current_editor(&notebook_id.uid(), ctx)
-                .expect("expect editor to be set")
-        });
-        // Assert that the current editor is an active other user
-        assert_eq!(current_editor.state, EditorState::OtherUserActive);
-
-        CloudModel::handle(&app).update(&mut app, |model, _ctx| {
-            let notebook = model
-                .get_notebook_mut(&notebook_id)
-                .expect("notebook should exist");
-
-            // Set the notebook timesteps to be more than the timeout
-            let timeout_timestamp = Utc::now()
-                - chrono::Duration::minutes(EDITOR_TIMEOUT_DURATION_MINUTES)
-                - chrono::Duration::seconds(1);
-            notebook.metadata.revision = Some(Revision::from(timeout_timestamp));
-            notebook.metadata.metadata_last_updated_ts = Some(timeout_timestamp.into());
-        });
-
-        let current_editor = CloudViewModel::handle(&app).read(&app, |view_model, ctx| {
-            view_model
-                .object_current_editor(&notebook_id.uid(), ctx)
-                .expect("expect editor to be set")
-        });
-        // Assert that the current editor is an idle other user
-        assert_eq!(current_editor.state, EditorState::OtherUserIdle);
-    });
-}
-
 #[test]
 fn test_breadcrumbs() {
     let folder_1_id: SyncId = SyncId::ServerId(1.into());
@@ -602,12 +538,7 @@ fn test_breadcrumbs() {
     .collect::<Vec<_>>();
 
     App::test((), |mut app| async move {
-        let cloud_object_server_api_mock = base_mock_cloud_object_server_api();
-        initialize_app(
-            &mut app,
-            folders.clone(),
-            Arc::new(cloud_object_server_api_mock),
-        );
+        initialize_app(&mut app, folders.clone());
 
         CloudModel::handle(&app).read(&app, |_, ctx| {
             assert_eq!("Personal".to_string(), folders[0].breadcrumbs(ctx));
@@ -624,11 +555,7 @@ fn test_breadcrumbs() {
 fn test_shared_personal_object() {
     let _guard = FeatureFlag::SharedWithMe.override_enabled(true);
     App::test((), |mut app| async move {
-        initialize_app(
-            &mut app,
-            Vec::new(),
-            Arc::new(base_mock_cloud_object_server_api()),
-        );
+        initialize_app(&mut app, Vec::new());
 
         let other_user = UserUid::new("other_user");
         let shared_notebook_id = SyncId::ServerId(123.into());
@@ -667,11 +594,7 @@ fn test_shared_personal_object() {
 fn test_unshared_personal_object() {
     let _guard = FeatureFlag::SharedWithMe.override_enabled(true);
     App::test((), |mut app| async move {
-        initialize_app(
-            &mut app,
-            Vec::new(),
-            Arc::new(base_mock_cloud_object_server_api()),
-        );
+        initialize_app(&mut app, Vec::new());
 
         let shared_notebook_id = SyncId::ServerId(123.into());
         let shared_notebook = CloudNotebook::new(
@@ -709,11 +632,7 @@ fn test_unshared_personal_object() {
 fn test_shared_object_in_unshared_folder() {
     let _guard = FeatureFlag::SharedWithMe.override_enabled(true);
     App::test((), |mut app| async move {
-        initialize_app(
-            &mut app,
-            Vec::new(),
-            Arc::new(base_mock_cloud_object_server_api()),
-        );
+        initialize_app(&mut app, Vec::new());
 
         let other_user = UserUid::new("other_user");
         let unshared_folder_id = SyncId::ServerId(567.into());

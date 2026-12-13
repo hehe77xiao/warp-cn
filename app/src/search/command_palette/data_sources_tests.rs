@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use chrono::Utc;
-use cloud_object_client::MockObjectClient;
 use cloud_object_models::Workflow;
 use settings::manager::SettingsManager;
 use warp_graphql::object_permissions::AccessLevel;
@@ -81,7 +80,7 @@ fn initialize_app(app: &mut App, workspaces: Vec<Workspace>) {
     // `update_workspaces` pushes enterprise settings into PrivacySettings.
     app.add_singleton_model(PrivacySettings::mock);
     app.add_singleton_model(CloudModel::mock);
-    app.add_singleton_model(|_| UpdateManager::new(None, Arc::new(MockObjectClient::new())));
+    app.add_singleton_model(|_| UpdateManager::new(None));
     app.add_singleton_model(|_| UserProfiles::new(Vec::new()));
     app.add_singleton_model(CloudViewModel::new);
     app.add_singleton_model(|_| ServerApiProvider::new_for_test());

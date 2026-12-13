@@ -1,56 +1,17 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use chrono::{Duration, Utc};
 use cloud_object_models::CloudFolder;
 use warp_graphql::scalars::time::ServerTimestamp;
 use warpui::{AppContext, Entity, ModelContext, ModelHandle, SingletonEntity};
 
 use super::persistence::{CloudModel, CloudModelEvent};
-use crate::auth::{AuthStateProvider, UserUid};
-use crate::cloud_object::sharing::{ContentEditability, SharingAccessLevel};
 use crate::cloud_object::{CloudObject, CloudObjectLocation, Space};
-use crate::safe_info;
-use crate::server::cloud_objects::update_manager::{
-    ObjectOperation, OperationSuccessType, UpdateManager, UpdateManagerEvent,
-};
 use crate::server::ids::{ObjectUid, SyncId};
-use crate::workspaces::user_profiles::UserProfiles;
-
-pub const EDITOR_TIMEOUT_DURATION_MINUTES: i64 = 15;
-
-#[derive(Default, Clone, Debug, PartialEq)]
-pub enum EditorState {
-    #[default]
-    None,
-    CurrentUser,
-    OtherUserActive,
-    OtherUserIdle,
-}
-
-/// Stores information about the current editor of
-/// a particular notebook, for display purposes.
-/// For now, this just includes the state and
-/// an email, but will eventually hold more information
-/// about the user.
-#[derive(Default, Clone, Debug, PartialEq)]
-pub struct Editor {
-    pub state: EditorState,
-    pub email: Option<String>,
-}
-
-impl Editor {
-    pub fn no_editor() -> Self {
-        Self {
-            state: EditorState::None,
-            email: None,
-        }
-    }
-}
 
 /// Singleton model for storing and querying the data and logic logic needed by various view, based on the information
 /// stored in [CloudModel]. As a general, rule, any new API that requires logic beyond just retrieving the raw value
-/// in [CloudModel], should be stored here. This includes logic such as object trashed status, the object current editor,
+/// in [CloudModel], should be stored here. This includes logic such as object trashed status
 /// and object location.
 ///
 /// Any API added to this model should be unit tested in model_test.rs
@@ -68,10 +29,6 @@ pub enum CloudViewModelEvent {
 impl CloudViewModel {
     pub fn new(ctx: &mut ModelContext<Self>) -> Self {
         ctx.subscribe_to_model(&CloudModel::handle(ctx), Self::handle_cloud_model_event);
-        ctx.subscribe_to_model(
-            &UpdateManager::handle(ctx),
-            Self::handle_update_manager_event,
-        );
         Self {
             folder_timestamp_cache: Default::default(),
         }
@@ -82,157 +39,11 @@ impl CloudViewModel {
         Self::new(ctx)
     }
 
-    /// Returns the current editor of the object based on what current exists in CloudModel. If the current editor
-    /// matches the logged in user's email, we assume that that user is the current editor.
-    /// If the current editor hasn't made an edit in the past 15 minutes, they are considered idle and
-    /// we instead just return Editor::OtherUserIdle. This is to prevent introducing friction into the baton grabbing process
-    /// when it's not needed. For more info see:
-    /// https://docs.google.com/document/d/1KgDFLApPg1uDVP-vOwhZzL1kRIviS8mMECIZg2VCKLY/edit
-    pub fn object_current_editor(&self, uid: &ObjectUid, ctx: &AppContext) -> Option<Editor> {
-        let cloud_model = CloudModel::as_ref(ctx);
-        let object = cloud_model.get_by_uid(uid)?;
-
-        match &object.metadata().current_editor_uid {
-            Some(uid) => {
-                let auth_state = AuthStateProvider::as_ref(ctx).get();
-                let user_uid = auth_state.user_id();
-
-                // If the logged in user matches the current UID, then the editor is the current
-                // user.
-                if user_uid.is_some_and(|user_uid| user_uid.as_string() == uid.clone()) {
-                    return Some(Editor {
-                        state: EditorState::CurrentUser,
-                        email: auth_state.user_email().clone(),
-                    });
-                }
-
-                let editor_uid = UserUid::new(uid);
-                let editor_email = UserProfiles::as_ref(ctx)
-                    .profile_for_uid(editor_uid)
-                    .map(|profile| profile.email.clone());
-
-                match &object.metadata().revision {
-                    Some(revision) => {
-                        let time_since_last_edit = Utc::now() - revision.utc();
-                        let time_since_last_metadata_change = Utc::now()
-                            - object
-                                .metadata()
-                                .metadata_last_updated_ts
-                                .unwrap_or(Utc::now().into())
-                                .utc();
-                        if time_since_last_edit > Duration::minutes(EDITOR_TIMEOUT_DURATION_MINUTES)
-                            && time_since_last_metadata_change
-                                > Duration::minutes(EDITOR_TIMEOUT_DURATION_MINUTES)
-                        {
-                            safe_info!(
-                                safe: ("Current editor idle, eagerly grabbing edit access for notebook"),
-                                full: ("Current editor idle, eagerly grabbing edit access for notebook with editor: {}", uid.clone())
-                            );
-                            Some(Editor {
-                                state: EditorState::OtherUserIdle,
-                                email: editor_email,
-                            })
-                        } else {
-                            Some(Editor {
-                                state: EditorState::OtherUserActive,
-                                email: editor_email,
-                            })
-                        }
-                    }
-                    None => Some(Editor {
-                        state: EditorState::OtherUserActive,
-                        email: editor_email,
-                    }),
-                }
-            }
-            _ => Some(Editor::no_editor()),
-        }
-    }
-
     /// Get the [`Space`] that contains an object.
     pub fn object_space(&self, id: &ObjectUid, app: &AppContext) -> Option<Space> {
         CloudModel::as_ref(app)
             .get_by_uid(id)
             .map(|object| object.space(app))
-    }
-
-    /// Get the current user's access level on a Warp Drive object.
-    ///
-    /// This is based on the client's current view of the object permissions, which may be stale. The
-    /// server is the source of truth for all permission data, and it may reject a request that the
-    /// client expects is allowed.
-    pub fn access_level(&self, object_uid: &ObjectUid, app: &AppContext) -> SharingAccessLevel {
-        match CloudModel::as_ref(app).get_by_uid(object_uid) {
-            Some(object) => Self::object_access_level(object, app),
-            None => SharingAccessLevel::View,
-        }
-    }
-
-    fn object_access_level(object: &dyn CloudObject, app: &AppContext) -> SharingAccessLevel {
-        match object.space(app) {
-            // For now, users have full access to all objects in their own drives. We may introduce
-            // drive-level ACLs in the future.
-            Space::Personal => SharingAccessLevel::Full,
-            Space::Shared => {
-                let mut access_level = SharingAccessLevel::View;
-
-                // Check the default link-based access (if set, this is *at least* View).
-                if let Some(link_settings) = &object.permissions().anyone_with_link {
-                    access_level = link_settings.access_level;
-                }
-
-                let user_uid = AuthStateProvider::as_ref(app).get().user_id();
-                if let Some(user_uid) = user_uid {
-                    for guest in object.permissions().guests.iter() {
-                        if guest.subject.is_user(user_uid) {
-                            access_level = access_level.max(guest.access_level);
-                        }
-                    }
-                }
-
-                // If the user created an object in a shared space, they will be treated as a guest and not the owner.
-                // The guest permissions aren't fetched until the object is re-fetched, and this fixes this behavior
-                // by forcing edit access if they created the object.
-                if let (Some(creator_uid), Some(user_uid)) =
-                    (object.metadata().creator_uid.clone(), user_uid)
-                    && creator_uid == user_uid.as_string()
-                {
-                    access_level = access_level.max(SharingAccessLevel::Edit);
-                }
-
-                access_level
-            }
-        }
-    }
-
-    /// Get the current user's editability state for a Warp Drive object.
-    pub fn object_editability(
-        &self,
-        object_uid: &ObjectUid,
-        app: &AppContext,
-    ) -> ContentEditability {
-        match CloudModel::as_ref(app).get_by_uid(object_uid) {
-            Some(object) => {
-                let access_level = Self::object_access_level(object, app);
-                if access_level < SharingAccessLevel::Edit {
-                    ContentEditability::ReadOnly
-                } else if AuthStateProvider::as_ref(app)
-                    .get()
-                    .is_anonymous_or_logged_out()
-                {
-                    // The object is editable, but the user is not logged in.
-                    if object.space(app) == Space::Personal {
-                        ContentEditability::Editable
-                    } else {
-                        ContentEditability::RequiresLogin
-                    }
-                } else {
-                    ContentEditability::Editable
-                }
-            }
-            // Assume objects not yet in CloudModel are new, and therefore editable.
-            None => ContentEditability::Editable,
-        }
     }
 
     /// Get the timestamp to sort `object` according to `timestamp_kind`.
@@ -364,44 +175,6 @@ impl CloudViewModel {
             | CloudModelEvent::ObjectSynced { .. }
             | CloudModelEvent::InitialLoadCompleted
             | CloudModelEvent::EnvironmentLastTaskRunTimestampsUpdated => (),
-        }
-    }
-
-    fn handle_update_manager_event(
-        &mut self,
-        _: ModelHandle<UpdateManager>,
-        event: &UpdateManagerEvent,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        let UpdateManagerEvent::ObjectOperationComplete { result } = event else {
-            return;
-        };
-
-        if result.success_type != OperationSuccessType::Success {
-            return;
-        }
-
-        let cloud_model = CloudModel::as_ref(ctx);
-        if let ObjectOperation::Create { .. } = result.operation {
-            // If a folder was created, remove the cache entry tied to its client ID.
-            // TODO @ianhodge: Update the way we do this check once we remove the generic
-            let server_id = &result.server_id.expect("Expect server id on success");
-            if cloud_model.get_folder_by_uid(&server_id.uid()).is_some()
-                && let Some(client_id) = result.client_id
-            {
-                let sync_id = SyncId::ClientId(client_id);
-                self.folder_timestamp_cache.borrow_mut().remove(&sync_id);
-            }
-
-            // For any new object, we need to recalculate its ancestors' timestamp with their
-            // new child.
-            if let Some(parent_id) = cloud_model
-                .get_by_uid(&server_id.uid())
-                .and_then(|object| object.metadata().folder_id)
-                && self.invalidate_folder_timestamps(&parent_id, cloud_model)
-            {
-                ctx.emit(CloudViewModelEvent::SortTimestampsChanged);
-            }
         }
     }
 

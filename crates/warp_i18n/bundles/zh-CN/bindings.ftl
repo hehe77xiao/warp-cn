@@ -411,9 +411,6 @@ binding-right-panel-toggle-maximize-code-review = 切换最大化代码审查面
 # undo_close/mod.rs（1 EditableBinding）
 binding-undo-close-reopen = 重新打开已关闭的会话
 
-# pane_group/pane/view/mod.rs（1 EditableBinding）
-binding-pane-share-contents = 分享窗格
-
 # pane_group/pane/get_started_view.rs（1 EditableBinding）
 binding-get-started-terminal-session = 终端会话
 

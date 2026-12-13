@@ -2102,7 +2102,6 @@ pub(crate) fn initialize_app(
     tab_configs::params_modal::init(ctx);
     ai::blocklist::init(ctx);
     ai::blocklist::block::status_bar::init(ctx);
-    cloud_object::sharing::dialog::init(ctx);
     ai_assistant::panel::init(ctx);
     settings_view::update_environment_form::init(ctx);
     context_chips::display_menu::init(ctx);
@@ -2236,12 +2235,7 @@ pub(crate) fn initialize_app(
         )
     });
 
-    ctx.add_singleton_model(|ctx| {
-        UpdateManager::new(
-            persistence_writer.sender(),
-            server_api_provider.as_ref(ctx).get_cloud_objects_client(),
-        )
-    });
+    ctx.add_singleton_model(|_| UpdateManager::new(persistence_writer.sender()));
 
     // One-time migration of the legacy blur-texture backdrop setting; previously
     // deferred until cloud preferences finished their initial load.

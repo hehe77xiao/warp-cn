@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use chrono::{Duration, Utc};
-use cloud_object_client::MockObjectClient;
 use settings::manager::SettingsManager;
 use warpui::{App, SingletonEntity};
 
@@ -66,7 +65,7 @@ fn initialize_app(app: &mut App) {
     let mock_workspace_client = Arc::new(MockWorkspaceClient::new());
     app.add_singleton_model(|ctx| UserWorkspaces::mock(mock_workspace_client.clone(), vec![], ctx));
     app.add_singleton_model(CloudModel::mock);
-    app.add_singleton_model(|_| UpdateManager::new(None, Arc::new(MockObjectClient::new())));
+    app.add_singleton_model(|_| UpdateManager::new(None));
     app.add_singleton_model(|_| UserProfiles::new(Vec::new()));
     app.add_singleton_model(CloudViewModel::new);
     app.add_singleton_model(|_| ServerApiProvider::new_for_test());
