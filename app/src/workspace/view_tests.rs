@@ -73,7 +73,6 @@ use crate::user_config::tab_configs_dir;
 #[cfg(windows)]
 use crate::util::traffic_lights::windows::RendererState;
 use crate::warp_managed_paths_watcher::WarpManagedPathsWatcher;
-use crate::workspaces::data_poller_signal::DataPollerSignal;
 use crate::workspaces::update_manager::WorkspaceUpdateManager;
 use crate::workspaces::user_profiles::UserProfiles;
 use crate::workspaces::user_workspaces::UserWorkspaces;
@@ -114,9 +113,8 @@ pub(crate) fn initialize_app(app: &mut App) {
         UserWorkspaces::mock(Arc::new(MockWorkspaceClient::new()), vec![], ctx)
     });
     app.add_singleton_model(|_ctx| UserProfiles::new(Vec::new()));
-    app.add_singleton_model(DataPollerSignal::mock);
     app.add_singleton_model(WorkspaceUpdateManager::mock);
-    app.add_singleton_model(UpdateManager::mock);
+    app.add_singleton_model(|_| UpdateManager::mock());
     app.add_singleton_model(MCPGalleryManager::new);
     app.add_singleton_model(CloudViewModel::mock);
     app.add_singleton_model(|_| Appearance::mock());

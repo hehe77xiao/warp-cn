@@ -28,7 +28,6 @@ fn initialize_app(
 ) {
     app.add_singleton_model(|_| NetworkStatus::new());
     app.add_singleton_model(|_| SystemStats::new());
-    app.add_singleton_model(DataPollerSignal::new);
     app.add_singleton_model(|ctx| UserWorkspaces::mock(workspace_client.clone(), workspaces, ctx));
     app.add_singleton_model(SyncQueue::mock);
     app.add_singleton_model(CloudModel::mock);

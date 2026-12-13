@@ -25,13 +25,12 @@ use crate::cloud_object::{
     ServerGuestSubject, ServerMetadata, ServerObjectGuest, ServerPermissions,
 };
 use crate::network::NetworkStatus;
-use crate::server::cloud_objects::update_manager::{InitialLoadResponse, UpdateManager};
+use crate::server::cloud_objects::update_manager::UpdateManager;
 use crate::server::ids::{ServerId, ServerIdAndType, SyncId};
 use crate::server::server_api::ServerApiProvider;
 use crate::server::sync_queue::SyncQueue;
 use crate::settings::{AISettings, AgentModeCommandExecutionPredicate, PrivacySettings};
 use crate::test_util::settings::initialize_settings_for_tests;
-use crate::workspaces::data_poller_signal::DataPollerSignal;
 use crate::workspaces::user_profiles::UserProfiles;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::{LaunchMode, TuiEntryPoint};
@@ -108,8 +107,7 @@ fn install_singletons(app: &mut App, auth_state: AuthStateProvider) {
     app.add_singleton_model(|_| auth_state);
     app.add_singleton_model(SyncQueue::mock);
     app.add_singleton_model(|_| NetworkStatus::new());
-    app.add_singleton_model(DataPollerSignal::mock);
-    app.add_singleton_model(UpdateManager::mock);
+    app.add_singleton_model(|_| UpdateManager::mock());
     app.add_singleton_model(CloudModel::mock);
     app.add_singleton_model(|_| ObjectActions::new(Vec::new()));
     app.add_singleton_model(|_| TemplatableMCPServerManager::default());
@@ -118,9 +116,11 @@ fn install_singletons(app: &mut App, auth_state: AuthStateProvider) {
     app.add_singleton_model(UserWorkspaces::default_mock);
 }
 
+/// Emits `InitialLoadCompleted` directly: local-only builds have no server pull,
+/// so tests signal load completion themselves to drive the migration gates.
 fn complete_cloud_initial_load(app: &mut App) {
-    UpdateManager::handle(app).update(app, |update_manager, ctx| {
-        update_manager.mock_initial_load(InitialLoadResponse::default(), ctx);
+    CloudModel::handle(app).update(app, |_cloud_model, ctx| {
+        ctx.emit(CloudModelEvent::InitialLoadCompleted);
     });
 }
 
@@ -371,7 +371,6 @@ fn explicit_local_collection_is_preserved_from_onboarding() {
         let profile_model = app.add_singleton_model(|ctx| {
             AIExecutionProfilesModel::new(&LaunchMode::new_for_unit_test(), ctx)
         });
-        complete_cloud_initial_load(&mut app);
 
         profile_model.read(&app, |model, ctx| {
             assert!(model.should_preserve_onboarding_profile(ctx));
@@ -428,7 +427,6 @@ fn migration_retries_after_pending_legacy_profile_receives_server_id() {
                 ctx,
             );
         });
-        complete_cloud_initial_load(&mut app);
         app.read(|ctx| {
             assert_eq!(
                 AISettings::as_ref(ctx)
@@ -505,7 +503,6 @@ fn materialized_pending_profile_is_rekeyed_after_server_id_arrives() {
                 .find(|id| id != &model.default_profile_id())
                 .expect("pending non-default profile should be available")
         });
-        complete_cloud_initial_load(&mut app);
 
         let default_profile_id = profile_model.read(&app, |model, _| model.default_profile_id());
         profile_model.update(&mut app, |model, ctx| {
@@ -581,7 +578,6 @@ fn migration_retries_after_auth_completes() {
         let _profile_model = app.add_singleton_model(|ctx| {
             AIExecutionProfilesModel::new(&LaunchMode::new_for_unit_test(), ctx)
         });
-        complete_cloud_initial_load(&mut app);
         app.read(|ctx| {
             assert!(
                 !AISettings::as_ref(ctx)
@@ -606,70 +602,6 @@ fn migration_retries_after_auth_completes() {
                     .profile(&migrated_key)
                     .map(|profile| profile.read_files),
                 Some(ActionPermission::AlwaysAllow)
-            );
-        });
-    });
-}
-
-#[test]
-fn auth_completion_waits_for_cloud_initial_load_before_migrating() {
-    let _guard = FeatureFlag::FileBackedExecutionProfiles.override_enabled(true);
-
-    App::test((), |mut app| async move {
-        install_singletons(&mut app, AuthStateProvider::new_logged_out_for_test());
-        app.add_singleton_model(|_| ServerApiProvider::new_for_test());
-        app.add_singleton_model(AuthManager::new_for_test);
-
-        let profile_model = app.add_singleton_model(|ctx| {
-            AIExecutionProfilesModel::new(&LaunchMode::new_for_unit_test(), ctx)
-        });
-        AuthManager::handle(&app).update(&mut app, |_auth_manager, ctx| {
-            AuthStateProvider::as_ref(ctx)
-                .get()
-                .set_user(Some(User::test()));
-            ctx.emit(AuthManagerEvent::AuthComplete);
-        });
-
-        app.read(|ctx| {
-            assert!(
-                !AISettings::as_ref(ctx)
-                    .execution_profiles
-                    .is_value_explicitly_set()
-            );
-        });
-
-        let server_id = ServerId::from(516);
-        let legacy_profile = owned_legacy_profile(
-            SyncId::ServerId(server_id),
-            server_id,
-            AIExecutionProfile {
-                name: "Loaded after auth".to_string(),
-                read_files: ActionPermission::AlwaysAllow,
-                ..Default::default()
-            },
-        );
-        CloudModel::handle(&app).update(&mut app, |cloud_model, ctx| {
-            cloud_model.update_objects_from_initial_load(vec![legacy_profile], false, false, ctx);
-        });
-        complete_cloud_initial_load(&mut app);
-
-        let migrated_key = ExecutionProfileId::from_legacy_server_id(server_id);
-        app.read(|ctx| {
-            assert_eq!(
-                AISettings::as_ref(ctx)
-                    .execution_profiles
-                    .value()
-                    .profile(&migrated_key)
-                    .map(|profile| profile.read_files),
-                Some(ActionPermission::AlwaysAllow)
-            );
-        });
-        profile_model.read(&app, |model, ctx| {
-            assert_eq!(
-                model
-                    .get_profile_by_id(&migrated_key, ctx)
-                    .map(|profile| profile.data().name.clone()),
-                Some("Loaded after auth".to_string())
             );
         });
     });
@@ -760,6 +692,7 @@ fn migration_imports_owned_legacy_profiles_with_deterministic_keys() {
         app.add_singleton_model(|ctx| {
             AIExecutionProfilesModel::new(&LaunchMode::new_for_unit_test(), ctx)
         });
+
         complete_cloud_initial_load(&mut app);
 
         let custom_key = ExecutionProfileId::from_legacy_server_id(custom_server_id);
@@ -1010,7 +943,7 @@ fn completed_migration_is_not_reapplied_and_legacy_ids_restore_after_restart() {
 }
 
 #[test]
-fn reset_without_explicit_collection_reimports_the_next_accounts_legacy_profile() {
+fn reset_without_explicit_collection_reimports_legacy_profile() {
     let _guard = FeatureFlag::FileBackedExecutionProfiles.override_enabled(true);
 
     App::test((), |mut app| async move {
@@ -1019,22 +952,6 @@ fn reset_without_explicit_collection_reimports_the_next_accounts_legacy_profile(
             AIExecutionProfilesModel::new(&LaunchMode::new_for_unit_test(), ctx)
         });
         profile_model.update(&mut app, |model, _| model.reset(false));
-
-        let default_profile_id = profile_model.read(&app, |model, _| model.default_profile_id());
-        profile_model.update(&mut app, |model, ctx| {
-            model.set_base_model(
-                &default_profile_id,
-                Some(LLMId::from("gpt-5-6-sol-high")),
-                ctx,
-            );
-        });
-        app.read(|ctx| {
-            assert!(
-                !AISettings::as_ref(ctx)
-                    .execution_profiles
-                    .is_value_explicitly_set()
-            );
-        });
 
         let server_id = ServerId::from(518);
         let legacy_default = owned_legacy_profile(

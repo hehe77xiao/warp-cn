@@ -17,9 +17,7 @@ use crate::server::server_api::ServerApiProvider;
 use crate::server::server_api::workspace::MockWorkspaceClient;
 use crate::settings_view::keybindings::KeybindingChangedNotifier;
 use crate::test_util::settings::initialize_settings_for_tests;
-use crate::{
-    DataPollerSignal, NetworkStatus, SyncQueue, UpdateManager, UserProfiles, UserWorkspaces,
-};
+use crate::{NetworkStatus, SyncQueue, UpdateManager, UserProfiles, UserWorkspaces};
 
 /// A dummy view that is also a backing pane view for testing purposes.
 struct TestView {
@@ -112,11 +110,10 @@ fn initialize_app(app: &mut App) {
     let mock_workspace_client = Arc::new(MockWorkspaceClient::new());
     app.add_singleton_model(SyncQueue::mock);
     app.add_singleton_model(|ctx| UserWorkspaces::mock(mock_workspace_client.clone(), vec![], ctx));
-    app.add_singleton_model(DataPollerSignal::new);
     app.add_singleton_model(|_| ServerApiProvider::new_for_test());
     app.add_singleton_model(|_| UserProfiles::new(Vec::new()));
     app.add_singleton_model(CloudModel::mock);
-    app.add_singleton_model(|ctx| UpdateManager::new(None, Arc::new(MockObjectClient::new()), ctx));
+    app.add_singleton_model(|_| UpdateManager::new(None, Arc::new(MockObjectClient::new())));
     app.add_singleton_model(|_| KeybindingChangedNotifier::mock());
     app.add_singleton_model(|_| BlocklistAIHistoryModel::new_for_test());
     #[cfg(feature = "voice_input")]

@@ -31,7 +31,6 @@ use crate::network::NetworkStatus;
 use crate::server::server_api::ServerApiProvider;
 use crate::server::server_api::ai::{AIClient, AgentConfigSnapshot, MockAIClient};
 use crate::server::server_api::workspace_metadata::MockWorkspaceMetadataClient;
-use crate::workspaces::data_poller_signal::DataPollerSignal;
 use crate::workspaces::update_manager::WorkspaceUpdateManager;
 
 const TASK_ID: &str = "00000000-0000-0000-0000-000000000001";
@@ -592,7 +591,6 @@ fn legacy_execution_launch_skips_bootstrap_and_reports_team_metadata_refresh_fai
     App::test((), |mut app| async move {
         let _execution_config = FeatureFlag::CloudAgentExecutionConfig.override_enabled(false);
         app.add_singleton_model(|_| NetworkStatus::new());
-        app.add_singleton_model(DataPollerSignal::new);
         app.add_singleton_model(|_| AuthStateProvider::new_for_test());
         app.add_singleton_model(|_| ServerApiProvider::new_for_test());
 

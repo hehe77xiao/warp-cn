@@ -312,7 +312,6 @@ use crate::warp_managed_paths_watcher::{WarpManagedPathsWatcher, ensure_warp_wat
 use crate::workspace::{
     ActiveSession, OneTimeModalModel, PaneViewLocator, ToastStack, Workspace, WorkspaceAction,
 };
-use crate::workspaces::data_poller_signal::DataPollerSignal;
 use crate::workspaces::update_manager::WorkspaceUpdateManager;
 use crate::workspaces::user_profiles::UserProfiles;
 use crate::workspaces::user_workspaces::{UserWorkspaces, UserWorkspacesEvent};
@@ -2261,10 +2260,7 @@ pub(crate) fn initialize_app(
 
     ctx.add_singleton_model(|_| AudibleBell::new());
 
-    // This model has to be registered after the user workspaces model because it relies on it,
-    // and before the UpdateManager models because they rely on the TeamTester model.
-    ctx.add_singleton_model(DataPollerSignal::new);
-
+    // This model has to be registered after the user workspaces model because it relies on it.
     ctx.add_singleton_model(|ctx| {
         WorkspaceUpdateManager::new(
             server_api_provider
@@ -2279,7 +2275,6 @@ pub(crate) fn initialize_app(
         UpdateManager::new(
             persistence_writer.sender(),
             server_api_provider.as_ref(ctx).get_cloud_objects_client(),
-            ctx,
         )
     });
 

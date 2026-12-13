@@ -42,7 +42,6 @@ use crate::ai::request_usage_model::AIRequestUsageModel;
 use crate::ai_assistant::requests::REQUEST_LIMIT_INFO_CACHE_KEY;
 use crate::cloud_object::model::persistence::CloudModel;
 use crate::root_view::RootView;
-use crate::server::cloud_objects::update_manager::UpdateManager;
 use crate::server::sync_queue::SyncQueue;
 use crate::server::telemetry::TelemetryEvent;
 use crate::settings::{
@@ -149,10 +148,7 @@ pub fn log_out(app: &mut AppContext) {
         sync_queue.clear();
     });
 
-    // Stop the cloud object and workspace metadata polling loops that were started on login.
-    UpdateManager::handle(app).update(app, |manager, _| {
-        manager.stop_polling_for_updated_objects();
-    });
+    // Stop the workspace metadata polling loop that was started on login.
     WorkspaceUpdateManager::handle(app).update(app, |manager, _| {
         manager.stop_polling_for_workspace_metadata_updates();
     });

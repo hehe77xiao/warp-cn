@@ -47,7 +47,6 @@ use crate::server::sync_queue::SyncQueue;
 use crate::server::telemetry::context_provider::AppTelemetryContextProvider;
 use crate::settings::{AISettings, CodeSettings, FocusedTerminalInfo};
 use crate::system::SystemStats;
-use crate::workspaces::data_poller_signal::DataPollerSignal;
 use crate::workspaces::gql_convert::{
     PLACEHOLDER_WORKSPACE_UID, workspaces_metadata_response_from_gql,
 };
@@ -85,7 +84,6 @@ fn initialize_app_with_auth(
     // Add the necessary singleton models to the App
     app.add_singleton_model(|_| NetworkStatus::new());
     app.add_singleton_model(|_| SystemStats::new());
-    app.add_singleton_model(DataPollerSignal::new);
     app.add_singleton_model(SyncQueue::mock);
     app.add_singleton_model(CloudModel::mock);
     app.add_singleton_model(|ctx| {
@@ -94,7 +92,7 @@ fn initialize_app_with_auth(
     app.add_singleton_model(|ctx| {
         WorkspaceUpdateManager::new(workspace_metadata_client.clone(), None, ctx)
     });
-    app.add_singleton_model(UpdateManager::mock);
+    app.add_singleton_model(|_| UpdateManager::mock());
     app.add_singleton_model(PrivacySettings::mock);
     app.add_singleton_model(|_| ServerApiProvider::new_for_test());
     app.add_singleton_model(|_| auth_state_provider);
@@ -111,10 +109,10 @@ fn initialize_app_with_auth(
     app.add_singleton_model(AISettings::new_with_defaults);
     app.add_singleton_model(FocusedTerminalInfo::new);
 
-    // The start of polling is normally triggered by authentication completion, but
-    // we need to do it manually for tests.
-    DataPollerSignal::handle(app).update(app, |data_poller_signal, ctx| {
-        data_poller_signal.initiate_data_pollers(false, ctx);
+    // Workspace metadata polling is normally started by a network-status
+    // transition; tests that need the initial fetch drive it directly.
+    WorkspaceUpdateManager::handle(app).update(app, |manager, ctx| {
+        manager.start_polling_for_workspace_metadata_updates(ctx);
     });
 }
 

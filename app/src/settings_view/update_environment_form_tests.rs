@@ -25,7 +25,6 @@ use crate::server::sync_queue::SyncQueue;
 use crate::settings::PrivacySettings;
 use crate::settings_view::keybindings::KeybindingChangedNotifier;
 use crate::test_util::settings::initialize_settings_for_tests;
-use crate::workspaces::data_poller_signal::DataPollerSignal;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::workspaces::workspace::Workspace;
 
@@ -210,9 +209,8 @@ fn init_update_environment_form_test_models(app: &mut App) {
 
     // These are required by some settings/UI code paths and by UserWorkspaces::update_workspaces.
     app.add_singleton_model(PrivacySettings::mock);
-    app.add_singleton_model(DataPollerSignal::mock);
     app.add_singleton_model(SyncQueue::mock);
-    app.add_singleton_model(UpdateManager::mock);
+    app.add_singleton_model(|_| UpdateManager::mock());
     app.add_singleton_model(|_| KeybindingChangedNotifier::new());
 }
 

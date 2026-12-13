@@ -10,7 +10,6 @@ use warpui::{
     Entity, ModelContext, ModelHandle, RequestState, SingletonEntity, duration_with_jitter,
 };
 
-use super::data_poller_signal::{DataPollerSignal, DataPollerSignalEvent};
 use super::user_workspaces::{
     UserWorkspaces, WorkspacesMetadataResponse, WorkspacesMetadataWithPricing,
 };
@@ -55,9 +54,6 @@ impl WorkspaceUpdateManager {
         let network_status = NetworkStatus::handle(ctx);
         ctx.subscribe_to_model(&network_status, Self::handle_network_status_changed);
 
-        let data_poller_signal = DataPollerSignal::handle(ctx);
-        ctx.subscribe_to_model(&data_poller_signal, Self::handle_data_poller_signal_event);
-
         Self {
             workspace_metadata_client,
             model_event_sender,
@@ -83,20 +79,6 @@ impl WorkspaceUpdateManager {
                 NetworkStatusKind::Offline => self.stop_polling_for_workspace_metadata_updates(),
             },
         }
-    }
-
-    fn handle_data_poller_signal_event(
-        &mut self,
-        _: ModelHandle<DataPollerSignal>,
-        event: &DataPollerSignalEvent,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        let DataPollerSignalEvent::InitiateDataPollers { force_refresh } = event;
-        if *force_refresh {
-            std::mem::drop(self.refresh_workspace_metadata(ctx));
-        }
-
-        self.start_polling_for_workspace_metadata_updates(ctx);
     }
 
     #[cfg(test)]
