@@ -11,7 +11,6 @@ use pathfinder_color::ColorU;
 use warp_cli::agent::Harness;
 use warp_cli::skill::SkillSpec;
 use warp_core::ui::color::coloru_with_opacity;
-use warp_graphql::queries::get_runners::Runner;
 use warp_i18n::t;
 use warpui::clipboard::ClipboardContent;
 use warpui::elements::new_scrollable::{NewScrollable, SingleAxisConfig};
@@ -44,10 +43,8 @@ use crate::ai::ambient_agents::task::TaskPrincipalInfo;
 use crate::ai::artifacts::{Artifact, ArtifactButtonsRow, ArtifactButtonsRowEvent};
 use crate::ai::blocklist::BlocklistAIHistoryModel;
 use crate::ai::blocklist::view_util::{UsageLabelKind, format_credits, usage_label};
-use crate::ai::runner_display::{self, RunnerPlatform};
 use crate::appearance::Appearance;
 use crate::send_telemetry_from_ctx;
-use crate::server::server_api::ServerApiProvider;
 use crate::server::server_api::ai::AmbientAgentTask;
 use crate::settings::ai::{AISettings, AISettingsChangedEvent};
 use crate::ui_components::avatar::{Avatar, AvatarContent};
@@ -96,9 +93,6 @@ enum PanelMode {
         error_message: Option<String>,
         /// Environment ID.
         environment_id: Option<String>,
-        /// Runner the run named, if any. Absent runs fall back to the
-        /// environment's default runner.
-        runner_id: Option<String>,
         /// Server conversation ID (for copy link).
         conversation_id: Option<String>,
     },
@@ -300,11 +294,6 @@ impl ConversationDetailsData {
             .as_ref()
             .and_then(|config| config.environment_id.clone());
 
-        let runner_id = task
-            .agent_config_snapshot
-            .as_ref()
-            .and_then(|config| config.runner_id.clone());
-
         let credits = task.credits_used();
 
         let skill_spec = task
@@ -328,7 +317,6 @@ impl ConversationDetailsData {
                 display_status: Some(AgentRunDisplayStatus::from_task(task, app)),
                 error_message,
                 environment_id,
-                runner_id,
                 conversation_id: task.conversation_id().map(str::to_string),
             },
             // Intentionally uses task.title; revisit when product decides
@@ -405,10 +393,6 @@ pub struct ConversationDetailsPanel {
     /// Selection state for cmd+C copy.
     selection_handle: SelectionHandle,
     selected_text: Arc<RwLock<Option<String>>>,
-    /// Runner compute by UID. Runners are not synced as cloud objects, so the
-    /// panel fetches them on demand to report the platform a run executes on.
-    runner_platforms: HashMap<String, RunnerPlatform>,
-    runners_loading: bool,
 }
 
 fn trimmed_initial_query(source_prompt: &Option<String>) -> Option<&str> {
@@ -458,8 +442,6 @@ impl ConversationDetailsPanel {
             copy_feedback_times: HashMap::new(),
             selection_handle: SelectionHandle::default(),
             selected_text: Default::default(),
-            runner_platforms: HashMap::new(),
-            runners_loading: false,
         }
     }
 
@@ -471,52 +453,7 @@ impl ConversationDetailsPanel {
         self.set_artifacts(&data, ctx);
         self.set_action_buttons(&data, ctx);
         self.data = data;
-        self.ensure_runner_platforms(ctx);
         ctx.notify();
-    }
-
-    /// The runner backing this run, by the precedence the server resolves with.
-    fn referenced_runner_uid(&self, _app: &AppContext) -> Option<String> {
-        let PanelMode::Task { runner_id, .. } = &self.data.mode else {
-            return None;
-        };
-
-        runner_id
-            .as_deref()
-            .map(str::trim)
-            .filter(|id| !id.is_empty())
-            .map(str::to_string)
-    }
-
-    /// Loads the runners needed to name this run's platform. Runs that
-    /// reference no runner need no fetch: their compute is the system default.
-    fn ensure_runner_platforms(&mut self, ctx: &mut ViewContext<Self>) {
-        if self.runners_loading {
-            return;
-        }
-        let Some(runner_uid) = self.referenced_runner_uid(ctx) else {
-            return;
-        };
-        if self.runner_platforms.contains_key(&runner_uid) {
-            return;
-        }
-        self.runners_loading = true;
-        let client = ServerApiProvider::as_ref(ctx).get_factory_client();
-        ctx.spawn(
-            async move { client.get_runners(None).await },
-            |me, result: anyhow::Result<Vec<Runner>>, ctx| {
-                me.runners_loading = false;
-                match result {
-                    Ok(runners) => {
-                        me.runner_platforms = runner_display::platforms_by_uid(&runners);
-                    }
-                    Err(err) => {
-                        log::warn!("Failed to fetch runners for the run details panel: {err}");
-                    }
-                }
-                ctx.notify();
-            },
-        );
     }
 
     #[cfg(not(target_family = "wasm"))]

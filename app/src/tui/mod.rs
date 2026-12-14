@@ -24,7 +24,7 @@ use crate::tui_onboarding_markers::TuiOnboardingMarkers;
 pub(crate) fn init(mount: TuiMountFn, ctx: &mut AppContext) {
     ctx.add_singleton_model(TuiMcpManager::new);
     ctx.add_singleton_model(TuiUserInfoManager::new);
-    ctx.add_singleton_model(TuiOnboardingMarkers::new);
+    ctx.add_singleton_model(|_| TuiOnboardingMarkers::new());
 
     // Mount the TUI now so it renders immediately.
     mount(ctx);

@@ -11,7 +11,6 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use futures::channel::oneshot;
 use futures::future::{self, Either};
-use handlebars::get_arguments;
 use instant::Instant;
 use itertools::Itertools as _;
 use oneshot::Canceled;
@@ -23,68 +22,20 @@ use warpui::r#async::{FutureExt as _, TimeoutError};
 use warpui::{Entity, ModelContext, ModelHandle, ModelSpawner, SingletonEntity};
 
 use super::{AgentDriver, AgentDriverError, sandbox_deadline};
-use crate::ai::agent_sdk::retry::{is_transient_graphql_or_http_error, with_bounded_retry_using};
 use crate::ai::agent_sdk::setup_observability::{SetupClientEventReporter, SetupStep};
-use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::ai::blocklist::BlocklistAIPermissions;
 use crate::ai::mcp::file_based_manager::{FileBasedMCPManager, FileBasedMCPManagerEvent};
 use crate::ai::mcp::parsing::{ParsedTemplatableMCPServerResult, normalize_mcp_json, resolve_json};
 use crate::ai::mcp::templatable_manager::TemplatableMCPServerManagerEvent;
 use crate::ai::mcp::{
     JSONMCPServer, MCPServerState, TemplatableMCPServerInstallation, TemplatableMCPServerManager,
-    VariableType, VariableValue, builtin,
+    builtin,
 };
 use crate::auth::AuthStateProvider;
 use crate::auth::credentials::Credentials;
 use crate::server::server_api::ServerApiProvider;
-use crate::server::server_api::managed_mcp::ManagedMcpClient;
 
 pub(super) const MCP_SERVER_STARTUP_TIMEOUT: Duration = Duration::from_secs(20);
-/// Attempt budget for resolving one managed MCP server's client config
-/// (`ManagedMcpClient::create_managed_mcp_client_config`) in
-/// [`AgentDriver::resolve_mcp_specs_with_local_uuids`].
-///
-/// A transient warp-server 5xx during this call otherwise fails the whole run (see
-/// `AgentDriverError::ManagedMcpResolutionFailed`), so this needs a larger budget than the
-/// shared [`crate::server::retry_strategies::MAX_ATTEMPTS`] default (~2s), which is too short
-/// to ride out even a brief backend blip. Against the shared exponential backoff schedule
-/// (500ms, 1s, 2s, 4s, 8s), 6 attempts sum to ~15.5s nominal (~20s with jitter): more than
-/// double the shortest fully-failed window observed in a real incident (a 503 storm from
-/// dying Cloud Run instances, ~6s with zero successful responses inside a ~30s degraded-
-/// capacity period), while staying well under the ~35s a run had before it was marked
-/// FAILED in that incident.
-const MANAGED_MCP_RESOLVE_MAX_ATTEMPTS: usize = 6;
-
-/// Fixed namespace for [`ephemeral_mcp_installation_id`]. Arbitrary; never reused.
-const EPHEMERAL_MCP_INSTALLATION_NAMESPACE: Uuid = Uuid::from_bytes([
-    0xf9, 0x79, 0x1a, 0x88, 0xff, 0xb7, 0x41, 0x88, 0xa6, 0x39, 0xa7, 0x2d, 0xf2, 0x94, 0x22, 0x3f,
-]);
-
-/// Installation id for an ephemeral MCP server (well-known sentinel or non-local
-/// managed MCP UUID) resolved from a managed MCP client config.
-///
-/// With `task_id` (ambient/cloud runs), the id is deterministic: hashing run id +
-/// spec token + server name means a rebuilt sandbox re-resolves the same server to
-/// the same id. Ids can persist in the model's conversation history across a
-/// rebuild; a random id would go stale and fail as "MCP server not found".
-///
-/// Without `task_id` (local sessions; no rebuilds), ids stay random: hashing only
-/// the spec token would collide across concurrent conversations in the same
-/// process, since `TemplatableMCPServerManager` keys installations by this id
-/// process-wide.
-fn ephemeral_mcp_installation_id(
-    task_id: Option<AmbientAgentTaskId>,
-    spec_token: &str,
-    server_name: &str,
-) -> Uuid {
-    match task_id {
-        Some(task_id) => Uuid::new_v5(
-            &EPHEMERAL_MCP_INSTALLATION_NAMESPACE,
-            format!("{task_id}:{spec_token}:{server_name}").as_bytes(),
-        ),
-        None => Uuid::new_v4(),
-    }
-}
 
 #[derive(Debug, Default)]
 struct ResolvedMcpSpecs {
@@ -162,10 +113,9 @@ impl AgentDriver {
     /// so harnesses can serialize directly into their native config format.
     pub(super) async fn resolve_mcp_specs_to_json(
         specs: &[MCPSpec],
-        managed_mcp_client: Arc<dyn ManagedMcpClient>,
         foreground: &ModelSpawner<Self>,
     ) -> Result<HashMap<String, JSONMCPServer>, AgentDriverError> {
-        let resolved_specs = Self::resolve_mcp_specs(specs, managed_mcp_client, foreground).await?;
+        let resolved_specs = Self::resolve_mcp_specs(specs, foreground).await?;
 
         let local_uuids = resolved_specs.local_uuids;
         let mut installations = foreground
@@ -219,38 +169,29 @@ impl AgentDriver {
         Ok(result)
     }
 
-    /// Resolve MCP specs into local UUIDs and ephemeral installations. UUIDs
-    /// are local-first; only non-local UUIDs call managed MCP GraphQL.
+    /// Resolve MCP specs into local UUIDs and ephemeral installations. Only
+    /// locally installed UUIDs and inline JSON resolve; remote references are
+    /// skipped because their configuration lives on the server.
     async fn resolve_mcp_specs(
         specs: &[MCPSpec],
-        managed_mcp_client: Arc<dyn ManagedMcpClient>,
         foreground: &ModelSpawner<Self>,
     ) -> Result<ResolvedMcpSpecs, AgentDriverError> {
-        let (local_installed_uuids, task_id) = foreground
-            .spawn(|me, ctx| {
-                let local_installed_uuids = TemplatableMCPServerManager::as_ref(ctx)
+        let local_installed_uuids = foreground
+            .spawn(|_, ctx| {
+                TemplatableMCPServerManager::as_ref(ctx)
                     .get_installed_templatable_servers()
                     .keys()
                     .copied()
-                    .collect::<HashSet<_>>();
-                (local_installed_uuids, me.task_id)
+                    .collect::<HashSet<_>>()
             })
             .await?;
 
-        Self::resolve_mcp_specs_with_local_uuids(
-            specs,
-            &local_installed_uuids,
-            managed_mcp_client,
-            task_id,
-        )
-        .await
+        Self::resolve_mcp_specs_with_local_uuids(specs, &local_installed_uuids).await
     }
 
     async fn resolve_mcp_specs_with_local_uuids(
         specs: &[MCPSpec],
         local_installed_uuids: &HashSet<Uuid>,
-        managed_mcp_client: Arc<dyn ManagedMcpClient>,
-        task_id: Option<AmbientAgentTaskId>,
     ) -> Result<ResolvedMcpSpecs, AgentDriverError> {
         let mut resolved = ResolvedMcpSpecs::default();
 
@@ -260,75 +201,14 @@ impl AgentDriver {
                     resolved.local_uuids.push(*uuid);
                 }
                 MCPSpec::Uuid(uuid) => {
-                    let client_config = with_bounded_retry_using(
-                        &format!("resolve managed MCP server '{uuid}'"),
-                        MANAGED_MCP_RESOLVE_MAX_ATTEMPTS,
-                        is_transient_graphql_or_http_error,
-                        || managed_mcp_client.create_managed_mcp_client_config(uuid.to_string()),
-                    )
-                    .await
-                    .map_err(|err| {
-                        AgentDriverError::ManagedMcpResolutionFailed {
-                            uid: *uuid,
-                            message: format!("{err:#}"),
-                        }
-                    })?;
-                    let installations = Self::installations_from_managed_client_config_json(
-                        &client_config.mcp_config_json,
-                        task_id,
-                        &uuid.to_string(),
-                    )
-                    .map_err(|err| {
-                        AgentDriverError::ManagedMcpResolutionFailed {
-                            uid: *uuid,
-                            message: err.to_string(),
-                        }
-                    })?;
-                    resolved.ephemeral_installations.extend(installations);
+                    log::warn!(
+                        "Skipping MCP server '{uuid}': it is not installed locally and managed MCP resolution is unavailable"
+                    );
                 }
                 MCPSpec::WellKnown(id) => {
-                    // Backstop for specs created before the flag was disabled
-                    // (e.g. persisted configs): skip rather than resolve.
-                    if !FeatureFlag::WellKnownMcpIds.is_enabled() {
-                        log::warn!(
-                            "Skipping well-known MCP server '{id}': WellKnownMcpIds is disabled"
-                        );
-                        continue;
-                    }
-                    // Well-known MCP ids (e.g. "linear") resolve best-effort:
-                    // the server owns the set of recognized ids, and the
-                    // backing integration may be disconnected or the feature
-                    // disabled between dispatch and run setup — so resolution
-                    // failures skip the server instead of failing the run. A
-                    // transient failure still gets the same retry budget as the
-                    // UUID case first, so a brief backend blip doesn't silently
-                    // drop the server from an otherwise-healthy run.
-                    let client_config = match with_bounded_retry_using(
-                        &format!("resolve well-known MCP server '{id}'"),
-                        MANAGED_MCP_RESOLVE_MAX_ATTEMPTS,
-                        is_transient_graphql_or_http_error,
-                        || managed_mcp_client.create_managed_mcp_client_config(id.clone()),
-                    )
-                    .await
-                    {
-                        Ok(client_config) => client_config,
-                        Err(err) => {
-                            log::warn!("Skipping well-known MCP server '{id}': {err:#}");
-                            continue;
-                        }
-                    };
-                    match Self::installations_from_managed_client_config_json(
-                        &client_config.mcp_config_json,
-                        task_id,
-                        id,
-                    ) {
-                        Ok(installations) => {
-                            resolved.ephemeral_installations.extend(installations);
-                        }
-                        Err(err) => {
-                            log::warn!("Skipping well-known MCP server '{id}': {err}");
-                        }
-                    }
+                    log::warn!(
+                        "Skipping well-known MCP server '{id}': managed MCP resolution is unavailable"
+                    );
                 }
                 MCPSpec::Json(json_str) => {
                     resolved
@@ -428,80 +308,13 @@ impl AgentDriver {
             .collect()
     }
 
-    fn installations_from_managed_client_config_json(
-        json_str: &str,
-        task_id: Option<AmbientAgentTaskId>,
-        spec_token: &str,
-    ) -> Result<Vec<TemplatableMCPServerInstallation>, AgentDriverError> {
-        let normalized_json = normalize_mcp_json(json_str)
-            .map_err(|e| AgentDriverError::MCPJsonParseError(e.to_string()))?;
-        let parsed_results = ParsedTemplatableMCPServerResult::from_user_json(&normalized_json)
-            .map_err(|e| AgentDriverError::MCPJsonParseError(e.to_string()))?;
-
-        parsed_results
-            .into_iter()
-            .map(|result| {
-                let ParsedTemplatableMCPServerResult {
-                    mut templatable_mcp_server,
-                    mut variable_values,
-                    ..
-                } = result;
-
-                // Server-rendered literal values (no `{{...}}` ref) must be preserved verbatim.
-                // Drop them from the template's variable list: implicit key-name matching
-                // would otherwise let a colliding value overwrite a server-issued proxy
-                // header. They stay in `variable_values`, so `resolve_json` still renders
-                // them into the config.
-                templatable_mcp_server
-                    .template
-                    .variables
-                    .retain(|variable| {
-                        let is_literal = variable_values
-                            .get(&variable.key)
-                            .is_some_and(|v| get_arguments(&v.value).is_empty());
-                        !is_literal
-                    });
-
-                // Remaining variables are explicit `{{...}}` placeholders. Synthesize a
-                // placeholder value for any not captured from env/headers (e.g. command-arg
-                // refs like `--token={{API_TOKEN}}`).
-                for variable in templatable_mcp_server.template.variables.iter() {
-                    variable_values
-                        .entry(variable.key.clone())
-                        .or_insert_with(|| VariableValue {
-                            variable_type: VariableType::Text,
-                            value: format!("{{{{{}}}}}", variable.key),
-                        });
-                }
-
-                let installation_id = ephemeral_mcp_installation_id(
-                    task_id,
-                    spec_token,
-                    &templatable_mcp_server.name,
-                );
-                // The spec token is the managed uid or well-known id the config
-                // was resolved from, i.e. the run config's `warp_id`; keep it so
-                // the request's MCPContext can carry it alongside the opaque
-                // installation id.
-                Ok(TemplatableMCPServerInstallation::new(
-                    installation_id,
-                    templatable_mcp_server,
-                    variable_values,
-                )
-                .with_warp_id(Some(spec_token.to_string())))
-            })
-            .collect()
-    }
-
     /// Starts the MCP servers requested for the run and profile in one launch, then waits for
     /// all of them through one manager subscription.
     pub(super) async fn start_task_and_profile_mcp_servers(
         mcp_specs: &[MCPSpec],
-        managed_mcp_client: Arc<dyn ManagedMcpClient>,
         foreground: &ModelSpawner<Self>,
     ) -> Result<(), AgentDriverError> {
-        let resolved_mcp_specs =
-            Self::resolve_mcp_specs(mcp_specs, managed_mcp_client, foreground).await?;
+        let resolved_mcp_specs = Self::resolve_mcp_specs(mcp_specs, foreground).await?;
         let existing_uuids = resolved_mcp_specs.local_uuids;
         let mut ephemeral_installations = resolved_mcp_specs.ephemeral_installations;
 

@@ -22,7 +22,6 @@ use oneshot::{Canceled, Receiver};
 use repo_metadata::local_model::IndexedRepoState;
 use repo_metadata::{RepoMetadataModel, RepositoryIdentifier};
 use tracing::Instrument as _;
-use uuid::Uuid;
 use warp_cli::agent::{Harness, HarnessTransport, OutputFormat};
 use warp_cli::mcp::MCPSpec;
 use warp_cli::skill::SkillSpec;
@@ -657,8 +656,6 @@ pub enum AgentDriverError {
     InvalidRuntimeState,
     #[error("Requested MCP server not found: {0}")]
     MCPServerNotFound(uuid::Uuid),
-    #[error("Failed to resolve managed MCP server {uid}: {message}")]
-    ManagedMcpResolutionFailed { uid: Uuid, message: String },
     #[error("Failed to start MCP servers: {}", .details.join("; "))]
     MCPStartupFailed {
         /// One line per unavailable server (e.g. "'datadog' failed to start:
@@ -1839,17 +1836,10 @@ impl AgentDriver {
                 }
             }
             if matches!(&task.harness, HarnessKind::Oz) {
-                let managed_mcp_client = foreground
-                    .spawn(|_, ctx| ServerApiProvider::as_ref(ctx).get_managed_mcp_client())
-                    .await?;
                 let mcp_startup_result = setup_events
                     .record_result(
                         SetupStep::McpServerStartup,
-                        Self::start_task_and_profile_mcp_servers(
-                            &task.mcp_specs,
-                            managed_mcp_client,
-                            &foreground,
-                        ),
+                        Self::start_task_and_profile_mcp_servers(&task.mcp_specs, &foreground),
                     )
                     .await;
                 Self::handle_mcp_startup_result(mcp_startup_result, &foreground).await?;
@@ -2399,7 +2389,6 @@ impl AgentDriver {
             harness_working_dir,
             task_id,
             server_api,
-            managed_mcp_client,
             terminal_driver,
             skill_dirs,
             has_deferred_repositories,
@@ -2417,7 +2406,6 @@ impl AgentDriver {
                     me.harness_working_dir.clone(),
                     me.task_id,
                     ServerApiProvider::as_ref(ctx).get(),
-                    ServerApiProvider::as_ref(ctx).get_managed_mcp_client(),
                     me.terminal_driver.clone(),
                     me.skill_dirs.clone(),
                     me.has_deferred_repositories,
@@ -2465,8 +2453,7 @@ impl AgentDriver {
 
         // Resolve MCP specs into harness-native JSON format.
         let mcp_specs = mcp_specs.to_vec();
-        let resolved_mcp_servers =
-            Self::resolve_mcp_specs_to_json(&mcp_specs, managed_mcp_client, foreground).await?;
+        let resolved_mcp_servers = Self::resolve_mcp_specs_to_json(&mcp_specs, foreground).await?;
         if !resolved_mcp_servers.is_empty() {
             log::info!(
                 "Resolved {} MCP server(s) for third-party harness",

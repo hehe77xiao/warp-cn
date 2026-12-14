@@ -8,15 +8,12 @@ use ai::index::full_source_code_embedding::manager::{
 };
 use ai::index::locations::CodeContextLocation;
 use anyhow::{Context as _, anyhow};
-use futures_util::stream::AbortHandle;
 use instant::Instant;
 use warp_errors::report_error;
 use warpui::{AppContext, Entity, ModelContext, ModelHandle, SingletonEntity};
 
 use crate::ai::agent::{AIAgentActionId, SearchCodebaseResult};
-use crate::ai::get_relevant_files::api::{FileContext as FileContextRequest, GetRelevantFiles};
 use crate::ai::outline::{OutlineStatus, RepoOutlines};
-use crate::server::server_api::{AIApiError, ServerApiProvider};
 use crate::{TelemetryEvent, send_telemetry_from_ctx};
 
 #[derive(Debug)]
@@ -61,9 +58,6 @@ pub enum GetRelevantFilesError {
 /// This enum allows us to use both the existing structure for outline-based indexing
 /// and the new full source code indexing manager/model.
 enum RequestHandle {
-    /// Used with outline-based indexing.
-    AbortHandle(AbortHandle),
-
     /// Used with full source code indexing.
     RetrievalID {
         repo_path: PathBuf,
@@ -75,7 +69,6 @@ enum RequestHandle {
 impl RequestHandle {
     fn abort(&mut self, ctx: &mut AppContext) {
         match self {
-            RequestHandle::AbortHandle(abort_handle) => abort_handle.abort(),
             RequestHandle::RetrievalID {
                 repo_path,
                 retrieval_id,
@@ -119,7 +112,6 @@ impl GetRelevantFilesController {
         self.pending_requests
             .iter()
             .find_map(|(action_id, request_handle)| match request_handle {
-                RequestHandle::AbortHandle(_) => None,
                 RequestHandle::RetrievalID {
                     retrieval_id,
                     start_time,
@@ -211,8 +203,6 @@ impl GetRelevantFilesController {
         action_id: AIAgentActionId,
         ctx: &mut ModelContext<Self>,
     ) -> Result<(), GetRelevantFilesError> {
-        const MINIMUM_FILE_COUNT_FOR_API_CALL: usize = 2;
-
         if crate::ai::codebase_index_backend::is_codebase_index_feature_available() {
             let codebase_mgr = CodebaseIndexManager::handle(ctx);
             if let Some(base_path) = codebase_mgr.as_ref(ctx).root_path_for_codebase(directory) {
@@ -243,72 +233,17 @@ impl GetRelevantFilesController {
         }
 
         match RepoOutlines::as_ref(ctx).get_outline(directory) {
-            Some((OutlineStatus::Complete(outline), base_path)) => {
-                let server_api = ServerApiProvider::as_ref(ctx).get();
-
+            Some((OutlineStatus::Complete(outline), _)) => {
                 let file_outlines = outline.to_file_symbols(partial_path_segments);
-                if file_outlines.len() < MINIMUM_FILE_COUNT_FOR_API_CALL {
-                    ctx.emit(GetRelevantFilesControllerEvent::Success {
-                        action_id,
-                        result: GetRelevantFilesControllerResult::Locations(Arc::new(
-                            file_outlines
-                                .into_iter()
-                                .map(|file| {
-                                    CodeContextLocation::WholeFile(PathBuf::from(file.path))
-                                })
-                                .collect(),
-                        )),
-                    });
-                } else {
-                    let outline_request = GetRelevantFiles {
-                        query,
-                        files: file_outlines
+                ctx.emit(GetRelevantFilesControllerEvent::Success {
+                    action_id,
+                    result: GetRelevantFilesControllerResult::Locations(Arc::new(
+                        file_outlines
                             .into_iter()
-                            .map(|outline| FileContextRequest {
-                                path: outline.path,
-                                symbols: outline.symbols,
-                            })
+                            .map(|file| CodeContextLocation::WholeFile(PathBuf::from(file.path)))
                             .collect(),
-                    };
-                    let action_id_clone = action_id.clone();
-                    let request_abort_handle = ctx
-                        .spawn(
-                            async move {
-                                let response =
-                                    server_api.get_relevant_files(&outline_request).await?;
-                                Ok(Arc::new(
-                                    response
-                                        .relevant_file_paths
-                                        .into_iter()
-                                        .filter_map(|path| {
-                                            let file_path = base_path.join(path);
-                                            // Validate the returned file paths.
-                                            if file_path.exists() {
-                                                Some(CodeContextLocation::WholeFile(file_path))
-                                            } else {
-                                                None
-                                            }
-                                        })
-                                        .collect(),
-                                ))
-                            },
-                            move |me,
-                                  relevant_file_paths: Result<
-                                Arc<HashSet<CodeContextLocation>>,
-                                AIApiError,
-                            >,
-                                  ctx| {
-                                me.handle_relevant_file_paths_result(
-                                    relevant_file_paths.map_err(|e| anyhow!(e)),
-                                    action_id_clone,
-                                    ctx,
-                                )
-                            },
-                        )
-                        .abort_handle();
-                    self.pending_requests
-                        .insert(action_id, RequestHandle::AbortHandle(request_abort_handle));
-                }
+                    )),
+                });
                 Ok(())
             }
             Some((OutlineStatus::Pending, _)) => Err(GetRelevantFilesError::Pending),
