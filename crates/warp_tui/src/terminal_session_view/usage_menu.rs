@@ -331,7 +331,7 @@ pub(super) fn render(
     let shortcut = builder.link_text_style();
 
     let metadata = format!("Plan: {}", info.plan_name);
-    let mut trailing = TuiFlex::row().child(
+    let trailing = TuiFlex::row().child(
         TuiText::new(metadata)
             .with_style(primary)
             .truncate()

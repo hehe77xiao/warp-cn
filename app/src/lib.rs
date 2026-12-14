@@ -1365,14 +1365,12 @@ pub struct UpdateQuakeModeEventArg {
 
 #[derive(Clone)]
 enum StartupUserAuthentication {
-    RefreshUser,
     ApiKey(String),
 }
 
 impl StartupUserAuthentication {
     fn start(self, ctx: &mut AppContext) {
         AuthManager::handle(ctx).update(ctx, |auth_manager, ctx| match self {
-            Self::RefreshUser => auth_manager.refresh_user(ctx),
             Self::ApiKey(api_key) => auth_manager.authenticate_api_key(api_key, ctx),
         });
     }
@@ -2285,9 +2283,7 @@ pub(crate) fn initialize_app(
     let startup_authentication = if matches!(launch_mode, LaunchMode::CommandLine { .. }) {
         None
     } else {
-        pending_api_key
-            .map(StartupUserAuthentication::ApiKey)
-            .or_else(|| user_is_logged_in.then_some(StartupUserAuthentication::RefreshUser))
+        pending_api_key.map(StartupUserAuthentication::ApiKey)
     };
     if let Some(authentication) = startup_authentication {
         authenticate_user_after_iap_access(

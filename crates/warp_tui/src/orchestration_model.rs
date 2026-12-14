@@ -437,27 +437,25 @@ impl TuiOrchestrationModel {
         working_directory: Option<PathBuf>,
         ctx: &mut ModelContext<Self>,
     ) {
-        let launch = prepare_local_oz_child_launch(
-            &request.name,
-            &request.prompt,
-            request.parent_run_id.as_deref(),
-            ctx,
+        let launch = prepare_local_oz_child_launch(&request.name);
+        ctx.spawn(
+            async move { Ok::<_, anyhow::Error>(launch) },
+            move |me, result, ctx| match result {
+                Ok(prepared) => ctx.emit(TuiOrchestrationEvent::CreateLocalChildSession {
+                    parent_session_id,
+                    request: Box::new(request),
+                    model_id,
+                    working_directory,
+                    task_id: prepared.task_id,
+                    conversation_name: prepared.conversation_name,
+                }),
+                Err(error) => me.fail_child_request(
+                    &request,
+                    format!("Failed to create local child task: {error}"),
+                    ctx,
+                ),
+            },
         );
-        ctx.spawn(launch, move |me, result, ctx| match result {
-            Ok(prepared) => ctx.emit(TuiOrchestrationEvent::CreateLocalChildSession {
-                parent_session_id,
-                request: Box::new(request),
-                model_id,
-                working_directory,
-                task_id: prepared.task_id,
-                conversation_name: prepared.conversation_name,
-            }),
-            Err(error) => me.fail_child_request(
-                &request,
-                format!("Failed to create local child task: {error}"),
-                ctx,
-            ),
-        });
     }
 
     /// Registers a materialized background session and child conversation for

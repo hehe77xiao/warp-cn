@@ -9,9 +9,9 @@ use crate::ai::mcp::file_based_manager::FileBasedMCPServerScope;
 use crate::ai::mcp::parsing::resolve_json;
 use crate::ai::mcp::templatable_manager::TemplatableMCPServerManagerEvent;
 use crate::ai::mcp::{
-    FileBasedMCPManager, FileMCPWatcher, MCPGalleryManager, MCPServer, MCPServerExt,
-    MCPServerState, TemplatableMCPServer, TemplatableMCPServerInstallation,
-    TemplatableMCPServerManager, TransportType, VariableType, VariableValue,
+    FileBasedMCPManager, FileMCPWatcher, MCPGalleryManager, MCPServer, MCPServerState,
+    TemplatableMCPServer, TemplatableMCPServerInstallation, TemplatableMCPServerManager,
+    TransportType, VariableType, VariableValue,
 };
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -385,8 +385,8 @@ impl TuiMcpManager {
             ));
         }
 
-        let reserved_names =
-            installations_names(runtime_manager.get_installed_templatable_servers());
+        let reserved_names: Vec<String> =
+            installations_names(runtime_manager.get_installed_templatable_servers()).collect();
 
         for gallery in gallery_manager.get_gallery() {
             if installed_gallery_uuids.contains(&gallery.uuid())

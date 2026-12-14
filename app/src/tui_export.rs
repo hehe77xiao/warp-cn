@@ -113,9 +113,6 @@ pub use crate::ai::blocklist::{
     PreparedLocalOzChildLaunch, apply_child_agent_model_override,
     finish_local_oz_child_conversation, prepare_local_oz_child_launch,
 };
-pub use crate::ai::cloud_environments::{
-    CloudEnvironment, CloudEnvironmentCatalog, CloudEnvironmentCatalogEvent, OZ_ENVIRONMENTS_URL,
-};
 pub use crate::ai::connected_self_hosted_workers::{
     ConnectedSelfHostedWorkersEvent, ConnectedSelfHostedWorkersModel,
 };
@@ -196,7 +193,7 @@ pub use crate::terminal::input::slash_commands::{
     SlashCommandSelectionBehavior, TuiDataSourceArgs as TuiSlashCommandDataSourceArgs,
     TuiSlashCommandDataSource, TuiZeroStateDataSource, UpdatedActiveCommands,
     build_slash_command_mixer, record_autodetection_toggle_from_slash_command,
-    record_saved_prompt_accepted, record_static_slash_command_accepted, saved_prompt_text_for_id,
+    record_saved_prompt_accepted, record_static_slash_command_accepted,
     should_close_slash_command_menu_for_exact_match, slash_command_is_submitted_as_prompt,
     slash_command_query, slash_command_selection_behavior,
 };

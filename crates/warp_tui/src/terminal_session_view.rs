@@ -46,8 +46,7 @@ use warp::tui_export::{
     block_context_from_terminal_model, build_slash_command_mixer, detect_possible_git_repo,
     export_conversation_markdown, loaded_subtree_rollup, maybe_build_ai_query_upsert_event,
     prepare_conversation_block_restoration, record_autodetection_toggle_from_slash_command,
-    record_saved_prompt_accepted, record_static_slash_command_accepted, saved_prompt_text_for_id,
-    slash_command_selection_behavior, throttle,
+    record_static_slash_command_accepted, slash_command_selection_behavior, throttle,
 };
 use warp_core::channel::{Channel, ChannelState};
 use warp_core::features::FeatureFlag;
@@ -2100,7 +2099,6 @@ impl TuiTerminalSessionView {
                 event,
                 AISettingsChangedEvent::TuiStatusline { .. }
                     | AISettingsChangedEvent::VoiceInputEnabled { .. }
-                    | AISettingsChangedEvent::ExecutionProfiles { .. }
             ) {
                 ctx.notify();
             }
@@ -4161,14 +4159,9 @@ impl TuiTerminalSessionView {
                 self.select_tui_slash_command(command, ctx);
             }
             AcceptSlashCommandOrSavedPrompt::SavedPrompt { id } => {
-                let Some(prompt) = saved_prompt_text_for_id(id, ctx) else {
-                    log::warn!("Tried to insert saved prompt for id {id:?} but it does not exist");
-                    return;
-                };
-                self.input_view.update(ctx, |input, ctx| {
-                    input.set_text(&prompt, ctx);
-                });
-                record_saved_prompt_accepted(true, ctx);
+                log::warn!(
+                    "Tried to insert saved prompt for id {id:?} but saved prompts are removed"
+                );
             }
             AcceptSlashCommandOrSavedPrompt::Skill { name, .. } => {
                 self.input_view.update(ctx, |input, ctx| {
@@ -4754,12 +4747,10 @@ impl TuiTerminalSessionView {
             | SlashCommandKind::Feedback
             | SlashCommandKind::OpenRepo
             | SlashCommandKind::OpenRules
-            | SlashCommandKind::Profile
             | SlashCommandKind::CompactAnd
             | SlashCommandKind::Queue
             | SlashCommandKind::ForkAndCompact
             | SlashCommandKind::ForkFrom
-            | SlashCommandKind::Prompts
             | SlashCommandKind::Rewind => {
                 debug_assert!(
                     false,

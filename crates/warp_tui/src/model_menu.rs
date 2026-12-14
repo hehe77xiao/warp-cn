@@ -1,10 +1,9 @@
 //! Searchable TUI model picker state.
 
 use warp::editor::{CodeEditorModel, CodeEditorModelEvent};
-use warp::settings::AISettings;
 use warp::tui_export::{
-    AISettingsChangedEvent, LLMId, LLMPreferences, LLMPreferencesEvent, ModelPickerChoice,
-    query_model_picker_choices, should_show_key_icon_for_model,
+    LLMId, LLMPreferences, LLMPreferencesEvent, ModelPickerChoice, query_model_picker_choices,
+    should_show_key_icon_for_model,
 };
 use warp_editor::model::CoreEditorModel;
 use warpui_core::{AppContext, Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
@@ -65,13 +64,6 @@ impl TuiModelMenuModel {
                     LLMPreferencesEvent::UpdatedAvailableLLMs
                         | LLMPreferencesEvent::UpdatedActiveAgentModeLLM
                 )
-            {
-                model.refresh_rows(ctx);
-            }
-        });
-        ctx.subscribe_to_model(&AISettings::handle(ctx), |model, _, event, ctx| {
-            if model.is_open(ctx)
-                && matches!(event, AISettingsChangedEvent::ExecutionProfiles { .. })
             {
                 model.refresh_rows(ctx);
             }
@@ -242,10 +234,7 @@ impl TuiModelMenuModel {
             .get_active_base_model(ctx, Some(self.terminal_view_id))
             .id
             .clone();
-        let profile_default_id = preferences
-            .get_active_profile_base_model(ctx, Some(self.terminal_view_id))
-            .id
-            .clone();
+        let profile_default_id = preferences.get_active_profile_base_model(ctx).id.clone();
         let choices = query_model_picker_choices(
             preferences,
             preferences.get_base_llm_choices_for_agent_mode(ctx),

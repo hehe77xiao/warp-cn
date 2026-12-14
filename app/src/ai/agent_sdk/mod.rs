@@ -974,12 +974,11 @@ impl AgentDriverRunner {
         // Extract variables we want to use later before moving args into the closure
         let task_id_str = args.task_id.clone();
         let prompt = args.prompt_arg.to_prompt();
-        let skill = args.skill.clone();
 
         // Build the AgentConfigSnapshot, Task, and AgentDriverOptions
         let prompt_clone = prompt.clone();
         let (
-            merged_config,
+            _,
             mut task,
             mut driver_options,
             repository_preparation_overrides,
@@ -1042,26 +1041,7 @@ impl AgentDriverRunner {
                 )
                 .await?
         } else {
-            // Extract the prompt text that we'll pass up to the server when we create the task.
-            let prompt_for_task_creation = match &prompt {
-                Some(Prompt::PlainText(text)) => text.clone(),
-                Some(Prompt::SavedPrompt(id)) => format!("Saved prompt ({id})"),
-                None => skill
-                    .as_ref()
-                    .map(|s| format!("/{}", s.skill_identifier))
-                    // If we get to this point and we don't have a prompt, saved prompt, or skill,
-                    // error. `clap` should have handled this when parsing args already.
-                    .ok_or(AgentDriverError::InvalidRuntimeState)?,
-            };
-
-            Self::initialize_new_task(
-                foreground,
-                server_api,
-                prompt_for_task_creation,
-                merged_config,
-                &mut driver_options,
-            )
-            .await?;
+            Self::initialize_new_task(foreground, &mut driver_options).await?;
             (None, Vec::new())
         };
         driver_options.workspace = driver::environment::WorkspaceConfiguration::from_legacy(
@@ -1079,40 +1059,11 @@ impl AgentDriverRunner {
     /// contain this new task ID.
     async fn initialize_new_task(
         foreground: &ModelSpawner<Self>,
-        server_api: &Arc<dyn AIClient>,
-        prompt: String,
-        merged_config: AgentConfigSnapshot,
         driver_options: &mut AgentDriverOptions,
     ) -> Result<(), AgentDriverError> {
-        let environment = merged_config.environment_id.clone();
-        let task_config = if merged_config.is_empty() {
-            None
-        } else {
-            let mut config = merged_config;
-            // We don't set a worker, since this is a local run.
-            config.worker_host = None;
-            Some(config)
-        };
-
-        let task_id = match server_api
-            .create_agent_task(prompt, environment, None, task_config)
-            .await
-            .context("Failed to create task")
-        {
-            Ok(id) => {
-                log::info!("Created task: {id}");
-                Some(id)
-            }
-            Err(e) => {
-                report_error!(e);
-                // Continue without a task_id rather than failing entirely
-                None
-            }
-        };
-
-        // Set the task ID on the ServerApi so it's sent with all subsequent requests.
-        Self::set_ambient_agent_task_id(foreground, task_id).await?;
-        driver_options.task_id = task_id;
+        // Server-side task records are removed; local runs carry no task id.
+        Self::set_ambient_agent_task_id(foreground, None).await?;
+        driver_options.task_id = None;
 
         Ok(())
     }
@@ -1394,18 +1345,10 @@ impl AgentDriverRunner {
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum CommandAuthentication {
     PendingApiKey(String),
-    RefreshUser,
 }
 
-fn command_authentication(
-    pending_api_key: Option<String>,
-    is_logged_in: bool,
-) -> Option<CommandAuthentication> {
-    match pending_api_key {
-        Some(api_key) => Some(CommandAuthentication::PendingApiKey(api_key)),
-        None if is_logged_in => Some(CommandAuthentication::RefreshUser),
-        None => None,
-    }
+fn command_authentication(pending_api_key: Option<String>) -> Option<CommandAuthentication> {
+    pending_api_key.map(CommandAuthentication::PendingApiKey)
 }
 
 /// Returns `true` if the given CLI command requires authentication.
@@ -1448,9 +1391,10 @@ fn launch_command(
     let cli_name = warp_cli::binary_name().unwrap_or_else(|| "warp".to_string());
 
     let auth_state = AuthStateProvider::handle(ctx).as_ref(ctx).get();
-    let Some(authentication) =
-        command_authentication(global_options.api_key.clone(), auth_state.is_logged_in())
-    else {
+    let Some(authentication) = command_authentication(global_options.api_key.clone()) else {
+        if auth_state.is_logged_in() {
+            return dispatch_command(ctx, command, global_options);
+        }
         return Err(anyhow::anyhow!(
             "You are not logged in - please log in with `{cli_name} login` to continue."
         ));
@@ -1537,7 +1481,6 @@ fn authenticate_and_dispatch(
         CommandAuthentication::PendingApiKey(api_key) => {
             auth_manager.authenticate_api_key(api_key, ctx);
         }
-        CommandAuthentication::RefreshUser => auth_manager.refresh_user(ctx),
     });
 }
 

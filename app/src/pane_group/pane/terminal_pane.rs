@@ -52,7 +52,6 @@ use crate::pane_group::child_agent::{
 use crate::pane_group::{self, Direction, PaneGroup};
 use crate::persistence::{BlockCompleted, ModelEvent};
 #[cfg(not(target_family = "wasm"))]
-use crate::server::server_api::ServerApiProvider;
 use crate::session_management::SessionNavigationData;
 use crate::terminal::cli_agent_sessions::CLIAgentSessionsModel;
 use crate::terminal::general_settings::GeneralSettings;
@@ -1184,15 +1183,14 @@ fn dispatch_start_agent_conversation(
 }
 
 /// Sets up a hidden child pane for a Local-no-harness (Oz) agent and
-/// dispatches the prompt. Asynchronously creates the server-side `ai_tasks`
-/// row via `AIClient::create_agent_task` at dispatch time, mirroring the
-/// third-party-harness path (see [`launch_local_harness_child`]). The
-/// resulting `task_id` is stamped onto the child's `AIConversation` (so the
-/// per-`Network` share-reporter in `local_tty/terminal_manager.rs` can link
-/// the shared session id to the child task once the shell bootstraps) and
-/// onto the child's `BlocklistAIController` via the
-/// `HiddenChildAgentTaskContext` (so the agent UI reflects it). On failure
-/// the child surfaces as an error conversation instead.
+/// dispatches the prompt, mirroring the third-party-harness path (see
+/// [`launch_local_harness_child`]). The locally generated `task_id` is
+/// stamped onto the child's `AIConversation` (so the per-`Network`
+/// share-reporter in `local_tty/terminal_manager.rs` can link the shared
+/// session id to the child task once the shell bootstraps) and onto the
+/// child's `BlocklistAIController` via the `HiddenChildAgentTaskContext`
+/// (so the agent UI reflects it). On failure the child surfaces as an
+/// error conversation instead.
 ///
 /// Gated to non-wasm because `ServerApiProvider` is `cfg(not(wasm))`-only.
 /// `dispatch_start_agent_conversation`'s wasm wildcard arm routes the Oz
@@ -1208,97 +1206,99 @@ fn launch_local_no_harness_child(
     let parent_conversation_id = request.parent_conversation_id;
     let prompt = request.prompt.clone();
 
-    let launch = prepare_local_oz_child_launch(
-        &request.name,
-        &request.prompt,
-        request.parent_run_id.as_deref(),
-        ctx,
-    );
-    let _ = ctx.spawn(launch, move |group, result, ctx| match result {
-        Ok(prepared) => {
-            let child_task_id = prepared.task_id;
-            match create_hidden_child_agent_conversation(
-                group,
-                HiddenChildAgentConversationRequest {
-                    parent_pane_id,
-                    name: prepared.conversation_name.clone(),
-                    parent_conversation_id,
-                    orchestration_harness: Some(Harness::Oz),
-                    env_vars: HashMap::new(),
-                    task_context: Some(HiddenChildAgentTaskContext {
-                        task_id: child_task_id,
-                        working_dir: None,
-                    }),
-                },
-                ctx,
-            ) {
-                Some(HiddenChildAgentConversation {
-                    terminal_view: new_terminal_view,
-                    terminal_view_id,
-                    conversation_id,
-                    ..
-                }) => {
-                    apply_child_agent_model_override(terminal_view_id, model_id.as_deref(), ctx);
-                    finish_local_oz_child_conversation(
-                        conversation_id,
+    let launch = prepare_local_oz_child_launch(&request.name);
+    let _ = ctx.spawn(
+        async move { Ok::<_, anyhow::Error>(launch) },
+        move |group, result, ctx| match result {
+            Ok(prepared) => {
+                let child_task_id = prepared.task_id;
+                match create_hidden_child_agent_conversation(
+                    group,
+                    HiddenChildAgentConversationRequest {
+                        parent_pane_id,
+                        name: prepared.conversation_name.clone(),
+                        parent_conversation_id,
+                        orchestration_harness: Some(Harness::Oz),
+                        env_vars: HashMap::new(),
+                        task_context: Some(HiddenChildAgentTaskContext {
+                            task_id: child_task_id,
+                            working_dir: None,
+                        }),
+                    },
+                    ctx,
+                ) {
+                    Some(HiddenChildAgentConversation {
+                        terminal_view: new_terminal_view,
                         terminal_view_id,
-                        child_task_id,
-                        request_id,
-                        ctx,
-                    );
-
-                    new_terminal_view.update(ctx, |terminal_view, ctx| {
-                        terminal_view
-                            .ai_controller()
-                            .update(ctx, |controller, ctx| {
-                                controller.send_agent_query_in_conversation(
-                                    prompt.clone(),
-                                    conversation_id,
-                                    ctx,
-                                );
-                            });
-
-                        terminal_view.enter_agent_view(
-                            None,
-                            Some(conversation_id),
-                            AgentViewEntryOrigin::ChildAgent,
+                        conversation_id,
+                        ..
+                    }) => {
+                        apply_child_agent_model_override(
+                            terminal_view_id,
+                            model_id.as_deref(),
                             ctx,
                         );
-                    });
-                }
-                _ => {
-                    let _ = create_error_child_agent_conversation(
-                        group,
-                        ErrorChildAgentConversationRequest {
-                            parent_pane_id,
-                            name: prepared.conversation_name,
-                            parent_conversation_id,
-                            request_id: Some(request_id),
-                            orchestration_harness: Some(Harness::Oz),
-                            error_message:
-                                "Failed to create a hidden pane for the local child agent."
-                                    .to_string(),
-                        },
-                        ctx,
-                    );
+                        finish_local_oz_child_conversation(
+                            conversation_id,
+                            terminal_view_id,
+                            child_task_id,
+                            request_id,
+                            ctx,
+                        );
+
+                        new_terminal_view.update(ctx, |terminal_view, ctx| {
+                            terminal_view
+                                .ai_controller()
+                                .update(ctx, |controller, ctx| {
+                                    controller.send_agent_query_in_conversation(
+                                        prompt.clone(),
+                                        conversation_id,
+                                        ctx,
+                                    );
+                                });
+
+                            terminal_view.enter_agent_view(
+                                None,
+                                Some(conversation_id),
+                                AgentViewEntryOrigin::ChildAgent,
+                                ctx,
+                            );
+                        });
+                    }
+                    _ => {
+                        let _ = create_error_child_agent_conversation(
+                            group,
+                            ErrorChildAgentConversationRequest {
+                                parent_pane_id,
+                                name: prepared.conversation_name,
+                                parent_conversation_id,
+                                request_id: Some(request_id),
+                                orchestration_harness: Some(Harness::Oz),
+                                error_message:
+                                    "Failed to create a hidden pane for the local child agent."
+                                        .to_string(),
+                            },
+                            ctx,
+                        );
+                    }
                 }
             }
-        }
-        Err(error) => {
-            let _ = create_error_child_agent_conversation(
-                group,
-                ErrorChildAgentConversationRequest {
-                    parent_pane_id,
-                    name: normalize_orchestrator_agent_name(&request.name).unwrap_or_default(),
-                    parent_conversation_id,
-                    request_id: Some(request_id),
-                    orchestration_harness: Some(Harness::Oz),
-                    error_message: format!("Failed to create local child task: {error}"),
-                },
-                ctx,
-            );
-        }
-    });
+            Err(error) => {
+                let _ = create_error_child_agent_conversation(
+                    group,
+                    ErrorChildAgentConversationRequest {
+                        parent_pane_id,
+                        name: normalize_orchestrator_agent_name(&request.name).unwrap_or_default(),
+                        parent_conversation_id,
+                        request_id: Some(request_id),
+                        orchestration_harness: Some(Harness::Oz),
+                        error_message: format!("Failed to create local child task: {error}"),
+                    },
+                    ctx,
+                );
+            }
+        },
+    );
 }
 
 /// Asynchronously prepares a local harness launch, then creates the
@@ -1315,7 +1315,6 @@ fn launch_local_harness_child(
     ctx: &mut ViewContext<PaneGroup>,
 ) {
     let startup_directory = group.startup_path_for_new_session(Some(terminal_pane_id), ctx);
-    let ai_client = ServerApiProvider::handle(ctx).as_ref(ctx).get_ai_client();
     let request_id = request.id;
     let agent_name = normalize_orchestrator_agent_name(&request.name);
     let request_name = agent_name.clone().unwrap_or_default();
@@ -1329,7 +1328,6 @@ fn launch_local_harness_child(
         .and_then(|terminal_view| terminal_view.as_ref(ctx).active_session_shell_type(ctx));
 
     let model_id_for_harness_env = model_id.clone();
-    let agent_name_for_task = agent_name.clone();
     let _ = ctx.spawn(
         async move {
             prepare_local_harness_child_launch(
@@ -1337,10 +1335,8 @@ fn launch_local_harness_child(
                 harness_type,
                 model_id_for_harness_env,
                 parent_run_id,
-                agent_name_for_task,
                 shell_type,
                 startup_directory,
-                ai_client,
             )
             .await
         },

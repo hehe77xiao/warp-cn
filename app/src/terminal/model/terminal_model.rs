@@ -72,7 +72,9 @@ use crate::terminal::model::index::VisibleRow;
 use crate::terminal::model::iterm_image::{ITermImage, ITermImageMetadata};
 use crate::terminal::model::secrets::ObfuscateSecrets;
 use crate::terminal::model::session::{SSHInvocationInfo, SessionInfo};
-use crate::terminal::shell::{ShellName, ShellType};
+#[cfg(any(test, feature = "test-util"))]
+use crate::terminal::shell::ShellName;
+use crate::terminal::shell::ShellType;
 use crate::terminal::ssh::util::{InteractiveSshCommand, SshLoginState};
 use crate::terminal::{
     BlockPadding, ShellHost, ShellLaunchData, ShellLaunchState, SizeUpdate, color, ssh,

@@ -26,3 +26,10 @@ impl FromStr for AmbientAgentTaskId {
         Ok(Self(NonNilUuid::try_from(uuid)?))
     }
 }
+
+impl AmbientAgentTaskId {
+    /// Generates a fresh random id for local task tracking (no server record).
+    pub fn new_local() -> Self {
+        Self(NonNilUuid::try_from(Uuid::new_v4()).expect("random v4 UUID is never nil"))
+    }
+}

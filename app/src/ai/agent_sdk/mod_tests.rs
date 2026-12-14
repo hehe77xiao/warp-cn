@@ -485,21 +485,9 @@ fn factory_experiment_bootstrap_subprocess() {
         let mut options = agent_driver_options();
 
         if scenario == "local" {
-            let mut ai_client = MockAIClient::new();
-            ai_client
-                .expect_create_agent_task()
-                .times(1)
-                .returning(|_, _, _, _| Ok(TASK_ID.parse().unwrap()));
-            let ai_client: Arc<dyn AIClient> = Arc::new(ai_client);
-            AgentDriverRunner::initialize_new_task(
-                &foreground,
-                &ai_client,
-                "local prompt".to_string(),
-                AgentConfigSnapshot::default(),
-                &mut options,
-            )
-            .await
-            .unwrap();
+            AgentDriverRunner::initialize_new_task(&foreground, &mut options)
+                .await
+                .unwrap();
             assert!(options.experimental.is_none());
             return;
         }
@@ -584,30 +572,14 @@ fn factory_experiment_bootstrap_subprocess() {
 #[test]
 fn pending_api_key_is_selected_for_command_authentication() {
     assert_eq!(
-        command_authentication(Some("api-key".to_owned()), false),
+        command_authentication(Some("api-key".to_owned())),
         Some(CommandAuthentication::PendingApiKey("api-key".to_owned()))
     );
 }
 
 #[test]
-fn pending_api_key_takes_precedence_over_persisted_auth() {
-    assert_eq!(
-        command_authentication(Some("api-key".to_owned()), true),
-        Some(CommandAuthentication::PendingApiKey("api-key".to_owned()))
-    );
-}
-
-#[test]
-fn persisted_auth_is_refreshed_without_pending_api_key() {
-    assert_eq!(
-        command_authentication(None, true),
-        Some(CommandAuthentication::RefreshUser)
-    );
-}
-
-#[test]
-fn logged_out_command_has_no_authentication_source() {
-    assert_eq!(command_authentication(None, false), None);
+fn no_pending_api_key_has_no_authentication_source() {
+    assert_eq!(command_authentication(None), None);
 }
 
 #[test]
