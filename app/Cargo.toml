@@ -494,7 +494,6 @@ codebase_index_persistence = []
 # warp-cn: routes codebase indexing through a local Auggie MCP backend.
 auggie_codebase_index = []
 well_known_mcp_ids = []
-factory_mcp = []
 default = [
     "agent_mode",
     "osc_hyperlinks",
@@ -683,7 +682,6 @@ default = [
     "cloud_runners",
     "cloud_agent_runners",
     "well_known_mcp_ids",
-    "factory_mcp",
     "ime_marked_text",
     "ctrl_c_cancels_third_party_harness",
     "shell_widget_handoff",

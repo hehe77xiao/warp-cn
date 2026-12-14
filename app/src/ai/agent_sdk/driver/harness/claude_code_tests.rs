@@ -125,12 +125,12 @@ fn serialize_claude_mcp_config_cli_server_omits_cwd_when_none() {
 }
 
 #[test]
-fn serialize_claude_mcp_config_preserves_factory_mcp_auth() {
+fn serialize_claude_mcp_config_preserves_http_server_auth() {
     let servers = HashMap::from([(
-        "warp-factory".to_string(),
+        "http-server".to_string(),
         JSONMCPServer {
             transport_type: JSONTransportType::SSEServer {
-                url: "https://app.warp.dev/api/v1/mcp/factory".to_string(),
+                url: "https://example.com/mcp".to_string(),
                 headers: HashMap::from([(
                     "Authorization".to_string(),
                     "Bearer wk-test-key".to_string(),
@@ -140,9 +140,9 @@ fn serialize_claude_mcp_config_preserves_factory_mcp_auth() {
     )]);
     let json = serialize_claude_mcp_config(&servers).unwrap();
     let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
-    let server = &parsed["mcpServers"]["warp-factory"];
+    let server = &parsed["mcpServers"]["http-server"];
     assert_eq!(server["type"], "http");
-    assert_eq!(server["url"], "https://app.warp.dev/api/v1/mcp/factory");
+    assert_eq!(server["url"], "https://example.com/mcp");
     assert_eq!(server["headers"]["Authorization"], "Bearer wk-test-key");
 }
 

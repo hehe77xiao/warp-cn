@@ -10,8 +10,6 @@
 //! The published name must match the real skill name (rather than some
 //! namespaced alias) because an agent prompt, or another skill, may
 //! reference a skill by that name. Skill frontmatter is never rewritten.
-//! The feature-gated Factory MCP bootstrap is appended after these configured
-//! sources, so a configured `factory-mcp` skill retains precedence.
 //! A task's deferred-repository skill is reserved at its canonical name:
 //! configured sources cannot shadow it, and a non-sandbox conflict fails
 //! harness setup instead of silently publishing an unusable alias.
@@ -51,7 +49,6 @@ use std::path::{Path, PathBuf};
 
 use ai::skills::resolve_skills_dirs;
 use anyhow::{Context, Result};
-use warp_core::features::FeatureFlag;
 use warp_core::safe_warn;
 
 use crate::ai::skills::{
@@ -75,8 +72,6 @@ pub(super) fn publish_skills_for_harness(
     has_deferred_repositories: bool,
 ) -> Result<Vec<PathBuf>> {
     let source_dirs = resolve_skills_dirs(working_dir, configured_source_dirs.to_vec());
-    let bundled_skill_dirs =
-        bundled_factory_mcp_skill_dirs(warp_core::paths::bundled_resources_dir());
     let configured_skill_dirs = skill_dirs_from_source_dirs(&source_dirs);
     let deferred_skill_dir = if has_deferred_repositories {
         Some(
@@ -89,7 +84,6 @@ pub(super) fn publish_skills_for_harness(
     publish_skill_sources(
         skill_root,
         &configured_skill_dirs,
-        &bundled_skill_dirs,
         deferred_skill_dir.as_deref(),
         is_sandbox,
     )
@@ -98,7 +92,6 @@ pub(super) fn publish_skills_for_harness(
 fn publish_skill_sources(
     skill_root: &Path,
     configured_skill_dirs: &[PathBuf],
-    bundled_skill_dirs: &[PathBuf],
     deferred_skill_dir: Option<&Path>,
     is_sandbox: bool,
 ) -> Result<Vec<PathBuf>> {
@@ -127,31 +120,13 @@ fn publish_skill_sources(
     }
     published.extend(publish_skill_dirs(
         skill_root,
-        configured_skill_dirs
-            .iter()
-            .chain(bundled_skill_dirs)
-            .filter(|source| {
-                deferred_skill_dir.is_none()
-                    || source.file_name() != Some(OsStr::new(FACTORY_DEFERRED_REPOSITORIES_SKILL))
-            }),
+        configured_skill_dirs.iter().filter(|source| {
+            deferred_skill_dir.is_none()
+                || source.file_name() != Some(OsStr::new(FACTORY_DEFERRED_REPOSITORIES_SKILL))
+        }),
         is_sandbox,
     ));
     Ok(published)
-}
-
-fn bundled_factory_mcp_skill_dirs(resources_dir: Option<PathBuf>) -> Vec<PathBuf> {
-    if !FeatureFlag::FactoryMcp.is_enabled() {
-        return Vec::new();
-    }
-    resources_dir
-        .map(|resources_dir| {
-            resources_dir
-                .join("bundled")
-                .join("skills")
-                .join("factory-mcp")
-        })
-        .into_iter()
-        .collect()
 }
 
 fn skill_dirs_from_source_dirs<I, P>(source_dirs: I) -> Vec<PathBuf>

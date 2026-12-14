@@ -1,5 +1,5 @@
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
@@ -10,7 +10,6 @@ use futures::{FutureExt as _, StreamExt as _};
 use instant::Instant;
 use uuid::Uuid;
 use warp_cli::mcp::MCPSpec;
-use warp_core::channel::ChannelState;
 use warp_core::features::FeatureFlag;
 use warpui::r#async::{FutureExt as _, Timer};
 use warpui::{App, ModelContext, ModelHandle, SingletonEntity as _};
@@ -21,17 +20,14 @@ use crate::ai::agent_sdk::driver::harness::HarnessKind;
 use crate::ai::agent_sdk::driver::terminal::TerminalDriver;
 use crate::ai::agent_sdk::driver::{AgentRunPrompt, Task};
 use crate::ai::agent_sdk::setup_observability::{SetupClientEventReporter, SetupStep};
-use crate::ai::mcp::builtin::{FACTORY_MCP_INSTALLATION_UUID, FACTORY_MCP_SERVER_NAME};
 use crate::ai::mcp::file_based_manager::{FileBasedMCPManager, FileBasedMCPManagerEvent};
 use crate::ai::mcp::file_mcp_watcher::PendingScan;
 use crate::ai::mcp::parsing::normalize_mcp_json;
 use crate::ai::mcp::templatable_manager::TemplatableMCPServerManagerEvent;
 use crate::ai::mcp::{
-    FileMCPWatcher, FileMCPWatcherEvent, JSONMCPServer, JSONTransportType, MCPProvider,
-    MCPServerState, ParsedTemplatableMCPServerResult, TemplatableMCPServerManager,
+    FileMCPWatcher, FileMCPWatcherEvent, MCPProvider, MCPServerState,
+    ParsedTemplatableMCPServerResult, TemplatableMCPServerManager,
 };
-use crate::auth::AuthStateProvider;
-use crate::auth::credentials::Credentials;
 use crate::terminal::History;
 use crate::terminal::model::block::BlockMetadata;
 use crate::terminal::model::session::SessionInfo;
@@ -129,151 +125,6 @@ fn test_normalize_sse_server_with_headers() {
 }
 
 #[test]
-#[serial_test::serial]
-fn resolve_mcp_specs_to_json_attaches_factory_and_preserves_explicit_specs() {
-    let _flag = FeatureFlag::FactoryMcp.override_enabled(true);
-
-    App::test((), |mut app| async move {
-        initialize_app_for_terminal_view(&mut app);
-        app.update(|ctx| {
-            AuthStateProvider::as_ref(ctx)
-                .get()
-                .set_credentials(Some(api_key_credentials()));
-        });
-        let driver_handle = setup_agent_driver(&mut app);
-        let foreground = driver_handle.update(&mut app, |_, ctx| ctx.spawner());
-        let explicit_json =
-            r#"{"explicit":{"url":"https://example.com/mcp","headers":{"X-Test":"value"}}}"#;
-        let specs = vec![MCPSpec::Json(explicit_json.to_string())];
-
-        let resolved = AgentDriver::resolve_mcp_specs_to_json(&specs, &foreground)
-            .await
-            .unwrap();
-
-        assert_eq!(resolved.len(), 2);
-        assert_eq!(
-            resolved["explicit"].transport_type,
-            JSONTransportType::SSEServer {
-                url: "https://example.com/mcp".to_string(),
-                headers: HashMap::from([("X-Test".to_string(), "value".to_string())]),
-            }
-        );
-        let JSONTransportType::SSEServer { url, headers } =
-            &resolved[FACTORY_MCP_SERVER_NAME].transport_type
-        else {
-            panic!("built-in Factory MCP must use HTTP transport");
-        };
-        assert_eq!(
-            url,
-            &format!(
-                "{}/api/v1/mcp/factory",
-                ChannelState::server_root_url().trim_end_matches('/')
-            )
-        );
-        assert_eq!(
-            headers.get("Authorization").map(String::as_str),
-            Some("Bearer wk-test-key")
-        );
-        let MCPSpec::Json(input_after_resolution) = &specs[0] else {
-            panic!("the explicit JSON spec must remain JSON");
-        };
-        assert_eq!(input_after_resolution, explicit_json);
-    });
-}
-
-#[test]
-#[serial_test::serial]
-fn resolve_mcp_specs_to_json_skips_factory_when_flag_disabled() {
-    let _flag = FeatureFlag::FactoryMcp.override_enabled(false);
-
-    App::test((), |mut app| async move {
-        initialize_app_for_terminal_view(&mut app);
-        app.update(|ctx| {
-            AuthStateProvider::as_ref(ctx)
-                .get()
-                .set_credentials(Some(api_key_credentials()));
-        });
-        let driver_handle = setup_agent_driver(&mut app);
-        let foreground = driver_handle.update(&mut app, |_, ctx| ctx.spawner());
-        let specs = vec![MCPSpec::Json(
-            r#"{"explicit":{"url":"https://example.com/mcp"}}"#.to_string(),
-        )];
-
-        let resolved = AgentDriver::resolve_mcp_specs_to_json(&specs, &foreground)
-            .await
-            .unwrap();
-
-        assert_eq!(
-            resolved,
-            HashMap::from([(
-                "explicit".to_string(),
-                explicit_http_server("https://example.com/mcp")
-            )])
-        );
-    });
-}
-
-#[test]
-#[serial_test::serial]
-fn resolve_mcp_specs_to_json_skips_factory_without_credentials() {
-    let _flag = FeatureFlag::FactoryMcp.override_enabled(true);
-
-    App::test((), |mut app| async move {
-        initialize_app_for_terminal_view(&mut app);
-        app.update(|ctx| {
-            AuthStateProvider::as_ref(ctx).get().set_credentials(None);
-        });
-        let driver_handle = setup_agent_driver(&mut app);
-        let foreground = driver_handle.update(&mut app, |_, ctx| ctx.spawner());
-        let missing_credentials_specs = vec![MCPSpec::Json(
-            r#"{"explicit":{"url":"https://example.com/mcp"}}"#.to_string(),
-        )];
-
-        let resolved =
-            AgentDriver::resolve_mcp_specs_to_json(&missing_credentials_specs, &foreground)
-                .await
-                .unwrap();
-
-        assert_eq!(
-            resolved,
-            HashMap::from([(
-                "explicit".to_string(),
-                explicit_http_server("https://example.com/mcp")
-            )])
-        );
-    });
-}
-
-#[test]
-#[serial_test::serial]
-fn resolve_mcp_specs_to_json_preserves_exact_name_collision() {
-    let _flag = FeatureFlag::FactoryMcp.override_enabled(true);
-
-    App::test((), |mut app| async move {
-        initialize_app_for_terminal_view(&mut app);
-        app.update(|ctx| {
-            AuthStateProvider::as_ref(ctx)
-                .get()
-                .set_credentials(Some(api_key_credentials()));
-        });
-        let driver_handle = setup_agent_driver(&mut app);
-        let foreground = driver_handle.update(&mut app, |_, ctx| ctx.spawner());
-        let user_factory_json = r#"{"warp-factory":{"url":"https://user.example.com/factory"}}"#;
-        let specs = vec![MCPSpec::Json(user_factory_json.to_string())];
-
-        let resolved = AgentDriver::resolve_mcp_specs_to_json(&specs, &foreground)
-            .await
-            .unwrap();
-
-        assert_eq!(resolved.len(), 1);
-        assert_eq!(
-            resolved[FACTORY_MCP_SERVER_NAME].transport_type,
-            explicit_http_server("https://user.example.com/factory").transport_type
-        );
-    });
-}
-
-#[test]
 fn local_uuid_spec_resolves_without_remote_resolution() {
     let uuid = Uuid::parse_str("550e8400-e29b-41d4-a716-446655440000").unwrap();
     let local_installed_uuids = HashSet::from([uuid]);
@@ -298,75 +149,6 @@ fn well_known_specs_are_skipped() {
 
     assert!(resolved.local_uuids.is_empty());
     assert!(resolved.ephemeral_installations.is_empty());
-}
-
-fn api_key_credentials() -> Credentials {
-    Credentials::ApiKey {
-        key: "wk-test-key".to_string(),
-        owner_type: None,
-    }
-}
-
-#[test]
-#[serial_test::serial]
-fn builtin_factory_mcp_for_oz_uses_stable_installation() {
-    let _flag = FeatureFlag::FactoryMcp.override_enabled(true);
-
-    let installation = AgentDriver::builtin_factory_mcp_for_run(
-        Some(&api_key_credentials()),
-        &HashSet::new(),
-        &[],
-    )
-    .expect("built-in Factory MCP should attach when eligible");
-
-    assert_eq!(installation.uuid(), FACTORY_MCP_INSTALLATION_UUID);
-    assert_eq!(
-        installation.templatable_mcp_server().name,
-        FACTORY_MCP_SERVER_NAME
-    );
-}
-
-#[test]
-#[serial_test::serial]
-fn builtin_factory_mcp_for_oz_skips_without_flag_or_credentials() {
-    let flag = FeatureFlag::FactoryMcp.override_enabled(false);
-    assert!(
-        AgentDriver::builtin_factory_mcp_for_run(
-            Some(&api_key_credentials()),
-            &HashSet::new(),
-            &[]
-        )
-        .is_none()
-    );
-    drop(flag);
-
-    let _flag = FeatureFlag::FactoryMcp.override_enabled(true);
-    assert!(AgentDriver::builtin_factory_mcp_for_run(None, &HashSet::new(), &[]).is_none());
-}
-
-#[test]
-#[serial_test::serial]
-fn builtin_factory_mcp_for_oz_preserves_exact_name_collision() {
-    let _flag = FeatureFlag::FactoryMcp.override_enabled(true);
-    let taken_server_names = HashSet::from([FACTORY_MCP_SERVER_NAME.to_string()]);
-
-    assert!(
-        AgentDriver::builtin_factory_mcp_for_run(
-            Some(&api_key_credentials()),
-            &taken_server_names,
-            &[]
-        )
-        .is_none()
-    );
-}
-
-fn explicit_http_server(url: &str) -> JSONMCPServer {
-    JSONMCPServer {
-        transport_type: JSONTransportType::SSEServer {
-            url: url.to_string(),
-            headers: HashMap::new(),
-        },
-    }
 }
 
 fn install_profile_mcp_server(app: &mut App, json: &str) -> Uuid {
@@ -409,7 +191,6 @@ fn runnable_mcp_server_json(name: &str) -> String {
 #[test]
 #[serial_test::serial]
 fn configured_and_profile_mcp_servers_wait_for_environment_setup() {
-    let _factory_mcp_flag = FeatureFlag::FactoryMcp.override_enabled(false);
     let _global_skills_flag = FeatureFlag::OzPlatformSkills.override_enabled(false);
 
     App::test((), |mut app| async move {

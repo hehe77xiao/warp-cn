@@ -8,7 +8,6 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
 use futures::channel::oneshot;
 use futures::future::{self, Either};
 use instant::Instant;
@@ -16,12 +15,10 @@ use itertools::Itertools as _;
 use oneshot::Canceled;
 use uuid::Uuid;
 use warp_cli::mcp::MCPSpec;
-use warp_core::execution_mode::AppExecutionMode;
-use warp_core::features::FeatureFlag;
 use warpui::r#async::{FutureExt as _, TimeoutError};
 use warpui::{Entity, ModelContext, ModelHandle, ModelSpawner, SingletonEntity};
 
-use super::{AgentDriver, AgentDriverError, sandbox_deadline};
+use super::{AgentDriver, AgentDriverError};
 use crate::ai::agent_sdk::setup_observability::{SetupClientEventReporter, SetupStep};
 use crate::ai::blocklist::BlocklistAIPermissions;
 use crate::ai::mcp::file_based_manager::{FileBasedMCPManager, FileBasedMCPManagerEvent};
@@ -29,11 +26,7 @@ use crate::ai::mcp::parsing::{ParsedTemplatableMCPServerResult, normalize_mcp_js
 use crate::ai::mcp::templatable_manager::TemplatableMCPServerManagerEvent;
 use crate::ai::mcp::{
     JSONMCPServer, MCPServerState, TemplatableMCPServerInstallation, TemplatableMCPServerManager,
-    builtin,
 };
-use crate::auth::AuthStateProvider;
-use crate::auth::credentials::Credentials;
-use crate::server::server_api::ServerApiProvider;
 
 pub(super) const MCP_SERVER_STARTUP_TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -133,24 +126,6 @@ impl AgentDriver {
             })
             .await??;
         installations.extend(resolved_specs.ephemeral_installations);
-        let credentials = foreground
-            .spawn(|_, ctx| {
-                let auth_state = AuthStateProvider::as_ref(ctx).get();
-                (!auth_state.is_anonymous_or_logged_out())
-                    .then(|| auth_state.credentials())
-                    .flatten()
-            })
-            .await?;
-        if FeatureFlag::FactoryMcp.is_enabled()
-            && !installations.iter().any(|installation| {
-                installation.templatable_mcp_server().name == builtin::FACTORY_MCP_SERVER_NAME
-            })
-            && let Some(token) = credentials.as_ref().and_then(builtin::builtin_bearer_token)
-        {
-            log::info!("Attaching the built-in Factory MCP server to this agent run");
-            let ambient_headers = Self::factory_mcp_ambient_headers(foreground).await;
-            installations.push(builtin::factory_mcp_installation(&token, &ambient_headers));
-        }
         Self::mcp_installations_to_json(installations)
     }
 
@@ -221,75 +196,6 @@ impl AgentDriver {
         Ok(resolved)
     }
 
-    /// Returns the built-in Factory MCP server installation to attach to this
-    /// run, or `None` when it should not be attached.
-    ///
-    /// Interactive clients (GUI/TUI) attach built-in Warp-hosted servers via
-    /// [`TemplatableMCPServerManager::sync_builtin_servers`], which skips CLI
-    /// agent runs. The driver mirrors the same eligibility rules for its
-    /// run-scoped ephemeral startup path: the `FactoryMcp` feature flag, a
-    /// usable bearer token, and no configured server already named
-    /// `warp-factory` (an explicit configuration wins over the built-in).
-    ///
-    /// The bearer token is pinned into the transport at spawn time and is not
-    /// refreshed mid-run: cloud runs authenticate with API keys, which do not
-    /// rotate, so only Firebase-authenticated local runs that outlive their
-    /// token would see factory tool calls start failing. `ambient_headers`
-    /// (workload token, cloud-agent ID) are resolved separately via
-    /// [`Self::factory_mcp_ambient_headers`] since they depend on this run's
-    /// active ambient task, if any, rather than on credentials.
-    fn builtin_factory_mcp_for_run(
-        credentials: Option<&Credentials>,
-        taken_server_names: &HashSet<String>,
-        ambient_headers: &[(String, String)],
-    ) -> Option<TemplatableMCPServerInstallation> {
-        if !FeatureFlag::FactoryMcp.is_enabled() {
-            return None;
-        }
-        if taken_server_names.contains(builtin::FACTORY_MCP_SERVER_NAME) {
-            log::info!(
-                "Skipping the built-in Factory MCP server: a server named '{}' is already configured for this run",
-                builtin::FACTORY_MCP_SERVER_NAME
-            );
-            return None;
-        }
-        let token = builtin::builtin_bearer_token(credentials?)?;
-        log::info!("Attaching the built-in Factory MCP server to this agent run");
-        Some(builtin::factory_mcp_installation(&token, ambient_headers))
-    }
-
-    /// Resolves the ambient headers (workload token, cloud-agent ID) to attach to the
-    /// built-in Factory MCP server, so warp-server can verify the caller is this run's
-    /// own worker instead of soft-failing the check on a missing token. Returns an
-    /// empty list when this run has no active ambient task (e.g. a local session) or
-    /// no isolation platform can issue a workload token.
-    ///
-    /// These headers are pinned into the MCP transport for the life of the run, so the
-    /// workload token is resolved against the sandbox deadline: a token that would expire
-    /// first is left off entirely rather than pinned, because warp-server rejects an expired
-    /// workload token but tolerates a missing one.
-    async fn factory_mcp_ambient_headers(foreground: &ModelSpawner<Self>) -> Vec<(String, String)> {
-        let Ok((task_id, server_api)) = foreground
-            .spawn(|me, ctx| (me.task_id, ServerApiProvider::as_ref(ctx).get()))
-            .await
-        else {
-            return Vec::new();
-        };
-        let Some(task_id) = task_id else {
-            return Vec::new();
-        };
-        let must_outlive = sandbox_deadline().map(DateTime::<Utc>::from);
-        server_api
-            .pinned_ambient_agent_headers_for_task(&task_id, must_outlive)
-            .await
-            .unwrap_or_else(|err| {
-                log::warn!(
-                    "Failed to resolve ambient headers for the built-in Factory MCP server: {err:#}"
-                );
-                Vec::new()
-            })
-    }
-
     fn installations_from_user_mcp_json(
         json_str: &str,
     ) -> Result<Vec<TemplatableMCPServerInstallation>, AgentDriverError> {
@@ -316,59 +222,7 @@ impl AgentDriver {
     ) -> Result<(), AgentDriverError> {
         let resolved_mcp_specs = Self::resolve_mcp_specs(mcp_specs, foreground).await?;
         let existing_uuids = resolved_mcp_specs.local_uuids;
-        let mut ephemeral_installations = resolved_mcp_specs.ephemeral_installations;
-
-        // Attach the built-in Factory MCP server. Interactive clients attach built-ins via
-        // `TemplatableMCPServerManager::sync_builtin_servers`, which skips CLI agent runs, so
-        // the driver injects the same code-owned installation here, scoped to this run.
-        let local_uuids = existing_uuids.clone();
-        let mut taken_server_names: HashSet<String> = ephemeral_installations
-            .iter()
-            .map(|installation| installation.templatable_mcp_server().name.clone())
-            .collect();
-        let credentials = foreground
-            .spawn(move |_, ctx| {
-                let (local_names, builtin_already_active) = {
-                    let manager = TemplatableMCPServerManager::as_ref(ctx);
-                    let local_names = local_uuids
-                        .iter()
-                        .filter_map(|uuid| {
-                            manager.get_installed_server(uuid).map(|installation| {
-                                installation.templatable_mcp_server().name.clone()
-                            })
-                        })
-                        .collect::<Vec<_>>();
-                    let builtin_already_active =
-                        manager.is_server_active_or_pending(builtin::FACTORY_MCP_INSTALLATION_UUID);
-                    (local_names, builtin_already_active)
-                };
-                // Interactive clients (GUI/TUI) attach built-ins through `sync_builtin_servers`,
-                // under the same stable installation UUID. The driver currently only runs in SDK
-                // mode, where that path never spawns, but guard anyway so this injection can
-                // never double-spawn the built-in if the driver is ever hosted in an interactive
-                // process.
-                let builtin_owned_by_manager = builtin_already_active
-                    || AppExecutionMode::as_ref(ctx).can_autostart_mcp_servers();
-                let auth_state = AuthStateProvider::as_ref(ctx).get().clone();
-                let credentials = (!builtin_owned_by_manager
-                    && !auth_state.is_anonymous_or_logged_out())
-                .then(|| auth_state.credentials())
-                .flatten();
-                (credentials, local_names)
-            })
-            .await
-            .map(|(credentials, local_names)| {
-                taken_server_names.extend(local_names);
-                credentials
-            })?;
-        let ambient_headers = Self::factory_mcp_ambient_headers(foreground).await;
-        if let Some(installation) = Self::builtin_factory_mcp_for_run(
-            credentials.as_ref(),
-            &taken_server_names,
-            &ambient_headers,
-        ) {
-            ephemeral_installations.push(installation);
-        }
+        let ephemeral_installations = resolved_mcp_specs.ephemeral_installations;
 
         log::info!(
             "Starting {} existing and {} ephemeral MCP servers",

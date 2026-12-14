@@ -8,10 +8,8 @@
 // Re-export for tests only; the canonical definitions live in retry_strategies.
 #[cfg(test)]
 pub(crate) use crate::server::retry_strategies::{
-    MAX_ATTEMPTS, is_transient_http_error, with_bounded_retry,
-};
-pub(crate) use crate::server::retry_strategies::{
-    is_transient_graphql_or_http_error, with_bounded_retry_using,
+    MAX_ATTEMPTS, is_transient_graphql_or_http_error, is_transient_http_error, with_bounded_retry,
+    with_bounded_retry_using,
 };
 
 #[cfg(test)]

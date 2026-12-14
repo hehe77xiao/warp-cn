@@ -33,7 +33,6 @@ fn required_deferred_skill_reserves_canonical_name_for_claude_codex_and_gemini()
         let published = publish_skill_sources(
             &skill_root,
             std::slice::from_ref(&configured),
-            &[],
             Some(&bundled),
             false,
         )
@@ -59,7 +58,7 @@ fn required_deferred_skill_preserves_conflicting_targets_in_sandbox_and_fails_ou
         fs::create_dir_all(&canonical).unwrap();
         fs::write(canonical.join("SKILL.md"), "existing user skill").unwrap();
 
-        assert!(publish_skill_sources(&skill_root, &[], &[], Some(&bundled), false).is_err());
+        assert!(publish_skill_sources(&skill_root, &[], Some(&bundled), false).is_err());
         assert_eq!(
             fs::read_to_string(canonical.join("SKILL.md")).unwrap(),
             "existing user skill"
@@ -70,7 +69,7 @@ fn required_deferred_skill_preserves_conflicting_targets_in_sandbox_and_fails_ou
                 .exists()
         );
 
-        let published = publish_skill_sources(&skill_root, &[], &[], Some(&bundled), true).unwrap();
+        let published = publish_skill_sources(&skill_root, &[], Some(&bundled), true).unwrap();
         assert_eq!(published, vec![canonical.clone()]);
         assert_eq!(fs::read_link(canonical).unwrap(), bundled);
         assert_eq!(
@@ -99,7 +98,7 @@ fn empty_resolved_directories_still_publish_the_required_deferred_skill() {
     let root = TempDir::new().unwrap();
     let bundled = write_skill(root.path(), FACTORY_DEFERRED_REPOSITORIES_SKILL);
     let skill_root = root.path().join(".gemini/skills");
-    let published = publish_skill_sources(&skill_root, &[], &[], Some(&bundled), false).unwrap();
+    let published = publish_skill_sources(&skill_root, &[], Some(&bundled), false).unwrap();
     let canonical = skill_root.join(FACTORY_DEFERRED_REPOSITORIES_SKILL);
     assert_eq!(published, vec![canonical.clone()]);
     assert_eq!(fs::read_link(canonical).unwrap(), bundled);
@@ -523,51 +522,35 @@ fn publish_skill_dirs_recovers_from_missing_source_directory() {
 }
 
 #[test]
-#[serial_test::serial]
-fn bundled_factory_mcp_skill_source_follows_feature_flag() {
-    let resources = PathBuf::from("/bundled-resources");
-    let flag = FeatureFlag::FactoryMcp.override_enabled(false);
-    assert!(bundled_factory_mcp_skill_dirs(Some(resources.clone())).is_empty());
-    drop(flag);
-
-    let _flag = FeatureFlag::FactoryMcp.override_enabled(true);
-    assert_eq!(
-        bundled_factory_mcp_skill_dirs(Some(resources.clone())),
-        vec![resources.join("bundled/skills/factory-mcp")]
-    );
-    assert!(bundled_factory_mcp_skill_dirs(None).is_empty());
-}
-
-#[test]
-fn additional_factory_mcp_skill_publishes_to_native_harness_roots_idempotently() {
+fn additional_skill_publishes_to_native_harness_roots_idempotently() {
     let root = TempDir::new().unwrap();
     let bundled_skills = root.path().join("resources/bundled/skills");
     fs::create_dir_all(&bundled_skills).unwrap();
-    let factory_mcp = write_skill(&bundled_skills, "factory-mcp");
+    let skill = write_skill(&bundled_skills, "sample-skill");
 
     for relative_root in [".claude/skills", ".agents/skills"] {
         let skill_root = root.path().join(relative_root);
-        let first = publish_skill_dirs(&skill_root, std::slice::from_ref(&factory_mcp), false);
-        let second = publish_skill_dirs(&skill_root, std::slice::from_ref(&factory_mcp), false);
+        let first = publish_skill_dirs(&skill_root, std::slice::from_ref(&skill), false);
+        let second = publish_skill_dirs(&skill_root, std::slice::from_ref(&skill), false);
 
         assert_eq!(first, second);
         assert_eq!(
-            fs::read_link(skill_root.join("factory-mcp")).unwrap(),
-            factory_mcp
+            fs::read_link(skill_root.join("sample-skill")).unwrap(),
+            skill
         );
-        assert!(!skill_root.join("factory-mcp.backup").exists());
+        assert!(!skill_root.join("sample-skill.backup").exists());
     }
 }
 
 #[test]
-fn warp_skill_source_wins_over_bundled_factory_mcp_with_the_same_name() {
+fn warp_skill_source_wins_over_bundled_skill_with_the_same_name() {
     let root = TempDir::new().unwrap();
     let warp_skills = root.path().join("warp-skills");
     let bundled_skills = root.path().join("resources/bundled/skills");
     fs::create_dir_all(&warp_skills).unwrap();
     fs::create_dir_all(&bundled_skills).unwrap();
-    let configured_skill = write_skill(&warp_skills, "factory-mcp");
-    let bundled = write_skill(&bundled_skills, "factory-mcp");
+    let configured_skill = write_skill(&warp_skills, "sample-skill");
+    let bundled = write_skill(&bundled_skills, "sample-skill");
     let skill_root = root.path().join(".claude/skills");
 
     let configured_skill_dirs = skill_dirs_from_source_dirs([warp_skills]);
@@ -578,10 +561,10 @@ fn warp_skill_source_wins_over_bundled_factory_mcp_with_the_same_name() {
     );
 
     assert_eq!(
-        fs::read_link(skill_root.join("factory-mcp")).unwrap(),
+        fs::read_link(skill_root.join("sample-skill")).unwrap(),
         configured_skill
     );
-    assert!(!skill_root.join("factory-mcp.backup").exists());
+    assert!(!skill_root.join("sample-skill.backup").exists());
 }
 
 #[test]

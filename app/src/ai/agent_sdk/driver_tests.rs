@@ -1214,7 +1214,6 @@ fn deferred_skill_publication_uses_inventory_after_workspace_consumption() {
         );
         return;
     }
-    let _factory_mcp = warp_core::features::FeatureFlag::FactoryMcp.override_enabled(false);
     for transport in [HarnessTransport::Pty, HarnessTransport::Acp] {
         for (use_factory_repositories, has_deferred_repositories) in
             [(true, true), (false, true), (true, false)]

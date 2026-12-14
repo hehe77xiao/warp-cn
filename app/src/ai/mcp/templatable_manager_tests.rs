@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use futures_util::stream::AbortHandle;
 use mcp::oauth::CallbackResult;
 use url::Url;
@@ -5,9 +7,33 @@ use uuid::Uuid;
 use warpui::App;
 
 use super::{SpawnedServerInfo, TemplatableMCPServerManager};
-use crate::ai::mcp::builtin;
+use crate::ai::mcp::server_types::{JsonTemplate, TemplatableMCPServer};
+use crate::ai::mcp::templatable_installation::TemplatableMCPServerInstallation;
 use crate::test_util::settings::initialize_settings_for_tests;
 use crate::{GlobalResourceHandles, GlobalResourceHandlesProvider};
+
+/// A generic ephemeral installation for reconnect-lifecycle tests: a single
+/// HTTP server whose URL embeds `token` so tests can tell which installation
+/// won.
+fn test_installation(token: &str) -> TemplatableMCPServerInstallation {
+    let server_config = serde_json::json!({
+        "url": format!("https://example.com/mcp?token={token}"),
+    });
+    let mut root = serde_json::Map::new();
+    root.insert("test-server".to_string(), server_config);
+    let templatable_mcp_server = TemplatableMCPServer {
+        uuid: Uuid::new_v4(),
+        name: "test-server".to_string(),
+        description: None,
+        template: JsonTemplate {
+            json: serde_json::Value::Object(root).to_string(),
+            variables: Vec::new(),
+        },
+        version: 0,
+        gallery_data: None,
+    };
+    TemplatableMCPServerInstallation::new(Uuid::new_v4(), templatable_mcp_server, HashMap::new())
+}
 
 #[test]
 fn oauth_callback_preserves_decoded_issuer() {
@@ -49,7 +75,7 @@ fn oauth_callback_preserves_decoded_issuer() {
 #[test]
 fn reconnectable_installation_falls_back_to_ephemeral_state() {
     let mut manager = TemplatableMCPServerManager::default();
-    let installation = builtin::factory_mcp_installation("ephemeral-token", &[]);
+    let installation = test_installation("ephemeral-token");
     let installation_uuid = installation.uuid();
 
     manager
@@ -65,15 +91,14 @@ fn reconnectable_installation_falls_back_to_ephemeral_state() {
 #[test]
 fn reconnectable_installation_prefers_persisted_state() {
     let mut manager = TemplatableMCPServerManager::default();
-    let installation_uuid = builtin::FACTORY_MCP_INSTALLATION_UUID;
-    manager.reconnectable_ephemeral_installations.insert(
-        installation_uuid,
-        builtin::factory_mcp_installation("ephemeral-token", &[]),
-    );
-    manager.locally_installed_servers.insert(
-        installation_uuid,
-        builtin::factory_mcp_installation("persisted-token", &[]),
-    );
+    let installation = test_installation("ephemeral-token");
+    let installation_uuid = installation.uuid();
+    manager
+        .reconnectable_ephemeral_installations
+        .insert(installation_uuid, installation);
+    manager
+        .locally_installed_servers
+        .insert(installation_uuid, test_installation("persisted-token"));
     let resolved = manager
         .reconnectable_installation(installation_uuid)
         .expect("persisted installation should be reconnectable");
@@ -142,7 +167,7 @@ fn shutdown_ends_ephemeral_reconnect_lifecycle() {
         let global_resources = GlobalResourceHandles::mock(&mut app);
         app.add_singleton_model(|_| GlobalResourceHandlesProvider::new(global_resources));
 
-        let installation = builtin::factory_mcp_installation("ephemeral-token", &[]);
+        let installation = test_installation("ephemeral-token");
         let installation_uuid = installation.uuid();
         let (result_tx, result_rx) = tokio::sync::oneshot::channel();
         let manager = app.add_model(|_| {

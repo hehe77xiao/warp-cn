@@ -899,12 +899,6 @@ pub enum FeatureFlag {
     /// `--mcp` arguments, resolved server-side at run setup.
     WellKnownMcpIds,
 
-    /// Automatically attaches the Warp-hosted Factory MCP server
-    /// (`/api/v1/mcp/factory`) to agents as a built-in MCP server,
-    /// authenticated with the logged-in user's session token. No manual MCP
-    /// setup or API key required.
-    FactoryMcp,
-
     /// Observes Ctrl-C (`0x03`) written on the shared-session viewer input
     /// path to a terminal with a working, rich-status-capable CLI agent
     /// session (e.g. Claude Code). Arms a short grace window; if no further
