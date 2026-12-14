@@ -13227,8 +13227,7 @@ impl TerminalView {
         }
 
         // The first Agent Modality callout expects terminal mode. If the default
-        // session mode is Agent (e.g. from cloud-synced settings), the tab
-        // may already be in agent view — exit it first.
+        // session mode is Agent, the tab may already be in agent view — exit it first.
         self.exit_agent_view(ctx);
 
         // Remove the terminal zero-state welcome block so it doesn't appear
@@ -24637,8 +24636,8 @@ impl TypedActionView for TerminalView {
                 match version {
                     OnboardingVersion::Agent(agent_version) => {
                         // The first Agent Modality callout expects terminal mode. If the
-                        // default session mode is Agent (e.g. cloud-synced settings),
-                        // the tab may already be in agent view — exit it first.
+                        // default session mode is Agent, the tab may already be in agent
+                        // view — exit it first.
                         // This also removes any zero-state welcome blocks.
                         self.exit_agent_view(ctx);
                         self.start_agent_onboarding_tutorial(*agent_version, ctx);

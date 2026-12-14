@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use warp_core::features::FeatureFlag;
-use warp_core::settings::{ChangeEventReason, Setting};
+use warp_core::settings::Setting;
 use warpui::{AppContext, Entity, ModelContext, SingletonEntity, Tracked, WindowId};
 
 use super::workspace::{
@@ -258,7 +258,6 @@ impl UserWorkspaces {
             settings.set_enterprise_secret_redaction_settings(
                 self.is_enterprise_secret_redaction_enabled(),
                 self.get_enterprise_secret_redaction_regex_list(),
-                ChangeEventReason::CloudSync,
                 ctx,
             );
         });

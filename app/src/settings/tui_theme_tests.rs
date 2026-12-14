@@ -1,5 +1,5 @@
 use settings::schema::SettingSchemaEntry;
-use settings::{Setting, SettingSurfaces, SettingsMode, SyncToCloud};
+use settings::{Setting, SettingSurfaces, SettingsMode};
 use settings_value::SettingsValue;
 #[cfg(feature = "tui")]
 use warpui_core::runtime::BackgroundLuminance;
@@ -53,7 +53,6 @@ fn theme_setting_is_tui_local_and_defaults_to_automatic_detection() {
     let setting = TuiThemeSetting::new(None);
 
     assert_eq!(TuiThemeSetting::toml_path(), Some("appearance.theme"));
-    assert_eq!(TuiThemeSetting::sync_to_cloud(), SyncToCloud::Never);
     assert_eq!(setting.value(), &TuiTheme::Auto);
     assert!(!setting.is_value_explicitly_set());
 }

@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use settings::macros::implement_setting_for_enum;
-use settings::{Setting, SupportedPlatforms, SyncToCloud};
+use settings::{Setting, SupportedPlatforms};
 use warpui::r#async::Timer;
 #[cfg(target_os = "macos")]
 use warpui::platform::current::fix_current_input_context;
@@ -66,7 +66,6 @@ implement_setting_for_enum!(
     PaneTitleMatchMode,
     GeneralSettings,
     SupportedPlatforms::MAC,
-    SyncToCloud::Never,
     surface: settings::SettingSurfaces::GUI,
     private: false,
     toml_path: "general.pane_title_match_mode",

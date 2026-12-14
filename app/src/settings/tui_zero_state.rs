@@ -2,8 +2,8 @@ use std::fmt;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Deserializer, Serialize};
+use settings::SupportedPlatforms;
 use settings::macros::define_settings_group;
-use settings::{SupportedPlatforms, SyncToCloud};
 
 pub const DEFAULT_TUI_ZERO_STATE_ROTATION_PERIOD_SECONDS: f64 = 5.0;
 pub const MIN_TUI_ZERO_STATE_ROTATION_PERIOD_SECONDS: f64 = 1.0;
@@ -136,7 +136,6 @@ define_settings_group!(TuiZeroStateSettings, settings: [
         type: TuiZeroStateObject,
         default: TuiZeroStateObject::default(),
         supported_platforms: SupportedPlatforms::DESKTOP,
-        sync_to_cloud: SyncToCloud::Never,
         surface: settings::SettingSurfaces::TUI,
         private: false,
         toml_path: "appearance.zero_state.object",
@@ -147,7 +146,6 @@ define_settings_group!(TuiZeroStateSettings, settings: [
         type: TuiZeroStateRotationPeriodSeconds,
         default: TuiZeroStateRotationPeriodSeconds::default(),
         supported_platforms: SupportedPlatforms::DESKTOP,
-        sync_to_cloud: SyncToCloud::Never,
         surface: settings::SettingSurfaces::TUI,
         private: false,
         toml_path: "appearance.zero_state.rotation_period_seconds",
@@ -157,7 +155,6 @@ define_settings_group!(TuiZeroStateSettings, settings: [
         type: TuiZeroStateExtrusionDepth,
         default: TuiZeroStateExtrusionDepth::default(),
         supported_platforms: SupportedPlatforms::DESKTOP,
-        sync_to_cloud: SyncToCloud::Never,
         surface: settings::SettingSurfaces::TUI,
         private: false,
         toml_path: "appearance.zero_state.extrusion_depth",
@@ -170,7 +167,6 @@ define_settings_group!(TuiZeroStateSettings, settings: [
         type: bool,
         default: true,
         supported_platforms: SupportedPlatforms::DESKTOP,
-        sync_to_cloud: SyncToCloud::Never,
         surface: settings::SettingSurfaces::TUI,
         private: false,
         toml_path: "appearance.zero_state.show_signed_in_user",
@@ -180,7 +176,6 @@ define_settings_group!(TuiZeroStateSettings, settings: [
         type: bool,
         default: true,
         supported_platforms: SupportedPlatforms::DESKTOP,
-        sync_to_cloud: SyncToCloud::Never,
         surface: settings::SettingSurfaces::TUI,
         private: false,
         toml_path: "appearance.zero_state.show_changelog",
@@ -190,7 +185,6 @@ define_settings_group!(TuiZeroStateSettings, settings: [
         type: bool,
         default: true,
         supported_platforms: SupportedPlatforms::DESKTOP,
-        sync_to_cloud: SyncToCloud::Never,
         surface: settings::SettingSurfaces::TUI,
         private: false,
         toml_path: "appearance.zero_state.show_project_info",
@@ -200,7 +194,6 @@ define_settings_group!(TuiZeroStateSettings, settings: [
         type: bool,
         default: true,
         supported_platforms: SupportedPlatforms::DESKTOP,
-        sync_to_cloud: SyncToCloud::Never,
         surface: settings::SettingSurfaces::TUI,
         private: false,
         toml_path: "appearance.zero_state.show_mcp",
@@ -210,7 +203,6 @@ define_settings_group!(TuiZeroStateSettings, settings: [
         type: bool,
         default: true,
         supported_platforms: SupportedPlatforms::DESKTOP,
-        sync_to_cloud: SyncToCloud::Never,
         surface: settings::SettingSurfaces::TUI,
         private: false,
         toml_path: "appearance.zero_state.show_animation",
@@ -220,7 +212,6 @@ define_settings_group!(TuiZeroStateSettings, settings: [
         type: bool,
         default: false,
         supported_platforms: SupportedPlatforms::DESKTOP,
-        sync_to_cloud: SyncToCloud::Never,
         surface: settings::SettingSurfaces::TUI,
         private: false,
         toml_path: "appearance.zero_state.freeze_animation_when_unfocused",

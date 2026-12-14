@@ -1,7 +1,7 @@
 use std::str::FromStr;
 
 use settings::macros::define_settings_group;
-use settings::{Setting as _, SupportedPlatforms, SyncToCloud};
+use settings::{Setting as _, SupportedPlatforms};
 use warp_core::ui::theme::{ColorScheme, WarpTheme};
 #[cfg(feature = "tui")]
 use warpui_core::runtime::BackgroundLuminance;
@@ -85,7 +85,6 @@ define_settings_group!(TuiThemeSettings, settings: [
         type: TuiTheme,
         default: TuiTheme::default(),
         supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Never,
         surface: settings::SettingSurfaces::TUI,
         private: false,
         toml_path: "appearance.theme",

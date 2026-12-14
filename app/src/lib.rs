@@ -442,8 +442,7 @@ impl LaunchMode {
     }
 
     /// The settings surface for this launch mode. The TUI front-end gets its
-    /// own settings file and local-only (non-cloud-synced) config; every other
-    /// mode uses the standard GUI settings surface.
+    /// own settings file; every other mode uses the standard GUI settings surface.
     fn settings_mode(&self) -> ::settings::SettingsMode {
         match self {
             LaunchMode::Tui { .. } => ::settings::SettingsMode::Tui,
@@ -1128,8 +1127,8 @@ fn run_internal(mut launch_mode: LaunchMode) -> Result<()> {
     command::windows::init();
 
     // Establish the settings surface (GUI vs TUI) before initializing
-    // preferences so the settings infra selects the right file name and
-    // cloud-sync behavior for this launch mode.
+    // preferences so the settings infra selects the right file name for this
+    // launch mode.
     ::settings::set_settings_mode(launch_mode.settings_mode());
 
     let private_preferences = settings::init_private_user_preferences();
@@ -2154,8 +2153,7 @@ pub(crate) fn initialize_app(
         )
     });
 
-    // One-time migration of the legacy blur-texture backdrop setting; previously
-    // deferred until cloud preferences finished their initial load.
+    // One-time migration of the legacy blur-texture backdrop setting.
     window_settings::migrate_legacy_background_backdrop(ctx);
     ai::custom_endpoints::init(launch_mode, ctx);
 

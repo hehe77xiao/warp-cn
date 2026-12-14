@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use serde::Deserialize as _;
-use settings::{Setting, SyncToCloud};
+use settings::Setting;
 use settings_value::SettingsValue;
 
 use super::{
@@ -96,21 +96,5 @@ fn zero_state_settings_are_tui_local_file_settings() {
         Some("appearance.zero_state.freeze_animation_when_unfocused")
     );
     assert!(!TuiZeroStateFreezeAnimationWhenUnfocusedSetting::default_value());
-    assert_eq!(
-        TuiZeroStateObjectSetting::sync_to_cloud(),
-        SyncToCloud::Never
-    );
-    assert_eq!(
-        TuiZeroStateRotationPeriodSecondsSetting::sync_to_cloud(),
-        SyncToCloud::Never
-    );
-    assert_eq!(
-        TuiZeroStateExtrusionDepthSetting::sync_to_cloud(),
-        SyncToCloud::Never
-    );
-    assert_eq!(
-        TuiZeroStateFreezeAnimationWhenUnfocusedSetting::sync_to_cloud(),
-        SyncToCloud::Never
-    );
     assert_eq!(TuiZeroStateObjectSetting::max_table_depth(), Some(0));
 }

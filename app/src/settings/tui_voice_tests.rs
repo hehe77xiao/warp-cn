@@ -1,5 +1,5 @@
 use settings::schema::SettingSchemaEntry;
-use settings::{Setting, SettingSurfaces, SettingsMode, SyncToCloud};
+use settings::{Setting, SettingSurfaces, SettingsMode};
 use settings_value::SettingsValue;
 
 use super::{TuiVoiceInputHoldKey, TuiVoiceInputHoldKeySetting};
@@ -26,10 +26,6 @@ fn tui_voice_setting_is_local_and_tui_only() {
     assert_eq!(
         TuiVoiceInputHoldKeySetting::toml_path(),
         Some("agents.voice.voice_input_hold_key")
-    );
-    assert_eq!(
-        TuiVoiceInputHoldKeySetting::sync_to_cloud(),
-        SyncToCloud::Never
     );
 
     let entry = inventory::iter::<SettingSchemaEntry>

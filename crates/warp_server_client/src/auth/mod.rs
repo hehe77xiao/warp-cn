@@ -22,12 +22,7 @@ use warp_graphql::mutations::mint_custom_token::{MintCustomTokenResult, MintCust
 use warp_graphql::mutations::set_user_is_onboarded::{
     SetUserIsOnboarded, SetUserIsOnboardedResult, SetUserIsOnboardedVariables,
 };
-use warp_graphql::mutations::update_user_settings::{
-    UpdateUserSettings, UpdateUserSettingsInput, UpdateUserSettingsResult,
-    UpdateUserSettingsVariables,
-};
 use warp_graphql::queries::get_user::{GetUser, GetUserVariables, UserOutput as GqlUserOutput};
-use warp_graphql::queries::get_user_settings::{GetUserSettings, GetUserSettingsVariables};
 use warp_server_auth::credentials::{AuthToken, Credentials, FirebaseToken, LoginToken};
 pub use warp_server_auth::user_uid;
 
@@ -36,13 +31,6 @@ use crate::graphql_helpers::send_graphql_request;
 
 /// Header key used to associate unauthenticated requests with an experiment identity.
 pub const EXPERIMENT_ID_HEADER: &str = "X-Warp-Experiment-Id";
-
-/// User settings that are stored server-side on a per-user basis.
-#[derive(Copy, Clone, Debug, Default)]
-pub struct SyncedUserSettings {
-    pub is_crash_reporting_enabled: bool,
-    pub is_telemetry_enabled: bool,
-}
 
 /// Protocol-level results of fetching the current user.
 pub struct FetchUserResult {
@@ -93,22 +81,6 @@ pub trait AuthClient: Send + Sync {
     async fn fetch_user_properties<'a>(&self, auth_token: Option<&'a str>)
     -> Result<GqlUserOutput>;
 
-    /// Returns the user's settings retrieved from the server, if any.
-    ///
-    /// The user may not have server-side settings if they onboarded before telemetry
-    /// opt-out launched, have not logged in since the launch, and have never changed
-    /// defaults for any setting in [`SyncedUserSettings`]. If the fetched settings
-    /// object exists but is missing required fields, or if the request itself fails,
-    /// this returns an error.
-    async fn get_user_settings(&self) -> Result<Option<SyncedUserSettings>>;
-
-    async fn set_is_telemetry_enabled(&self, value: bool) -> Result<()>;
-
-    async fn set_is_crash_reporting_enabled(&self, value: bool) -> Result<()>;
-
-    /// Sends a request to update the user's settings on the server with values in the given input.
-    async fn update_user_settings(&self, input: UpdateUserSettingsInput) -> Result<()>;
-
     async fn set_user_is_onboarded(&self) -> Result<bool>;
 
     /// Requests a device authorization code from the server for headless CLI or SDK authentication.
@@ -136,34 +108,6 @@ impl AuthClientImpl {
         Self {
             base_client,
             auth_session,
-        }
-    }
-
-    async fn update_settings(
-        &self,
-        input: UpdateUserSettingsInput,
-        unknown_error_message: &'static str,
-    ) -> Result<()> {
-        let operation = UpdateUserSettings::build(UpdateUserSettingsVariables {
-            input,
-            request_context: warp_graphql::client::get_request_context(),
-        });
-        let result = send_graphql_request(&self.base_client, operation, None)
-            .await?
-            .update_user_settings;
-        Self::on_settings_updated(result, unknown_error_message)
-    }
-
-    fn on_settings_updated(
-        result: UpdateUserSettingsResult,
-        unknown_error_message: &'static str,
-    ) -> Result<()> {
-        match result {
-            UpdateUserSettingsResult::UpdateUserSettingsOutput(_) => Ok(()),
-            UpdateUserSettingsResult::UserFacingError(error) => Err(anyhow!(
-                warp_graphql::client::get_user_facing_error_message(error)
-            )),
-            UpdateUserSettingsResult::Unknown => Err(anyhow!(unknown_error_message)),
         }
     }
 }
@@ -275,54 +219,6 @@ impl AuthClient for AuthClientImpl {
                 Err(anyhow!("Unable to fetch user"))
             }
         }
-    }
-
-    async fn get_user_settings(&self) -> Result<Option<SyncedUserSettings>> {
-        let operation = GetUserSettings::build(GetUserSettingsVariables {
-            request_context: warp_graphql::client::get_request_context(),
-        });
-        let response = send_graphql_request(self.base_client.as_ref(), operation, None).await?;
-        match response.user {
-            warp_graphql::queries::get_user_settings::UserResult::UserOutput(user_output) => {
-                Ok(user_output
-                    .user
-                    .settings
-                    .map(|settings| SyncedUserSettings {
-                        is_crash_reporting_enabled: settings.is_crash_reporting_enabled,
-                        is_telemetry_enabled: settings.is_telemetry_enabled,
-                    }))
-            }
-            warp_graphql::queries::get_user_settings::UserResult::Unknown => {
-                Err(anyhow!("Unable to fetch user settings"))
-            }
-        }
-    }
-
-    async fn set_is_telemetry_enabled(&self, value: bool) -> Result<()> {
-        self.update_settings(
-            UpdateUserSettingsInput {
-                telemetry_enabled: Some(value),
-                ..Default::default()
-            },
-            "failed to set telemetry enabled",
-        )
-        .await
-    }
-
-    async fn set_is_crash_reporting_enabled(&self, value: bool) -> Result<()> {
-        self.update_settings(
-            UpdateUserSettingsInput {
-                crash_reporting_enabled: Some(value),
-                ..Default::default()
-            },
-            "failed to set crash reporting enabled",
-        )
-        .await
-    }
-
-    async fn update_user_settings(&self, input: UpdateUserSettingsInput) -> Result<()> {
-        self.update_settings(input, "failed to update user settings")
-            .await
     }
 
     async fn set_user_is_onboarded(&self) -> Result<bool> {
@@ -440,7 +336,3 @@ pub enum MintCustomTokenError {
     #[error("Failed to create new custom token with unknown error")]
     Unknown,
 }
-
-#[cfg(test)]
-#[path = "mod_tests.rs"]
-mod tests;

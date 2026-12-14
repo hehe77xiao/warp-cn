@@ -1,5 +1,5 @@
+use settings::SupportedPlatforms;
 use settings::macros::define_settings_group;
-use settings::{SupportedPlatforms, SyncToCloud};
 
 define_settings_group!(TuiAutoupdateSettings, settings: [
     // Whether the `warp-tui` background update check is enabled.
@@ -12,7 +12,6 @@ define_settings_group!(TuiAutoupdateSettings, settings: [
         type: bool,
         default: true,
         supported_platforms: SupportedPlatforms::DESKTOP,
-        sync_to_cloud: SyncToCloud::Never,
         surface: settings::SettingSurfaces::TUI,
         private: false,
         toml_path: "general.autoupdate_enabled",

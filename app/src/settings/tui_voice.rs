@@ -1,5 +1,5 @@
+use settings::SupportedPlatforms;
 use settings::macros::define_settings_group;
-use settings::{SupportedPlatforms, SyncToCloud};
 #[cfg(feature = "tui")]
 use warpui_core::platform::keyboard::KeyCode;
 
@@ -51,7 +51,6 @@ define_settings_group!(TuiVoiceSettings, settings: [
         type: TuiVoiceInputHoldKey,
         default: TuiVoiceInputHoldKey::default(),
         supported_platforms: SupportedPlatforms::DESKTOP,
-        sync_to_cloud: SyncToCloud::Never,
         surface: settings::SettingSurfaces::TUI,
         private: false,
         toml_path: "agents.voice.voice_input_hold_key",

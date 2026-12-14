@@ -8,8 +8,8 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use warp_core::settings::SupportedPlatforms;
 use warp_core::settings::macros::define_settings_group;
-use warp_core::settings::{RespectUserSyncSetting, SupportedPlatforms, SyncToCloud};
 use warpui::{AppContext, SingletonEntity};
 
 #[derive(
@@ -53,7 +53,6 @@ define_settings_group!(LanguageSettings, settings: [
         type: Language,
         default: Language::Zh,
         supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
         surface: settings::SettingSurfaces::GUI,
         private: false,
         toml_path: "language",

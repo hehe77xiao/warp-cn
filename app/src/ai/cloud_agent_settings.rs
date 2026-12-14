@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 
 use settings::macros::define_settings_group;
-use settings::{Setting as _, SupportedPlatforms, SyncToCloud};
+use settings::{Setting as _, SupportedPlatforms};
 use warp_cli::agent::Harness;
 use warp_errors::report_if_error;
 
@@ -47,7 +47,6 @@ define_settings_group!(CloudAgentSettings, settings: [
         type: Option<SyncId>,
         default: None,
         supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Never,
         surface: settings::SettingSurfaces::GUI,
         private: true,
     },
@@ -55,7 +54,6 @@ define_settings_group!(CloudAgentSettings, settings: [
         type: Option<String>,
         default: None,
         supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Never,
         surface: settings::SettingSurfaces::GUI,
         private: true,
     },
@@ -63,7 +61,6 @@ define_settings_group!(CloudAgentSettings, settings: [
         type: Option<String>,
         default: None,
         supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Never,
         surface: settings::SettingSurfaces::GUI,
         private: true,
     },
@@ -73,7 +70,6 @@ define_settings_group!(CloudAgentSettings, settings: [
         type: HashMap<String, String>,
         default: HashMap::new(),
         supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Never,
         surface: settings::SettingSurfaces::GUI,
         private: true,
     },
@@ -83,7 +79,6 @@ define_settings_group!(CloudAgentSettings, settings: [
         type: HashMap<String, bool>,
         default: HashMap::new(),
         supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Never,
         surface: settings::SettingSurfaces::GUI,
         private: true,
     },
@@ -91,7 +86,6 @@ define_settings_group!(CloudAgentSettings, settings: [
         type: Vec<ScopedAuthSecretPreference>,
         default: Vec::new(),
         supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Never,
         surface: settings::SettingSurfaces::GUI,
         private: true,
     }

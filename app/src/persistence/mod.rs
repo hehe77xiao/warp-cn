@@ -61,7 +61,7 @@ pub enum PersistenceScope {
     App,
     /// The `warp-tui` front-end, which keeps its own database so GUI/TUI
     /// version skew can never migrate a shared database out from under the
-    /// older binary. Cloud sync is the cross-front-end sharing mechanism.
+    /// older binary.
     Tui,
     RemoteServerDaemon {
         identity_key: String,
