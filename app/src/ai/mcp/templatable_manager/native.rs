@@ -236,7 +236,7 @@ impl TemplatableMCPServerManager {
             }
             // Notification for cloud-environment / initial-global-scan readiness; handled by
             // the AgentDriver.
-            FileBasedMCPManagerEvent::CloudEnvMcpScanComplete { .. }
+            FileBasedMCPManagerEvent::McpScanComplete { .. }
             | FileBasedMCPManagerEvent::InitialGlobalMcpScanComplete { .. }
             | FileBasedMCPManagerEvent::ServersChanged
             | FileBasedMCPManagerEvent::ConfigDiagnosticChanged => {}

@@ -775,15 +775,11 @@ pub fn run() -> Result<()> {
             warp_cli::Command::CommandLine(cmd) => {
                 #[cfg(not(target_family = "wasm"))]
                 if let CliCommand::EnvironmentCheckout(args) = cmd.as_ref() {
-                    let (mut tracing_initialization, parent_context) =
-                        tracing::init_child_process(&args.requests_file)?;
-                    let _parent_context = parent_context.attach();
                     warp_logging::init(warp_logging::LogConfig {
                         frontend: warp_logging::LogFrontend::Cli,
                         log_destination: Some(warp_logging::LogDestination::Stderr),
                         ..Default::default()
                     })?;
-                    tracing_initialization.log_initialization_warning();
                     return ai::agent_sdk::run_environment_checkout(args);
                 }
                 let (is_sandboxed, computer_use_override) = match cmd.as_ref() {
@@ -861,13 +857,12 @@ fn run_worker_command(worker: &warp_cli::WorkerCommand) -> Result<()> {
             // It only needs logging to stderr since stdout is the protocol
             // channel. No crash reporting, no initialize_app.
             let launch_mode = LaunchMode::RemoteServerProxy;
-            let mut tracing_initialization = tracing::init()?;
+            tracing::init()?;
             warp_logging::init(warp_logging::LogConfig {
                 frontend: launch_mode.log_frontend(),
                 log_destination: launch_mode.log_destination(),
                 ..Default::default()
             })?;
-            tracing_initialization.log_initialization_warning();
             crate::remote_server::run_proxy(args.identity_key.clone())
         }
         #[cfg(not(target_family = "wasm"))]
@@ -997,10 +992,7 @@ fn run_internal(mut launch_mode: LaunchMode) -> Result<()> {
         sentry::Hub::main();
     }
 
-    let mut tracing_initialization = launch_mode
-        .needs_profiling()
-        .then(tracing::init)
-        .transpose()?;
+    tracing::init()?;
 
     // Start the `run_internal` span here - we can't do it before this point
     // because we need the tracing initialization to be complete first.
@@ -1033,9 +1025,6 @@ fn run_internal(mut launch_mode: LaunchMode) -> Result<()> {
         }
     }
 
-    if let Some(initialization) = tracing_initialization.as_mut() {
-        initialization.log_initialization_warning();
-    }
     timer.mark_interval_end("LOG_FILE_SETUP_COMPLETE");
 
     // Claim a background-only process type before anything else can reach
@@ -1182,7 +1171,6 @@ fn run_internal(mut launch_mode: LaunchMode) -> Result<()> {
     // windows and GUI-only state, but still flushes telemetry and reporting on
     // termination.
     let callbacks = if matches!(launch_mode, LaunchMode::Tui { .. }) {
-        let mut tracing_initialization = tracing_initialization.take();
         warpui::platform::AppCallbacks {
             on_will_terminate: Some(Box::new(move |ctx| {
                 TelemetryCollector::handle(ctx).update(ctx, |telemetry_collector, ctx| {
@@ -1190,9 +1178,6 @@ fn run_internal(mut launch_mode: LaunchMode) -> Result<()> {
                 });
 
                 profiling::teardown();
-                if let Some(initialization) = tracing_initialization.as_mut() {
-                    initialization.shutdown();
-                }
 
                 #[cfg(feature = "crash_reporting")]
                 crash_reporting::uninit_sentry();
@@ -1200,10 +1185,7 @@ fn run_internal(mut launch_mode: LaunchMode) -> Result<()> {
             ..Default::default()
         }
     } else {
-        app_callbacks(
-            launch_mode.is_integration_test(),
-            tracing_initialization.take(),
-        )
+        app_callbacks(launch_mode.is_integration_test())
     };
     let mut app_builder = if launch_mode.is_gui() {
         warpui::platform::AppBuilder::new(
@@ -2057,7 +2039,6 @@ pub(crate) fn initialize_app(
     ai::blocklist::init(ctx);
     ai::blocklist::block::status_bar::init(ctx);
     ai_assistant::panel::init(ctx);
-    settings_view::update_environment_form::init(ctx);
     context_chips::display_menu::init(ctx);
     context_chips::node_version_popup::init(ctx);
     ai::agent::todos::popup::init(ctx);
@@ -2456,10 +2437,7 @@ pub(crate) fn initialize_app(
     app_state
 }
 
-pub(crate) fn app_callbacks(
-    is_integration_test: bool,
-    mut tracing_initialization: Option<tracing::Initialization>,
-) -> warpui::platform::AppCallbacks {
+pub(crate) fn app_callbacks(is_integration_test: bool) -> warpui::platform::AppCallbacks {
     warpui::platform::AppCallbacks {
         on_internet_reachability_changed: Some(Box::new(move |reachable, ctx| {
             NetworkStatus::handle(ctx)
@@ -2572,9 +2550,6 @@ pub(crate) fn app_callbacks(
             crash_recovery::CrashRecovery::handle(ctx).update(ctx, |crash_recovery, _ctx| {
                 crash_recovery.teardown();
             });
-            if let Some(initialization) = tracing_initialization.as_mut() {
-                initialization.shutdown();
-            }
 
             // Tear down crash reporting as the last thing we do before the application
             // terminates.

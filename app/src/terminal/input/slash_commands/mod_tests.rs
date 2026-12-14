@@ -3,10 +3,6 @@ use crate::search::slash_command_menu::static_commands::{
     Availability, SlashCommandKind, commands,
 };
 
-const BASELINE_AVAILABILITY: Availability = Availability::AGENT_VIEW
-    .union(Availability::AI_ENABLED)
-    .union(Availability::NO_LRC_CONTROL);
-
 /// The centralized classifier must mark only the prompt-submitting commands (/compact, /plan,
 /// /orchestrate) as "submitted as a prompt". Every other slash command emits an immediate action
 /// and must be treated as "run now" by the prompt-queue gate and the shared-session viewer path.
@@ -117,17 +113,6 @@ fn exit_command_executes_immediately_and_takes_no_argument() {
         SlashCommandSelectionBehavior::Execute
     );
     assert_eq!(commands::EXIT.availability, Availability::ALWAYS);
-}
-
-#[test]
-fn not_cloud_agent_commands_are_only_active_outside_cloud_mode() {
-    let local_context = BASELINE_AVAILABILITY | Availability::NOT_CLOUD_AGENT;
-    assert!(commands::AGENT.is_active(local_context));
-    assert!(commands::NEW.is_active(local_context));
-
-    let cloud_context = BASELINE_AVAILABILITY;
-    assert!(!commands::AGENT.is_active(cloud_context));
-    assert!(!commands::NEW.is_active(cloud_context));
 }
 
 #[test]

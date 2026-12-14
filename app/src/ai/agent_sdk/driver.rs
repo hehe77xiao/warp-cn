@@ -1768,7 +1768,7 @@ impl AgentDriver {
                 environment_skill_repos = source_repos.clone();
 
                 // Subscribe to file-based MCP discovery BEFORE prepare_environment triggers the
-                // pipeline so no CloudEnvMcpScanComplete events are missed.
+                // pipeline so no McpScanComplete events are missed.
                 //
                 // File-based MCP discovery is Oz-only.
                 // TODO(REMOTE-1345): handle MCP setup for third-party harnesses.

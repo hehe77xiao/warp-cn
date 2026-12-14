@@ -1,4 +1,3 @@
-use serde::Serialize;
 use serde_json::{Value, json};
 use strum_macros::{EnumDiscriminants, EnumIter};
 use warp_core::features::FeatureFlag;
@@ -6,26 +5,10 @@ use warp_core::telemetry::{EnablementState, TelemetryEvent, TelemetryEventDesc};
 
 use crate::server::ids::ServerId;
 
-/// The entry point through which Cloud Mode was entered.
-#[derive(Clone, Copy, Debug, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum CloudModeEntryPoint {
-    /// User clicked "New Cloud Agent Tab" or similar action to create a dedicated Cloud Mode tab.
-    NewTab,
-    /// User entered Cloud Mode from an existing local terminal session (e.g., via keyboard shortcut or command).
-    LocalSession,
-    /// User entered Cloud Mode through the Oz launch modal.
-    OzLaunchModal,
-    /// User re-entered Cloud Mode by clicking on an ambient agent entry block.
-    EntryBlock,
-}
-
 /// Telemetry events for client interactions with cloud agents.
 #[derive(Debug, EnumDiscriminants)]
 #[strum_discriminants(derive(EnumIter))]
 pub enum CloudAgentTelemetryEvent {
-    /// User entered Cloud Mode.
-    EnteredCloudMode { entry_point: CloudModeEntryPoint },
     /// User created a new environment.
     EnvironmentCreated,
     /// User updated an existing environment.
@@ -70,9 +53,6 @@ impl TelemetryEvent for CloudAgentTelemetryEvent {
 
     fn payload(&self) -> Option<Value> {
         match self {
-            CloudAgentTelemetryEvent::EnteredCloudMode { entry_point } => Some(json!({
-                "entry_point": entry_point,
-            })),
             CloudAgentTelemetryEvent::EnvironmentCreated => None,
             CloudAgentTelemetryEvent::EnvironmentUpdated { environment_id } => Some(json!({
                 "environment_id": environment_id.map(|id| id.to_string()),
@@ -118,7 +98,6 @@ impl TelemetryEvent for CloudAgentTelemetryEvent {
 impl TelemetryEventDesc for CloudAgentTelemetryEventDiscriminants {
     fn name(&self) -> &'static str {
         match self {
-            Self::EnteredCloudMode => "AmbientAgent.CloudMode.Entered",
             Self::EnvironmentCreated => "AmbientAgent.EnvironmentSettings.CreatedEnvironment",
             Self::EnvironmentUpdated => "AmbientAgent.EnvironmentSettings.UpdatedEnvironment",
             Self::EnvironmentDeleted => "AmbientAgent.EnvironmentSettings.DeletedEnvironment",
@@ -138,7 +117,6 @@ impl TelemetryEventDesc for CloudAgentTelemetryEventDiscriminants {
 
     fn description(&self) -> &'static str {
         match self {
-            Self::EnteredCloudMode => "User entered cloud agent view",
             Self::EnvironmentCreated => "User created a new environment",
             Self::EnvironmentUpdated => "User updated an existing environment",
             Self::EnvironmentDeleted => "User deleted an environment",

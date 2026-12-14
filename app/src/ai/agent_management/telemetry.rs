@@ -29,11 +29,6 @@ pub enum AgentManagementTelemetryEvent {
         conversation_id: String,
         opened_from: OpenedFrom,
     },
-    /// User opened a cloud run
-    CloudRunOpened {
-        task_id: String,
-        opened_from: OpenedFrom,
-    },
     /// User clicked an artifact button
     ArtifactClicked { artifact_type: ArtifactType },
     /// User clicked "Continue locally" in the details panel
@@ -60,13 +55,6 @@ impl TelemetryEvent for AgentManagementTelemetryEvent {
                 opened_from,
             } => Some(json!({
                 "conversation_id": conversation_id,
-                "opened_from": opened_from,
-            })),
-            AgentManagementTelemetryEvent::CloudRunOpened {
-                task_id,
-                opened_from,
-            } => Some(json!({
-                "task_id": task_id,
                 "opened_from": opened_from,
             })),
             AgentManagementTelemetryEvent::ArtifactClicked { artifact_type } => {
@@ -106,7 +94,6 @@ impl TelemetryEventDesc for AgentManagementTelemetryEventDiscriminants {
     fn name(&self) -> &'static str {
         match self {
             Self::ConversationOpened => "AgentManagement.ConversationOpened",
-            Self::CloudRunOpened => "AgentManagement.CloudRunOpened",
             Self::ArtifactClicked => "AgentManagement.ArtifactClicked",
             #[cfg(not(target_family = "wasm"))]
             Self::DetailsPanelContinueLocally => "AgentManagement.DetailsPanelContinueLocally",
@@ -120,7 +107,6 @@ impl TelemetryEventDesc for AgentManagementTelemetryEventDiscriminants {
     fn description(&self) -> &'static str {
         match self {
             Self::ConversationOpened => "User opened a conversation",
-            Self::CloudRunOpened => "User opened a cloud run",
             Self::ArtifactClicked => "User clicked an artifact button",
             #[cfg(not(target_family = "wasm"))]
             Self::DetailsPanelContinueLocally => {

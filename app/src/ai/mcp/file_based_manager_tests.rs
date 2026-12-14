@@ -104,7 +104,7 @@ fn subscribe_events(
             FileBasedMCPManagerEvent::PurgeCredentials { .. }
             | FileBasedMCPManagerEvent::ServersChanged
             | FileBasedMCPManagerEvent::ConfigDiagnosticChanged => {}
-            FileBasedMCPManagerEvent::CloudEnvMcpScanComplete {
+            FileBasedMCPManagerEvent::McpScanComplete {
                 repo_path,
                 detected_servers,
                 wait_server_uuids,

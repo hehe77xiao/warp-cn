@@ -20,7 +20,6 @@ use warpui::platform::TerminationMode;
 use warpui::{AppContext, SingletonEntity as _, TypedActionView, WindowId};
 
 use self::docker::open_docker_container;
-use crate::ai::agent::api::ServerConversationToken;
 use crate::features::FeatureFlag;
 use crate::launch_configs::launch_config::LaunchConfig;
 use crate::linear::{LinearAction, LinearIssueWork};
@@ -167,24 +166,7 @@ impl UriHost {
                 handle_tab_config_uri(primary_window_id, url, ctx);
             }
             UriHost::Conversation => {
-                // We expect the uri to have the conversation ID as the last segment.
-                // e.g. warp://conversation/{conversation_id}
-                let conversation_id: Option<ServerConversationToken> = url
-                    .path_segments()
-                    .into_iter()
-                    .flatten()
-                    .last()
-                    .map(|s| ServerConversationToken::new(s.to_owned()));
-
-                if let Some(conversation_id) = conversation_id {
-                    // Open the read-only transcript viewer for the cloud conversation.
-                    ctx.dispatch_global_action(
-                        "root_view:open_conversation_viewer",
-                        &conversation_id,
-                    );
-                } else {
-                    log::warn!("Failed to open conversation with uri={url}");
-                }
+                log::warn!("cloud conversation viewer is no longer supported (uri={url})");
             }
             UriHost::Settings => {
                 // We support opening different settings pages through URI:

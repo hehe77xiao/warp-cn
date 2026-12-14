@@ -859,7 +859,7 @@ impl AgentDriver {
             .await
     }
 
-    /// Awaits [`FileBasedMCPManagerEvent::CloudEnvMcpScanComplete`] for every repo in
+    /// Awaits [`FileBasedMCPManagerEvent::McpScanComplete`] for every repo in
     /// `expected_repos`, resolving with the UUIDs of servers auto-start requested while those
     /// repos were scanned. Must be called **before** `prepare_environment` so no events are
     /// missed; the `timeout` clock only starts once the returned future is polled. Non-fatal:
@@ -883,7 +883,7 @@ impl AgentDriver {
         let mut collected_wait_uuids = Vec::<Uuid>::new();
         let manager = FileBasedMCPManager::handle(ctx);
         let wait = Self::await_model_event(&manager, timeout, ctx, move |event, _| {
-            let FileBasedMCPManagerEvent::CloudEnvMcpScanComplete {
+            let FileBasedMCPManagerEvent::McpScanComplete {
                 repo_path,
                 wait_server_uuids,
                 ..

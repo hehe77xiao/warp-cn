@@ -193,21 +193,9 @@ fn auto_approve_command_is_local_agent_action_without_arguments() {
     assert!(!command.auto_enter_ai_mode);
     assert_eq!(
         command.availability,
-        Availability::AGENT_VIEW
-            | Availability::ACTIVE_CONVERSATION
-            | Availability::AI_ENABLED
-            | Availability::NOT_CLOUD_AGENT
+        Availability::AGENT_VIEW | Availability::ACTIVE_CONVERSATION | Availability::AI_ENABLED
     );
     assert!(command.argument.is_none());
-    assert!(command.is_active(
-        Availability::AGENT_VIEW
-            | Availability::ACTIVE_CONVERSATION
-            | Availability::AI_ENABLED
-            | Availability::NOT_CLOUD_AGENT
-    ));
-    assert!(!command.is_active(
-        Availability::AGENT_VIEW | Availability::ACTIVE_CONVERSATION | Availability::AI_ENABLED
-    ));
 }
 
 #[test]
@@ -424,7 +412,7 @@ fn clear_command_has_correct_registry_metadata() {
     assert!(!command.auto_enter_ai_mode);
     assert_eq!(
         command.availability,
-        Availability::NO_LRC_CONTROL | Availability::AI_ENABLED | Availability::NOT_CLOUD_AGENT
+        Availability::NO_LRC_CONTROL | Availability::AI_ENABLED
     );
 
     let argument = command
@@ -434,17 +422,6 @@ fn clear_command_has_correct_registry_metadata() {
     assert!(argument.is_optional);
     assert!(argument.should_execute_on_selection);
     assert_eq!(argument.hint_text, None);
-}
-
-#[test]
-fn clear_command_is_active_only_outside_cloud_mode() {
-    let local_context =
-        Availability::NO_LRC_CONTROL | Availability::AI_ENABLED | Availability::NOT_CLOUD_AGENT;
-    assert!(CLEAR.is_active(local_context));
-
-    // NOT_CLOUD_AGENT is absent → cloud context.
-    let cloud_context = Availability::NO_LRC_CONTROL | Availability::AI_ENABLED;
-    assert!(!CLEAR.is_active(cloud_context));
 }
 
 #[test]

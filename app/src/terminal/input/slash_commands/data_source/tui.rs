@@ -121,10 +121,7 @@ impl TuiSlashCommandDataSource {
     }
 
     fn availability(&self, ctx: &AppContext) -> Availability {
-        self.base_availability(ctx)
-            | Availability::AGENT_VIEW
-            | Availability::ACTIVE_CONVERSATION
-            | Availability::NOT_CLOUD_AGENT
+        self.base_availability(ctx) | Availability::AGENT_VIEW | Availability::ACTIVE_CONVERSATION
     }
 }
 

@@ -640,18 +640,7 @@ impl ConversationDetailsPanel {
                             ctx
                         );
                     }
-                    PanelMode::Task {
-                        task_id: Some(task_id),
-                        ..
-                    } => {
-                        send_telemetry_from_ctx!(
-                            AgentManagementTelemetryEvent::CloudRunOpened {
-                                task_id: task_id.to_string(),
-                                opened_from: OpenedFrom::DetailsPanel,
-                            },
-                            ctx
-                        );
-                    }
+                    PanelMode::Task { .. } => {}
                     _ => {}
                 }
 

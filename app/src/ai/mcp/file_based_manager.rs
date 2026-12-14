@@ -26,7 +26,7 @@ pub struct FileBasedMCPManager {
     /// Reverse mapping: logical root path → provider → set of server hashes.
     file_based_servers_by_root: HashMap<PathBuf, HashMap<MCPProvider, HashSet<u64>>>,
     /// UUIDs that were actually auto-start requested while parsing each `(root, provider)`.
-    /// They are temporarily stored here and removed to emit FileBasedMCPManagerEvent::CloudEnvMcpScanComplete
+    /// They are temporarily stored here and removed to emit FileBasedMCPManagerEvent::McpScanComplete
     pending_scan_auto_started_servers_by_root:
         HashMap<PathBuf, HashMap<MCPProvider, HashSet<Uuid>>>,
     /// Latest read or parse diagnostic for each config path.
@@ -526,7 +526,7 @@ impl FileBasedMCPManager {
         );
 
         // Pass the UUIDs of auto-start-requested file-based MCP servers to the AgentDriver.
-        ctx.emit(FileBasedMCPManagerEvent::CloudEnvMcpScanComplete {
+        ctx.emit(FileBasedMCPManagerEvent::McpScanComplete {
             repo_path: repo_path.clone(),
             detected_servers,
             wait_server_uuids,
@@ -793,7 +793,7 @@ pub enum FileBasedMCPManagerEvent {
     PurgeCredentials {
         installation_hashes: Vec<u64>,
     },
-    CloudEnvMcpScanComplete {
+    McpScanComplete {
         repo_path: PathBuf,
         #[allow(dead_code)]
         detected_servers: Vec<CloudEnvMcpScanServer>,

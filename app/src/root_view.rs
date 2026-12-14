@@ -31,7 +31,6 @@ use warpui::{
 };
 
 use crate::ai::AIRequestUsageModel;
-use crate::ai::agent::api::ServerConversationToken;
 use crate::ai::blocklist::SerializedBlockListItem;
 use crate::ai::llms::{LLMPreferences, LLMPreferencesEvent};
 use crate::ai::onboarding::{
@@ -296,11 +295,6 @@ pub fn init(app: &mut AppContext) {
         RootView::toggle_maximize_window,
     );
     app.add_action("root_view:toggle_fullscreen", RootView::toggle_fullscreen);
-
-    app.add_global_action(
-        "root_view:open_conversation_viewer",
-        open_conversation_viewer,
-    );
 
     app.add_global_action(
         "root_view:open_settings_page_in_new_window",
@@ -790,19 +784,6 @@ pub(crate) fn open_new_from_path(
     )
 }
 
-/// Opens a new window to view a persisted view-only cloud conversation.
-/// The conversation data is loaded via GraphQL API.
-fn open_conversation_viewer(conversation_id: &ServerConversationToken, ctx: &mut AppContext) {
-    // Trigger the workspace loading mechanism by dispatching the LoadConversationData event
-    // This will open a new window with a loading state, fetch data via GraphQL, and display it
-    open_new_with_workspace_source(
-        NewWorkspaceSource::FromCloudConversationId {
-            conversation_id: conversation_id.clone(),
-        },
-        ctx,
-    );
-}
-
 fn open_settings_page_in_new_window(section: &SettingsSection, ctx: &mut AppContext) {
     let root_handle = open_new_window_get_handles(None, ctx).1;
     root_handle.update(ctx, |root_view, ctx| {
@@ -1273,9 +1254,6 @@ pub enum NewWorkspaceSource {
     Session {
         options: Box<NewTerminalOptions>,
     },
-    FromCloudConversationId {
-        conversation_id: ServerConversationToken,
-    },
     AgentSession {
         options: Box<NewTerminalOptions>,
         initial_query: Option<String>,
@@ -1321,13 +1299,6 @@ impl NewWorkspaceSource {
             }
             _ => false,
         }
-    }
-
-    /// Whether this source points at specific content (e.g. a shared session or a cloud
-    /// conversation) that a new window should reach directly, rather than being deferred
-    /// behind product onboarding.
-    pub(crate) fn is_content_deep_link(&self) -> bool {
-        matches!(self, NewWorkspaceSource::FromCloudConversationId { .. })
     }
 }
 
@@ -1417,7 +1388,6 @@ impl RootView {
         let auth_onboarding_state = if auth_state.is_logged_in()
             || !FeatureFlag::AgentOnboarding.is_enabled()
             || has_completed_local_onboarding(ctx)
-            || workspace_args.workspace_setting.is_content_deep_link()
         {
             AuthOnboardingState::Terminal(workspace_args.create_workspace(ctx))
         } else {
@@ -2217,9 +2187,6 @@ impl AuthOnboardingState {
     fn try_open_onboarding_slides(&mut self, ctx: &mut ViewContext<RootView>) {
         let target = match self {
             AuthOnboardingState::Terminal(workspace) => {
-                if workspace.as_ref(ctx).opened_from_content_deep_link() {
-                    return;
-                }
                 AuthOnboardingTarget::Terminal(workspace.clone())
             }
             _ => return,
@@ -2244,7 +2211,3 @@ impl AuthOnboardingTarget {
         }
     }
 }
-
-#[cfg(test)]
-#[path = "root_view_tests.rs"]
-mod tests;

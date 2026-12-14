@@ -609,15 +609,7 @@ impl ConversationListView {
                     ctx
                 );
             }
-            AgentConversationEntryId::AmbientRun(task_id) => {
-                send_telemetry_from_ctx!(
-                    AgentManagementTelemetryEvent::CloudRunOpened {
-                        task_id: task_id.to_string(),
-                        opened_from: OpenedFrom::ConversationList,
-                    },
-                    ctx
-                );
-            }
+            AgentConversationEntryId::AmbientRun(_task_id) => {}
         }
     }
 

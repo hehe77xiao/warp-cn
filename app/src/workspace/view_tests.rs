@@ -3922,21 +3922,6 @@ mod simplified_wasm_tab_bar {
     use crate::auth::user::TEST_USER_UID;
     use crate::persistence::model::ConversationUsageMetadata;
 
-    fn mock_workspace_from_cloud_conversation(app: &mut App) -> ViewHandle<Workspace> {
-        let global_resource_handles = GlobalResourceHandles::mock(app);
-        let (_, workspace) = app.add_window(WindowStyle::NotStealFocus, |ctx| {
-            Workspace::new(
-                global_resource_handles,
-                None,
-                NewWorkspaceSource::FromCloudConversationId {
-                    conversation_id: ServerConversationToken::new("test-server-token".to_string()),
-                },
-                ctx,
-            )
-        });
-        workspace
-    }
-
     fn new_ambient_agent_task_id() -> AmbientAgentTaskId {
         Uuid::new_v4().to_string().parse().unwrap()
     }
@@ -4045,7 +4030,6 @@ mod simplified_wasm_tab_bar {
             initialize_app(&mut app);
             let workspace = mock_workspace(&mut app);
             workspace.read(&app, |workspace, ctx| {
-                assert!(!workspace.opened_from_content_deep_link);
                 assert_eq!(workspace.get_simplified_wasm_tab_bar_content(ctx), None);
             });
         });
@@ -4062,7 +4046,6 @@ mod simplified_wasm_tab_bar {
             let workspace = mock_workspace(&mut app);
             workspace.update(&mut app, |workspace, ctx| {
                 restore_owned_handoff_pane(workspace, ctx);
-                assert!(!workspace.opened_from_content_deep_link);
                 assert_owned_handoff_restore_is_chrome_hostile(workspace, ctx);
                 assert_eq!(workspace.get_simplified_wasm_tab_bar_content(ctx), None);
                 assert!(
@@ -4072,36 +4055,6 @@ mod simplified_wasm_tab_bar {
                         .contains("Workspace_CloudConversationWebViewer")
                 );
             });
-        });
-    }
-
-    #[test]
-    fn simplified_wasm_tab_bar_stays_some_after_owned_handoff_restore() {
-        let _agent_view = FeatureFlag::AgentView.override_enabled(true);
-        let _cloud_mode = FeatureFlag::CloudMode.override_enabled(true);
-        let _setup_v2 = FeatureFlag::CloudModeSetupV2.override_enabled(true);
-
-        App::test((), |mut app| async move {
-            initialize_app(&mut app);
-            let workspace = mock_workspace_from_cloud_conversation(&mut app);
-            workspace.update(&mut app, |workspace, ctx| {
-            let task_id = restore_owned_handoff_pane(workspace, ctx);
-            assert!(workspace.opened_from_content_deep_link);
-            assert_owned_handoff_restore_is_chrome_hostile(workspace, ctx);
-            assert_eq!(
-                workspace.get_simplified_wasm_tab_bar_content(ctx),
-                Some(SimplifiedWasmTabBarContent::ConversationTranscript {
-                    task_id: Some(task_id),
-                })
-            );
-            assert!(
-                workspace
-                    .keymap_context(ctx)
-                    .set
-                    .contains("Workspace_CloudConversationWebViewer"),
-                "deep-linked conversation viewers must keep the web-viewer context so the command palette stays disabled"
-            );
-        });
         });
     }
 }

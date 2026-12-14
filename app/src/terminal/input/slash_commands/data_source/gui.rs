@@ -113,8 +113,6 @@ impl GuiSlashCommandDataSource {
             availability |= Availability::ACTIVE_CONVERSATION;
         }
 
-        availability |= Availability::NOT_CLOUD_AGENT;
-
         availability
     }
 
