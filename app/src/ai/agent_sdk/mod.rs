@@ -1606,7 +1606,6 @@ fn authenticate_and_dispatch(
                 dispatched = true;
                 report_fatal_error(anyhow::anyhow!("Authentication failed: {err:#}"), ctx);
             }
-            _ => {}
         }
     });
 

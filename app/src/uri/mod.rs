@@ -11,7 +11,6 @@ use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use anyhow::{Result, anyhow, ensure};
-use itertools::Itertools;
 use url::Url;
 #[cfg(not(target_family = "wasm"))]
 use warp_errors::report_error;

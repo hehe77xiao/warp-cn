@@ -17,8 +17,8 @@ use warp_core::features::FeatureFlag;
 use warpui::App;
 
 use super::{
-    AgentDriverRunner, CommandAuthentication, command_authentication, command_requires_auth,
-    reconcile_task_harness, selected_execution_skills,
+    AgentDriverRunner, CommandAuthentication, command_authentication, reconcile_task_harness,
+    selected_execution_skills,
 };
 use crate::ai::agent_sdk::driver::environment::WorkspaceConfiguration;
 use crate::ai::agent_sdk::driver::harness::HarnessKind;
