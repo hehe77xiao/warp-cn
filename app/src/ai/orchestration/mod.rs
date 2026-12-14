@@ -14,19 +14,19 @@ mod validation;
 
 pub use config_state::{AuthSecretSelection, OrchestrationConfigState};
 pub use edit_state::OrchestrationEditState;
-pub use providers::{
-    ORCHESTRATION_WARP_WORKER_HOST, resolve_auth_secret_selection_for_harness,
-    resolve_default_host_slug,
-};
+pub use providers::resolve_auth_secret_selection_for_harness;
+#[cfg_attr(not(feature = "tui"), allow(unused_imports))]
+pub use providers::{ORCHESTRATION_WARP_WORKER_HOST, resolve_default_host_slug};
 pub(crate) use providers::{
     can_execute_with_auth_secret, populate_default_auth_secret_for_execution,
 };
 pub(crate) use snapshots::AUTH_SECRET_INHERIT_LABEL;
 #[cfg_attr(not(feature = "tui"), allow(unused_imports))]
 pub use snapshots::oz_model_snapshot;
+#[cfg_attr(not(feature = "tui"), allow(unused_imports))]
+pub use snapshots::{OptionBadge, OptionRow, OptionSourceStatus};
 pub use snapshots::{
-    OptionBadge, OptionFooter, OptionRow, OptionSnapshot, OptionSourceStatus, api_key_snapshot,
-    harness_snapshot, model_snapshot,
+    OptionFooter, OptionSnapshot, api_key_snapshot, harness_snapshot, model_snapshot,
 };
 pub use validation::{accept_disabled_reason_with_auth, should_show_auth_secret_picker};
 #[cfg_attr(not(feature = "tui"), allow(unused_imports))]

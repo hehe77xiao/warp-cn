@@ -120,10 +120,6 @@ pub fn get_ugc_collection_enablement_setting() -> UgcCollectionEnablementSetting
     UgcCollectionEnablementSetting::default()
 }
 
-pub fn get_cloud_conversation_storage_enablement_setting() -> AdminEnablementSetting {
-    AdminEnablementSetting::default()
-}
-
 /// Enterprise secret redaction is a workspace setting; without one it stays off.
 pub fn is_enterprise_secret_redaction_enabled() -> bool {
     false

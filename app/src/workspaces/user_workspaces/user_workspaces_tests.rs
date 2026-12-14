@@ -16,9 +16,7 @@ use warp_graphql::workspace::{
     AddonCreditsSettings as GqlAddonCreditsSettings,
     AdminEnablementSetting as GqlAdminEnablementSetting,
     AiAutonomySettings as GqlAiAutonomySettings, AiPermissionsSettings as GqlAiPermissionsSettings,
-    AvailableLlms as GqlAvailableLlms,
-    CloudConversationStorageSettings as GqlCloudConversationStorageSettings,
-    CodebaseContextSettings as GqlCodebaseContextSettings,
+    AvailableLlms as GqlAvailableLlms, CodebaseContextSettings as GqlCodebaseContextSettings,
     FeatureModelChoice as GqlFeatureModelChoice, LinkSharingSettings as GqlLinkSharingSettings,
     LlmSettings as GqlLlmSettings, SecretRedactionSettings as GqlSecretRedactionSettings,
     TelemetrySettings as GqlTelemetrySettings,
@@ -447,9 +445,6 @@ fn gql_workspace(
             },
             ugc_collection_settings: GqlUgcCollectionSettings {
                 setting: GqlUgcCollectionEnablementSetting::RespectUserSetting,
-            },
-            cloud_conversation_storage_settings: GqlCloudConversationStorageSettings {
-                setting: GqlAdminEnablementSetting::RespectUserSetting,
             },
             ai_permissions_settings: GqlAiPermissionsSettings {
                 allow_ai_in_remote_sessions: true,

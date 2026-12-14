@@ -40,7 +40,6 @@ fn account_first_settings_enable_agent_for_authenticated_users_and_apply_ui_choi
                 show_conversation_history: false,
                 show_project_explorer: true,
                 show_global_search: false,
-                show_warp_drive: false,
                 show_code_review_button: true,
             }),
         };

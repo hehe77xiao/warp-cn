@@ -323,18 +323,6 @@ impl UserWorkspaces {
             .unwrap_or_default()
     }
 
-    pub fn get_cloud_conversation_storage_enablement_setting(&self) -> AdminEnablementSetting {
-        self.current_workspace()
-            .map(|workspace| {
-                workspace
-                    .settings
-                    .cloud_conversation_storage_settings
-                    .setting
-                    .clone()
-            })
-            .unwrap_or_default()
-    }
-
     /// Whether codebase context is enabled: the workspace's own policy, which for a user
     /// with no teams is what this build always yields.
     pub fn is_codebase_context_enabled(&self, app: &AppContext) -> bool {

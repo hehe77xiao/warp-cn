@@ -552,7 +552,6 @@ default = [
     "linked_code_blocks",
     "drive_objects_as_context",
     "search_codebase_ui",
-    "profiles_design_revamp",
     "multi_profile",
     "tabbed_editor_view",
     "allow_opening_file_links_using_editor_env",
@@ -582,7 +581,6 @@ default = [
     "agent_shared_sessions",
     "integration_command",
     "conversation_api",
-    "cloud_environments",
     "code_review_find",
     "async_find",
     "shared_session_long_running_commands",
@@ -627,7 +625,6 @@ default = [
     "agent_cli_launch_modal",
     "new_tab_styling",
     "richtext_multiselect",
-    "inline_profile_selector",
     "web_fetch_ui",
     "oz_changelog_updates",
     "skill_arguments",
@@ -690,7 +687,6 @@ default = [
     "terminal_lifecycle_recovery",
     "cloud_runners",
     "cloud_agent_runners",
-    "file_backed_execution_profiles",
     "well_known_mcp_ids",
     "factory_mcp",
     "ime_marked_text",
@@ -731,7 +727,6 @@ nld_heuristic_v1 = ["input_classifier/nld_heuristic_v1"]
 nld_heuristic_v2 = ["input_classifier/nld_heuristic_v2"]
 nld_prompt_history_match = []
 msys2_shells = []
-file_backed_execution_profiles = []
 file_retrieval_tools = []
 get_started_tab = []
 code_mode_chip = []
@@ -907,7 +902,6 @@ ai_context_menu_code = []
 expand_edit_to_pane = []
 fallback_model_load_output_messaging = []
 warping_model_name = []
-profiles_design_revamp = []
 search_codebase_ui = []
 linked_code_blocks = []
 tabbed_editor_view = []
@@ -937,7 +931,6 @@ code_review_find = []
 auto_open_code_review_pane = []
 inline_code_review = []
 integration_command = []
-cloud_environments = []
 cloud_runners = []
 cloud_agent_runners = []
 summarize_conversation_command = []
@@ -972,7 +965,6 @@ inline_repo_menu = ["agent_view"]
 summarization_via_message_replacement = []
 lsp_as_a_tool = []
 inline_model_selector = ["agent_view"]
-inline_profile_selector = ["agent_view"]
 restore_prompt_on_inline_model_selector_search = []
 oz_platform_skills = []
 oz_launch_modal = []

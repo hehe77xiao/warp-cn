@@ -113,11 +113,6 @@ pub enum FeatureFlag {
     /// Enables the settings file feature.
     SettingsFile,
 
-    /// Stores GUI execution profiles in the shared settings collection.
-    ///
-    /// TUI builds use the collection on every channel independently of this flag.
-    FileBackedExecutionProfiles,
-
     /// Enables rect selection.
     RectSelection,
 
@@ -347,13 +342,6 @@ pub enum FeatureFlag {
     /// Enables close button on left side of tabs
     TabCloseButtonOnLeft,
 
-    /// Enables AI agent profile settings UI and functionality.
-    ///
-    /// TODO: When cleaning up this flag, also remove the `show_model_selectors_in_prompt`
-    /// setting in [`SessionSettings`] (defined in `app/src/terminal/session_settings.rs`),
-    /// as model selectors are always shown when this flag is enabled.
-    ProfilesDesignRevamp,
-
     /// Enables new Search Codebase UI
     SearchCodebaseUI,
 
@@ -459,9 +447,6 @@ pub enum FeatureFlag {
 
     /// Enables inline code review functionality
     InlineCodeReview,
-
-    /// Enables cloud environments management via CLI.
-    CloudEnvironments,
 
     /// Enables the local docker sandbox entrypoints in the client.
     LocalDockerSandbox,
@@ -614,9 +599,6 @@ pub enum FeatureFlag {
     ///
     /// This is intended for developer testing and should have no effect in release builds.
     SimulateGithubUnauthed,
-
-    /// When enabled, profile selection is displayed in an inline view above the Agent input (e.g. via /profile).
-    InlineProfileSelector,
 
     /// Enables sending the server a list of Skills that the client has access to.
     ///
@@ -1169,9 +1151,6 @@ impl FeatureFlag {
             CodeReviewFind => Some("Enables the find bar in the code review pane."),
             BlocklistMarkdownImages => {
                 Some("Enables rendering markdown images inline in AI block list responses.")
-            }
-            CloudEnvironments => {
-                Some("Enables creating and managing Warp Environments via the CLI.")
             }
             GlobalSearch => Some("Enables global search in the left panel"),
             BlocklistMarkdownTableRendering => {

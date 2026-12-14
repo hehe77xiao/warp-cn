@@ -50,14 +50,14 @@ use super::workspace::{
     AIAutonomyPolicy, AddonCreditsSettings, AdminEnablementSetting, AiAutonomySettings,
     AiPermissionsSettings, AmbientAgentsPolicy, BillingCycleUsageData, BillingCycleUsageEntry,
     BillingCycleUsageSummary, BillingMetadata, ByoEndpointMetadata, ByoEndpointModelMetadata,
-    ByoFirstPartyKey, CloudConversationStorageSettings, CodebaseContextSettings, CustomerType,
-    DelinquencyStatus, EnterpriseSecretRegex, HostEnablementSetting, InstanceShape,
-    LinkSharingSettings, LlmSettings, MaxPriorCycles, MembershipRole, SandboxedAgentSettings,
-    SecretRedactionSettings, SessionSharingPolicy, SharedNotebooksPolicy, SharedWorkflowsPolicy,
-    TeamByoSettings, TelemetryDataCollectionPolicy, TelemetrySettings, Tier,
-    UgcCollectionEnablementSetting, UgcCollectionSettings, UgcDataCollectionPolicy,
-    UsageBasedPricingPolicy, UsageVisibilityGranularity, UsageVisibilityPolicy, WarpAiPolicy,
-    Workspace, WorkspaceMember, WorkspaceMemberUsageInfo, WorkspaceSettings, WorkspaceSizePolicy,
+    ByoFirstPartyKey, CodebaseContextSettings, CustomerType, DelinquencyStatus,
+    EnterpriseSecretRegex, HostEnablementSetting, InstanceShape, LinkSharingSettings, LlmSettings,
+    MaxPriorCycles, MembershipRole, SandboxedAgentSettings, SecretRedactionSettings,
+    SessionSharingPolicy, SharedNotebooksPolicy, SharedWorkflowsPolicy, TeamByoSettings,
+    TelemetryDataCollectionPolicy, TelemetrySettings, Tier, UgcCollectionEnablementSetting,
+    UgcCollectionSettings, UgcDataCollectionPolicy, UsageBasedPricingPolicy,
+    UsageVisibilityGranularity, UsageVisibilityPolicy, WarpAiPolicy, Workspace, WorkspaceMember,
+    WorkspaceMemberUsageInfo, WorkspaceSettings, WorkspaceSizePolicy,
 };
 use crate::ai::blocklist::usage::conversation_usage_view::ConversationUsageInfo;
 use crate::ai::blocklist::{ActionPermission, ComputerUsePermission, WriteToPtyPermission};
@@ -952,12 +952,6 @@ impl From<GqlWorkspaceSettings> for WorkspaceSettings {
                 setting: UgcCollectionEnablementSetting::from(
                     gql_workspace_settings.ugc_collection_settings.setting,
                 ),
-            },
-            cloud_conversation_storage_settings: CloudConversationStorageSettings {
-                setting: gql_workspace_settings
-                    .cloud_conversation_storage_settings
-                    .setting
-                    .into(),
             },
             ai_permissions_settings: AiPermissionsSettings {
                 allow_ai_in_remote_sessions: gql_workspace_settings

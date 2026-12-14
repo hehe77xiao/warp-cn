@@ -50,7 +50,7 @@ use crate::server::experiments::ServerExperiments;
 use crate::server::server_api::ServerApiProvider;
 use crate::server::server_api::workspace::MockWorkspaceClient;
 use crate::server::telemetry::context_provider::AppTelemetryContextProvider;
-use crate::settings::{PrivacySettings, WarpDrivePrivacySettings};
+use crate::settings::{AppPrivacySettings, PrivacySettings};
 use crate::settings_view::DisplayCount;
 use crate::settings_view::keybindings::KeybindingChangedNotifier;
 use crate::suggestions::ignored_suggestions_model::IgnoredSuggestionsModel;
@@ -106,10 +106,10 @@ pub(crate) fn initialize_app(app: &mut App) {
     app.add_singleton_model(AppearanceManager::new);
     app.add_singleton_model(|_| DisplayCount::mock());
     app.add_singleton_model(PrivacySettings::mock);
-    // warp-cn lite: the privacy page's cloud-services toggles are backed by
-    // WarpDrivePrivacySettings, which stays as their source of truth after the
-    // Warp Drive removal, so tests that build the settings views need it.
-    WarpDrivePrivacySettings::register(app);
+    // warp-cn lite: the privacy toggles are backed by AppPrivacySettings, which
+    // stays as their source of truth, so tests that build the settings views
+    // need it.
+    AppPrivacySettings::register(app);
     app.add_singleton_model(|_| KeybindingChangedNotifier::new());
     app.add_singleton_model(|_ctx| RelaunchModel::new());
     app.add_singleton_model(|ctx| ChangelogModel::new(ServerApiProvider::as_ref(ctx).get()));
