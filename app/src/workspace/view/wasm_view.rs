@@ -1,6 +1,5 @@
 //! WASM-only view functions for the Workspace.
 
-use warp_core::channel::ChannelState;
 use warpui::elements::{ChildView, Element};
 use warpui::{AppContext, SingletonEntity, ViewContext, ViewHandle};
 
@@ -10,23 +9,15 @@ use crate::ai::agent_conversations_model::AgentConversationsModel;
 use crate::ai::conversation_details_panel::{
     ConversationDetailsData, ConversationDetailsPanel, ConversationDetailsPanelEvent,
 };
-use crate::ai::document::ai_document_model::{AIDocumentId, AIDocumentModel};
 use crate::terminal::TerminalView;
 use crate::ui_components::icons;
 use crate::uri::browser_url_handler::parse_current_url;
-use crate::view_components::action_button::{
-    ActionButton, ButtonSize, NakedTheme, PrimaryTheme, SecondaryTheme,
-};
+use crate::view_components::action_button::{ActionButton, ButtonSize, NakedTheme, PrimaryTheme};
 use crate::wasm_nux_dialog::{WasmNUXDialog, WasmNUXDialogEvent};
 use crate::workspace::action::WorkspaceAction;
 use crate::workspace::view::Workspace;
 
 const TRANSCRIPT_PANEL_WIDTH: f32 = 280.0;
-
-/// Builds the OZ runs URL for viewing all cloud runs.
-fn build_oz_runs_url() -> String {
-    format!("{}/runs", ChannelState::oz_root_url())
-}
 
 impl Workspace {
     pub(super) fn build_wasm_nux_dialog(ctx: &mut ViewContext<Self>) -> ViewHandle<WasmNUXDialog> {
@@ -51,17 +42,6 @@ impl Workspace {
                 } else {
                     log::warn!("Could not get URL for Open in Warp button");
                 }
-            })
-        })
-    }
-
-    pub(super) fn build_view_cloud_runs_button(
-        ctx: &mut ViewContext<Self>,
-    ) -> ViewHandle<ActionButton> {
-        let url = build_oz_runs_url();
-        ctx.add_typed_action_view(|_ctx| {
-            ActionButton::new("View all cloud runs", SecondaryTheme).on_click(move |ctx| {
-                ctx.dispatch_typed_action(WorkspaceAction::OpenLink(url.clone()));
             })
         })
     }
@@ -95,26 +75,6 @@ impl Workspace {
                     button.set_active(false, ctx);
                 });
                 ctx.notify();
-            }
-            ConversationDetailsPanelEvent::OpenPlan { document_uid } => {
-                if let Ok(document_id) = AIDocumentId::try_from(document_uid.as_str()) {
-                    let document_version = AIDocumentModel::as_ref(ctx)
-                        .get_current_document(&document_id)
-                        .map(|doc| doc.version)
-                        .unwrap_or_default();
-                    if let Some(conversation_id) = AIDocumentModel::as_ref(ctx)
-                        .get_conversation_id_for_document_id(&document_id)
-                    {
-                        me.active_tab_pane_group().update(ctx, |pane_group, ctx| {
-                            pane_group.open_ai_document_pane(
-                                conversation_id,
-                                document_id,
-                                document_version,
-                                ctx,
-                            );
-                        });
-                    }
-                }
             }
         });
 

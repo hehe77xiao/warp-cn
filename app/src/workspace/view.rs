@@ -972,8 +972,6 @@ pub struct Workspace {
     #[cfg(target_family = "wasm")]
     open_in_warp_button: ViewHandle<ActionButton>,
     #[cfg(target_family = "wasm")]
-    view_cloud_runs_button: ViewHandle<ActionButton>,
-    #[cfg(target_family = "wasm")]
     transcript_info_button: ViewHandle<ActionButton>,
     #[cfg(target_family = "wasm")]
     transcript_details_panel: ViewHandle<ConversationDetailsPanel>,
@@ -2787,9 +2785,6 @@ impl Workspace {
         let transcript_info_button = Self::build_transcript_info_button(ctx);
 
         #[cfg(target_family = "wasm")]
-        let view_cloud_runs_button = Self::build_view_cloud_runs_button(ctx);
-
-        #[cfg(target_family = "wasm")]
         let transcript_details_panel = Self::build_transcript_details_panel(ctx);
 
         // Subscribe to task updates so the transcript details panel can refresh when task data arrives
@@ -3001,8 +2996,6 @@ impl Workspace {
             open_in_warp_button,
             #[cfg(target_family = "wasm")]
             transcript_info_button,
-            #[cfg(target_family = "wasm")]
-            view_cloud_runs_button,
             #[cfg(target_family = "wasm")]
             transcript_details_panel,
             tab_fixed_width: None,
@@ -16593,7 +16586,7 @@ impl Workspace {
                 .with_main_axis_size(MainAxisSize::Min);
 
             // Extract task_id from conversation transcripts
-            let SimplifiedWasmTabBarContent::ConversationTranscript { task_id } = content_type;
+            let SimplifiedWasmTabBarContent::ConversationTranscript { .. } = content_type;
 
             // Show info button for conversation transcripts and shared sessions (if there's content to display)
             let should_show_info_button = self
@@ -16608,15 +16601,6 @@ impl Workspace {
                         .with_margin_right(8.)
                         .finish(),
                 );
-
-                // Add "View all cloud runs" button when task_id exists (with 4px gap)
-                if task_id.is_some() {
-                    right_row.add_child(
-                        Container::new(ChildView::new(&self.view_cloud_runs_button).finish())
-                            .with_margin_right(4.)
-                            .finish(),
-                    );
-                }
             }
 
             // Hide "Open in Warp" button on mobile devices
