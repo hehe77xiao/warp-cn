@@ -12,7 +12,6 @@ use warp_core::SessionId;
 use warp_core::execution_mode::{AppExecutionMode, ExecutionMode};
 use warpui::{AppContext, ModelContext, ModelHandle, SingletonEntity as _};
 
-use crate::LaunchMode;
 use crate::ai::active_agent_views_model::ActiveAgentViewsModel;
 use crate::ai::agent::conversation::{AIConversation, AIConversationId};
 use crate::ai::agent::{AIAgentAction, AIAgentExchangeId};
@@ -24,15 +23,12 @@ use crate::ai::blocklist::{
     PersistedAIInputType, QueuedQueryModel,
 };
 use crate::ai::cloud_agent_settings::{AuthSecretPreference, CloudAgentSettings};
-use crate::ai::cloud_environments::CloudEnvironmentCatalog;
 use crate::ai::connected_self_hosted_workers::ConnectedSelfHostedWorkersModel;
-use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::ai::llms::{LLMId, LLMPreferences};
 use crate::ai::mcp::templatable_manager::TemplatableMCPServerManager;
 use crate::ai::request_usage_model::AIRequestUsageModel;
 use crate::auth::AuthStateProvider;
 use crate::auth::auth_manager::AuthManager;
-use crate::cloud_object::model::persistence::CloudModel;
 use crate::code_review::git_repo_model::GitRepoModels;
 use crate::network::NetworkStatus;
 use crate::persistence::PersistenceWriter;
@@ -309,17 +305,12 @@ pub fn register_tui_session_view_test_singletons(app: &mut warpui::App) {
         let workspace_client = ServerApiProvider::as_ref(ctx).get_workspace_client();
         UserWorkspaces::mock(workspace_client, vec![], ctx)
     });
-    app.add_singleton_model(CloudModel::mock);
-    app.add_singleton_model(CloudEnvironmentCatalog::new);
     app.add_singleton_model(|_| crate::appearance::Appearance::mock());
 
     app.add_singleton_model(|_| TemplatableMCPServerManager::default());
     app.add_singleton_model(LLMPreferences::new);
     app.add_singleton_model(ConnectedSelfHostedWorkersModel::new);
     app.add_singleton_model(BlocklistAIPermissions::new);
-    app.add_singleton_model(|ctx| {
-        AIExecutionProfilesModel::new(&LaunchMode::new_for_unit_test(), ctx)
-    });
     app.add_singleton_model(|ctx| {
         AIRequestUsageModel::new(ServerApiProvider::as_ref(ctx).get_ai_client(), ctx)
     });
@@ -332,9 +323,6 @@ pub fn register_tui_session_view_test_singletons(app: &mut warpui::App) {
             )))
         });
     }
-    app.add_singleton_model(|_| {
-        crate::ai::document::ai_document_model::AIDocumentModel::new_for_test()
-    });
 
     app.add_singleton_model(|_| BlocklistAIHistoryModel::default());
     app.add_singleton_model(|_| History::default());
