@@ -4,8 +4,6 @@ mod metrics;
 mod text_layout_system;
 mod user_fallback;
 
-use user_fallback::{is_cjk, is_emoji};
-
 use std::hash::Hash;
 
 use anyhow::{Error, Result};
@@ -19,6 +17,7 @@ use pathfinder_geometry::rect::{RectF, RectI};
 use pathfinder_geometry::vector::{Vector2F, Vector2I, vec2f};
 use serde::{Deserialize, Serialize};
 pub use text_layout_system::TextLayoutSystem;
+use user_fallback::{is_cjk, is_emoji};
 
 use crate::scene::GlyphKey;
 use crate::{SingletonEntity, platform, rendering};

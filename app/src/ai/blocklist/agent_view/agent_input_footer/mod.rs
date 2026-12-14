@@ -10,7 +10,6 @@ use std::sync::Arc;
 #[cfg(not(target_family = "wasm"))]
 use std::time::Duration;
 
-use ai::document::{AIDocumentId, AIDocumentVersion};
 use chrono::{DateTime, Local};
 use parking_lot::FairMutex;
 use pathfinder_color::ColorU;
@@ -47,12 +46,10 @@ use warpui::{
 };
 
 use crate::ai::AIRequestUsageModel;
-use crate::ai::blocklist::BlocklistAIInputModel;
 use crate::ai::blocklist::agent_view::is_in_cloud_context;
 use crate::ai::blocklist::history_model::{BlocklistAIHistoryEvent, BlocklistAIHistoryModel};
 use crate::ai::blocklist::prompt::prompt_alert::PromptAlertView;
 use crate::ai::blocklist::usage::icon_for_context_window_usage;
-use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::appearance::Appearance;
 use crate::completer::SessionContext;
 use crate::context_chips::display_chip::{DisplayChip, DisplayChipConfig, PromptChipShellCommand};
@@ -85,7 +82,6 @@ use crate::terminal::input::MenuPositioningProvider;
 use crate::terminal::input::models::InlineModelSelectorTab;
 #[cfg(not(target_family = "wasm"))]
 use crate::terminal::local_shell::LocalShellState;
-use crate::terminal::profile_model_selector::{ProfileModelSelector, ProfileModelSelectorEvent};
 use crate::terminal::session_settings::{
     SessionSettings, SessionSettingsChangedEvent, ToolbarChipSelection,
 };
@@ -153,7 +149,7 @@ pub struct AgentInputFooter {
     nld_button: ViewHandle<ActionButton>,
     file_button: ViewHandle<ActionButton>,
     context_window_button: ViewHandle<ActionButton>,
-    model_selector: ViewHandle<ProfileModelSelector>,
+    model_selector: ViewHandle<ActionButton>,
     prompt_alert: ViewHandle<PromptAlertView>,
     left_display_chips: Vec<ViewHandle<DisplayChip>>,
     right_display_chips: Vec<ViewHandle<DisplayChip>>,
@@ -213,7 +209,6 @@ impl AgentInputFooter {
     pub fn new(
         menu_positioning_provider: Arc<dyn MenuPositioningProvider>,
         terminal_view_id: EntityId,
-        ai_input_model: ModelHandle<BlocklistAIInputModel>,
         terminal_model: Arc<FairMutex<TerminalModel>>,
         prompt: ModelHandle<PromptType>,
         display_chip_config: DisplayChipConfig,
@@ -532,21 +527,15 @@ impl AgentInputFooter {
                 .with_tooltip_alignment(TooltipAlignment::Left)
         });
 
-        let profile_model_selector_full = ctx.add_typed_action_view(|ctx| {
-            let mut selector = ProfileModelSelector::new(
-                menu_positioning_provider.clone(),
-                terminal_view_id,
-                ai_input_model,
-                terminal_model.clone(),
-                None,
-                ctx,
-            );
-            selector.set_render_compact(false, ctx);
-            selector
-        });
-
-        ctx.subscribe_to_view(&profile_model_selector_full, |me, _, event, ctx| {
-            me.handle_profile_model_selector_event(event, ctx);
+        let model_selector = ctx.add_typed_action_view(|_ctx| {
+            ActionButton::new("", AgentInputButtonTheme)
+                .with_icon(Icon::Psychology)
+                .with_size(button_size)
+                .with_tooltip(t!("ai-ui-choose-agent-model"))
+                .with_tooltip_alignment(TooltipAlignment::Left)
+                .on_click(|ctx| {
+                    ctx.dispatch_typed_action(AgentInputFooterAction::OpenInlineModelSelector);
+                })
         });
 
         let prompt_alert = ctx.add_view(PromptAlertView::new);
@@ -603,11 +592,6 @@ impl AgentInputFooter {
                 _ => {}
             },
         );
-        // Subscribe to AIExecutionProfilesModel to potentially show/hide the profile selector button when profiles are added/removed
-        ctx.subscribe_to_model(&AIExecutionProfilesModel::handle(ctx), |_, _, _, ctx| {
-            ctx.notify();
-        });
-
         ctx.subscribe_to_model(
             &BlocklistAIHistoryModel::handle(ctx),
             |me, _, event, ctx| {
@@ -627,7 +611,6 @@ impl AgentInputFooter {
                     | BlocklistAIHistoryEvent::UpdatedAutoexecuteOverride { .. } => {
                         me.sync_fast_forward_button(ctx);
                         me.update_context_window_button(ctx);
-                        me.model_selector.update(ctx, |_, ctx| ctx.notify());
                         ctx.notify();
                     }
                     BlocklistAIHistoryEvent::UpdatedTodoList { .. }
@@ -635,7 +618,6 @@ impl AgentInputFooter {
                     | BlocklistAIHistoryEvent::AppendedExchange { .. }
                     | BlocklistAIHistoryEvent::UpdatedStreamingExchange { .. } => {
                         me.update_context_window_button(ctx);
-                        me.model_selector.update(ctx, |_, ctx| ctx.notify());
                         ctx.notify();
                     }
                     _ => (),
@@ -663,7 +645,7 @@ impl AgentInputFooter {
             plugin_operation_in_progress: false,
             plugin_chip_ready: false,
             context_window_button,
-            model_selector: profile_model_selector_full,
+            model_selector,
             prompt_alert,
             terminal_model,
             left_display_chips: vec![],
@@ -1290,44 +1272,6 @@ impl AgentInputFooter {
         has_open_display_chip
     }
 
-    pub fn is_model_selector_open(&self, app: &AppContext) -> bool {
-        self.model_selector.as_ref(app).is_open()
-    }
-
-    fn handle_profile_model_selector_event(
-        &mut self,
-        event: &ProfileModelSelectorEvent,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        match event {
-            ProfileModelSelectorEvent::MenuVisibilityChanged { open } => {
-                if *open {
-                    ctx.emit(AgentInputFooterEvent::ModelSelectorOpened);
-                } else {
-                    ctx.emit(AgentInputFooterEvent::ModelSelectorClosed);
-                }
-            }
-            ProfileModelSelectorEvent::OpenSettings(section) => {
-                ctx.emit(AgentInputFooterEvent::OpenSettings(*section));
-            }
-            ProfileModelSelectorEvent::ToggleInlineModelSelector => {
-                let initial_tab = if self
-                    .terminal_model
-                    .lock()
-                    .block_list()
-                    .active_block()
-                    .is_agent_in_control_or_tagged_in()
-                {
-                    InlineModelSelectorTab::FullTerminalUse
-                } else {
-                    InlineModelSelectorTab::BaseAgent
-                };
-
-                ctx.emit(AgentInputFooterEvent::ToggleInlineModelSelector { initial_tab });
-            }
-        }
-    }
-
     pub fn set_voice_is_active(&mut self, is_active: bool, ctx: &mut ViewContext<Self>) {
         self.mic_button.update(ctx, |button, ctx| {
             button.set_active(is_active, ctx);
@@ -1903,6 +1847,7 @@ pub enum AgentInputFooterAction {
     OpenPluginUpdateInstructionsPane,
     DismissPluginChip,
     OpenCodingAgentSettings,
+    OpenInlineModelSelector,
     ShowContextMenu {
         position: Vector2F,
     },
@@ -2080,6 +2025,21 @@ impl TypedActionView for AgentInputFooter {
                     widget_id: crate::settings_view::cli_agent_settings_widget_id(),
                 });
             }
+            AgentInputFooterAction::OpenInlineModelSelector => {
+                let initial_tab = if self
+                    .terminal_model
+                    .lock()
+                    .block_list()
+                    .active_block()
+                    .is_agent_in_control_or_tagged_in()
+                {
+                    InlineModelSelectorTab::FullTerminalUse
+                } else {
+                    InlineModelSelectorTab::BaseAgent
+                };
+
+                ctx.emit(AgentInputFooterEvent::ToggleInlineModelSelector { initial_tab });
+            }
             AgentInputFooterAction::ShowContextMenu { position } => {
                 ctx.emit(AgentInputFooterEvent::ShowContextMenu {
                     position: *position,
@@ -2108,17 +2068,11 @@ pub enum AgentInputFooterEvent {
         open: bool,
     },
     TryExecuteChipCommand(PromptChipShellCommand),
-    ModelSelectorOpened,
-    ModelSelectorClosed,
     ToggleInlineModelSelector {
         initial_tab: InlineModelSelectorTab,
     },
     OpenSettings(SettingsSection),
     OpenCodeReview,
-    OpenAIDocument {
-        document_id: AIDocumentId,
-        document_version: AIDocumentVersion,
-    },
     ShowContextMenu {
         position: Vector2F,
     },

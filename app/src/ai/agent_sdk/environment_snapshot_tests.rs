@@ -2,12 +2,12 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use crate::cloud_object_models::CodeForge;
 use instant::Instant;
 use warp_server_client::HttpStatusError;
 use warpui::r#async::executor::Background;
 
 use super::*;
+use crate::ai::agent_types::CodeForge;
 use crate::server::server_api::ai::MockAIClient;
 
 fn task_id() -> AmbientAgentTaskId {

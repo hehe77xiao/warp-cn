@@ -28,8 +28,7 @@ use crate::ai::agent::{
     TransferShellCommandControlToUserResult, WriteToLongRunningShellCommandResult,
 };
 use crate::ai::blocklist::BlocklistAIPermissions;
-use crate::ai::blocklist::permissions::CommandExecutionPermission;
-use crate::ai::execution_profiles::WriteToPtyPermission;
+use crate::ai::blocklist::permissions::{CommandExecutionPermission, WriteToPtyPermission};
 use crate::terminal::TerminalModel;
 use crate::terminal::event::BlockMetadataReceivedEvent;
 use crate::terminal::model::block::{

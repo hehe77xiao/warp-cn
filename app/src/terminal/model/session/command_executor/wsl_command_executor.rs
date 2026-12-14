@@ -2,7 +2,6 @@ use std::any::Any;
 use std::borrow::Cow;
 use std::collections::HashMap;
 
-use crate::cloud_object_models::EnvVarValue;
 use anyhow::{Result, anyhow};
 use async_trait::async_trait;
 use command::r#async::Command;
@@ -73,10 +72,8 @@ impl WslCommandExecutor {
                 // This conversion fails in this case b/c we collected the value of PATH from a
                 // bootstrapped WSL session and it's _already_ converted. Conversion failures
                 // result in truncation.
-                let env_vars_str = serialize_variables_for_shell(
-                    [("PATH", &EnvVarValue::Constant(path_var))],
-                    self.shell_type,
-                );
+                let env_vars_str =
+                    serialize_variables_for_shell([("PATH", path_var.as_str())], self.shell_type);
                 command_with_env = Cow::Owned(format!(r#"{env_vars_str}; {command}"#));
             }
 

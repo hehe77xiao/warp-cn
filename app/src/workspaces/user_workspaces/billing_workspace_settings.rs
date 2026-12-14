@@ -130,7 +130,7 @@ impl UserWorkspaces {
     /// unconditionally — there is no login gate, because the local-only builds run without an
     /// account and BYO keys are the primary inference path. Upstream behavior is preserved
     /// when the feature is off.
-    pub fn is_byo_api_key_enabled(&self, app: &AppContext) -> bool {
+    pub fn is_byo_api_key_enabled(&self, _app: &AppContext) -> bool {
         #[cfg(feature = "direct_llm_backend")]
         {
             return true;
@@ -148,7 +148,7 @@ impl UserWorkspaces {
     /// by this process, so neither the login requirement nor the BYO_ENDPOINT
     /// paywall may hide the user's own endpoints. Upstream behavior is preserved
     /// when the feature is off.
-    pub fn is_byo_endpoint_enabled(&self, app: &AppContext) -> bool {
+    pub fn is_byo_endpoint_enabled(&self, _app: &AppContext) -> bool {
         if cfg!(feature = "direct_llm_backend") {
             return true;
         }

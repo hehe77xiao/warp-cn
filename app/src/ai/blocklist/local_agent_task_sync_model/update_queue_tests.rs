@@ -1,6 +1,5 @@
-use crate::ai::agent_task::AgentTaskState;
-
 use super::{LocalTaskUpdate, LocalTaskUpdateQueue};
+use crate::ai::agent_task::AgentTaskState;
 use crate::ai::ambient_agents::AmbientAgentTaskId;
 
 fn task_id() -> AmbientAgentTaskId {

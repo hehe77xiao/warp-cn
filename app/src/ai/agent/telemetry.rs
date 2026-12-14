@@ -1,9 +1,8 @@
 use serde::Serialize;
-use warpui::{AppContext, SingletonEntity};
+use warpui::AppContext;
 
 use super::conversation::AIConversationId;
 use super::{AIAgentCitation, AIAgentExchangeId, ServerOutputId};
-use crate::CloudModel;
 use crate::ai::llms::LLMId;
 use crate::server::telemetry::AgentModeCitation as CitationForTelemetry;
 
@@ -16,16 +15,9 @@ pub trait ForTelemetry {
 impl ForTelemetry for AIAgentCitation {
     type Output = CitationForTelemetry;
 
-    fn for_telemetry(&self, ctx: &AppContext) -> Option<Self::Output> {
+    fn for_telemetry(&self, _ctx: &AppContext) -> Option<Self::Output> {
         match self {
-            Self::WarpDriveObject { uid } => {
-                CloudModel::as_ref(ctx).get_by_uid(uid).map(|object| {
-                    CitationForTelemetry::WarpDriveObject {
-                        object_type: object.object_type(),
-                        uid: object.uid(),
-                    }
-                })
-            }
+            Self::WarpDriveObject { .. } => None,
             Self::WarpDocumentation { path } => {
                 Some(CitationForTelemetry::WarpDocs { page: path.clone() })
             }

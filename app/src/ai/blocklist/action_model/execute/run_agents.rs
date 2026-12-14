@@ -30,9 +30,6 @@ use crate::ai::blocklist::telemetry::{
     BlocklistOrchestrationTelemetryEvent, run_agents_completed_event,
 };
 use crate::ai::blocklist::{BlocklistAIHistoryModel, BlocklistAIPermissions};
-use crate::ai::document::plan_publication::{
-    prepare_plan_publications, wait_for_plan_publications,
-};
 use crate::ai::local_harness_setup::local_harness_product_disabled_message;
 use crate::ai::orchestration::{
     OrchestrationConfigState, can_execute_with_auth_secret,
@@ -55,7 +52,6 @@ pub struct RunAgentsSpawningSnapshot {
 /// In-flight tracking per `RunAgents` action (idempotency guard).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PendingRunAgents {
-    Publishing,
     Spawning,
 }
 #[derive(Debug, Clone)]
@@ -103,17 +99,13 @@ impl RunAgentsExecutor {
         self.pending.contains_key(action_id)
     }
 
-    /// Cancels a pending run so publication completion cannot fan out children.
+    /// Removes an in-flight run from tracking and reports spawning as finished.
     pub(super) fn cancel_execution(
         &mut self,
         action_id: &AIAgentActionId,
         ctx: &mut ModelContext<Self>,
     ) {
-        if matches!(
-            self.pending.get(action_id),
-            Some(PendingRunAgents::Publishing)
-        ) {
-            self.pending.remove(action_id);
+        if self.pending.remove(action_id).is_some() {
             ctx.emit(RunAgentsExecutorEvent::SpawningFinished {
                 action_id: action_id.clone(),
             });
@@ -159,7 +151,7 @@ impl RunAgentsExecutor {
         )
     }
 
-    /// Publishes parent plans and dispatches children after a bounded best-effort wait.
+    /// Dispatches children for a validated run request.
     fn dispatch_prepared_run_agents(
         &mut self,
         action_id: AIAgentActionId,
@@ -180,39 +172,21 @@ impl RunAgentsExecutor {
             let _ = sender.try_send(RunAgentsResult::Failure { error });
             return receiver;
         }
-        let pending_plan_publications = prepare_plan_publications(parent_conversation_id, ctx);
 
         let snapshot = RunAgentsSpawningSnapshot {
             agent_count: request.agent_run_configs.len(),
         };
-        self.pending
-            .insert(action_id.clone(), PendingRunAgents::Publishing);
         ctx.emit(RunAgentsExecutorEvent::SpawningStarted {
             action_id: action_id.clone(),
             snapshot,
         });
 
-        let action_id_for_wait = action_id.clone();
-        ctx.spawn(
-            async move {
-                // Wait briefly for each plan to become server-backed without blocking
-                // launch on a failed or slow publication. Resolves immediately when
-                // there is nothing to wait on.
-                wait_for_plan_publications(pending_plan_publications).await;
-                request
-            },
-            move |me, request, ctx| {
-                if !me.is_pending(&action_id_for_wait) {
-                    return;
-                }
-                me.dispatch_children_for_prepared_request(
-                    action_id_for_wait.clone(),
-                    request,
-                    parent_conversation_id,
-                    sender,
-                    ctx,
-                )
-            },
+        self.dispatch_children_for_prepared_request(
+            action_id,
+            request,
+            parent_conversation_id,
+            sender,
+            ctx,
         );
 
         receiver

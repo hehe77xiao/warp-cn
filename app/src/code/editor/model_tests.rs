@@ -2,10 +2,12 @@ use std::path::Path;
 
 use futures::channel::oneshot;
 use vec1::vec1;
+use warp_core::semantic_selection::SemanticSelection;
 use warp_editor::content::buffer::{InitialBufferState, SelectionOffsets};
 use warp_editor::multiline::MultilineString;
+use warp_editor::selection::TextUnit;
 use warp_util::content_version::ContentVersion;
-use warpui::App;
+use warpui::{App, SingletonEntity};
 
 use super::*;
 use crate::code::editor::line::EditorLineLocation;
@@ -506,7 +508,11 @@ fn test_move_by_word() {
             editor.cursor_at(CharOffset::from(1), ctx);
             editor.add_cursor_at(14.into(), ctx);
 
-            editor.forward_word_with_unit(true, word_unit(ctx), ctx);
+            editor.forward_word_with_unit(
+                true,
+                TextUnit::Word(SemanticSelection::as_ref(ctx).word_boundary_policy()),
+                ctx,
+            );
         });
 
         editor.read(&app, |editor, ctx| {
@@ -526,7 +532,11 @@ fn test_move_by_word() {
         });
 
         editor.update(&mut app, |editor, ctx| {
-            editor.backward_word_with_unit(false, word_unit(ctx), ctx);
+            editor.backward_word_with_unit(
+                false,
+                TextUnit::Word(SemanticSelection::as_ref(ctx).word_boundary_policy()),
+                ctx,
+            );
         });
 
         editor.read(&app, |editor, ctx| {

@@ -20,10 +20,8 @@ use warpui::ui_components::components::{UiComponent, UiComponentStyles};
 use warpui::ui_components::switch::SwitchStateHandle;
 use warpui::{AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext};
 
-use crate::ai::mcp::templatable::CloudTemplatableMCPServer;
 use crate::ai::mcp::{MCPServerState, TemplatableMCPServerManager};
 use crate::appearance::Appearance;
-use crate::cloud_object::{CloudObject, CloudObjectUuidLookup as _};
 use crate::settings_view::mcp_servers::{ServerCardItemId, style};
 use crate::ui_components::avatar::{Avatar, AvatarContent, StatusElementTypes};
 use crate::ui_components::blended_colors;
@@ -592,12 +590,7 @@ impl ServerCardView {
         let mut lines = vec![format!("{}", self.item_id)];
 
         match self.item_id {
-            ServerCardItemId::TemplatableMCP(template_uuid) => {
-                let cloud_server = CloudTemplatableMCPServer::get_by_uuid(&template_uuid, app);
-                if let Some(cloud_server) = cloud_server {
-                    lines.push(format!("Template sync id: {}", cloud_server.sync_id()));
-                }
-            }
+            ServerCardItemId::TemplatableMCP(_) => {}
             ServerCardItemId::TemplatableMCPInstallation(installation_uuid) => {
                 let installation = TemplatableMCPServerManager::as_ref(app)
                     .get_installed_server(&installation_uuid);
@@ -608,19 +601,11 @@ impl ServerCardView {
                         Some(uuid) => format!("Gallery Id: {uuid}"),
                         None => "Gallery Id: None".to_string(),
                     };
-                    let cloud_server = CloudTemplatableMCPServer::get_by_uuid(&template_uuid, app);
-                    let template_sync_id_text = match cloud_server {
-                        Some(cloud_server) => {
-                            format!("Template sync id: {}", cloud_server.sync_id())
-                        }
-                        None => "Could not find cloud template".to_string(),
-                    };
                     lines.push(format!(
                         "{}",
                         ServerCardItemId::TemplatableMCP(template_uuid)
                     ));
                     lines.push(gallery_uuid_text);
-                    lines.push(template_sync_id_text);
                 }
             }
             ServerCardItemId::GalleryMCP(_) => {}

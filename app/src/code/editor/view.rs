@@ -14,6 +14,8 @@ use string_offset::CharOffset;
 use vec1::{Vec1, vec1};
 use vim::vim::{Direction, InsertPosition, VimMode, VimModel, VimState, VimSubscriber};
 use warp_core::platform::SessionPlatform;
+use warp_core::ui::builder::CHECK_SVG_PATH;
+use warp_core::ui::theme::color::internal_colors;
 use warp_editor::content::buffer::{
     Buffer, BufferEditAction, EditOrigin, InitialBufferState, ToBufferCharOffset as _,
     ToBufferPoint,
@@ -27,17 +29,19 @@ use warp_editor::render::element::{
     DisplayOptions, DisplayStateHandle, RichTextElement, VerticalExpansionBehavior,
 };
 use warp_editor::render::model::{
-    AutoScrollMode, BlockSpacing, CODE_EDITOR_HIDDEN_SECTION_EXPANSION_LINES, Decoration,
-    ExpansionType, LineCount, ParagraphStyles, RichTextStyles,
+    AutoScrollMode, BlockSpacing, BrokenLinkStyle, CODE_EDITOR_HIDDEN_SECTION_EXPANSION_LINES,
+    CheckBoxStyle, Decoration, ExpansionType, HorizontalRuleStyle, InlineCodeStyle, LineCount,
+    ParagraphStyles, RichTextStyles, TableStyle,
 };
 use warp_editor::search::{MATCH_FILL, SELECTED_MATCH_FILL, SearchEvent, Searcher};
 use warp_util::content_version::ContentVersion;
 use warp_util::standardized_path::StandardizedPath;
+use warpui::color::ColorU;
 use warpui::elements::new_scrollable::{
     AxisConfiguration, DualAxisConfig, NewScrollableElement, ScrollableAppearance,
 };
 use warpui::elements::{
-    ChildAnchor, ChildView, Dismiss, Fill, Flex, Margin, MouseStateHandle, NewScrollable,
+    Border, ChildAnchor, ChildView, Dismiss, Fill, Flex, Margin, MouseStateHandle, NewScrollable,
     OffsetPositioning, Padding, ParentAnchor, ParentElement, ParentOffsetBounds, ScrollStateHandle,
     Shrinkable, Stack,
 };
@@ -46,6 +50,7 @@ use warpui::keymap::Keystroke;
 use warpui::platform::Cursor;
 use warpui::prelude::RectF;
 use warpui::text::point::Point;
+use warpui::ui_components::checkbox::HOVER_BACKGROUND_COLOR;
 use warpui::units::Pixels;
 use warpui::{
     AppContext, BlurContext, CursorInfo, Element, Entity, FocusContext, ModelHandle,
@@ -76,8 +81,10 @@ use crate::code::{
 use crate::code_review::comments::{CommentId, CommentOrigin};
 use crate::editor::InteractionState;
 use crate::features::FeatureFlag;
-use crate::notebooks::editor::rich_text_styles;
-use crate::settings::{AppEditorSettings, CodeEditorLineNumberMode, FontSettings};
+use crate::settings::{
+    AppEditorSettings, CodeEditorLineNumberMode, FontSettings, derived_notebook_font_size,
+};
+use crate::util::color::{ContrastingColor, MinimumAllowedContrast};
 use crate::view_components::find::FindDirection;
 
 mod actions;
@@ -2456,6 +2463,98 @@ impl View for CodeEditorView {
             context.set.insert("FindBarAvailable");
         }
         context
+    }
+}
+
+/// Build [`RichTextStyles`] based on the current [`Appearance`].
+fn rich_text_styles(appearance: &Appearance, font_settings: &FontSettings) -> RichTextStyles {
+    const LINE_HEIGHT_RATIO: f32 = 1.5;
+    const BASELINE_RATIO: f32 = 0.7;
+    let theme = appearance.theme();
+    let inline_font_color: ColorU = theme.terminal_colors().normal.red.into();
+    let font_size = derived_notebook_font_size(font_settings);
+
+    let base_text = ParagraphStyles {
+        font_size,
+        font_weight: Default::default(),
+        line_height_ratio: LINE_HEIGHT_RATIO,
+        font_family: appearance.ui_font_family(),
+        text_color: theme.main_text_color(theme.background()).into_solid(),
+        baseline_ratio: BASELINE_RATIO,
+        fixed_width_tab_size: None,
+    };
+
+    RichTextStyles {
+        base_text,
+        code_text: ParagraphStyles {
+            font_family: appearance.monospace_font_family(),
+            font_size,
+            font_weight: Default::default(),
+            line_height_ratio: LINE_HEIGHT_RATIO,
+            text_color: theme.main_text_color(theme.background()).into_solid(),
+            baseline_ratio: BASELINE_RATIO,
+            fixed_width_tab_size: Some(4),
+        },
+        code_background: theme.background().into(),
+        embedding_background: theme.surface_2().into(),
+        embedding_text: ParagraphStyles {
+            font_size,
+            font_weight: Default::default(),
+            line_height_ratio: LINE_HEIGHT_RATIO,
+            font_family: appearance.monospace_font_family(),
+            text_color: theme.main_text_color(theme.surface_2()).into_solid(),
+            baseline_ratio: BASELINE_RATIO,
+            fixed_width_tab_size: Some(4),
+        },
+        code_border: Border::all(1.).with_border_fill(theme.surface_3()),
+        placeholder_color: theme.hint_text_color(theme.background()).into_solid(),
+        selection_fill: theme.text_selection_color().into(),
+        cursor_fill: theme
+            .cursor()
+            .on_background(theme.background(), MinimumAllowedContrast::Text)
+            .into(),
+        inline_code_style: InlineCodeStyle {
+            font_family: appearance.monospace_font_family(),
+            background: theme.surface_3().into(),
+            font_color: inline_font_color
+                .on_background(theme.surface_3().into(), MinimumAllowedContrast::Text),
+        },
+        check_box_style: CheckBoxStyle {
+            border_color: theme.foreground().into(),
+            border_width: 2.,
+            icon_path: CHECK_SVG_PATH,
+            background: theme.accent().into(),
+            hover_background: *HOVER_BACKGROUND_COLOR,
+        },
+        horizontal_rule_style: HorizontalRuleStyle {
+            color: theme.surface_3().into(),
+            rule_height: 3.,
+        },
+        broken_link_style: BrokenLinkStyle {
+            icon_path: "bundled/svg/link-broken-02.svg",
+            icon_color: theme.terminal_colors().normal.red.into(),
+        },
+        block_spacings: Default::default(),
+        show_placeholder_text_on_empty_block: true,
+        minimum_paragraph_height: Some(base_text.line_height()),
+        cursor_width: 3.,
+        highlight_urls: true,
+        table_style: TableStyle {
+            border_color: internal_colors::neutral_4(theme),
+            header_background: ColorU::transparent_black(),
+            cell_background: ColorU::transparent_black(),
+            alternate_row_background: None,
+            text_color: internal_colors::text_sub(theme, theme.background()),
+            header_text_color: internal_colors::text_main(theme, theme.background()),
+            scrollbar_nonactive_thumb_color: theme.nonactive_ui_detail().into_solid(),
+            scrollbar_active_thumb_color: theme.active_ui_detail().into_solid(),
+            font_family: appearance.ui_font_family(),
+            font_size,
+            cell_padding: 12.,
+            outer_border: false,
+            column_dividers: false,
+            row_dividers: true,
+        },
     }
 }
 

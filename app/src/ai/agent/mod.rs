@@ -3628,7 +3628,22 @@ pub struct RequestMetadata {
     pub is_auto_resume_after_error: bool,
 }
 
-pub use crate::cloud_object_models::SuggestedLoggingId;
+/// A globally unique ID for suggested objects, used for telemetry to track and connect
+/// suggested objects with the objects they correspond to.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct SuggestedLoggingId(String);
+
+impl std::fmt::Display for SuggestedLoggingId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+
+impl From<String> for SuggestedLoggingId {
+    fn from(value: String) -> Self {
+        Self(value)
+    }
+}
 
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct SuggestedRule {

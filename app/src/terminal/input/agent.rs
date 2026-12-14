@@ -139,17 +139,8 @@ impl Input {
             .is_inline_model_selector()
         {
             column.add_child(ChildView::new(&self.inline_model_selector_view).finish());
-        } else if FeatureFlag::InlineProfileSelector.is_enabled()
-            && self
-                .suggestions_mode_model
-                .as_ref(app)
-                .is_profile_selector()
-        {
-            column.add_child(ChildView::new(&self.inline_profile_selector_view).finish());
         } else if self.suggestions_mode_model.as_ref(app).is_slash_commands() {
             column.add_child(ChildView::new(&self.inline_slash_commands_view).finish());
-        } else if self.suggestions_mode_model.as_ref(app).is_prompts_menu() {
-            column.add_child(ChildView::new(&self.inline_prompts_menu_view).finish());
         } else if self
             .suggestions_mode_model
             .as_ref(app)
@@ -172,8 +163,6 @@ impl Input {
             column.add_child(ChildView::new(&self.inline_history_menu_view).finish());
         } else if self.suggestions_mode_model.as_ref(app).is_repos_menu() {
             column.add_child(ChildView::new(&self.inline_repos_menu_view).finish());
-        } else if self.suggestions_mode_model.as_ref(app).is_plan_menu() {
-            column.add_child(ChildView::new(&self.inline_plan_menu_view).finish());
         }
 
         if self

@@ -69,9 +69,6 @@ use crate::ai::blocklist::{
     BlocklistAIActionModel, BlocklistAIHistoryEvent, BlocklistAIPermissions,
 };
 use crate::ai::control_code_parser::{ParsedControlCodeOutput, parse_control_codes_from_bytes};
-use crate::ai::execution_profiles::profiles::{
-    AIExecutionProfilesModel, AIExecutionProfilesModelEvent,
-};
 use crate::code::editor::view::{CodeEditorEvent, CodeEditorRenderOptions, CodeEditorView};
 use crate::code::editor_management::CodeSource;
 use crate::editor::InteractionState;
@@ -387,36 +384,6 @@ impl CLISubagentView {
             },
         );
 
-        ctx.subscribe_to_model(
-            &AIExecutionProfilesModel::handle(ctx),
-            move |me, _, event, ctx| {
-                let should_update_permissions = match event {
-                    AIExecutionProfilesModelEvent::UpdatedActiveProfile { terminal_view_id } => {
-                        *terminal_view_id == me.terminal_view_id
-                    }
-                    AIExecutionProfilesModelEvent::ProfileUpdated(profile_id) => {
-                        let active_profile = AIExecutionProfilesModel::as_ref(ctx)
-                            .active_profile(Some(me.terminal_view_id), ctx);
-                        *profile_id == *active_profile.id()
-                    }
-                    _ => false,
-                };
-                if should_update_permissions {
-                    let ai_permission = BlocklistAIPermissions::as_ref(ctx);
-                    if should_show_write_to_pty_speedbump(ctx) {
-                        me.always_allow_write_to_pty_checked = ai_permission
-                            .can_write_to_pty(&me.conversation_id, Some(me.terminal_view_id), ctx)
-                            .is_always_allow();
-                    }
-                    if should_show_read_files_speedbump(ctx) {
-                        me.always_allow_read_files_checked = ai_permission
-                            .get_read_files_setting(Some(me.terminal_view_id), ctx)
-                            .is_always_allow();
-                    }
-                    ctx.notify();
-                }
-            },
-        );
         let exchange_id = history_model
             .as_ref(ctx)
             .conversation(&conversation_id)

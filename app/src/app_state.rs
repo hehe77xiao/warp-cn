@@ -11,7 +11,6 @@ use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::blocklist::{InputConfig, SerializedBlockListItem};
 use crate::code::editor_management::CodeSource;
 use crate::root_view::quake_mode_window_id;
-use crate::server::ids::{ServerId, SyncId};
 use crate::settings_view::SettingsSection;
 use crate::tab::SelectedTabColor;
 use crate::terminal::ShellLaunchData;
@@ -122,13 +121,9 @@ pub struct LeafSnapshot {
 #[derive(Clone, Debug, PartialEq)]
 pub enum LeafContents {
     Terminal(TerminalPaneSnapshot),
-    Notebook(NotebookPaneSnapshot),
-    AIDocument(AIDocumentPaneSnapshot),
     Code(CodePaneSnapShot),
     Settings(SettingsPaneSnapshot),
-    AIFact(AIFactPaneSnapshot),
     CustomRouterEditor,
-    ExecutionProfileEditor,
     CodeReview(CodeReviewPaneSnapshot),
     /// The in-app network log pane. Not persisted across restarts because the
     /// backing log is an in-memory ring buffer that starts empty on launch.
@@ -155,13 +150,9 @@ impl LeafContents {
             // an on-disk log via the app-state database.
             LeafContents::NetworkLog => false,
             LeafContents::Terminal(_)
-            | LeafContents::Notebook(_)
-            | LeafContents::AIDocument(_)
             | LeafContents::Code(_)
             | LeafContents::Settings(_)
-            | LeafContents::AIFact(_)
             | LeafContents::CustomRouterEditor
-            | LeafContents::ExecutionProfileEditor
             | LeafContents::CodeReview(_)
             | LeafContents::GetStarted => true,
         }
@@ -178,30 +169,10 @@ pub struct TerminalPaneSnapshot {
     pub is_read_only: bool,
     pub input_config: Option<InputConfig>,
     pub llm_model_override: Option<String>,
-    pub active_profile_id: Option<SyncId>,
     pub conversation_ids_to_restore: Vec<AIConversationId>,
     /// The active conversation ID if the agent view was open in fullscreen mode.
     /// When `Some`, the agent view should be restored to fullscreen for this conversation.
     pub active_conversation_id: Option<AIConversationId>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum NotebookPaneSnapshot {
-    LocalFileNotebook {
-        /// The path to the local file that was open in this pane. This may be `None` if
-        /// the pane contained an unreadable file.
-        path: Option<PathBuf>,
-    },
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum AIDocumentPaneSnapshot {
-    Local {
-        document_id: String,
-        version: i32,
-        content: Option<String>,
-        title: Option<String>,
-    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -225,11 +196,6 @@ pub enum SettingsPaneSnapshot {
         current_page: SettingsSection,
         search_query: Option<String>,
     },
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum AIFactPaneSnapshot {
-    Personal,
 }
 
 #[derive(Clone, Debug, PartialEq)]

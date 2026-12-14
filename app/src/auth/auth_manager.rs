@@ -8,11 +8,11 @@ use warp_server_auth::API_KEY_PREFIX;
 use warp_server_auth::user::persistence::PersistedUser;
 use warpui::{Entity, ModelContext, SingletonEntity, UpdateModel};
 
+use super::AuthStateProvider;
 use super::auth_state::{AuthState, PersistAction};
 use super::credentials::{Credentials, LoginToken};
 use super::user::User;
 use super::user_properties::UserProperties;
-use super::AuthStateProvider;
 use crate::ai::AIRequestUsageModel;
 use crate::ai::llms::LLMPreferences;
 use crate::ai::persisted_workspace::PersistedWorkspace;

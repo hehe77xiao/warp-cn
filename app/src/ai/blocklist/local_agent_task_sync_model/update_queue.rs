@@ -1,8 +1,7 @@
 use std::collections::{HashMap, VecDeque};
 
-use crate::ai::agent_task::AgentTaskState;
-
 use super::LocalTaskUpdate;
+use crate::ai::agent_task::AgentTaskState;
 use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::server::server_api::ai::TaskStatusUpdate;
 

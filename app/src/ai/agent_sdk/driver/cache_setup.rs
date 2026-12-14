@@ -3,7 +3,6 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use crate::cloud_object_models::SourceRepo;
 use build_cache::metadata::CacheUsage;
 use build_cache::{CacheSetupError, CacheSetupReport, RepoIdentity, RepositoryCacheSource};
 use warp_completer::completer::CommandExitStatus;
@@ -13,6 +12,7 @@ use warpui::ModelSpawner;
 
 use super::environment::RepositoryCloneRequest;
 use super::terminal::TerminalDriver;
+use crate::ai::agent_types::SourceRepo;
 use crate::terminal::model::session::command_executor::shell_escape_single_quotes;
 use crate::terminal::shell::ShellType;
 

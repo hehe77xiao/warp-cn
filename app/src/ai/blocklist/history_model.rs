@@ -40,7 +40,6 @@ use crate::ai::agent::{
     RequestCost, Suggestions,
 };
 use crate::ai::artifacts::Artifact;
-use crate::ai::document::ai_document_model::AIDocumentModel;
 use crate::input_suggestions::HistoryOrder;
 use crate::persistence::ModelEvent;
 use crate::persistence::model::{AgentConversation, AgentConversationData};
@@ -150,11 +149,7 @@ impl AIConversationMetadata {
         server_conversation_metadata: ServerAIConversationMetadata,
     ) -> Self {
         let title = server_conversation_metadata.title.clone();
-        let last_modified_at = server_conversation_metadata
-            .metadata
-            .metadata_last_updated_ts
-            .utc()
-            .naive_utc();
+        let last_modified_at = chrono::Utc::now().naive_utc();
         let credits_spent = Some(
             server_conversation_metadata.usage.credits_spent
                 + server_conversation_metadata.usage.platform_credits_spent,
@@ -2197,9 +2192,6 @@ impl BlocklistAIHistoryModel {
                 log::warn!("Failed to mark exchange as cancelled: {e}");
             }
         }
-        AIDocumentModel::handle(ctx).update(ctx, |model, ctx| {
-            model.clear_streaming_documents_for_conversation(&conversation_id, ctx);
-        });
     }
 
     /// Marks the stream's exchanges as finished with `error`.

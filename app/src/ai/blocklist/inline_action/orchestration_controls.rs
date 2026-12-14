@@ -19,17 +19,13 @@ use warpui::ui_components::button::ButtonVariant;
 use warpui::ui_components::components::{Coords, UiComponentStyles};
 use warpui::{
     AfterLayoutContext, AppContext, Element, EventContext, LayoutContext, PaintContext,
-    SingletonEntity, SizeConstraint, View, ViewContext, ViewHandle,
+    SizeConstraint, View, ViewContext, ViewHandle,
 };
 
-use crate::LLMPreferences;
-use crate::ai::execution_profiles::model_menu_items::{
-    CollapsedModelVariants, available_model_menu_items,
-};
 use crate::ai::harness_display;
 use crate::ai::orchestration::{
-    AUTH_SECRET_INHERIT_LABEL, OptionFooter, OptionRow, OptionSnapshot, api_key_snapshot,
-    harness_snapshot, model_snapshot,
+    AUTH_SECRET_INHERIT_LABEL, OptionFooter, OptionSnapshot, api_key_snapshot, harness_snapshot,
+    model_snapshot,
 };
 pub use crate::ai::orchestration::{
     AuthSecretSelection, OrchestrationConfigState, OrchestrationEditState,
@@ -201,40 +197,8 @@ fn selected_row_label(snapshot: &OptionSnapshot) -> Option<String> {
     })
 }
 
-/// Rich menu items for Oz model rows. The snapshot owns inclusion,
-/// ordering, and selection; this maps each row id back to its `LLMInfo`
-/// and renders through [`available_model_menu_items`] so Oz rows keep
-/// provider/credential icons and disabled gating — GUI rendering
-/// concerns that cannot live in the frontend-neutral snapshot layer.
-fn oz_model_menu_items<A: OrchestrationControlAction, V: View>(
-    rows: &[OptionRow],
-    ctx: &mut ViewContext<V>,
-) -> Vec<MenuItem<DropdownAction>> {
-    let llm_prefs = LLMPreferences::as_ref(ctx);
-    let all_choices: Vec<_> = llm_prefs.get_base_llm_choices_for_agent_mode(ctx).collect();
-    let ordered_choices: Vec<_> = rows
-        .iter()
-        .filter_map(|row| {
-            all_choices
-                .iter()
-                .copied()
-                .find(|llm| llm.id.to_string() == row.id)
-        })
-        .collect();
-    available_model_menu_items(
-        ordered_choices,
-        move |llm| DropdownAction::select_action_and_close(A::model_changed(llm.id.to_string())),
-        None,
-        None,
-        CollapsedModelVariants::default(),
-        None,
-        ctx,
-    )
-}
-
 /// Populates the model picker from [`model_snapshot`] for the active
-/// harness (Warp LLM catalog for Oz, "Default model" for local Codex,
-/// "Default model" plus the server-provided catalog otherwise).
+/// harness.
 pub fn populate_model_picker_for_harness<A: OrchestrationControlAction, V: View>(
     dropdown: &ViewHandle<FilterableDropdown<A>>,
     initial_model_id: &str,
@@ -245,26 +209,18 @@ pub fn populate_model_picker_for_harness<A: OrchestrationControlAction, V: View>
         Some(initial_model_id),
         Some(harness_type),
     );
-    let is_oz = matches!(
-        Harness::parse_orchestration_harness(harness_type),
-        Some(Harness::Oz) | None
-    );
     dropdown.update(ctx, |dropdown, ctx_dropdown| {
         let snapshot = model_snapshot(&state, ctx_dropdown);
         let selected_label = selected_row_label(&snapshot);
-        let items = if is_oz {
-            oz_model_menu_items::<A, _>(&snapshot.rows, ctx_dropdown)
-        } else {
-            snapshot
-                .rows
-                .into_iter()
-                .map(|row| {
-                    MenuItem::Item(MenuItemFields::new(&row.label).with_on_select_action(
-                        DropdownAction::select_action_and_close(A::model_changed(row.id)),
-                    ))
-                })
-                .collect()
-        };
+        let items = snapshot
+            .rows
+            .into_iter()
+            .map(|row| {
+                MenuItem::Item(MenuItemFields::new(&row.label).with_on_select_action(
+                    DropdownAction::select_action_and_close(A::model_changed(row.id)),
+                ))
+            })
+            .collect();
         dropdown.set_rich_items(items, ctx_dropdown);
         if let Some(label) = &selected_label {
             dropdown.set_selected_by_name(label, ctx_dropdown);

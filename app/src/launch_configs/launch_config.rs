@@ -240,20 +240,13 @@ impl TryFrom<PaneNodeSnapshot> for PaneTemplateType {
                     pane_mode: PaneMode::Terminal,
                     shell: None,
                 }),
-                // Currently, notebook panes cannot be saved in launch configurations.
-                LeafContents::Notebook(_)
-                | LeafContents::Code(_)
+                // Panes that cannot be saved in launch configurations.
+                LeafContents::Code(_)
                 | LeafContents::Settings(_)
-                | LeafContents::AIFact(_)
                 | LeafContents::CodeReview(_)
                 | LeafContents::CustomRouterEditor
-                | LeafContents::ExecutionProfileEditor
                 | LeafContents::GetStarted
-                | LeafContents::NetworkLog
-                | LeafContents::AIDocument(_) => {
-                    // TODO: Handle AIDocument in launch config
-                    Err(())
-                }
+                | LeafContents::NetworkLog => Err(()),
             },
         }
     }

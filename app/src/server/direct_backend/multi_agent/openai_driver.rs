@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::decode::NormalizedTurn;
-use super::{DecodedBlock, DriverChunkStream, DriverOutput, DriverStreamChunk, tool_schema};
+use super::{DriverChunkStream, DriverOutput, DriverStreamChunk, tool_schema};
 use crate::server::direct_backend::{DirectProviderKind, ResolvedProvider, common};
 
 const SYSTEM_PROMPT: &str = "You are a helpful coding assistant embedded in the Warp terminal. \

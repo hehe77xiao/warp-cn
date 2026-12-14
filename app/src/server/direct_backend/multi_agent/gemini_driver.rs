@@ -17,7 +17,7 @@ use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 use super::decode::NormalizedTurn;
-use super::{DecodedBlock, DriverChunkStream, DriverOutput, DriverStreamChunk, tool_schema};
+use super::{DriverChunkStream, DriverOutput, DriverStreamChunk, tool_schema};
 use crate::server::direct_backend::ResolvedProvider;
 use crate::server::direct_backend::common::{self, truncate_for_log};
 

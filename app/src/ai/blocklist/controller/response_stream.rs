@@ -7,8 +7,6 @@ use chrono::{DateTime, Local, TimeDelta};
 use futures::channel::oneshot;
 use uuid::Uuid;
 use warp_errors::report_error;
-#[cfg(not(target_family = "wasm"))]
-use warp_multi_agent_api as maa_api;
 use warp_multi_agent_api::response_event;
 use warpui::r#async::Timer;
 use warpui::{Entity, ModelContext, SingletonEntity};
@@ -563,8 +561,7 @@ impl ResponseStream {
             use ::ai::api_keys::{ApiKeyManager, GrokRefreshOutcome};
             use warpui::r#async::FutureExt as _;
 
-            use crate::ai::llms::{LLMModelHost, LLMPreferences, LLMProvider};
-            use crate::workspaces::user_workspaces::UserWorkspaces;
+            use crate::ai::llms::{LLMPreferences, LLMProvider};
 
             // Only touch the Grok token for requests that actually use the Grok
             // subscription. The subscription is the only client-side source of

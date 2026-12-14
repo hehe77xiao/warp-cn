@@ -32,8 +32,6 @@ use crate::ai::blocklist::{
     QueuedQueryId, QueuedQueryModel, QueuedQueryOrigin, SlashCommandRequest,
 };
 use crate::ai::conversation_rename::rename_conversation;
-use crate::cloud_object::model::persistence::CloudModel;
-use crate::cloud_object::workflow_command_parser::compute_workflow_display_data;
 use crate::code_review::telemetry_event::CodeReviewPaneEntrypoint;
 #[cfg(not(target_family = "wasm"))]
 use crate::search::slash_command_menu::static_commands::commands::COMMAND_REGISTRY;
@@ -158,13 +156,6 @@ pub fn record_saved_prompt_accepted(is_in_agent_view: bool, ctx: &mut AppContext
         },
         ctx
     );
-}
-
-pub fn saved_prompt_text_for_id(id: &SyncId, ctx: &AppContext) -> Option<String> {
-    let workflow = CloudModel::as_ref(ctx).get_workflow(id)?;
-    workflow.model().data.is_agent_mode_workflow().then(|| {
-        compute_workflow_display_data(&workflow.model().data).command_with_replaced_arguments
-    })
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
@@ -387,21 +378,8 @@ impl Input {
                 });
                 ctx.notify();
             }
-            SlashCommandsEvent::SelectedSavedPrompt { id } => {
-                let Some(workflow) = CloudModel::as_ref(ctx).get_workflow(id).cloned() else {
-                    log::warn!("Tried to execute workflow for id {id:?} but it does not exist");
-                    return;
-                };
-                let is_in_agent_view = FeatureFlag::AgentView.is_enabled()
-                    && self.agent_view_controller.as_ref(ctx).is_fullscreen();
-                record_saved_prompt_accepted(is_in_agent_view, ctx);
-
-                self.clear_buffer_and_reset_undo_stack(ctx);
-                let content = workflow.model().data.content();
-                self.editor.update(ctx, |editor, ctx| {
-                    editor.set_buffer_text(content, ctx);
-                });
-                self.focus_input_box(ctx);
+            SlashCommandsEvent::SelectedSavedPrompt { id: _ } => {
+                log::warn!("Saved prompts are no longer available in this build");
             }
             SlashCommandsEvent::SelectedStaticCommand {
                 id,
@@ -825,20 +803,6 @@ impl Input {
                         model.set_mode(InputSuggestionsMode::ModelSelector, ctx);
                     });
                     ctx.notify();
-                }
-            }
-            SlashCommandKind::Profile => {
-                if !FeatureFlag::InlineProfileSelector.is_enabled() {
-                    return false;
-                }
-
-                self.open_profile_selector(ctx);
-            }
-            SlashCommandKind::Prompts => {
-                if FeatureFlag::AgentView.is_enabled() {
-                    self.open_prompts_menu(ctx);
-                } else {
-                    return false;
                 }
             }
             SlashCommandKind::Rewind => {

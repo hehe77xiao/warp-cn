@@ -282,7 +282,7 @@ impl LeftPanelView {
             })
             .build()
             .finish();
-        let mut content = Flex::column()
+        let content = Flex::column()
             .with_main_axis_size(MainAxisSize::Min)
             .with_cross_axis_alignment(CrossAxisAlignment::Center)
             .with_child(title)

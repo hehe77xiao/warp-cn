@@ -6,13 +6,10 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-pub use crate::cloud_object_models::{
-    AgentModeCommandExecutionPredicate, DEFAULT_COMMAND_EXECUTION_ALLOWLIST,
-    DEFAULT_COMMAND_EXECUTION_DENYLIST,
-};
 use ::ai::api_keys::CustomEndpointDefinitions;
 use chrono::{DateTime, Utc};
 use indexmap::IndexMap;
+use lazy_static::lazy_static;
 use regex::Regex;
 use serde::de::Deserializer;
 use serde::{Deserialize, Serialize};
@@ -28,10 +25,150 @@ use warpui::platform::OperatingSystem;
 use warpui::platform::keyboard::KeyCode;
 use warpui::{AppContext, Entity, ModelContext, SingletonEntity, UpdateModel, WeakViewHandle};
 
-use crate::ai::execution_profiles::ExecutionProfilesConfig;
 use crate::ai::request_usage_model::RequestLimitInfo;
 use crate::plan::policy;
 use crate::terminal::{CLIAgent, TerminalView};
+
+/// Predicate types to match commands that can be executed by Agent Mode.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+enum AgentModeCommandExecutionPredicateType {
+    /// A regex with start (`^`) and end (`$`) anchors.
+    ///
+    /// We want regex rules to apply to the entire cmd string so we anchor them
+    /// (there isn't any efficient way to apply to the entire cmd string at match-time).
+    #[serde(with = "serde_regex")]
+    AnchoredRegex(Regex),
+}
+
+impl AgentModeCommandExecutionPredicateType {
+    fn new_regex(regex: &str) -> Result<Self, regex::Error> {
+        // Redundant anchors aren't a problem so we can unconditionally add them.
+        let anchored_regex = Regex::new(&format!("^{regex}$"))?;
+        Ok(Self::AnchoredRegex(anchored_regex))
+    }
+
+    fn matches(&self, cmd: &str) -> bool {
+        match self {
+            Self::AnchoredRegex(regex) => regex.is_match(cmd),
+        }
+    }
+}
+
+impl PartialEq for AgentModeCommandExecutionPredicateType {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::AnchoredRegex(a), Self::AnchoredRegex(b)) => {
+                // Indexing should be safe since they're guaranteed to have at least
+                // the anchors around them.
+                let a_unanchored = &a.as_str()[1..a.as_str().len() - 1];
+                let b_unanchored = &b.as_str()[1..b.as_str().len() - 1];
+                a_unanchored == b_unanchored
+            }
+        }
+    }
+}
+
+impl std::fmt::Display for AgentModeCommandExecutionPredicateType {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::AnchoredRegex(regex) => {
+                write!(f, "{}", &regex.as_str()[1..regex.as_str().len() - 1])
+            }
+        }
+    }
+}
+
+/// A wrapper around [`AgentModeCommandExecutionPredicateType`] to enforce
+/// the use of the provided constructors rather than direct construction of the variants.
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
+#[serde(transparent)]
+pub struct AgentModeCommandExecutionPredicate(AgentModeCommandExecutionPredicateType);
+
+impl schemars::JsonSchema for AgentModeCommandExecutionPredicate {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        std::borrow::Cow::Borrowed("AgentModeCommandExecutionPredicate")
+    }
+
+    fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        generator.subschema_for::<String>()
+    }
+}
+
+impl AgentModeCommandExecutionPredicate {
+    pub fn new_regex(regex: &str) -> Result<Self, regex::Error> {
+        Ok(Self(AgentModeCommandExecutionPredicateType::new_regex(
+            regex,
+        )?))
+    }
+
+    pub fn matches(&self, cmd: &str) -> bool {
+        self.0.matches(cmd)
+    }
+}
+
+impl std::fmt::Display for AgentModeCommandExecutionPredicate {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+
+impl settings_value::SettingsValue for AgentModeCommandExecutionPredicate {
+    fn to_file_value(&self) -> serde_json::Value {
+        serde_json::Value::String(self.to_string())
+    }
+
+    fn from_file_value(value: &serde_json::Value) -> Option<Self> {
+        value.as_str().and_then(|s| Self::new_regex(s).ok())
+    }
+}
+
+lazy_static! {
+    static ref OPTIONAL_ARGS_REGEX: Regex =
+        Regex::new(r"(\s.*)?").expect("Can parse optional args regex");
+}
+
+cfg_if::cfg_if! {
+    if #[cfg(test)] {
+        lazy_static! {
+            // Compiling the regexes for the default command execution allowlist/denylist can be slow
+            // in an unoptimized build, so we use empty lists in unit tests.
+            pub static ref DEFAULT_COMMAND_EXECUTION_ALLOWLIST: Vec<AgentModeCommandExecutionPredicate> = vec![];
+            pub static ref DEFAULT_COMMAND_EXECUTION_DENYLIST: Vec<AgentModeCommandExecutionPredicate> = vec![];
+        }
+    } else {
+        lazy_static! {
+            pub static ref DEFAULT_COMMAND_EXECUTION_ALLOWLIST: Vec<AgentModeCommandExecutionPredicate> = vec![
+                AgentModeCommandExecutionPredicate::new_regex(&format!("cat{}", OPTIONAL_ARGS_REGEX.as_str())).expect("Can parse default cat rule into regex"),
+                AgentModeCommandExecutionPredicate::new_regex(&format!("echo{}", OPTIONAL_ARGS_REGEX.as_str())).expect("Can parse default echo rule into regex"),
+                AgentModeCommandExecutionPredicate::new_regex("find .*").expect("Can parse default find rule into regex"),
+                AgentModeCommandExecutionPredicate::new_regex(&format!("grep{}", OPTIONAL_ARGS_REGEX.as_str())).expect("Can parse default grep rule into regex"),
+                AgentModeCommandExecutionPredicate::new_regex(&format!("ls{}", OPTIONAL_ARGS_REGEX.as_str())).expect("Can parse default ls rule into regex"),
+                AgentModeCommandExecutionPredicate::new_regex("which .*").expect("Can parse default which rule into regex"),
+            ];
+
+            pub static ref DEFAULT_COMMAND_EXECUTION_DENYLIST: Vec<AgentModeCommandExecutionPredicate> = vec![
+                AgentModeCommandExecutionPredicate::new_regex(&format!("bash{}", OPTIONAL_ARGS_REGEX.as_str())).expect("Can parse default bash rule into regex"),
+                AgentModeCommandExecutionPredicate::new_regex(&format!("fish{}", OPTIONAL_ARGS_REGEX.as_str())).expect("Can parse default fish rule into regex"),
+                AgentModeCommandExecutionPredicate::new_regex(&format!("pwsh{}", OPTIONAL_ARGS_REGEX.as_str())).expect("Can parse default pwsh rule into regex"),
+                AgentModeCommandExecutionPredicate::new_regex(&format!("sh{}", OPTIONAL_ARGS_REGEX.as_str())).expect("Can parse default sh rule into regex"),
+                AgentModeCommandExecutionPredicate::new_regex(&format!("zsh{}", OPTIONAL_ARGS_REGEX.as_str())).expect("Can parse default zsh rule into regex"),
+                AgentModeCommandExecutionPredicate::new_regex(&format!("curl{}", OPTIONAL_ARGS_REGEX.as_str())).expect("Can parse default curl rule into regex"),
+                AgentModeCommandExecutionPredicate::new_regex(&format!("eval{}", OPTIONAL_ARGS_REGEX.as_str())).expect("Can parse default eval rule into regex"),
+                AgentModeCommandExecutionPredicate::new_regex(&format!("exec{}", OPTIONAL_ARGS_REGEX.as_str())).expect("Can parse default exec rule into regex"),
+                AgentModeCommandExecutionPredicate::new_regex(&format!("source{}", OPTIONAL_ARGS_REGEX.as_str())).expect("Can parse default source rule into regex"),
+                AgentModeCommandExecutionPredicate::new_regex(&format!("wget{}", OPTIONAL_ARGS_REGEX.as_str())).expect("Can parse default wget rule into regex"),
+                AgentModeCommandExecutionPredicate::new_regex(&format!("dig{}", OPTIONAL_ARGS_REGEX.as_str())).expect("Can parse default dig rule into regex"),
+                AgentModeCommandExecutionPredicate::new_regex(&format!("nslookup{}", OPTIONAL_ARGS_REGEX.as_str())).expect("Can parse default nslookup rule into regex"),
+                AgentModeCommandExecutionPredicate::new_regex(&format!("host{}", OPTIONAL_ARGS_REGEX.as_str())).expect("Can parse default host rule into regex"),
+                AgentModeCommandExecutionPredicate::new_regex(&format!("ssh{}", OPTIONAL_ARGS_REGEX.as_str())).expect("Can parse default ssh rule into regex"),
+                AgentModeCommandExecutionPredicate::new_regex(&format!("scp{}", OPTIONAL_ARGS_REGEX.as_str())).expect("Can parse default scp rule into regex"),
+                AgentModeCommandExecutionPredicate::new_regex(&format!("rsync{}", OPTIONAL_ARGS_REGEX.as_str())).expect("Can parse default rsync rule into regex"),
+                AgentModeCommandExecutionPredicate::new_regex(&format!("telnet{}", OPTIONAL_ARGS_REGEX.as_str())).expect("Can parse default telnet rule into regex"),
+                AgentModeCommandExecutionPredicate::new_regex(&format!("rm{}", OPTIONAL_ARGS_REGEX.as_str())).expect("Can parse default rm rule into regex"),
+            ];
+        }
+    }
+}
 
 pub enum FocusedTerminalInfoEvent {
     TerminalInfoUpdated,
@@ -1417,20 +1554,6 @@ define_settings_group!(AISettings, settings: [
         toml_path: "agents.profiles.agent_mode_coding_file_read_allowlist",
         description: "File paths the agent can read without asking for permission.",
     }
-    // The complete execution-profile collection shared by GUI and TUI.
-    // GUI cloud synchronization respects the user's settings-sync preference;
-    // TUI settings mode keeps this value local.
-    execution_profiles: ExecutionProfiles {
-        type: ExecutionProfilesConfig,
-        default: ExecutionProfilesConfig::default(),
-        supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-        surface: settings::SettingSurfaces::ALL,
-        private: false,
-        toml_path: "agents.execution_profiles",
-        max_table_depth: 2,
-        description: "AI execution profiles and their permissions.",
-    }
     // Non-secret custom inference endpoint definitions shared by GUI and TUI.
     // Credentials remain in each surface's secure-storage namespace.
     custom_endpoints: CustomEndpoints {
@@ -1530,18 +1653,6 @@ define_settings_group!(AISettings, settings: [
         toml_path: "agents.knowledge.rules_enabled",
         description: "Whether the agent uses your saved rules during requests.",
     }
-    // Whether warp drive context should be included in AI requests
-    warp_drive_context_enabled: WarpDriveContextEnabled {
-        type: bool,
-        default: true,
-        supported_platforms: SupportedPlatforms::ALL,
-        sync_to_cloud: SyncToCloud::Globally(RespectUserSyncSetting::Yes),
-        surface: settings::SettingSurfaces::GUI,
-        private: false,
-        toml_path: "agents.knowledge.warp_drive_context_enabled",
-        description: "Whether Warp Drive context is included in AI requests.",
-    }
-
     // Whether the codebase speedbump banner has been permanently dismissed for a given repo path.
     //
     // Not a user-visible settings - we model it as a setting so we can track state.
@@ -2218,10 +2329,6 @@ impl AISettings {
         self.is_any_ai_enabled(app) && *self.memory_enabled
     }
 
-    pub fn is_warp_drive_context_enabled(&self, app: &warpui::AppContext) -> bool {
-        self.is_any_ai_enabled(app) && *self.warp_drive_context_enabled
-    }
-
     pub fn is_file_based_mcp_enabled(&self, app: &warpui::AppContext) -> bool {
         if !FeatureFlag::FileBasedMcp.is_enabled() || !self.is_any_ai_enabled(app) {
             return false;
@@ -2334,10 +2441,7 @@ impl AISettings {
     }
 
     pub(crate) fn is_command_allowlist_editable(&self, app: &AppContext) -> bool {
-        let set_by_workspace =
-            policy::ai_autonomy_settings().has_override_for_execute_commands_allowlist();
-
-        self.is_any_ai_enabled(app) && !set_by_workspace
+        self.is_any_ai_enabled(app)
     }
 
     pub(crate) fn is_directory_allowlist_editable(&self, app: &AppContext) -> bool {
@@ -2348,31 +2452,23 @@ impl AISettings {
     }
 
     pub(crate) fn is_execute_commands_permissions_editable(&self, app: &AppContext) -> bool {
-        let set_by_workspace = policy::ai_autonomy_settings().has_override_for_execute_commands();
-
-        self.is_any_ai_enabled(app) && !set_by_workspace
+        self.is_any_ai_enabled(app)
     }
 
     pub(crate) fn is_write_to_pty_permissions_editable(&self, app: &AppContext) -> bool {
-        let set_by_workspace = policy::ai_autonomy_settings().has_override_for_write_to_pty();
-        self.is_any_ai_enabled(app) && !set_by_workspace
+        self.is_any_ai_enabled(app)
     }
 
     pub(crate) fn is_computer_use_permissions_editable(&self, app: &AppContext) -> bool {
-        let set_by_workspace = policy::ai_autonomy_settings().has_override_for_computer_use();
-        self.is_any_ai_enabled(app) && !set_by_workspace
+        self.is_any_ai_enabled(app)
     }
 
     pub(crate) fn is_read_files_permissions_editable(&self, app: &AppContext) -> bool {
-        let set_by_workspace = policy::ai_autonomy_settings().has_override_for_read_files();
-
-        self.is_any_ai_enabled(app) && !set_by_workspace
+        self.is_any_ai_enabled(app)
     }
 
     pub(crate) fn is_code_diffs_permissions_editable(&self, app: &AppContext) -> bool {
-        let set_by_workspace = policy::ai_autonomy_settings().has_override_for_code_diffs();
-
-        self.is_any_ai_enabled(app) && !set_by_workspace
+        self.is_any_ai_enabled(app)
     }
 
     pub fn is_ask_user_question_permissions_editable(&self, app: &AppContext) -> bool {

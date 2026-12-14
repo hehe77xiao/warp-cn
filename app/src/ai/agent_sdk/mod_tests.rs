@@ -1,15 +1,13 @@
 use std::fs;
 use std::sync::Arc;
 
-use crate::ai::agent_task::AgentTaskState;
-use crate::cloud_object_models::CodeForge;
 use chrono::Utc;
 use clap::Parser;
 use command::blocking::Command as ProcessCommand;
 use mockito::{Matcher, Server};
 use serde_json::json;
 use warp_cli::agent::{
-    AgentCommand, Harness, HarnessTransport, OutputFormat, RepositoryForge, RepositoryHeadRef,
+    AgentCommand, Harness, HarnessTransport, RepositoryForge, RepositoryHeadRef,
     RepositoryPreparationOverride, RunAgentArgs,
 };
 use warp_cli::{Args, CliCommand, Command};
@@ -22,16 +20,13 @@ use super::{
 };
 use crate::ai::agent_sdk::driver::environment::WorkspaceConfiguration;
 use crate::ai::agent_sdk::driver::harness::HarnessKind;
-use crate::ai::agent_sdk::driver::{AgentDriverError, AgentDriverOptions, AgentRunPrompt, Task};
+use crate::ai::agent_sdk::driver::{AgentDriverOptions, AgentRunPrompt, Task};
+use crate::ai::agent_types::{AgentConfigSnapshot, CodeForge, SourceRepo};
 use crate::ai::ambient_agents::task::{AmbientAgentTask, AmbientAgentTaskState, TaskAttachment};
-use crate::ai::cloud_environments::{AmbientAgentEnvironment, SourceRepo};
 use crate::ai::skills::ResolvedSkill;
 use crate::auth::AuthStateProvider;
-use crate::network::NetworkStatus;
 use crate::server::server_api::ServerApiProvider;
-use crate::server::server_api::ai::{AIClient, AgentConfigSnapshot, MockAIClient};
-use crate::server::server_api::workspace_metadata::MockWorkspaceMetadataClient;
-use crate::workspaces::update_manager::WorkspaceUpdateManager;
+use crate::server::server_api::ai::{AIClient, MockAIClient};
 
 const TASK_ID: &str = "00000000-0000-0000-0000-000000000001";
 
@@ -349,18 +344,18 @@ fn parse_run_agent_args(args: &[&str]) -> RunAgentArgs {
 
 #[test]
 fn driver_validation_uses_live_repository_membership() {
-    let mut environment =
-        AmbientAgentEnvironment::new(String::new(), None, vec![], String::new(), vec![]);
-    environment.source_repos = Some(vec![SourceRepo::new(
-        CodeForge::GitHub,
-        "warpdotdev".to_string(),
-        "warp".to_string(),
-    )]);
-    let additional_source_repos = vec![SourceRepo::new(
-        CodeForge::GitHub,
-        "warpdotdev".to_string(),
-        "added-after-dispatch".to_string(),
-    )];
+    let source_repos = vec![
+        SourceRepo::new(
+            CodeForge::GitHub,
+            "warpdotdev".to_string(),
+            "warp".to_string(),
+        ),
+        SourceRepo::new(
+            CodeForge::GitHub,
+            "warpdotdev".to_string(),
+            "added-after-dispatch".to_string(),
+        ),
+    ];
     let repository_preparation_overrides = vec![RepositoryPreparationOverride {
         code_forge: RepositoryForge::GitHub,
         repo_owner: "WarpDotDev".to_string(),
@@ -375,8 +370,8 @@ fn driver_validation_uses_live_repository_membership() {
     }];
 
     let workspace = WorkspaceConfiguration::from_legacy(
-        Some(&environment),
-        additional_source_repos,
+        Vec::new(),
+        source_repos,
         repository_preparation_overrides,
         false,
     )
@@ -583,79 +578,6 @@ fn factory_experiment_bootstrap_subprocess() {
                 None
             }
         );
-    });
-}
-
-#[test]
-fn legacy_execution_launch_skips_bootstrap_and_reports_team_metadata_refresh_failure() {
-    App::test((), |mut app| async move {
-        let _execution_config = FeatureFlag::CloudAgentExecutionConfig.override_enabled(false);
-        app.add_singleton_model(|_| NetworkStatus::new());
-        app.add_singleton_model(|_| AuthStateProvider::new_for_test());
-        app.add_singleton_model(|_| ServerApiProvider::new_for_test());
-
-        let mut workspace_metadata_client = MockWorkspaceMetadataClient::new();
-        workspace_metadata_client
-            .expect_workspaces_metadata()
-            .times(4)
-            .returning(|| Err(anyhow::anyhow!("workspace metadata unavailable")));
-        app.add_singleton_model(|ctx| {
-            WorkspaceUpdateManager::new(Arc::new(workspace_metadata_client), None, ctx)
-        });
-        let mut ai_client = MockAIClient::new();
-        ai_client
-            .expect_post_agent_run_client_event()
-            .times(1..=2)
-            .returning(|_, _| Ok(()));
-        ai_client
-            .expect_update_agent_task()
-            .times(1)
-            .withf(
-                |task_id,
-                 task_state,
-                 session_id,
-                 conversation_id,
-                 status_message,
-                 session_debug_until,
-                 debug_agent_active| {
-                    task_id.to_string() == TASK_ID
-                        && *task_state == Some(AgentTaskState::Error)
-                        && session_id.is_none()
-                        && conversation_id.is_none()
-                        && status_message.as_ref().is_some_and(|status| {
-                            status.message
-                                == "Failed to refresh team metadata: workspace metadata unavailable"
-                        })
-                        && session_debug_until.is_none()
-                        && debug_agent_active.is_none()
-                },
-            )
-            .returning(|_, _, _, _, _, _, _| Ok(()));
-        let ai_client: Arc<dyn AIClient> = Arc::new(ai_client);
-
-        let runner = app.add_singleton_model(|_| AgentDriverRunner);
-        let foreground = runner.update(&mut app, |_, ctx| ctx.spawner());
-        let args = parse_run_agent_args(&[
-            "agent",
-            "run",
-            "--task-id",
-            TASK_ID,
-            "--execution-id",
-            "123",
-        ]);
-
-        let error = AgentDriverRunner::setup_and_run_driver(
-            foreground,
-            args,
-            ai_client,
-            OutputFormat::Text,
-        )
-        .await
-        .expect_err("terminal refresh errors should abort agent run setup");
-        let AgentDriverError::TeamMetadataRefreshFailed(source) = error else {
-            panic!("unexpected setup error: {error:#}");
-        };
-        assert_eq!(source.to_string(), "workspace metadata unavailable");
     });
 }
 

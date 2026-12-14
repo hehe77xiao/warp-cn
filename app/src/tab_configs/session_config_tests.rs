@@ -410,7 +410,6 @@ fn make_terminal_leaf(cwd: Option<&str>, is_focused: bool) -> PaneNodeSnapshot {
             is_read_only: false,
             input_config: None,
             llm_model_override: None,
-            active_profile_id: None,
             conversation_ids_to_restore: vec![],
             active_conversation_id: None,
         }),
@@ -521,12 +520,10 @@ fn snapshot_2x2_grid() {
 
 #[test]
 fn snapshot_non_terminal_leaf_replaced_with_terminal() {
-    use crate::app_state::NotebookPaneSnapshot;
-
-    let notebook_leaf = PaneNodeSnapshot::Leaf(LeafSnapshot {
+    let network_log_leaf = PaneNodeSnapshot::Leaf(LeafSnapshot {
         is_focused: false,
         custom_vertical_tabs_title: None,
-        contents: LeafContents::Notebook(NotebookPaneSnapshot::LocalFileNotebook { path: None }),
+        contents: LeafContents::NetworkLog,
     });
     let snapshot = PaneNodeSnapshot::Branch(BranchSnapshot {
         direction: crate::app_state::SplitDirection::Horizontal,
@@ -535,14 +532,14 @@ fn snapshot_non_terminal_leaf_replaced_with_terminal() {
                 crate::app_state::PaneFlex(0.5),
                 make_terminal_leaf(Some("/home/user"), true),
             ),
-            (crate::app_state::PaneFlex(0.5), notebook_leaf),
+            (crate::app_state::PaneFlex(0.5), network_log_leaf),
         ],
     });
 
     let config = tab_config_from_pane_snapshot(&snapshot, None, None);
 
     assert_eq!(config.panes.len(), 3);
-    // The notebook pane should be replaced with a terminal (no cwd).
+    // The non-terminal pane should be replaced with a terminal (no cwd).
     assert_eq!(config.panes[2].pane_type, Some(TabConfigPaneType::Terminal));
     assert!(config.panes[2].directory.is_none());
 }
@@ -607,7 +604,6 @@ fn make_agent_leaf(cwd: Option<&str>, is_focused: bool) -> PaneNodeSnapshot {
             is_read_only: false,
             input_config: None,
             llm_model_override: None,
-            active_profile_id: None,
             conversation_ids_to_restore: vec![],
             active_conversation_id: Some(AIConversationId::new()),
         }),
@@ -626,7 +622,6 @@ fn make_blank_terminal_leaf(is_focused: bool) -> PaneNodeSnapshot {
             is_read_only: false,
             input_config: None,
             llm_model_override: None,
-            active_profile_id: None,
             conversation_ids_to_restore: vec![],
             active_conversation_id: None,
         }),

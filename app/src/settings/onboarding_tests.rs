@@ -1,23 +1,11 @@
-use ai::LLMId;
-use chrono::{DateTime, Utc};
-use onboarding::slides::{AgentAutonomy, AgentDevelopmentSettings};
+use onboarding::slides::AgentDevelopmentSettings;
 use onboarding::{SelectedSettings, UICustomizationSettings};
 use warp_core::features::FeatureFlag;
 use warpui::{App, SingletonEntity};
 
-use crate::LaunchMode;
-use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
-use crate::ai::execution_profiles::{
-    AIExecutionProfile, ActionPermission, CloudAIExecutionProfileModel,
-};
 use crate::ai::mcp::TemplatableMCPServerManager;
 use crate::auth::AuthStateProvider;
-use crate::cloud_object::model::persistence::CloudModel;
-use crate::cloud_object::{Revision, ServerAIExecutionProfile, ServerMetadata, ServerPermissions};
 use crate::network::NetworkStatus;
-use crate::server::cloud_objects::update_manager::UpdateManager;
-use crate::server::ids::{ServerId, SyncId};
-use crate::settings::warp_drive_settings::WarpDriveSettings;
 use crate::settings::{
     AISettings, CodeSettings, PrivacySettings, apply_account_first_onboarding_settings,
     apply_onboarding_settings,
@@ -27,150 +15,6 @@ use crate::workspace::tab_settings::TabSettings;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::workspaces::workspace::FtueAccountClass;
 
-/// These tests run on a mocked `UserWorkspaces` with no teams, so no team's autonomy policy
-/// can apply and the scope only has to exist. Which team it names is asserted nowhere here;
-/// the scoped reads themselves are covered in `user_workspaces_tests`.
-
-fn mock_server_metadata(uid: ServerId) -> ServerMetadata {
-    ServerMetadata {
-        uid,
-        revision: Revision::now(),
-        metadata_last_updated_ts: DateTime::<Utc>::default().into(),
-        trashed_ts: None,
-        folder_id: None,
-        is_welcome_object: false,
-        creator_uid: None,
-        last_editor_uid: None,
-        current_editor_uid: None,
-    }
-}
-
-/// Regression test for: "Logging in to an existing user at the end of
-/// onboarding should preserve the user's cloud-stored default execution
-/// profile rather than overwriting it with the onboarding-selected
-/// base_model and autonomy."
-///
-/// Simulates the full post-login flow:
-///   1. The user's cloud default profile is persisted in `CloudModel`
-///      before `AIExecutionProfilesModel` is created (the local-only build
-///      loads persisted objects at startup), so the model initializes in
-///      `Synced` against the cloud profile's `sync_id`.
-///   2. `apply_onboarding_settings` runs (as it would from the post-auth
-///      completion path) with onboarding-selected
-///      values that differ from what's on the cloud profile.
-///   3. The cloud profile's stored values must be preserved.
-#[test]
-fn apply_onboarding_settings_preserves_existing_cloud_profile_on_existing_user_login() {
-    App::test((), |mut app| async move {
-        initialize_settings_for_tests(&mut app);
-        app.add_singleton_model(|_| AuthStateProvider::new_for_test());
-        app.add_singleton_model(|_| NetworkStatus::new());
-        app.add_singleton_model(|_| UpdateManager::mock());
-        app.add_singleton_model(CloudModel::mock);
-        app.add_singleton_model(|_| TemplatableMCPServerManager::default());
-        app.add_singleton_model(PrivacySettings::mock);
-        app.add_singleton_model(UserWorkspaces::default_mock);
-
-        // The existing user's stored cloud default profile. Values are
-        // deliberately chosen to differ from both `AIExecutionProfile`'s
-        // defaults and from the onboarding values we'll pass below, so any
-        // accidental overwrite is detectable.
-        let cloud_uid = ServerId::from(7);
-        let cloud_sync_id = SyncId::ServerId(cloud_uid);
-        let cloud_stored_model = LLMId::from("claude-existing-cloud-model");
-        let cloud_profile = AIExecutionProfile {
-            name: "Default".to_string(),
-            is_default_profile: true,
-            base_model: Some(cloud_stored_model.clone()),
-            apply_code_diffs: ActionPermission::AlwaysAllow,
-            read_files: ActionPermission::AlwaysAllow,
-            execute_commands: ActionPermission::AlwaysAllow,
-            mcp_permissions: ActionPermission::AlwaysAllow,
-            ..Default::default()
-        };
-        let server_object = ServerAIExecutionProfile::new(
-            cloud_sync_id,
-            CloudAIExecutionProfileModel::new(cloud_profile),
-            mock_server_metadata(cloud_uid),
-            ServerPermissions::mock_personal(),
-        );
-
-        // Seed the persisted cloud profile into CloudModel before the model
-        // is created; `AIExecutionProfilesModel` initializes against
-        // whatever CloudModel holds at creation time.
-        CloudModel::handle(&app).update(&mut app, move |cloud_model, ctx| {
-            cloud_model.upsert_from_server_object(server_object, ctx);
-        });
-
-        let profile_model = app.add_singleton_model(|ctx| {
-            AIExecutionProfilesModel::new(&LaunchMode::new_for_unit_test(), ctx)
-        });
-
-        // Sanity: the model initialized against the cloud profile.
-        profile_model.read(&app, |model, ctx| {
-            let info = model.default_profile(ctx);
-            assert_eq!(info.sync_id(), Some(cloud_sync_id));
-            assert_eq!(info.data().base_model, Some(cloud_stored_model.clone()));
-        });
-
-        // Simulate the onboarding handoff: the user picked a different
-        // base_model and "None" autonomy on the agent slide, which would
-        // map to every `ActionPermission` being `AlwaysAsk`.
-        let onboarding_settings = SelectedSettings::AgentDrivenDevelopment {
-            agent_settings: AgentDevelopmentSettings {
-                selected_model_id: Some(LLMId::from("onboarding-chosen-model")),
-                autonomy: Some(AgentAutonomy::None),
-                cli_agent_toolbar_enabled: true,
-                session_default: onboarding::SessionDefault::Agent,
-                disable_oz: false,
-                show_agent_notifications: true,
-            },
-            ui_customization: None,
-        };
-
-        app.update(|ctx| {
-            apply_onboarding_settings(&onboarding_settings, true, ctx);
-        });
-
-        // Post-condition: the cloud profile retains its stored values.
-        // Every field touched by `apply_agent_settings` should be
-        // unchanged.
-        profile_model.read(&app, |model, ctx| {
-            let info = model.default_profile(ctx);
-            assert_eq!(
-                info.sync_id(),
-                Some(cloud_sync_id),
-                "still pointing at the existing cloud profile"
-            );
-            assert_eq!(
-                info.data().base_model,
-                Some(cloud_stored_model.clone()),
-                "base_model should not be overwritten by onboarding for existing users"
-            );
-            assert_eq!(
-                info.data().apply_code_diffs,
-                ActionPermission::AlwaysAllow,
-                "apply_code_diffs should not be overwritten by onboarding for existing users"
-            );
-            assert_eq!(
-                info.data().read_files,
-                ActionPermission::AlwaysAllow,
-                "read_files should not be overwritten by onboarding for existing users"
-            );
-            assert_eq!(
-                info.data().execute_commands,
-                ActionPermission::AlwaysAllow,
-                "execute_commands should not be overwritten by onboarding for existing users"
-            );
-            assert_eq!(
-                info.data().mcp_permissions,
-                ActionPermission::AlwaysAllow,
-                "mcp_permissions should not be overwritten by onboarding for existing users"
-            );
-        });
-    })
-}
-
 #[test]
 fn account_first_settings_enable_agent_for_authenticated_users_and_apply_ui_choices() {
     let _account_first = FeatureFlag::AccountFirstOnboarding.override_enabled(true);
@@ -178,14 +22,9 @@ fn account_first_settings_enable_agent_for_authenticated_users_and_apply_ui_choi
         initialize_settings_for_tests(&mut app);
         app.add_singleton_model(|_| AuthStateProvider::new_for_test());
         app.add_singleton_model(|_| NetworkStatus::new());
-        app.add_singleton_model(|_| UpdateManager::mock());
-        app.add_singleton_model(CloudModel::mock);
         app.add_singleton_model(|_| TemplatableMCPServerManager::default());
         app.add_singleton_model(PrivacySettings::mock);
         app.add_singleton_model(UserWorkspaces::default_mock);
-        app.add_singleton_model(|ctx| {
-            AIExecutionProfilesModel::new(&LaunchMode::new_for_unit_test(), ctx)
-        });
 
         let selected_settings = SelectedSettings::AgentDrivenDevelopment {
             agent_settings: AgentDevelopmentSettings {
@@ -224,63 +63,11 @@ fn account_first_settings_enable_agent_for_authenticated_users_and_apply_ui_choi
                 assert_eq!(*AISettings::as_ref(ctx).is_any_ai_enabled, expected_ai);
                 assert!(!*TabSettings::as_ref(ctx).use_vertical_tabs);
                 assert!(*TabSettings::as_ref(ctx).show_code_review_button);
-                assert!(!*WarpDriveSettings::as_ref(ctx).enable_warp_drive);
                 assert!(*CodeSettings::as_ref(ctx).show_project_explorer);
                 assert!(!*CodeSettings::as_ref(ctx).show_global_search);
             });
         }
     });
-}
-
-/// A fresh profile only gets a pinned base model when the user explicitly picked one during
-/// onboarding; otherwise it keeps following the server default.
-#[test]
-fn apply_onboarding_settings_pins_base_model_only_when_explicitly_selected() {
-    let agent_settings = |selected_model_id| AgentDevelopmentSettings {
-        selected_model_id,
-        autonomy: Some(AgentAutonomy::Partial),
-        cli_agent_toolbar_enabled: true,
-        session_default: onboarding::SessionDefault::Agent,
-        disable_oz: false,
-        show_agent_notifications: true,
-    };
-    for (selected_model_id, expected_base_model) in [
-        (None, None),
-        (
-            Some(LLMId::from("onboarding-chosen-model")),
-            Some(LLMId::from("onboarding-chosen-model")),
-        ),
-    ] {
-        let agent_settings = agent_settings(selected_model_id);
-        App::test((), |mut app| async move {
-            initialize_settings_for_tests(&mut app);
-            app.add_singleton_model(|_| AuthStateProvider::new_for_test());
-            app.add_singleton_model(|_| NetworkStatus::new());
-            app.add_singleton_model(|_| UpdateManager::mock());
-            app.add_singleton_model(CloudModel::mock);
-            app.add_singleton_model(|_| TemplatableMCPServerManager::default());
-            app.add_singleton_model(PrivacySettings::mock);
-            app.add_singleton_model(UserWorkspaces::default_mock);
-            let profile_model = app.add_singleton_model(|ctx| {
-                AIExecutionProfilesModel::new(&LaunchMode::new_for_unit_test(), ctx)
-            });
-
-            let onboarding_settings = SelectedSettings::AgentDrivenDevelopment {
-                agent_settings,
-                ui_customization: None,
-            };
-            app.update(|ctx| {
-                apply_onboarding_settings(&onboarding_settings, true, ctx);
-            });
-
-            profile_model.read(&app, |model, ctx| {
-                assert_eq!(
-                    model.default_profile(ctx).data().base_model,
-                    expected_base_model,
-                );
-            });
-        });
-    }
 }
 
 /// Warp's AI features run on a Warp account. For third-party agent intent
@@ -292,14 +79,9 @@ fn apply_onboarding_settings_gates_third_party_ai_on_account() {
         initialize_settings_for_tests(&mut app);
         app.add_singleton_model(|_| AuthStateProvider::new_for_test());
         app.add_singleton_model(|_| NetworkStatus::new());
-        app.add_singleton_model(|_| UpdateManager::mock());
-        app.add_singleton_model(CloudModel::mock);
         app.add_singleton_model(|_| TemplatableMCPServerManager::default());
         app.add_singleton_model(PrivacySettings::mock);
         app.add_singleton_model(UserWorkspaces::default_mock);
-        app.add_singleton_model(|ctx| {
-            AIExecutionProfilesModel::new(&LaunchMode::new_for_unit_test(), ctx)
-        });
 
         let onboarding_settings = SelectedSettings::AgentDrivenDevelopment {
             agent_settings: AgentDevelopmentSettings {

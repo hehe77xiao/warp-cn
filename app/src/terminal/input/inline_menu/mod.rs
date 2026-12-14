@@ -39,14 +39,11 @@ pub enum InlineMenuType {
     SlashCommands,
     ModelSelector,
     ConversationMenu,
-    ProfileSelector,
-    PromptsMenu,
     SkillMenu,
     UserQueryMenu,
     RewindMenu,
     InlineHistoryMenu,
     IndexedReposMenu,
-    PlanMenu,
 }
 
 impl InlineMenuType {
@@ -55,14 +52,11 @@ impl InlineMenuType {
             InlineMenuType::SlashCommands => "/Commands",
             InlineMenuType::ModelSelector => "/Model",
             InlineMenuType::ConversationMenu => "/Conversations",
-            InlineMenuType::ProfileSelector => "/Profiles",
-            InlineMenuType::PromptsMenu => "/Prompts",
             InlineMenuType::SkillMenu => "/Skills",
             InlineMenuType::UserQueryMenu => "/Fork",
             InlineMenuType::RewindMenu => "/Rewind",
             InlineMenuType::InlineHistoryMenu => "History",
             InlineMenuType::IndexedReposMenu => "/Repos",
-            InlineMenuType::PlanMenu => "/Plans",
         }
     }
 
@@ -71,8 +65,6 @@ impl InlineMenuType {
             InputSuggestionsMode::SlashCommands => Some(InlineMenuType::SlashCommands),
             InputSuggestionsMode::ModelSelector => Some(InlineMenuType::ModelSelector),
             InputSuggestionsMode::ConversationMenu => Some(InlineMenuType::ConversationMenu),
-            InputSuggestionsMode::ProfileSelector => Some(InlineMenuType::ProfileSelector),
-            InputSuggestionsMode::PromptsMenu => Some(InlineMenuType::PromptsMenu),
             InputSuggestionsMode::SkillMenu => Some(InlineMenuType::SkillMenu),
             InputSuggestionsMode::UserQueryMenu {
                 action: UserQueryMenuAction::ForkFrom,
@@ -86,7 +78,6 @@ impl InlineMenuType {
                 Some(InlineMenuType::InlineHistoryMenu)
             }
             InputSuggestionsMode::IndexedReposMenu => Some(InlineMenuType::IndexedReposMenu),
-            InputSuggestionsMode::PlanMenu { .. } => Some(InlineMenuType::PlanMenu),
             InputSuggestionsMode::Closed
             | InputSuggestionsMode::HistoryUp { .. }
             | InputSuggestionsMode::CompletionSuggestions { .. }

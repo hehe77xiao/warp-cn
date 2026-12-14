@@ -2,7 +2,6 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::cloud_object_models::Workflow;
 use chrono::Local;
 use itertools::Itertools;
 use ordered_float::OrderedFloat;
@@ -13,13 +12,9 @@ use warpui::elements::Empty;
 use warpui::{App, AppContext, Element, SingletonEntity};
 
 use super::*;
-use crate::ai::blocklist::AIQueryHistoryOutputStatus;
 use crate::appearance::Appearance;
 use crate::auth::AuthStateProvider;
 use crate::auth::auth_manager::AuthManager;
-use crate::cloud_object::workflow_content::{WorkflowSource, WorkflowType};
-use crate::search::ai_queries::fuzzy_match::FuzzyMatchAIQueryResults;
-use crate::search::command_search::ai_queries::AIQuerySearchResultItem;
 use crate::search::command_search::history::{
     history_data_source, history_data_source_for_session,
 };

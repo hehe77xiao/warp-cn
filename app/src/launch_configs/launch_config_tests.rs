@@ -2,9 +2,8 @@ use std::path::PathBuf;
 
 use super::{CommandTemplate, LaunchConfig, PaneMode, PaneTemplateType, TabTemplate};
 use crate::app_state::{
-    AppState, BranchSnapshot, LeafContents, LeafSnapshot, NotebookPaneSnapshot, PaneFlex,
-    PaneNodeSnapshot, SplitDirection, TabGroupSnapshot, TabSnapshot, TerminalPaneSnapshot,
-    WindowSnapshot,
+    AppState, BranchSnapshot, LeafContents, LeafSnapshot, PaneFlex, PaneNodeSnapshot,
+    SplitDirection, TabGroupSnapshot, TabSnapshot, TerminalPaneSnapshot, WindowSnapshot,
 };
 use crate::tab::SelectedTabColor;
 use crate::themes::theme::AnsiColorIdentifier;
@@ -76,9 +75,7 @@ fn test_config_from_snapshot_flattens_single_pane() {
                 PaneNodeSnapshot::Leaf(LeafSnapshot {
                     is_focused: true,
                     custom_vertical_tabs_title: None,
-                    contents: LeafContents::Notebook(NotebookPaneSnapshot::LocalFileNotebook {
-                        path: None,
-                    }),
+                    contents: LeafContents::NetworkLog,
                 }),
             ),
             (
@@ -94,7 +91,6 @@ fn test_config_from_snapshot_flattens_single_pane() {
                         shell_launch_data: None,
                         input_config: None,
                         llm_model_override: None,
-                        active_profile_id: None,
                         conversation_ids_to_restore: vec![],
                         active_conversation_id: None,
                     }),
@@ -134,7 +130,6 @@ fn test_config_from_snapshot_filters_panes() {
                         shell_launch_data: None,
                         input_config: None,
                         llm_model_override: None,
-                        active_profile_id: None,
                         conversation_ids_to_restore: vec![],
                         active_conversation_id: None,
                     }),
@@ -145,9 +140,7 @@ fn test_config_from_snapshot_filters_panes() {
                 PaneNodeSnapshot::Leaf(LeafSnapshot {
                     is_focused: false,
                     custom_vertical_tabs_title: None,
-                    contents: LeafContents::Notebook(NotebookPaneSnapshot::LocalFileNotebook {
-                        path: None,
-                    }),
+                    contents: LeafContents::NetworkLog,
                 }),
             ),
             (
@@ -163,7 +156,6 @@ fn test_config_from_snapshot_filters_panes() {
                         shell_launch_data: None,
                         input_config: None,
                         llm_model_override: None,
-                        active_profile_id: None,
                         conversation_ids_to_restore: vec![],
                         active_conversation_id: None,
                     }),
@@ -208,9 +200,7 @@ fn test_config_from_snapshot_filters_tabs() {
             PaneNodeSnapshot::Leaf(LeafSnapshot {
                 is_focused: true,
                 custom_vertical_tabs_title: None,
-                contents: LeafContents::Notebook(NotebookPaneSnapshot::LocalFileNotebook {
-                    path: None,
-                }),
+                contents: LeafContents::NetworkLog,
             }),
         )],
     }));
@@ -368,7 +358,6 @@ fn test_config_with_active_tab_index() {
                                 shell_launch_data: None,
                                 input_config: None,
                                 llm_model_override: None,
-                                active_profile_id: None,
                                 conversation_ids_to_restore: vec![],
                                 active_conversation_id: None,
                             }),
@@ -404,9 +393,7 @@ fn test_config_with_active_tab_index_and_filtered_tabs() {
                         PaneNodeSnapshot::Leaf(LeafSnapshot {
                             is_focused: true,
                             custom_vertical_tabs_title: None,
-                            contents: LeafContents::Notebook(
-                                NotebookPaneSnapshot::LocalFileNotebook { path: None },
-                            ),
+                            contents: LeafContents::NetworkLog,
                         }),
                     )],
                 }),
@@ -434,7 +421,6 @@ fn test_config_with_active_tab_index_and_filtered_tabs() {
                                 shell_launch_data: None,
                                 input_config: None,
                                 llm_model_override: None,
-                                active_profile_id: None,
                                 conversation_ids_to_restore: vec![],
                                 active_conversation_id: None,
                             }),
@@ -477,7 +463,6 @@ fn test_config_with_active_tab_being_filtered() {
                                 shell_launch_data: None,
                                 input_config: None,
                                 llm_model_override: None,
-                                active_profile_id: None,
                                 conversation_ids_to_restore: vec![],
                                 active_conversation_id: None,
                             }),
@@ -500,9 +485,7 @@ fn test_config_with_active_tab_being_filtered() {
                         PaneNodeSnapshot::Leaf(LeafSnapshot {
                             is_focused: true,
                             custom_vertical_tabs_title: None,
-                            contents: LeafContents::Notebook(
-                                NotebookPaneSnapshot::LocalFileNotebook { path: None },
-                            ),
+                            contents: LeafContents::NetworkLog,
                         }),
                     )],
                 }),
@@ -538,7 +521,6 @@ fn terminal_tab(cwd: &str, group_id: Option<TabGroupId>) -> TabSnapshot {
                 shell_launch_data: None,
                 input_config: None,
                 llm_model_override: None,
-                active_profile_id: None,
                 conversation_ids_to_restore: vec![],
                 active_conversation_id: None,
             }),
@@ -560,9 +542,7 @@ fn unsaveable_tab(group_id: Option<TabGroupId>) -> TabSnapshot {
         root: PaneNodeSnapshot::Leaf(LeafSnapshot {
             is_focused: true,
             custom_vertical_tabs_title: None,
-            contents: LeafContents::Notebook(NotebookPaneSnapshot::LocalFileNotebook {
-                path: None,
-            }),
+            contents: LeafContents::NetworkLog,
         }),
         left_panel: None,
         right_panel: None,

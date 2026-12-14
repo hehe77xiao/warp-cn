@@ -416,7 +416,7 @@ impl SettingsWidget for CLIAgentWidget {
 
     fn render(
         &self,
-        view: &Self::View,
+        _view: &Self::View,
         appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
@@ -492,7 +492,7 @@ impl SettingsWidget for CLIAgentAutoToggleRichInputWidget {
 
     fn render(
         &self,
-        view: &Self::View,
+        _view: &Self::View,
         appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
@@ -549,7 +549,7 @@ impl SettingsWidget for CLIAgentAutoOpenRichInputWidget {
 
     fn render(
         &self,
-        view: &Self::View,
+        _view: &Self::View,
         _appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
@@ -586,7 +586,7 @@ impl SettingsWidget for CLIAgentAutoDismissRichInputWidget {
 
     fn render(
         &self,
-        view: &Self::View,
+        _view: &Self::View,
         _appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
@@ -623,7 +623,7 @@ impl SettingsWidget for CLIAgentSubmitRichInputWidget {
 
     fn render(
         &self,
-        view: &Self::View,
+        _view: &Self::View,
         _appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {

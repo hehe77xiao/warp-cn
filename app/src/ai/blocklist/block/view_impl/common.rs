@@ -86,9 +86,8 @@ use crate::ai::loading::shimmering_warp_loading_text;
 use crate::ai::mcp::TemplatableMCPServerManager;
 use crate::code::editor::view::CodeEditorView;
 use crate::code::editor_management::CodeSource;
-use crate::notebooks::editor::{markdown_table_appearance, rich_text_styles};
 use crate::search::slash_command_menu::static_commands::commands;
-use crate::settings::{FontSettings, InputSettings};
+use crate::settings::{FontSettings, InputSettings, derived_notebook_font_size};
 use crate::settings_view::SettingsSection;
 use crate::terminal::find::TerminalFindModel;
 use crate::terminal::grid_renderer::{FOCUSED_MATCH_COLOR, MATCH_COLOR};
@@ -99,6 +98,7 @@ use crate::ui_components::avatar::{Avatar, AvatarContent};
 use crate::ui_components::blended_colors;
 use crate::ui_components::buttons::icon_button;
 use crate::ui_components::icons::Icon;
+use crate::util::color::{ContrastingColor, MinimumAllowedContrast};
 use crate::util::link_detection::{DetectedLinksState, add_link_detection_mouse_interactions};
 use crate::util::time_format::format_elapsed_seconds;
 use crate::workspace::WorkspaceAction;
@@ -2451,10 +2451,41 @@ fn mermaid_section_max_height(app: &AppContext) -> f32 {
     blocklist_base_line_height(app) * BLOCKLIST_MERMAID_MAX_HEIGHT_LINE_MULTIPLIER
 }
 
+/// Line metrics for blocklist rich text.
+const BLOCKLIST_RICH_TEXT_LINE_HEIGHT_RATIO: f32 = 1.5;
+
 fn blocklist_base_line_height(app: &AppContext) -> f32 {
-    rich_text_styles(Appearance::as_ref(app), FontSettings::as_ref(app))
-        .base_line_height()
-        .as_f32()
+    derived_notebook_font_size(FontSettings::as_ref(app)) * BLOCKLIST_RICH_TEXT_LINE_HEIGHT_RATIO
+}
+
+/// Markdown table appearance for blocklist tables.
+struct BlocklistTableAppearance {
+    header_text_color: ColorU,
+    text_color: ColorU,
+    border_color: ColorU,
+    header_background: ColorU,
+    cell_background: ColorU,
+    alternate_row_background: Option<ColorU>,
+    cell_padding: f32,
+    outer_border: bool,
+    column_dividers: bool,
+    row_dividers: bool,
+}
+
+fn markdown_table_appearance(appearance: &Appearance) -> BlocklistTableAppearance {
+    let theme = appearance.theme();
+    BlocklistTableAppearance {
+        border_color: internal_colors::neutral_4(theme),
+        text_color: internal_colors::text_sub(theme, theme.background()),
+        header_text_color: internal_colors::text_main(theme, theme.background()),
+        header_background: ColorU::transparent_black(),
+        cell_background: ColorU::transparent_black(),
+        alternate_row_background: None,
+        cell_padding: 12.,
+        outer_border: false,
+        column_dividers: false,
+        row_dividers: true,
+    }
 }
 
 const TABLE_BLOCK_CORNER_RADIUS: f32 = 8.0;
@@ -2478,7 +2509,6 @@ fn render_table_section(
     let appearance = Appearance::as_ref(app);
     let theme = appearance.theme();
     let table_appearance = markdown_table_appearance(appearance);
-    let notebook_styles = rich_text_styles(appearance, FontSettings::as_ref(app));
     let table_font_family = appearance.ai_font_family();
     let table_font_size = appearance.monospace_font_size();
     let body_font_weight = appearance.monospace_font_weight();
@@ -2491,8 +2521,10 @@ fn render_table_section(
     } else {
         theme.text_selection_color().into_solid()
     };
-    let inline_code_text_color = notebook_styles.inline_code_style.font_color;
-    let inline_code_bg_color = notebook_styles.inline_code_style.background;
+    let inline_code_bg_color: ColorU = theme.surface_3().into();
+    let inline_font_color: ColorU = theme.terminal_colors().normal.red.into();
+    let inline_code_text_color =
+        inline_font_color.on_background(inline_code_bg_color, MinimumAllowedContrast::Text);
     let Some(structured_table) = table.structured_table() else {
         return Empty::new().finish();
     };

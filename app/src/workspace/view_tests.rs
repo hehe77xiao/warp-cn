@@ -4,7 +4,7 @@ use std::sync::Arc;
 use ai::index::full_source_code_embedding::manager::CodebaseIndexManager;
 use ai::index::full_source_code_embedding::store_client::MockStoreClient;
 use ai::project_context::model::ProjectContextModel;
-use pane_group::{FilePane, PaneState, SplitPaneState, TerminalPaneId};
+use pane_group::{PaneState, SplitPaneState, TerminalPaneId};
 #[cfg(feature = "local_fs")]
 use repo_metadata::CanonicalizedPath;
 #[cfg(feature = "local_fs")]
@@ -18,7 +18,7 @@ use warp_editor::editor::NavigationKey;
 #[cfg(feature = "local_fs")]
 use warp_files::FileModel;
 use warpui::platform::WindowStyle;
-use warpui::{AddSingletonModel, App, ViewHandle};
+use warpui::{AddSingletonModel, App, ModelHandle, ViewHandle};
 use watcher::HomeDirectoryWatcher;
 
 use super::*;
@@ -28,10 +28,6 @@ use crate::ai::agent_conversations_model::AgentConversationsModel;
 use crate::ai::agent_tips::AITipModel;
 use crate::ai::blocklist::agent_view::orchestration_pill_bar_model::OrchestrationPillBarModel;
 use crate::ai::blocklist::{BlocklistAIHistoryModel, BlocklistAIPermissions};
-use crate::ai::cloud_environments::CloudEnvironmentCatalog;
-use crate::ai::document::ai_document_model::AIDocumentModel;
-use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
-use crate::ai::facts::manager::AIFactManager;
 use crate::ai::llms::LLMPreferences;
 use crate::ai::mcp::gallery::MCPGalleryManager;
 use crate::ai::mcp::templatable_manager::TemplatableMCPServerManager;
@@ -40,17 +36,16 @@ use crate::ai::outline::RepoOutlines;
 use crate::ai::persisted_workspace::PersistedWorkspace;
 use crate::ai::restored_conversations::RestoredAgentConversations;
 use crate::ai::skills::SkillManager;
-use crate::cloud_object::model::persistence::CloudModel;
-use crate::cloud_object::model::view::CloudViewModel;
+use crate::app_state::LeafContents;
 use crate::context_chips::prompt::Prompt;
 use crate::editor::Event;
 use crate::gpu_state::GPUState;
 use crate::menu::MenuAction;
 use crate::network::NetworkStatus;
-use crate::notebooks::editor::keys::NotebookKeybindings;
-use crate::pane_group::{Direction, PaneGroupAction, PaneId};
+use crate::pane_group::focus_state::PaneFocusHandle;
+use crate::pane_group::pane::{DetachType, PaneContent, ShareableLink, ShareableLinkError};
+use crate::pane_group::{Direction, PaneConfiguration, PaneGroupAction, PaneId};
 use crate::pricing::PricingInfoModel;
-use crate::server::cloud_objects::update_manager::UpdateManager;
 use crate::server::experiments::ServerExperiments;
 use crate::server::server_api::ServerApiProvider;
 use crate::server::server_api::workspace::MockWorkspaceClient;
@@ -73,11 +68,8 @@ use crate::user_config::tab_configs_dir;
 use crate::util::traffic_lights::windows::RendererState;
 use crate::warp_managed_paths_watcher::WarpManagedPathsWatcher;
 use crate::workspaces::update_manager::WorkspaceUpdateManager;
-use crate::workspaces::user_profiles::UserProfiles;
 use crate::workspaces::user_workspaces::UserWorkspaces;
-use crate::{
-    AgentNotificationsModel, GlobalResourceHandlesProvider, ObjectActions, experiments, workspace,
-};
+use crate::{AgentNotificationsModel, GlobalResourceHandlesProvider, experiments, workspace};
 pub(crate) fn initialize_app(app: &mut App) {
     // Menu labels go through t!(); without an initialized bundle they render as
     // `{key}` placeholders and label-based assertions fail.
@@ -105,16 +97,11 @@ pub(crate) fn initialize_app(app: &mut App) {
     app.add_singleton_model(|_| NetworkStatus::new());
     app.add_singleton_model(|_| SystemStats::new());
     app.add_singleton_model(|_| crate::tab::TabShortcutModifierState::new());
-    app.add_singleton_model(CloudModel::mock);
-    app.add_singleton_model(CloudEnvironmentCatalog::new);
     app.add_singleton_model(|ctx| {
         UserWorkspaces::mock(Arc::new(MockWorkspaceClient::new()), vec![], ctx)
     });
-    app.add_singleton_model(|_ctx| UserProfiles::new(Vec::new()));
     app.add_singleton_model(WorkspaceUpdateManager::mock);
-    app.add_singleton_model(|_| UpdateManager::mock());
     app.add_singleton_model(|_| MCPGalleryManager::new());
-    app.add_singleton_model(CloudViewModel::mock);
     app.add_singleton_model(|_| Appearance::mock());
     app.add_singleton_model(AppearanceManager::new);
     app.add_singleton_model(|_| DisplayCount::mock());
@@ -131,8 +118,6 @@ pub(crate) fn initialize_app(app: &mut App) {
     app.add_singleton_model(UndoCloseStack::new);
     app.add_singleton_model(|_| ActiveSession::default());
     app.add_singleton_model(|_| WorkspaceToastStack);
-    app.add_singleton_model(|_| ObjectActions::new(Vec::new()));
-    app.add_singleton_model(NotebookKeybindings::new);
     app.add_singleton_model(TerminalKeybindings::new);
     app.add_singleton_model(|_| BlocklistAIHistoryModel::new_for_test());
     // QueuedQueryModel subscribes to history events; register after the
@@ -146,7 +131,6 @@ pub(crate) fn initialize_app(app: &mut App) {
     app.add_singleton_model(LLMPreferences::new);
     app.add_singleton_model(|ctx| AITipModel::new_for_agent_tips(ctx));
     app.add_singleton_model(|_| SettingsPaneManager::new());
-    app.add_singleton_model(|_| AIFactManager::new());
 
     // Initialize file-based MCP dependencies.
     app.add_singleton_model(|_| DetectedRepositories::default());
@@ -159,9 +143,6 @@ pub(crate) fn initialize_app(app: &mut App) {
     app.add_singleton_model(|_| TemplatableMCPServerManager::default());
     #[cfg(feature = "local_fs")]
     app.add_singleton_model(FileModel::new);
-    app.add_singleton_model(|ctx| {
-        AIExecutionProfilesModel::new(&crate::LaunchMode::new_for_unit_test(), ctx)
-    });
     app.add_singleton_model(RepoOutlines::new_for_test);
     #[cfg(feature = "voice_input")]
     app.add_singleton_model(voice_input::VoiceInput::new);
@@ -219,7 +200,6 @@ pub(crate) fn initialize_app(app: &mut App) {
     app.add_singleton_model(|ctx| PersistedWorkspace::new(vec![], HashMap::new(), None, ctx));
     app.add_singleton_model(|_| ProjectContextModel::default());
     app.add_singleton_model(|_| PricingInfoModel::new());
-    app.add_singleton_model(AIDocumentModel::new);
     app.add_singleton_model(|_| History::new(vec![]));
 
     // SkillManager is registered after `HomeDirectoryWatcher`, `DirectoryWatcher`,
@@ -399,10 +379,8 @@ fn test_tools_panel_does_not_suppress_vertical_tab_bar_traffic_light_padding() {
     }
 }
 /// Regression test for the handoff model carry-over: the copy must preserve
-/// the source pane's explicit selection M even when M equals the destination
-/// pane's current profile default — the case where re-normalizing the resolved
-/// id against the destination's default (instead of copying the raw override)
-/// would drop the override and let the source profile's default D win.
+/// the source pane's explicit selection M rather than dropping it and letting
+/// the destination's default win.
 #[test]
 fn copy_model_and_profile_preserves_explicit_model_over_source_profile_default() {
     use warpui::EntityId;
@@ -419,7 +397,7 @@ fn copy_model_and_profile_preserves_explicit_model_over_source_profile_default()
         let new_id = EntityId::new();
 
         app.update(|ctx| {
-            // Catalog containing both slugs so profile/override ids resolve.
+            // Catalog containing both slugs so override ids resolve.
             LLMPreferences::handle(ctx).update(ctx, |prefs, ctx| {
                 let models = ModelsByFeature {
                     agent_mode: AvailableLLMs::new(
@@ -436,24 +414,13 @@ fn copy_model_and_profile_preserves_explicit_model_over_source_profile_default()
                 prefs.update_feature_model_choices(Ok(models), ctx);
             });
 
-            // Default profile default = M (the destination pane's current profile).
-            // Source uses a second profile whose default = D.
-            let profiles = AIExecutionProfilesModel::handle(ctx);
-            let default_profile_id = profiles.read(ctx, |p, _| p.default_profile_id());
-            profiles.update(ctx, |p, ctx| {
-                p.set_base_model(&default_profile_id, Some(m.clone()), ctx);
-                let source_profile_id = p.create_profile(ctx).expect("create source profile");
-                p.set_base_model(&source_profile_id, Some(d.clone()), ctx);
-                p.set_active_profile(source_id, source_profile_id, ctx);
-            });
-
-            // Source's explicit selection = M (differs from its profile default D).
+            // Source's explicit selection = M (differs from the feature default D).
             LLMPreferences::handle(ctx).update(ctx, |prefs, ctx| {
                 prefs.update_preferred_agent_mode_llm(&m, source_id, ctx);
             });
         });
 
-        // Preconditions: source resolves to M; destination's current default is M.
+        // Preconditions: source resolves to M; destination falls back to D.
         app.update(|ctx| {
             let prefs = LLMPreferences::as_ref(ctx);
             assert_eq!(
@@ -463,8 +430,8 @@ fn copy_model_and_profile_preserves_explicit_model_over_source_profile_default()
             );
             assert_eq!(
                 prefs.get_active_base_model(ctx, Some(new_id)).id,
-                m,
-                "destination pane's current profile default should be M"
+                d,
+                "destination pane should resolve to the feature default"
             );
         });
 
@@ -479,7 +446,7 @@ fn copy_model_and_profile_preserves_explicit_model_over_source_profile_default()
                     .get_active_base_model(ctx, Some(new_id))
                     .id,
                 m,
-                "destination pane must retain the source's explicit selection, not the source profile default"
+                "destination pane must retain the source's explicit selection, not the default"
             );
         });
     });
@@ -679,66 +646,6 @@ fn test_worktree_sidecar_close_via_select_item_executes_from_workspace() {
     });
 }
 
-#[cfg(feature = "local_fs")]
-#[test]
-fn test_open_file_notebook_focuses_existing_markdown_pane() {
-    App::test((), |mut app| async move {
-        initialize_app(&mut app);
-        let workspace = mock_workspace(&mut app);
-        let temp_dir = TempDir::new().expect("failed to create temp dir");
-        let markdown_path = temp_dir.path().join("README.md");
-        std::fs::write(&markdown_path, "# Test\n").expect("failed to write markdown file");
-
-        workspace.update(&mut app, |workspace, ctx| {
-            workspace.open_file_with_target(
-                markdown_path.clone(),
-                FileTarget::MarkdownViewer(EditorLayout::SplitPane),
-                None,
-                CodeSource::Link {
-                    path: markdown_path.clone(),
-                    range_start: None,
-                    range_end: None,
-                },
-                ctx,
-            );
-        });
-
-        let markdown_pane_id = workspace.update(&mut app, |workspace, ctx| {
-            let pane_group = workspace.active_tab_pane_group();
-            pane_group.update(ctx, |pane_group, ctx| {
-                let markdown_panes = pane_group.file_notebook_panes(ctx).collect_vec();
-                assert_eq!(markdown_panes.len(), 1);
-                let pane_id = markdown_panes[0].0;
-
-                pane_group.add_terminal_pane(Direction::Right, None, ctx);
-                assert_ne!(pane_group.focused_pane_id(ctx), pane_id);
-
-                pane_id
-            })
-        });
-
-        workspace.update(&mut app, |workspace, ctx| {
-            workspace.open_file_with_target(
-                markdown_path.clone(),
-                FileTarget::MarkdownViewer(EditorLayout::SplitPane),
-                None,
-                CodeSource::Link {
-                    path: markdown_path,
-                    range_start: None,
-                    range_end: None,
-                },
-                ctx,
-            );
-        });
-
-        workspace.read(&app, |workspace, ctx| {
-            let pane_group = workspace.active_tab_pane_group().as_ref(ctx);
-            assert_eq!(pane_group.file_notebook_panes(ctx).count(), 1);
-            assert_eq!(pane_group.focused_pane_id(ctx), markdown_pane_id);
-        });
-    });
-}
-
 /// Regression test for the agent file-range preview's "Open file" button: the
 /// handler used to zero out `range_start`, so consumers that read the jump
 /// target off the `CodeSource` opened the file at the top.
@@ -794,7 +701,7 @@ fn test_open_file_with_target_event_preserves_requested_line() {
     });
 }
 
-/// Regression test for the raw-code toggle: the notebook-viewer target used to
+/// Regression test for the raw-code toggle: the viewer target used to
 /// drop the `CodeSource` outright, so the raw view always started at line 1.
 #[cfg(feature = "local_fs")]
 #[test]
@@ -826,15 +733,15 @@ fn test_open_markdown_viewer_target_preserves_requested_line() {
 
         workspace.read(&app, |workspace, ctx| {
             let pane_group = workspace.active_tab_pane_group().as_ref(ctx);
-            let markdown_panes = pane_group.file_notebook_panes(ctx).collect_vec();
-            assert_eq!(markdown_panes.len(), 1);
+            let code_panes = pane_group.code_panes(ctx).collect_vec();
+            assert_eq!(code_panes.len(), 1);
             assert_eq!(
-                markdown_panes[0].1.as_ref(ctx).code_source(),
-                Some(&CodeSource::Link {
+                *code_panes[0].1.as_ref(ctx).source(),
+                CodeSource::Link {
                     path: markdown_path.clone(),
                     range_start: Some(range_start),
                     range_end: None,
-                })
+                }
             );
         });
     });
@@ -949,6 +856,69 @@ fn active_session_state(
         ActiveSessionState::Active
     } else {
         ActiveSessionState::Inactive
+    }
+}
+
+/// A minimal attachable non-terminal pane used by tests that need a pane which is not a
+/// terminal session (the file/notebook panes this replaced were removed with cloud Drive).
+struct TestNonTerminalPane {
+    pane_id: PaneId,
+    pane_configuration: ModelHandle<PaneConfiguration>,
+}
+
+impl TestNonTerminalPane {
+    fn new(ctx: &mut ViewContext<PaneGroup>) -> Self {
+        Self {
+            pane_id: PaneId::dummy_pane_id(),
+            pane_configuration: ctx.add_model(|_ctx| PaneConfiguration::new("")),
+        }
+    }
+}
+
+impl PaneContent for TestNonTerminalPane {
+    fn id(&self) -> PaneId {
+        self.pane_id
+    }
+
+    fn attach(
+        &self,
+        _group: &PaneGroup,
+        _focus_handle: PaneFocusHandle,
+        _ctx: &mut ViewContext<PaneGroup>,
+    ) {
+    }
+
+    fn detach(
+        &self,
+        _group: &PaneGroup,
+        _detach_type: DetachType,
+        _ctx: &mut ViewContext<PaneGroup>,
+    ) {
+    }
+
+    fn snapshot(&self, _app: &AppContext) -> LeafContents {
+        LeafContents::GetStarted
+    }
+
+    fn has_application_focus(&self, _ctx: &mut ViewContext<PaneGroup>) -> bool {
+        false
+    }
+
+    fn focus(&self, _ctx: &mut ViewContext<PaneGroup>) {}
+
+    fn shareable_link(
+        &self,
+        _ctx: &mut ViewContext<PaneGroup>,
+    ) -> Result<ShareableLink, ShareableLinkError> {
+        Ok(ShareableLink::Base)
+    }
+
+    fn pane_configuration(&self) -> ModelHandle<PaneConfiguration> {
+        self.pane_configuration.clone()
+    }
+
+    fn is_pane_being_dragged(&self, _ctx: &AppContext) -> bool {
+        false
     }
 }
 
@@ -1936,7 +1906,7 @@ fn test_switch_focus_panels() {
 }
 
 #[test]
-fn test_focus_file_pane() {
+fn test_focus_non_terminal_pane() {
     App::test((), |mut app| async move {
         initialize_app(&mut app);
 
@@ -1955,16 +1925,10 @@ fn test_focus_file_pane() {
         });
 
         let file_pane_id = pane_group.update(&mut app, |panes, ctx| {
-            // Add a file pane to the left.
+            // Add a non-terminal pane to the left.
             panes.add_pane_with_direction(
                 Direction::Left,
-                FilePane::new(
-                    None, /* path */
-                    None, /* target_session */
-                    #[cfg(feature = "local_fs")]
-                    None, /* code_source */
-                    ctx,
-                ),
+                TestNonTerminalPane::new(ctx),
                 true, /* focus_new_pane */
                 ctx,
             );
@@ -2028,7 +1992,7 @@ fn test_focus_file_pane() {
             panes.close_pane(second_terminal_id.into(), ctx);
         });
 
-        // Focus should switch to the file pane, and the first terminal session
+        // Focus should switch to the non-terminal pane, and the first terminal session
         // will activate.
         pane_group.read(&app, |panes, ctx| {
             assert_eq!(panes.focused_pane_id(ctx), file_pane_id);
@@ -2077,16 +2041,10 @@ fn test_close_active_session() {
         });
 
         let file_pane_id = pane_group.update(&mut app, |panes, ctx| {
-            // Add a file pane to the left.
+            // Add a non-terminal pane to the left.
             panes.add_pane_with_direction(
                 Direction::Left,
-                FilePane::new(
-                    None, /* path */
-                    None, /* target_session */
-                    #[cfg(feature = "local_fs")]
-                    None, /* code_source */
-                    ctx,
-                ),
+                TestNonTerminalPane::new(ctx),
                 true, /* focus_new_pane */
                 ctx,
             );
@@ -2102,8 +2060,8 @@ fn test_close_active_session() {
         });
 
         pane_group.update(&mut app, |panes, ctx| {
-            // Close the active session, which should leave the file pane focused and activate the
-            // remaining session.
+            // Close the active session, which should leave the non-terminal pane focused and
+            // activate the remaining session.
             panes.close_pane(second_terminal_id.into(), ctx);
         });
 
@@ -3962,10 +3920,7 @@ mod simplified_wasm_tab_bar {
     };
     use crate::ai::blocklist::history_model::CloudConversationData;
     use crate::auth::user::TEST_USER_UID;
-    use crate::cloud_object::{Owner, Revision, ServerMetadata, ServerPermissions};
-    use crate::pane_group::AIFactPane;
     use crate::persistence::model::ConversationUsageMetadata;
-    use crate::server::ids::ServerId;
 
     fn mock_workspace_from_cloud_conversation(app: &mut App) -> ViewHandle<Workspace> {
         let global_resource_handles = GlobalResourceHandles::mock(app);
@@ -4021,29 +3976,6 @@ mod simplified_wasm_tab_bar {
         }
     }
 
-    fn mock_server_metadata() -> ServerMetadata {
-        ServerMetadata {
-            uid: ServerId::default(),
-            revision: Revision::now(),
-            metadata_last_updated_ts: Utc::now().into(),
-            trashed_ts: None,
-            folder_id: None,
-            is_welcome_object: false,
-            creator_uid: None,
-            last_editor_uid: None,
-            current_editor_uid: None,
-        }
-    }
-
-    fn mock_server_permissions() -> ServerPermissions {
-        ServerPermissions {
-            space: Owner::mock_current_user(),
-            guests: Vec::new(),
-            anyone_link_sharing: None,
-            permissions_last_updated_ts: Utc::now().into(),
-        }
-    }
-
     fn test_server_conversation_metadata(
         task_id: Option<AmbientAgentTaskId>,
     ) -> ServerAIConversationMetadata {
@@ -4056,6 +3988,7 @@ mod simplified_wasm_tab_bar {
                 context_window_usage: 0.0,
                 credits_spent: 0.0,
                 platform_credits_spent: 0.0,
+                total_billed_cost_in_cents: None,
                 credits_spent_for_last_block: None,
                 charged_usage_for_last_block: None,
                 total_charged_usage: None,
@@ -4063,9 +3996,6 @@ mod simplified_wasm_tab_bar {
                 tool_usage_metadata: Default::default(),
                 context_window_segments: Vec::new(),
             },
-            metadata: mock_server_metadata(),
-            creator: None,
-            permissions: mock_server_permissions(),
             ambient_agent_task_id: task_id,
             server_conversation_token: ServerConversationToken::new(
                 "test-server-token".to_string(),
@@ -4117,36 +4047,6 @@ mod simplified_wasm_tab_bar {
             workspace.read(&app, |workspace, ctx| {
                 assert!(!workspace.opened_from_content_deep_link);
                 assert_eq!(workspace.get_simplified_wasm_tab_bar_content(ctx), None);
-            });
-        });
-    }
-
-    #[test]
-    fn simplified_wasm_tab_bar_is_some_for_cloud_object_pane_without_deep_link() {
-        App::test((), |mut app| async move {
-            initialize_app(&mut app);
-            let workspace = mock_workspace(&mut app);
-            workspace.update(&mut app, |workspace, ctx| {
-                assert!(!workspace.opened_from_content_deep_link);
-                workspace.active_tab_pane_group().update(ctx, |panes, ctx| {
-                    panes.add_pane_with_direction(
-                        Direction::Right,
-                        AIFactPane::new(ctx),
-                        true,
-                        ctx,
-                    );
-                });
-                assert!(
-                    workspace
-                        .active_tab_pane_group()
-                        .as_ref(ctx)
-                        .focused_pane_id(ctx)
-                        .is_warp_drive_object_pane()
-                );
-                assert_eq!(
-                    workspace.get_simplified_wasm_tab_bar_content(ctx),
-                    Some(SimplifiedWasmTabBarContent::WarpDriveObject)
-                );
             });
         });
     }

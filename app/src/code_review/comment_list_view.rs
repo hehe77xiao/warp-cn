@@ -3,15 +3,12 @@ use std::borrow::Cow;
 use indexmap::IndexMap;
 use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::vec2f;
-use string_offset::CharOffset;
-use vec1::vec1;
 use warp_core::ui::color::blend::Blend;
 use warp_core::ui::theme::Fill;
 use warp_core::ui::theme::color::internal_colors::{
     accent_overlay_2, accent_overlay_3, neutral_1, neutral_3, neutral_4, neutral_6, text_main,
     text_sub,
 };
-use warp_editor::model::CoreEditorModel;
 use warpui::clipboard::ClipboardContent;
 use warpui::elements::new_scrollable::{NewScrollable, ScrollableAppearance, SingleAxisConfig};
 use warpui::elements::resizable::{
@@ -47,8 +44,8 @@ use crate::code_review::comments::{
     ReviewCommentBatch, ReviewCommentBatchEvent,
 };
 use crate::code_review::telemetry_event::CodeReviewTelemetryEvent;
+use crate::editor::{EditorView, Event as EditorViewEvent};
 use crate::menu::{Event, Menu, MenuItem, MenuItemFields};
-use crate::notebooks::editor::view::{EditorViewEvent, RichTextEditorView};
 use crate::send_telemetry_from_ctx;
 use crate::settings::AISettings;
 use crate::ui_components::icons::Icon;
@@ -72,23 +69,6 @@ fn outdated_section_header_text(count: usize) -> Cow<'static, str> {
     } else {
         Cow::Owned(format!("{count}{OUTDATED_SECTION_HEADER_PLURAL_FMT}"))
     }
-}
-
-/// Convert markdown text to HTML using the editor's buffer serialization.
-/// This function takes a comment editor view that has already been created with markdown content
-/// and extracts the HTML representation from its buffer.
-fn markdown_to_html(
-    editor_view: &ViewHandle<RichTextEditorView>,
-    ctx: &AppContext,
-) -> Option<String> {
-    editor_view.read(ctx, |view, ctx| {
-        let model = view.model();
-        model.read(ctx, |model, ctx| {
-            let buffer = model.content();
-            let range = CharOffset::from(1)..buffer.as_ref(ctx).max_charoffset();
-            buffer.as_ref(ctx).ranges_as_html(vec1![range], ctx)
-        })
-    })
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -516,13 +496,13 @@ impl CommentListView {
 
     fn handle_comment_editor_selection_events(
         &mut self,
-        view: ViewHandle<RichTextEditorView>,
+        view: ViewHandle<EditorView>,
         event: &EditorViewEvent,
         ctx: &mut ViewContext<Self>,
     ) {
         match event {
-            EditorViewEvent::TextSelectionChanged => {
-                if view.as_ref(ctx).selected_text(ctx).is_some() {
+            EditorViewEvent::SelectionChanged => {
+                if !view.as_ref(ctx).selected_text(ctx).is_empty() {
                     self.clear_other_comment_selections(Some(view.id()), ctx);
                 }
             }
@@ -561,7 +541,7 @@ impl CommentListView {
             let card = &state.card;
             if source_view_id.is_none_or(|id| card.comment_editor().id() != id) {
                 card.comment_editor()
-                    .update(ctx, |view, ctx| view.clear_text_selection(ctx));
+                    .update(ctx, |view, ctx| view.clear_selections(ctx));
             }
             if let Some(diff_editor) = card.static_diff_editor()
                 && source_view_id.is_none_or(|id| diff_editor.id() != id)
@@ -1257,8 +1237,7 @@ impl TypedActionView for CommentListView {
                     && let Some(state) = self.comments_by_id.get(&id)
                 {
                     let content = state.card.source().content.clone();
-                    let mut clipboard = ClipboardContent::plain_text(content.clone());
-                    clipboard.html = markdown_to_html(state.card.comment_editor(), ctx);
+                    let clipboard = ClipboardContent::plain_text(content);
                     ctx.clipboard().write(clipboard);
                 }
                 ctx.notify();

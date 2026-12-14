@@ -35,10 +35,8 @@ use warpui_extras::user_preferences;
 use super::*;
 use crate::ai::request_usage_model::AIRequestUsageModel;
 use crate::auth::AuthManager;
-use crate::cloud_object::model::persistence::CloudModel;
 use crate::features::FeatureFlag;
 use crate::network::NetworkStatus;
-use crate::server::cloud_objects::update_manager::UpdateManager;
 use crate::server::server_api::ServerApiProvider;
 use crate::server::server_api::workspace_metadata::{
     MockWorkspaceMetadataClient, WorkspaceMetadataClient,
@@ -83,14 +81,12 @@ fn initialize_app_with_auth(
     // Add the necessary singleton models to the App
     app.add_singleton_model(|_| NetworkStatus::new());
     app.add_singleton_model(|_| SystemStats::new());
-    app.add_singleton_model(CloudModel::mock);
     app.add_singleton_model(|ctx| {
         UserWorkspaces::mock(workspace_client.clone(), resources.workspaces, ctx)
     });
     app.add_singleton_model(|ctx| {
         WorkspaceUpdateManager::new(workspace_metadata_client.clone(), None, ctx)
     });
-    app.add_singleton_model(|_| UpdateManager::mock());
     app.add_singleton_model(PrivacySettings::mock);
     app.add_singleton_model(|_| ServerApiProvider::new_for_test());
     app.add_singleton_model(|_| auth_state_provider);

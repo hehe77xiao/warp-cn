@@ -14,8 +14,8 @@ use warpui::keymap::Keystroke;
 use warpui::platform::Cursor;
 use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::{
-    AppContext, Element, Entity, EventContext, ModelHandle, SingletonEntity, TypedActionView, View,
-    ViewContext, ViewHandle,
+    AppContext, Element, Entity, EventContext, ModelHandle, SingletonEntity, View, ViewContext,
+    ViewHandle,
 };
 
 use crate::ai::AIRequestUsageModel;

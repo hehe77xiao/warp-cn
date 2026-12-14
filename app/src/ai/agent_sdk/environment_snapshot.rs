@@ -1,11 +1,11 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::cloud_object_models::CodeForge;
 use chrono::{DateTime, Utc};
 use warpui::r#async::executor::Background;
 use warpui::r#async::{FutureExt as _, Timer};
 
+use crate::ai::agent_types::CodeForge;
 use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::server::retry_strategies::{backoff_after_attempts, is_transient_http_error};
 use crate::server::server_api::ai::{

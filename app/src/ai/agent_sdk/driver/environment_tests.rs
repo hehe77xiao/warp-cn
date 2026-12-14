@@ -1,7 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::cloud_object_models::CodeForge;
 use command::blocking::Command;
 use futures::channel::oneshot;
 use futures::executor::block_on;
@@ -25,7 +24,7 @@ use super::{
     validate_repository_preparation_overrides,
 };
 use crate::ai::agent_sdk::driver::AgentDriverError;
-use crate::ai::cloud_environments::{AmbientAgentEnvironment, SourceRepo};
+use crate::ai::agent_types::{CodeForge, SourceRepo};
 use crate::terminal::shell::ShellType;
 
 #[test]
@@ -599,13 +598,6 @@ fn clone_request(repo: SourceRepo, checkout: Option<RepositoryHeadRef>) -> Repos
     }
 }
 
-fn environment_with_repos(repos: Vec<SourceRepo>) -> AmbientAgentEnvironment {
-    let mut environment =
-        AmbientAgentEnvironment::new(String::new(), None, vec![], String::new(), vec![]);
-    environment.source_repos = Some(repos);
-    environment
-}
-
 #[test]
 fn single_repo_name_returns_repo_when_exactly_one_repo() {
     let repos = vec![SourceRepo::new(
@@ -681,24 +673,6 @@ fn merge_repos_supports_additional_only_and_empty_inputs() {
             .unwrap()
             .is_empty()
     );
-}
-
-#[test]
-fn legacy_workspace_merges_environment_and_task_additions_without_deferred_inventory() {
-    let environment = environment_with_repos(vec![repo(CodeForge::GitHub, "WarpDotDev", "Warp")]);
-    let additional = vec![repo(CodeForge::GitHub, "warpdotdev", "warp-server")];
-
-    let workspace =
-        WorkspaceConfiguration::from_legacy(Some(&environment), additional, Vec::new(), false)
-            .unwrap();
-    assert_eq!(
-        workspace.source_repos,
-        vec![
-            repo(CodeForge::GitHub, "WarpDotDev", "Warp"),
-            repo(CodeForge::GitHub, "warpdotdev", "warp-server"),
-        ]
-    );
-    assert!(workspace.deferred_repos.is_empty());
 }
 
 #[test]
@@ -1160,33 +1134,20 @@ fn clone_requests_accept_azure_devops_repositories() {
 }
 
 #[test]
-fn clone_requests_reject_a_mixed_repository_missing_forge() {
-    let repos = AmbientAgentEnvironment {
-        name: "mixed-omitted".into(),
-        description: None,
-        code_forge: Some(CodeForge::GitHub),
-        code_forges: Some(vec![CodeForge::GitHub, CodeForge::GitLab]),
-        github_repos: vec![],
-        source_repos: Some(vec![
-            SourceRepo::new(
-                CodeForge::GitHub,
-                "warpdotdev".to_string(),
-                "warp".to_string(),
-            ),
-            SourceRepo {
-                code_forge: None,
-                owner: "platform/backend".to_string(),
-                repo: "api".to_string(),
-                checkout_ref: None,
-            },
-        ]),
-        base_image: None,
-        setup_commands: vec![],
-
-        secrets: None,
-        default_runner_uid: None,
-    }
-    .effective_repos();
+fn clone_requests_reject_a_repository_with_a_missing_forge() {
+    let repos = vec![
+        SourceRepo::new(
+            CodeForge::GitHub,
+            "warpdotdev".to_string(),
+            "warp".to_string(),
+        ),
+        SourceRepo {
+            code_forge: None,
+            owner: "platform/backend".to_string(),
+            repo: "api".to_string(),
+            checkout_ref: None,
+        },
+    ];
 
     let error = repository_clone_requests(&repos, &[], false).unwrap_err();
 
@@ -1194,45 +1155,6 @@ fn clone_requests_reject_a_mixed_repository_missing_forge() {
         error,
         PrepareEnvironmentError::UnsupportedRepositoryForge { repo_name }
             if repo_name == "platform/backend/api"
-    ));
-}
-
-#[test]
-fn clone_requests_reject_an_omitted_forge_when_github_is_paired_with_an_unknown_forge() {
-    let repos = AmbientAgentEnvironment {
-        name: "github-plus-future".into(),
-        description: None,
-        code_forge: Some(CodeForge::GitHub),
-        code_forges: Some(vec![CodeForge::GitHub, CodeForge::Unknown]),
-        github_repos: vec![],
-        source_repos: Some(vec![
-            SourceRepo::new(
-                CodeForge::GitHub,
-                "warpdotdev".to_string(),
-                "warp".to_string(),
-            ),
-            SourceRepo {
-                code_forge: None,
-                owner: "acme".to_string(),
-                repo: "widgets".to_string(),
-                checkout_ref: None,
-            },
-        ]),
-        base_image: None,
-        setup_commands: vec![],
-
-        secrets: None,
-        default_runner_uid: None,
-    }
-    .effective_repos();
-
-    assert_eq!(repos[1].code_forge, None);
-    let error = repository_clone_requests(&repos, &[], false).unwrap_err();
-
-    assert!(matches!(
-        error,
-        PrepareEnvironmentError::UnsupportedRepositoryForge { repo_name }
-            if repo_name == "acme/widgets"
     ));
 }
 
@@ -1296,11 +1218,11 @@ fn head_override_validation_treats_an_unrecognized_forge_repository_as_never_mat
     // represent; validation must reject it as "not declared" (an override
     // that names a repository the environment doesn't have) rather than
     // panicking while checking whether it matches.
-    let environment = environment_with_repos(vec![SourceRepo::new(
+    let repos = vec![SourceRepo::new(
         CodeForge::Unknown,
         "warpdotdev".to_string(),
         "warp".to_string(),
-    )]);
+    )];
     let override_for_it = commit_head_override(
         RepositoryForge::GitHub,
         "warpdotdev",
@@ -1308,21 +1230,18 @@ fn head_override_validation_treats_an_unrecognized_forge_repository_as_never_mat
         "0123456789abcdef0123456789abcdef01234567",
     );
 
-    let error = validate_repository_preparation_overrides(
-        &environment.effective_repos(),
-        &[override_for_it],
-    )
-    .expect_err("an unrecognized-forge repository can never match an override");
+    let error = validate_repository_preparation_overrides(&repos, &[override_for_it])
+        .expect_err("an unrecognized-forge repository can never match an override");
     assert!(error.to_string().contains("support"));
 }
 
 #[test]
 fn repository_head_override_validation_rejects_duplicates_and_mismatches() {
-    let environment = environment_with_repos(vec![SourceRepo::new(
+    let repos = vec![SourceRepo::new(
         CodeForge::GitHub,
         "warpdotdev".to_string(),
         "warp".to_string(),
-    )]);
+    )];
     let github = commit_head_override(
         RepositoryForge::GitHub,
         "warpdotdev",
@@ -1330,11 +1249,9 @@ fn repository_head_override_validation_rejects_duplicates_and_mismatches() {
         "0123456789abcdef0123456789abcdef01234567",
     );
 
-    let duplicate_error = validate_repository_preparation_overrides(
-        &environment.effective_repos(),
-        &[github.clone(), github.clone()],
-    )
-    .expect_err("duplicate repository identity must fail");
+    let duplicate_error =
+        validate_repository_preparation_overrides(&repos, &[github.clone(), github.clone()])
+            .expect_err("duplicate repository identity must fail");
     assert!(duplicate_error.to_string().contains("duplicate"));
 
     let forge_mismatch = commit_head_override(
@@ -1343,17 +1260,14 @@ fn repository_head_override_validation_rejects_duplicates_and_mismatches() {
         "warp",
         "0123456789abcdef0123456789abcdef01234567",
     );
-    let mismatch_error = validate_repository_preparation_overrides(
-        &environment.effective_repos(),
-        &[forge_mismatch],
-    )
-    .expect_err("forge mismatch must fail");
+    let mismatch_error = validate_repository_preparation_overrides(&repos, &[forge_mismatch])
+        .expect_err("forge mismatch must fail");
     assert!(mismatch_error.to_string().contains("not declared"));
 }
 
 #[test]
 fn repository_head_override_validation_accepts_partial_multi_repo_sets() {
-    let environment = environment_with_repos(vec![
+    let repos = vec![
         SourceRepo::new(
             CodeForge::GitHub,
             "warpdotdev".to_string(),
@@ -1364,7 +1278,7 @@ fn repository_head_override_validation_accepts_partial_multi_repo_sets() {
             "platform/backend".to_string(),
             "api".to_string(),
         ),
-    ]);
+    ];
     let partial_overrides = vec![commit_head_override(
         RepositoryForge::GitHub,
         "warpdotdev",
@@ -1372,7 +1286,7 @@ fn repository_head_override_validation_accepts_partial_multi_repo_sets() {
         "0123456789abcdef0123456789abcdef01234567",
     )];
 
-    validate_repository_preparation_overrides(&environment.effective_repos(), &partial_overrides)
+    validate_repository_preparation_overrides(&repos, &partial_overrides)
         .expect("repositories without overrides should use their default branches");
 }
 

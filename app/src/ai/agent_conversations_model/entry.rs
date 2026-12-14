@@ -20,10 +20,9 @@ use crate::ai::artifacts::Artifact;
 use crate::ai::blocklist::history_model::{AIConversationMetadata, BlocklistAIHistoryModel};
 use crate::ai::blocklist::orchestration_topology::orchestration_aware_conversation_status;
 use crate::ai::conversation_navigation::ConversationNavigationData;
-use crate::auth::{AuthStateProvider, UserUid};
+use crate::auth::AuthStateProvider;
 use crate::util::time_format::human_readable_precise_duration;
 use crate::workspace::RestoreConversationLayout;
-use crate::workspaces::user_profiles::{UserProfileWithUID, UserProfiles};
 
 const SESSION_EXPIRATION_TIME: chrono::Duration = chrono::Duration::weeks(1);
 
@@ -315,10 +314,10 @@ pub(super) fn conversation_id_shadowed_by_task(
         })
 }
 
-pub(super) fn task_creator_name(task: &AmbientAgentTask, app: &AppContext) -> Option<String> {
+pub(super) fn task_creator_name(task: &AmbientAgentTask) -> Option<String> {
     task.creator_display_name().or_else(|| {
         let uid = task.creator.as_ref().map(|creator| &creator.uid)?;
-        UserProfiles::as_ref(app).displayable_identifier_for_uid(UserUid::new(uid))
+        Some(uid.clone())
     })
 }
 
@@ -442,40 +441,7 @@ fn conversation_artifacts(
         .unwrap_or_default()
 }
 
-fn principal_from_user_profile(profile: &UserProfileWithUID) -> AgentConversationPrincipal {
-    let name = profile
-        .display_name
-        .as_ref()
-        .filter(|name| !name.is_empty())
-        .or_else(|| (!profile.email.is_empty()).then_some(&profile.email))
-        .cloned()
-        .or_else(|| Some(profile.firebase_uid.to_string()));
-
-    AgentConversationPrincipal {
-        name,
-        uid: Some(profile.firebase_uid.to_string()),
-        principal_type: Some(PrincipalType::User),
-    }
-}
-
-fn conversation_creator(
-    metadata: &ConversationMetadata,
-    history_model: &BlocklistAIHistoryModel,
-    app: &AppContext,
-) -> AgentConversationPrincipal {
-    let server_metadata = history_model.get_server_conversation_metadata(&metadata.nav_data.id);
-    if let Some(profile) = server_metadata.and_then(|metadata| metadata.creator.as_ref()) {
-        return principal_from_user_profile(profile);
-    }
-
-    if let Some(uid) = server_metadata.and_then(|metadata| metadata.metadata.creator_uid.as_ref()) {
-        return AgentConversationPrincipal {
-            name: UserProfiles::as_ref(app).displayable_identifier_for_uid(UserUid::new(uid)),
-            uid: Some(uid.clone()),
-            principal_type: Some(PrincipalType::User),
-        };
-    }
-
+fn conversation_creator(app: &AppContext) -> AgentConversationPrincipal {
     AgentConversationPrincipal {
         name: current_user_name(app),
         uid: current_user_uid(app),
@@ -528,7 +494,7 @@ pub(super) fn entry_for_task(
             last_updated: task.updated_at,
             status: status.clone(),
             creator: AgentConversationPrincipal {
-                name: task_creator_name(task, app),
+                name: task_creator_name(task),
                 uid: task_creator_uid(task),
                 principal_type: task
                     .creator
@@ -646,7 +612,7 @@ fn entry_for_conversation_parts(
             created_at: metadata.nav_data.last_updated.into(),
             last_updated: metadata.nav_data.last_updated.into(),
             status: status.clone(),
-            creator: conversation_creator(&metadata, history_model, app),
+            creator: conversation_creator(app),
             executor: None,
             request_usage: conversation_request_usage(&metadata, history_model),
             cost_in_cents: conversation_cost_in_cents(&metadata, history_model),

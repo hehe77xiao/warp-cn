@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::decode::NormalizedTurn;
-use super::{DecodedBlock, DriverChunkStream, DriverOutput, DriverStreamChunk, tool_schema};
+use super::{DriverChunkStream, DriverOutput, DriverStreamChunk, tool_schema};
 use crate::server::direct_backend::ResolvedProvider;
 use crate::server::direct_backend::common::{self, truncate_for_log};
 

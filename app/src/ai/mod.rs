@@ -8,7 +8,6 @@ pub(crate) mod agent_conversations_model;
 pub(crate) mod agent_management;
 pub(crate) mod agent_task;
 pub(crate) mod agent_tips;
-pub(crate) mod ai_document_view;
 pub mod ambient_agents;
 pub(crate) mod artifact_download;
 pub mod artifacts;
@@ -33,7 +32,6 @@ pub mod credit_availability;
 pub(crate) mod custom_endpoints;
 pub(crate) mod custom_model_router_editor;
 pub(crate) mod custom_model_routers;
-pub(crate) mod document;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod get_relevant_files;
 pub(crate) mod harness_display;
@@ -61,17 +59,14 @@ pub use request_usage_model::*;
 use warpui::AppContext;
 #[cfg(not(target_family = "wasm"))]
 pub mod agent_sdk;
+pub(crate) mod agent_types;
 #[cfg(all(not(target_family = "wasm"), feature = "auggie_codebase_index"))]
 pub(crate) mod auggie_mcp;
 #[cfg(all(not(target_family = "wasm"), feature = "auggie_codebase_index"))]
 pub(crate) mod auggie_store_client;
-pub mod cloud_agent_config;
 pub mod cloud_agent_settings;
-pub mod cloud_environments;
 pub(crate) mod codebase_index_backend;
 pub mod connected_self_hosted_workers;
-pub mod execution_profiles;
-pub mod facts;
 pub(crate) mod generate_code_review_content;
 pub(crate) mod loading;
 pub mod mcp;
@@ -83,8 +78,6 @@ pub fn init(app: &mut AppContext) {
     blocklist::keyboard_navigable_buttons::init(app);
     blocklist::block::number_shortcut_buttons::init(app);
     blocklist::toggleable_items::init(app);
-    blocklist::suggested_rule_modal::init(app);
-    ai_document_view::init(app);
     conversation_details_panel::init(app);
     agent_management::init(app);
 }

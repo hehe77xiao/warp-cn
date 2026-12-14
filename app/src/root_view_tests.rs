@@ -1,5 +1,5 @@
+use warpui::App;
 use warpui::platform::WindowStyle;
-use warpui::{App, UpdateModel};
 
 use super::{AuthOnboardingState, NewWorkspaceSource, RootView};
 use crate::GlobalResourceHandles;

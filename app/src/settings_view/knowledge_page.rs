@@ -5,7 +5,7 @@ use warp_core::features::FeatureFlag;
 use warp_core::settings::ToggleableSetting as _;
 use warpui::elements::{
     Container, Element, Flex, FormattedTextElement, HighlightedHyperlink, HyperlinkUrl,
-    MouseStateHandle, ParentElement,
+    ParentElement,
 };
 use warpui::keymap::ContextPredicate;
 use warpui::ui_components::switch::SwitchStateHandle;
@@ -16,11 +16,11 @@ use warpui::{
 use super::ai_shared::{render_ai_setting_description, render_ai_setting_toggle, styles};
 use super::settings_page::{
     CONTENT_FONT_SIZE, MatchData, PageTitle, PageType, SettingsPageMeta, SettingsPageViewHandle,
-    SettingsWidget, render_full_pane_width_ai_button,
+    SettingsWidget,
 };
 use super::{SettingsAction, SettingsSection, ToggleSettingActionPair, flags};
 use crate::appearance::Appearance;
-use crate::settings::{AISettings, MemoryEnabled, RuleSuggestionsEnabled, WarpDriveContextEnabled};
+use crate::settings::{AISettings, MemoryEnabled, RuleSuggestionsEnabled};
 use crate::util::bindings;
 
 const PAGE_TITLE: &str = "Knowledge";
@@ -45,10 +45,6 @@ impl KnowledgePageView {
             if FeatureFlag::SuggestedRules.is_enabled() {
                 widgets.push(Box::new(SuggestedRulesWidget::default()));
             }
-            widgets.extend([
-                Box::new(ManageRulesWidget::default()) as Box<dyn SettingsWidget<View = Self>>,
-                Box::new(WarpDriveContextWidget::default()),
-            ]);
         }
         PageType::new_uncategorized(widgets, Some(PageTitle::new(PAGE_TITLE)))
     }
@@ -68,16 +64,12 @@ impl View for KnowledgePageView {
     }
 }
 
-pub enum KnowledgePageEvent {
-    OpenAIFactCollection,
-}
+pub enum KnowledgePageEvent {}
 
 #[derive(Debug, Clone)]
 pub enum KnowledgePageAction {
     ToggleRules,
     ToggleRuleSuggestions,
-    ToggleWarpDriveContext,
-    OpenAIFactCollection,
     HyperlinkClick(HyperlinkUrl),
 }
 
@@ -99,17 +91,6 @@ impl TypedActionView for KnowledgePageView {
                         .toggle_and_save_value(ctx);
                 });
                 ctx.notify();
-            }
-            KnowledgePageAction::ToggleWarpDriveContext => {
-                AISettings::handle(ctx).update(ctx, |settings, ctx| {
-                    let _ = settings
-                        .warp_drive_context_enabled
-                        .toggle_and_save_value(ctx);
-                });
-                ctx.notify();
-            }
-            KnowledgePageAction::OpenAIFactCollection => {
-                ctx.emit(KnowledgePageEvent::OpenAIFactCollection)
             }
             KnowledgePageAction::HyperlinkClick(hyperlink) => {
                 ctx.notify();
@@ -174,16 +155,6 @@ pub fn init_actions_from_parent_view<T: Action + Clone>(
             .with_enabled(|| {
                 FeatureFlag::AIRules.is_enabled() && FeatureFlag::SuggestedRules.is_enabled()
             }),
-            ToggleSettingActionPair::new(
-                "Warp Drive as agent context",
-                builder(SettingsAction::Knowledge(
-                    KnowledgePageAction::ToggleWarpDriveContext,
-                )),
-                &(context.clone() & id!(flags::IS_ANY_AI_ENABLED)),
-                flags::WARP_DRIVE_CONTEXT_FLAG,
-            )
-            .with_group(bindings::BindingGroup::WarpAi)
-            .with_enabled(|| FeatureFlag::AIRules.is_enabled()),
         ],
         app,
     );
@@ -204,7 +175,7 @@ impl SettingsWidget for RulesWidget {
 
     fn render(
         &self,
-        view: &Self::View,
+        _view: &Self::View,
         appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
@@ -265,7 +236,7 @@ impl SettingsWidget for SuggestedRulesWidget {
 
     fn render(
         &self,
-        view: &Self::View,
+        _view: &Self::View,
         _appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
@@ -281,75 +252,6 @@ impl SettingsWidget for SuggestedRulesWidget {
 
         let description = render_ai_setting_description(
             "Let AI suggest rules to save based on your interactions.",
-            ai_settings.is_any_ai_enabled(app),
-            app,
-        );
-
-        Flex::column()
-            .with_child(toggle)
-            .with_child(description)
-            .finish()
-    }
-}
-
-#[derive(Default)]
-struct ManageRulesWidget {
-    manage_rules_button: MouseStateHandle,
-}
-
-impl SettingsWidget for ManageRulesWidget {
-    type View = KnowledgePageView;
-
-    fn search_terms(&self) -> &str {
-        "manage rules rule collection"
-    }
-
-    fn render(
-        &self,
-        _view: &Self::View,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        render_full_pane_width_ai_button(
-            "Manage rules",
-            AISettings::as_ref(app).is_any_ai_enabled(app),
-            self.manage_rules_button.clone(),
-            KnowledgePageAction::OpenAIFactCollection,
-            appearance,
-        )
-    }
-}
-
-#[derive(Default)]
-struct WarpDriveContextWidget {
-    warp_drive_context_toggle: SwitchStateHandle,
-}
-
-impl SettingsWidget for WarpDriveContextWidget {
-    type View = KnowledgePageView;
-
-    fn search_terms(&self) -> &str {
-        "warp drive agent context contents personal team developer workflows environments notebooks environment variables"
-    }
-
-    fn render(
-        &self,
-        view: &Self::View,
-        _appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        let ai_settings = AISettings::as_ref(app);
-        let toggle = render_ai_setting_toggle::<WarpDriveContextEnabled>(
-            "Warp Drive as agent context",
-            KnowledgePageAction::ToggleWarpDriveContext,
-            *ai_settings.warp_drive_context_enabled,
-            ai_settings.is_any_ai_enabled(app),
-            self.warp_drive_context_toggle.clone(),
-            app,
-        );
-
-        let description = render_ai_setting_description(
-            "The Warp Agent can leverage your Warp Drive Contents to tailor responses to your personal and team developer workflows and environments. This includes any Workflows, Notebooks, and Environment Variables.",
             ai_settings.is_any_ai_enabled(app),
             app,
         );

@@ -15,9 +15,7 @@ use crate::ai::mcp::{
     TemplatableMCPServerManager,
 };
 use crate::appearance::Appearance;
-use crate::cloud_object::Space;
 use crate::modal::{Modal, ModalViewState};
-use crate::server::cloud_objects::update_manager::InitiatedBy;
 use crate::settings_view::SettingsSection;
 use crate::settings_view::mcp_servers::edit_page::{
     MCPServersEditPageView, MCPServersEditPageViewEvent,
@@ -239,18 +237,6 @@ impl MCPServersSettingsPageView {
         ctx: &mut ViewContext<Self>,
     ) -> Option<TemplatableMCPServerInstallation> {
         TemplatableMCPServerManager::handle(ctx).update(ctx, |templatable_manager, ctx| {
-            if templatable_manager
-                .get_cloud_server(templatable_mcp_server.uuid, ctx)
-                .is_none()
-            {
-                templatable_manager.create_templatable_mcp_server(
-                    templatable_mcp_server.clone(),
-                    Space::Personal,
-                    InitiatedBy::User,
-                    ctx,
-                );
-            }
-
             let installation = templatable_manager.install_from_template(
                 templatable_mcp_server.clone(),
                 variable_values.clone(),
@@ -263,22 +249,17 @@ impl MCPServersSettingsPageView {
     }
 
     pub fn reinstall_server(&mut self, installation_uuid: Uuid, ctx: &mut ViewContext<Self>) {
-        let template_uuid =
-            TemplatableMCPServerManager::as_ref(ctx).get_template_uuid(installation_uuid);
-        if let Some(template_uuid) = template_uuid {
-            let templatable_mcp_server =
-                TemplatableMCPServerManager::as_ref(ctx).get_templatable_mcp_server(template_uuid);
-
-            if let Some(templatable_mcp_server) = templatable_mcp_server {
-                // Reinstall is always an in-app action triggered from the edit page
-                // reinstall button; it must not pick up the deeplink confirmation gating.
-                self.start_server_installation(
-                    templatable_mcp_server.clone(),
-                    None,
-                    InstallOrigin::InApp,
-                    ctx,
-                );
-            }
+        if let Some(installation) =
+            TemplatableMCPServerManager::as_ref(ctx).get_installed_server(&installation_uuid)
+        {
+            // Reinstall is always an in-app action triggered from the edit page
+            // reinstall button; it must not pick up the deeplink confirmation gating.
+            self.start_server_installation(
+                installation.templatable_mcp_server().clone(),
+                None,
+                InstallOrigin::InApp,
+                ctx,
+            );
         }
     }
 

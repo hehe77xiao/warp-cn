@@ -3,10 +3,9 @@ use std::sync::Arc;
 
 use async_compat::CompatExt as _;
 use mcp::oauth::{
-    self, AuthContext, CallbackResult, FILE_BASED_MCP_CREDENTIALS_KEY,
-    FileBasedPersistedCredentialsMap, OAuthCallbackMode, PersistedCredentials,
-    PersistedCredentialsMap, TEMPLATABLE_MCP_CREDENTIALS_KEY, load_credentials_from_secure_storage,
-    write_to_secure_storage,
+    AuthContext, CallbackResult, FILE_BASED_MCP_CREDENTIALS_KEY, FileBasedPersistedCredentialsMap,
+    OAuthCallbackMode, PersistedCredentials, PersistedCredentialsMap,
+    TEMPLATABLE_MCP_CREDENTIALS_KEY, load_credentials_from_secure_storage, write_to_secure_storage,
 };
 use mcp::runtime::{error_to_user_message, spawn_server};
 use parking_lot::Mutex;
@@ -29,34 +28,23 @@ use super::{
 };
 use crate::ai::mcp::file_based_manager::FileBasedMCPManagerEvent;
 use crate::ai::mcp::parsing::resolve_json;
-use crate::ai::mcp::templatable::{CloudTemplatableMCPServer, GalleryData};
+use crate::ai::mcp::templatable::GalleryData;
 use crate::ai::mcp::templatable_installation::VariableValue;
 use crate::ai::mcp::templatable_manager::FigmaMcpStatus;
 use crate::ai::mcp::{
-    Author, CloudMCPServer, FileBasedMCPManager, JsonTemplate, MCPGalleryManager, MCPServer,
-    MCPServerExt, MCPServerUpdate, ParsedTemplatableMCPServerResult, StaticEnvVar,
+    FileBasedMCPManager, JsonTemplate, MCPGalleryManager, MCPServer, MCPServerUpdate, StaticEnvVar,
     TemplatableMCPServer, TemplatableMCPServerInstallation, TransportType, builtin, logs,
 };
 use crate::auth::AuthStateProvider;
 use crate::auth::auth_manager::{AuthManager, AuthManagerEvent};
-use crate::cloud_object::model::persistence::{CloudModel, CloudModelEvent};
-use crate::cloud_object::{
-    CloudObject, CloudObjectLookup as _, CloudObjectMetadataExt, CloudObjectTypeAndId,
-    CloudObjectUuidLookup as _, GenericStringObjectFormat, JsonObjectType, Space,
-};
 use crate::persistence::{
     ModelEvent, database_file_path_for_current_scope, establish_ro_connection,
 };
-use crate::server::cloud_objects::update_manager::{InitiatedBy, UpdateManager};
-use crate::server::ids::{ClientId, SyncId};
 use crate::server::server_api::ServerApiProvider;
-use crate::server::telemetry::{
-    MCPServerModel, MCPServerTelemetryTransportType, MCPTemplateCreationSource, TelemetryEvent,
-};
+use crate::server::telemetry::{MCPServerModel, MCPServerTelemetryTransportType, TelemetryEvent};
 use crate::settings::AISettings;
 use crate::view_components::DismissibleToast;
 use crate::workspace::ToastStack;
-use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::{GlobalResourceHandlesProvider, send_telemetry_from_ctx};
 
 /// Controls the behavior of `spawn_server_impl`.
@@ -83,16 +71,6 @@ impl SpawnMode {
             }
         )
     }
-}
-
-#[derive(Debug, thiserror::Error)]
-enum LegacyToTemplatableMCPConversionError {
-    #[error("templatable MCP server already exists")]
-    TemplateAlreadyExists,
-    #[error("failed to connect to database")]
-    NoDBConnection,
-    #[error("created template successfully, but could not create installation")]
-    InstallationFailed,
 }
 
 /// An MCP server integration that Warp ships with bundled skills for.
@@ -240,7 +218,6 @@ impl TemplatableMCPServerManager {
     pub fn new(
         locally_installed_servers: HashMap<Uuid, TemplatableMCPServerInstallation>,
         running_server_uuids: Vec<Uuid>,
-        running_legacy_server_uuids: &[Uuid],
         ctx: &mut ModelContext<Self>,
     ) -> Self {
         // Subscribe to FileBasedMCPManager events.
@@ -263,91 +240,6 @@ impl TemplatableMCPServerManager {
             | FileBasedMCPManagerEvent::InitialGlobalMcpScanComplete { .. }
             | FileBasedMCPManagerEvent::ServersChanged
             | FileBasedMCPManagerEvent::ConfigDiagnosticChanged => {}
-        });
-
-        // TemplatableMCPServerManager is the source of truth for templatable MCP servers stored on the cloud
-        let cloud_model = CloudModel::handle(ctx);
-        ctx.subscribe_to_model(&cloud_model, |me, _, event, ctx| match event {
-            CloudModelEvent::ObjectUpdated {
-                type_and_id:
-                    CloudObjectTypeAndId::GenericStringObject {
-                        object_type:
-                            GenericStringObjectFormat::Json(JsonObjectType::TemplatableMCPServer),
-                        id: _,
-                    },
-                source: _,
-            }
-            | CloudModelEvent::ObjectTrashed {
-                type_and_id:
-                    CloudObjectTypeAndId::GenericStringObject {
-                        object_type:
-                            GenericStringObjectFormat::Json(JsonObjectType::TemplatableMCPServer),
-                        id: _,
-                    },
-                source: _,
-            }
-            | CloudModelEvent::ObjectUntrashed {
-                type_and_id:
-                    CloudObjectTypeAndId::GenericStringObject {
-                        object_type:
-                            GenericStringObjectFormat::Json(JsonObjectType::TemplatableMCPServer),
-                        id: _,
-                    },
-                source: _,
-            }
-            | CloudModelEvent::ObjectDeleted {
-                type_and_id:
-                    CloudObjectTypeAndId::GenericStringObject {
-                        object_type:
-                            GenericStringObjectFormat::Json(JsonObjectType::TemplatableMCPServer),
-                        id: _,
-                    },
-                folder_id: _,
-            }
-            | CloudModelEvent::ObjectSynced {
-                type_and_id:
-                    CloudObjectTypeAndId::GenericStringObject {
-                        object_type:
-                            GenericStringObjectFormat::Json(JsonObjectType::TemplatableMCPServer),
-                        id: _,
-                    },
-                client_id: _,
-                server_id: _,
-            }
-            | CloudModelEvent::ObjectMoved {
-                type_and_id:
-                    CloudObjectTypeAndId::GenericStringObject {
-                        object_type:
-                            GenericStringObjectFormat::Json(JsonObjectType::TemplatableMCPServer),
-                        id: _,
-                    },
-                source: _,
-                from_folder: _,
-                to_folder: _,
-            } => {
-                me.fetch_cloud_servers(ctx);
-            },
-            CloudModelEvent::ObjectCreated {
-                type_and_id:
-                    CloudObjectTypeAndId::GenericStringObject {
-                        object_type:
-                            GenericStringObjectFormat::Json(JsonObjectType::TemplatableMCPServer),
-                        id: new_sync_id
-                    },
-            } => {
-                log::debug!("A new MCP server template was found with sync id {new_sync_id}");
-                if let Some(new_server) = CloudTemplatableMCPServer::get_by_id(new_sync_id, ctx) {
-                    let uuid = new_server.model().string_model.uuid;
-                    if let Some(legacy_server) = CloudMCPServer::get_by_uuid(&uuid, ctx) {
-                        let old_sync_id = legacy_server.sync_id();
-                        me.delete_legacy_mcp_server(old_sync_id, InitiatedBy::System, ctx);
-                        log::info!("Successfully converted MCP server {old_sync_id} into {uuid} with sync id {new_sync_id}.");
-                        ctx.emit(TemplatableMCPServerManagerEvent::LegacyServerConverted);
-                    }
-                }
-                me.fetch_cloud_servers(ctx);
-            },
-            _ => {}
         });
 
         // Built-in Warp-hosted MCP servers follow the user's auth lifecycle:
@@ -385,7 +277,6 @@ impl TemplatableMCPServerManager {
                 });
 
         let mut me = Self {
-            cloud_templatable_mcp_servers: Default::default(),
             server_states: Default::default(),
             active_servers: Default::default(),
             spawned_servers: Default::default(),
@@ -404,8 +295,6 @@ impl TemplatableMCPServerManager {
             builtin_server_token: Default::default(),
             server_loggers: Default::default(),
         };
-
-        me.fetch_cloud_servers(ctx);
 
         // If we're not in a test, try to load credentials from secure storage.
         if !cfg!(test) {
@@ -435,60 +324,7 @@ impl TemplatableMCPServerManager {
             me.sync_builtin_servers(false, ctx);
         }
 
-        // Migrate legacy MCPs to be templatables on app start. Uses UpdateManager
-        let servers_to_restart: HashSet<Uuid> =
-            running_legacy_server_uuids.iter().cloned().collect();
-        me.convert_all_legacy_to_templatable(servers_to_restart, ctx);
-
         me
-    }
-
-    fn delete_orphaned_installations(&mut self, ctx: &mut ModelContext<Self>) {
-        let orphaned_installations: Vec<Uuid> = self.locally_installed_servers
-            .iter()
-            .filter(|(_, installation)| {
-                // Gallery-sourced installations don't have a corresponding cloud template
-                // and should never be treated as orphans.
-                installation.gallery_uuid().is_none()
-                    && !self.cloud_templatable_mcp_servers.contains_key(&installation.template_uuid())
-            })
-            .map(|(installation_uuid, installation)| {
-                log::info!("Deleting orphaned MCP server installation {installation_uuid} named {} with no corresponding cloud template {}", installation.templatable_mcp_server().name, installation.template_uuid());
-                *installation_uuid
-            })
-            .collect();
-
-        self.delete_templatable_mcp_server_installations(orphaned_installations, ctx);
-    }
-
-    fn fetch_cloud_servers(&mut self, ctx: &mut ModelContext<Self>) {
-        self.cloud_templatable_mcp_servers = Self::get_cloud_servers(ctx);
-        self.delete_orphaned_installations(ctx);
-        ctx.emit(TemplatableMCPServerManagerEvent::TemplatableMCPServersUpdated);
-    }
-
-    fn get_cloud_servers(ctx: &mut ModelContext<Self>) -> HashMap<Uuid, CloudTemplatableMCPServer> {
-        let cloud_templatable_mcp_servers: Vec<CloudTemplatableMCPServer> =
-            CloudTemplatableMCPServer::get_all(ctx);
-        cloud_templatable_mcp_servers
-            .into_iter()
-            .map(|server| (server.model().string_model.uuid, server))
-            .collect()
-    }
-
-    pub fn get_cloud_server(
-        &self,
-        template_uuid: Uuid,
-        _ctx: &mut ModelContext<Self>,
-    ) -> Option<&CloudTemplatableMCPServer> {
-        self.cloud_templatable_mcp_servers.get(&template_uuid)
-    }
-
-    pub fn is_server_installation_shared(&self, installation_uuid: Uuid, app: &AppContext) -> bool {
-        match self.get_installed_server(&installation_uuid) {
-            Some(installation) => self.is_server_template_shared(installation.template_uuid(), app),
-            None => false,
-        }
     }
 
     pub fn change_server_state(
@@ -512,90 +348,13 @@ impl TemplatableMCPServerManager {
         });
     }
 
-    pub fn is_server_template_shared(&self, template_uuid: Uuid, app: &AppContext) -> bool {
-        match self.get_space(template_uuid, app) {
-            Some(Space::Personal) => false,
-            Some(Space::Shared) => true,
-            None => false,
-        }
-    }
-
-    fn get_space(&self, template_uuid: Uuid, app: &AppContext) -> Option<Space> {
-        self.cloud_templatable_mcp_servers
-            .get(&template_uuid)
-            .map(|template| template.space(app))
-    }
-
-    /// Gets a CloudTemplatableMCPServer by its UUID.
-    /// Returns the CloudTemplatableMCPServer model if found, otherwise None.
-    pub fn get_cloud_templatable_mcp_server(
-        &self,
-        uuid: Uuid,
-    ) -> Option<&CloudTemplatableMCPServer> {
-        self.cloud_templatable_mcp_servers.get(&uuid)
-    }
-
-    pub fn get_creator(&self, template_uuid: Uuid, app: &AppContext) -> Option<String> {
-        let server = self.get_cloud_templatable_mcp_server(template_uuid);
-        server.map(|server| server.metadata().semantic_creator(app))?
-    }
-
-    /// Gets a TemplatableMCPServer by its UUID.
-    /// Returns the TemplatableMCPServer model if found, otherwise None.
-    pub fn get_templatable_mcp_server(&self, uuid: Uuid) -> Option<&TemplatableMCPServer> {
-        self.get_cloud_templatable_mcp_server(uuid)
-            .map(|server| &server.model().string_model)
-    }
-
-    /// Creates a new templatable MCP server in the specified space.
-    pub fn create_templatable_mcp_server(
-        &mut self,
-        templatable_mcp_server: TemplatableMCPServer,
-        space: Space,
-        initiated_by: InitiatedBy,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        let owner = UserWorkspaces::as_ref(ctx).space_to_owner(space, ctx);
-        if let Some(owner) = owner {
-            let update_manager = UpdateManager::handle(ctx);
-            update_manager.update(ctx, |update_manager, ctx| {
-                let client_id = ClientId::default();
-                update_manager.create_templatable_mcp_server(
-                    templatable_mcp_server.clone(),
-                    client_id,
-                    owner,
-                    initiated_by,
-                    ctx,
-                );
-            });
-        }
-    }
-
-    pub fn get_all_templatable_mcp_servers(&self) -> Vec<&TemplatableMCPServer> {
-        self.cloud_templatable_mcp_servers
-            .values()
-            .map(|server| &server.model().string_model)
+    /// Get all runnable MCP servers (templatable installations).
+    pub fn get_all_runnable_mcp_servers(ctx: &AppContext) -> Vec<(Uuid, String)> {
+        TemplatableMCPServerManager::as_ref(ctx)
+            .get_installed_templatable_servers()
+            .iter()
+            .map(|(uuid, installation)| (*uuid, installation.templatable_mcp_server().name.clone()))
             .collect()
-    }
-
-    pub fn update_templatable_mcp_server(
-        &mut self,
-        template_server: TemplatableMCPServer,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        let cloud_templatable_mcp_server =
-            self.get_cloud_templatable_mcp_server(template_server.uuid);
-        if let Some(cloud_templatable_mcp_server) = cloud_templatable_mcp_server {
-            let update_manager = UpdateManager::handle(ctx);
-            update_manager.update(ctx, |update_manager, ctx| {
-                update_manager.update_templatable_mcp_server(
-                    template_server,
-                    cloud_templatable_mcp_server.id,
-                    cloud_templatable_mcp_server.metadata.revision,
-                    ctx,
-                );
-            });
-        }
     }
 
     pub fn delete_templatable_mcp_server(&mut self, uuid: Uuid, ctx: &mut ModelContext<Self>) {
@@ -606,100 +365,28 @@ impl TemplatableMCPServerManager {
             self.delete_credentials_from_secure_storage(installation_uuid, ctx);
             self.delete_templatable_mcp_server_installation(installation_uuid, ctx);
         }
-
-        let cloud_templatable_mcp_server = self.get_cloud_templatable_mcp_server(uuid);
-        if let Some(cloud_templatable_mcp_server) = cloud_templatable_mcp_server {
-            let cloud_object_type_and_id = CloudObjectTypeAndId::GenericStringObject {
-                object_type: GenericStringObjectFormat::Json(JsonObjectType::TemplatableMCPServer),
-                id: cloud_templatable_mcp_server.id,
-            };
-
-            let update_manager = UpdateManager::handle(ctx);
-            update_manager.update(ctx, |update_manager, ctx| {
-                update_manager.delete_object_by_user(cloud_object_type_and_id, ctx);
-            });
-        }
-    }
-
-    pub fn delete_legacy_mcp_server(
-        &mut self,
-        sync_id: SyncId,
-        initiated_by: InitiatedBy,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        // The legacy MCPServerManager no longer runs servers, so we only need
-        // to delete the cloud object. OAuth credentials were already copied
-        // during conversion.
-        let cloud_object_type_and_id = CloudObjectTypeAndId::GenericStringObject {
-            object_type: GenericStringObjectFormat::Json(JsonObjectType::MCPServer),
-            id: sync_id,
-        };
-
-        let update_manager = UpdateManager::handle(ctx);
-        update_manager.update(ctx, |update_manager, ctx| {
-            update_manager.delete_object_with_initiated_by(
-                cloud_object_type_and_id,
-                initiated_by,
-                ctx,
-            );
-        });
-    }
-
-    /// Get all runnable MCP servers (templatable installations).
-    pub fn get_all_runnable_mcp_servers(ctx: &AppContext) -> Vec<(Uuid, String)> {
-        TemplatableMCPServerManager::as_ref(ctx)
-            .get_installed_templatable_servers()
-            .iter()
-            .map(|(uuid, installation)| (*uuid, installation.templatable_mcp_server().name.clone()))
-            .collect()
-    }
-
-    /// Get all cloud synced MCP servers (templatable templates).
-    pub fn get_all_cloud_synced_mcp_servers(ctx: &AppContext) -> HashMap<Uuid, String> {
-        TemplatableMCPServerManager::as_ref(ctx)
-            .get_all_templatable_mcp_servers()
-            .iter()
-            .map(|&server| (server.uuid, server.name.clone()))
-            .collect()
     }
 
     /// Get the name for an MCP server based on uuid.
     pub fn get_mcp_name(uuid: &Uuid, app: &AppContext) -> Option<String> {
-        TemplatableMCPServerManager::as_ref(app)
-            .get_installed_server_name(uuid)
-            .or_else(|| TemplatableMCPServerManager::as_ref(app).get_template_server_name(uuid))
+        TemplatableMCPServerManager::as_ref(app).get_installed_server_name(uuid)
     }
 
-    /// Extracts some piece of server info for all servers (template & installation) and returns it in a HashSet.
+    /// Extracts some piece of server info for all installed servers and returns it in a HashSet.
     pub fn extract_server_info<T: std::cmp::Eq + std::hash::Hash>(
         &self,
-        template_fn: fn(&TemplatableMCPServer) -> Option<T>,
         installation_fn: fn(&TemplatableMCPServerInstallation) -> Option<T>,
         _app: &AppContext,
     ) -> HashSet<T> {
-        let template_results = self
-            .get_all_templatable_mcp_servers()
-            .into_iter()
-            .filter_map(template_fn);
-
-        let installation_results = self
-            .get_installed_templatable_servers()
+        self.get_installed_templatable_servers()
             .values()
-            .filter_map(installation_fn);
-
-        template_results
-            .chain(installation_results)
+            .filter_map(installation_fn)
             .collect::<HashSet<T>>()
     }
 
     fn get_installed_server_name(&self, installation_uuid: &Uuid) -> Option<String> {
         self.get_installed_server(installation_uuid)
             .map(|server| server.templatable_mcp_server().name.clone())
-    }
-
-    fn get_template_server_name(&self, template_uuid: &Uuid) -> Option<String> {
-        self.get_templatable_mcp_server(*template_uuid)
-            .map(|template| template.name.clone())
     }
 
     fn persist_is_mcp_running(
@@ -1404,37 +1091,6 @@ impl TemplatableMCPServerManager {
         ctx.notify();
     }
 
-    fn get_update_from_cloud_server(
-        &self,
-        installation_uuid: Uuid,
-        app: &AppContext,
-    ) -> Option<MCPServerUpdate> {
-        let installation = self.get_installed_server(&installation_uuid)?;
-        let templatable_mcp_server =
-            self.get_templatable_mcp_server(installation.template_uuid())?;
-
-        // Return early if the currently installed version isn't out of date
-        if templatable_mcp_server.version <= installation.templatable_mcp_server().version {
-            return None;
-        }
-
-        let author = if self.is_author(templatable_mcp_server.uuid, app) {
-            Author::CurrentUser
-        } else {
-            let creator = self.get_creator(templatable_mcp_server.uuid, app);
-            match creator {
-                Some(creator) => Author::OtherUser { name: creator },
-                None => Author::Unknown,
-            }
-        };
-
-        Some(MCPServerUpdate::CloudTemplate {
-            publisher: author,
-            new_version_ts: templatable_mcp_server.version,
-            json_template: templatable_mcp_server.template.clone(),
-        })
-    }
-
     fn get_update_from_gallery(
         &self,
         installation_uuid: Uuid,
@@ -1484,7 +1140,6 @@ impl TemplatableMCPServerManager {
 
         for (index, update) in updates.iter().enumerate() {
             let json_template = match update {
-                MCPServerUpdate::CloudTemplate { json_template, .. } => json_template,
                 MCPServerUpdate::Gallery { json_template, .. } => json_template,
             };
 
@@ -1500,22 +1155,9 @@ impl TemplatableMCPServerManager {
             if let Some(other_template_index) = templates_to_keep.get(json_template).copied() {
                 log::info!("De-duplicating one identical update for {installation_uuid}.");
 
-                // We should prioritize the gallery version & the newest version
+                // We should prioritize the newest version
                 let other_update = &updates[other_template_index];
                 let should_replace = match (update, other_update) {
-                    (
-                        MCPServerUpdate::CloudTemplate { new_version_ts, .. },
-                        MCPServerUpdate::CloudTemplate {
-                            new_version_ts: other_new_version_ts,
-                            ..
-                        },
-                    ) => new_version_ts > other_new_version_ts,
-                    (MCPServerUpdate::CloudTemplate { .. }, MCPServerUpdate::Gallery { .. }) => {
-                        false
-                    }
-                    (MCPServerUpdate::Gallery { .. }, MCPServerUpdate::CloudTemplate { .. }) => {
-                        true
-                    }
                     (
                         MCPServerUpdate::Gallery { new_version, .. },
                         MCPServerUpdate::Gallery {
@@ -1555,13 +1197,10 @@ impl TemplatableMCPServerManager {
         installation_uuid: Uuid,
         app: &AppContext,
     ) -> Vec<MCPServerUpdate> {
-        let options: Vec<MCPServerUpdate> = [
-            self.get_update_from_cloud_server(installation_uuid, app),
-            self.get_update_from_gallery(installation_uuid, app),
-        ]
-        .iter()
-        .filter_map(|option| option.clone())
-        .collect();
+        let options: Vec<MCPServerUpdate> = [self.get_update_from_gallery(installation_uuid, app)]
+            .iter()
+            .filter_map(|option| option.clone())
+            .collect();
         for option in options.clone() {
             log::debug!("Updates: {:?}", option);
         }
@@ -1588,136 +1227,6 @@ impl TemplatableMCPServerManager {
                 true,
                 ctx,
             );
-        }
-    }
-
-    pub fn is_author(&self, template_uuid: Uuid, ctx: &AppContext) -> bool {
-        let cloud_templatable_mcp_server = self.get_cloud_templatable_mcp_server(template_uuid);
-        if let Some(cloud_templatable_mcp_server) = cloud_templatable_mcp_server {
-            let auth_state = AuthStateProvider::as_ref(ctx).get();
-            cloud_templatable_mcp_server.metadata().creator_uid
-                == auth_state.user_id().map(|user_id| user_id.as_string())
-        } else {
-            false
-        }
-    }
-
-    fn copy_oauth_from_legacy_to_templatable(
-        &mut self,
-        sync_id: SyncId,
-        template_uuid: Uuid,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        // Read legacy credentials directly from secure storage rather than
-        // going through the (now-removed) MCPServerManager singleton.
-        let legacy_credentials: HashMap<SyncId, oauth::PersistedCredentials> =
-            oauth::load_credentials_from_secure_storage(
-                ctx,
-                crate::ai::mcp::manager::oauth::LEGACY_MCP_CREDENTIALS_KEY,
-            );
-        if let Some(legacy_cred) = legacy_credentials.get(&sync_id) {
-            log::info!(
-                "Copying OAuth credentials from legacy server {sync_id} to template {template_uuid}"
-            );
-            self.server_credentials
-                .insert(template_uuid, legacy_cred.clone());
-            write_to_secure_storage(
-                ctx,
-                TEMPLATABLE_MCP_CREDENTIALS_KEY,
-                &self.server_credentials,
-            );
-        }
-    }
-
-    fn convert_legacy_to_templatable(
-        &mut self,
-        sync_id: SyncId,
-        mut legacy_mcp_server: MCPServer,
-        space: Space,
-        automatically_start_server: bool,
-        initiated_by: InitiatedBy,
-        ctx: &mut ModelContext<Self>,
-    ) -> Result<ParsedTemplatableMCPServerResult, LegacyToTemplatableMCPConversionError> {
-        let template_uuid = legacy_mcp_server.uuid;
-        if self.get_templatable_mcp_server(template_uuid).is_some() {
-            self.delete_legacy_mcp_server(sync_id, InitiatedBy::System, ctx);
-            return Err(LegacyToTemplatableMCPConversionError::TemplateAlreadyExists);
-        }
-
-        if let Some(conn) = &self.database_connection {
-            let mut conn = conn.lock();
-            legacy_mcp_server.fill_environment_variables(&mut conn);
-        } else {
-            return Err(LegacyToTemplatableMCPConversionError::NoDBConnection);
-        }
-
-        let parsed_result = legacy_mcp_server.to_parsed_templatable_mcp_server_result();
-        let ParsedTemplatableMCPServerResult {
-            templatable_mcp_server,
-            templatable_mcp_server_installation,
-            ..
-        } = parsed_result.clone();
-        let template_uuid = templatable_mcp_server.uuid;
-        self.create_templatable_mcp_server(templatable_mcp_server, space, initiated_by, ctx);
-        self.copy_oauth_from_legacy_to_templatable(sync_id, template_uuid, ctx);
-        if let Some(templatable_mcp_server_installation) = templatable_mcp_server_installation {
-            let installation = self.install_from_template(
-                templatable_mcp_server_installation
-                    .templatable_mcp_server()
-                    .clone(),
-                templatable_mcp_server_installation
-                    .variable_values()
-                    .clone(),
-                automatically_start_server,
-                ctx,
-            );
-            if installation.is_some() {
-                return Ok(parsed_result);
-            }
-        }
-        Err(LegacyToTemplatableMCPConversionError::InstallationFailed)
-    }
-
-    /// To support deprecating the legacy MCPServerManager,
-    /// we need to convert all legacy MCP to templatable MCP on app start up
-    fn convert_all_legacy_to_templatable(
-        &mut self,
-        servers_to_restart: HashSet<Uuid>,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        let cloud_legacy_servers = CloudMCPServer::get_all(ctx);
-        log::info!(
-            "Converting {} legacy MCP servers into templatable MCP servers",
-            cloud_legacy_servers.len()
-        );
-        for cloud_legacy_server in cloud_legacy_servers {
-            let sync_id = cloud_legacy_server.sync_id();
-            let legacy_mcp_server = cloud_legacy_server.model().string_model.clone();
-            let uuid = legacy_mcp_server.uuid;
-            let result = self.convert_legacy_to_templatable(
-                sync_id,
-                legacy_mcp_server,
-                Space::Personal,
-                servers_to_restart.contains(&uuid),
-                InitiatedBy::System,
-                ctx,
-            );
-            match result {
-                Ok(result) => {
-                    send_telemetry_from_ctx!(
-                        TelemetryEvent::MCPTemplateCreated {
-                            source: MCPTemplateCreationSource::Conversion,
-                            variables: result.templatable_mcp_server.template.variables,
-                            name: result.templatable_mcp_server.name,
-                        },
-                        ctx
-                    );
-                }
-                Err(e) => report_error!(
-                    anyhow::Error::new(e)
-                        .context("Failed to convert legacy MCP server to templatable")
-                ),
-            }
         }
     }
 

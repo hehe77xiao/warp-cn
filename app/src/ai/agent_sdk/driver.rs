@@ -9,7 +9,6 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, SystemTime};
 
-use crate::ai::agent_task::{AgentTaskState, PlatformErrorCode};
 use ai::skills::{
     ParsedSkill, SKILL_PROVIDER_DEFINITIONS, SkillProvider, SkillScope, WARP_SKILL_DIRS_ENV,
     parse_bundled_skill, parse_skills_dirs_env, read_skills_for_skills_dirs, resolve_skills_dirs,
@@ -34,7 +33,7 @@ use warp_errors::{ErrorExt, ReportErrorLogMode, register_error, report_error, re
 use warp_util::local_or_remote_path::LocalOrRemotePath;
 use warpui::r#async::executor::Background;
 use warpui::r#async::{FutureExt, TimeoutError, Timer};
-use warpui::{AppContext, Entity, ModelContext, ModelHandle, ModelSpawner, SingletonEntity};
+use warpui::{Entity, ModelContext, ModelHandle, ModelSpawner, SingletonEntity};
 
 use crate::ai::agent::conversation::{AIConversationId, ConversationStatus};
 use crate::ai::agent::{
@@ -54,6 +53,8 @@ use crate::ai::agent_sdk::environment_snapshot::{
 use crate::ai::agent_sdk::setup_observability::{
     OzRunTimelineEvent, SetupClientEventReporter, SetupStep,
 };
+use crate::ai::agent_task::{AgentTaskState, PlatformErrorCode};
+use crate::ai::agent_types::{GithubRepo, SourceRepo};
 use crate::ai::ambient_agents::task::HarnessModelConfig;
 use crate::ai::ambient_agents::{
     AmbientAgentTaskId, AmbientConversationStatus, conversation_output_status_from_conversation,
@@ -65,18 +66,13 @@ use crate::ai::blocklist::{
     BlocklistAIHistoryEvent, BlocklistAIHistoryModel, ConversationStatusUpdate, QueuedQueryEvent,
     QueuedQueryModel,
 };
-use crate::ai::cloud_environments::{CloudAmbientAgentEnvironment, GithubRepo, SourceRepo};
-use crate::ai::document::ai_document_model::{AIDocumentModel, AIDocumentModelEvent};
-use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::ai::llms::{LLMId, LLMPreferences};
 use crate::ai::skills::{
     SkillManager, SkillWatcher, factory_deferred_repositories_skill_path, filter_skills_by_spec,
     read_skills_from_directories, resolve_skill_repos,
 };
 use crate::auth::AuthStateProvider;
-use crate::cloud_object::{CloudObject, CloudObjectLookup as _};
 use crate::send_telemetry_from_app_ctx;
-use crate::server::ids::{ServerId, SyncId};
 use crate::server::server_api::ServerApiProvider;
 use crate::server::server_api::ai::{AIClient, TaskStatusUpdate};
 use crate::server::server_api::harness_support::{
@@ -725,8 +721,6 @@ pub enum AgentDriverError {
     MCPJsonParseError(String),
     #[error("MCP server configuration is missing required variables")]
     MCPMissingVariables,
-    #[error("Agent profile \"{0}\" not found")]
-    ProfileError(String),
     #[error(
         "Failed to authenticate with server - please log in via 'oz login', provide an API key via '--api-key <key>', or set the WARP_API_KEY environment variable"
     )]
@@ -1026,11 +1020,8 @@ impl AgentDriver {
             ctx,
         )?;
         let computer_use_configured = computer_use_config.is_some();
-        if let Some((enabled, model_id)) = computer_use_config {
+        if let Some((_enabled, model_id)) = computer_use_config {
             let terminal_view_id = terminal_driver.as_ref(ctx).terminal_view().id();
-            AIExecutionProfilesModel::handle(ctx).update(ctx, |profiles, ctx| {
-                profiles.set_session_computer_use(terminal_view_id, enabled, ctx);
-            });
             LLMPreferences::handle(ctx).update(ctx, |preferences, _| {
                 preferences.set_computer_use_llm_override(terminal_view_id, model_id);
             });
@@ -1140,9 +1131,6 @@ impl AgentDriver {
     fn clear_run_scoped_state(&self, ctx: &mut ModelContext<Self>) {
         if self.computer_use_configured {
             let terminal_view_id = self.terminal_driver.as_ref(ctx).terminal_view().id();
-            AIExecutionProfilesModel::handle(ctx).update(ctx, |profiles, ctx| {
-                profiles.clear_session_computer_use(terminal_view_id, ctx);
-            });
             LLMPreferences::handle(ctx).update(ctx, |preferences, _| {
                 preferences.clear_computer_use_llm_override(terminal_view_id);
             });
@@ -1501,19 +1489,6 @@ impl AgentDriver {
             report_error!(anyhow!(err).context(format!(
                 "Failed to report the fallback SUCCEEDED state for task {task_id}"
             )));
-        }
-    }
-
-    /// Log all valid environment IDs for the user.
-    pub(super) fn log_valid_environments(app: &AppContext) {
-        let environments = CloudAmbientAgentEnvironment::get_all(app);
-        if environments.is_empty() {
-            log::error!("No environments available for this user.");
-        } else {
-            log::error!("Valid environment IDs:");
-            for env in environments {
-                log::error!("  - {} ({})", env.sync_id(), env.model().string_model.name);
-            }
         }
     }
 
@@ -1934,18 +1909,8 @@ impl AgentDriver {
                 })
                 .await?;
 
-            // For the Oz harness only: set up model overrides and profile information.
+            // For the Oz harness only: set up model overrides.
             if matches!(&task.harness, HarnessKind::Oz) {
-                let profile = task.profile.clone();
-                setup_events
-                    .record_result(SetupStep::AgentProfileConfiguration, async {
-                        foreground
-                            .spawn(move |me, ctx| me.configure_terminal(profile, ctx))
-                            .await??;
-                        Ok::<(), AgentDriverError>(())
-                    })
-                    .await?;
-
                 if let Some(model_id) = task.model.clone() {
                     foreground
                         .spawn(move |me, ctx| me.set_base_model_override(model_id, ctx))
@@ -3228,31 +3193,6 @@ impl AgentDriver {
             .await;
     }
 
-    /// Configure the active terminal session with the specified profile.
-    fn configure_terminal(
-        &self,
-        profile: Option<String>,
-        ctx: &mut ModelContext<Self>,
-    ) -> Result<(), AgentDriverError> {
-        let terminal_id = self.terminal_driver.as_ref(ctx).terminal_view().id();
-
-        if let Some(profile) = profile {
-            let server_id = ServerId::try_from(profile.as_str())
-                .map_err(|_| AgentDriverError::ProfileError(profile.clone()))?;
-            let sync_id = SyncId::ServerId(server_id);
-            AIExecutionProfilesModel::handle(ctx).update(ctx, |model, ctx| {
-                if let Some(profile_id) = model.get_profile_id_by_sync_id(&sync_id, ctx) {
-                    model.set_active_profile(terminal_id, profile_id, ctx);
-                } else {
-                    return Err(AgentDriverError::ProfileError(profile.clone()));
-                }
-                Ok(())
-            })?;
-        }
-
-        Ok(())
-    }
-
     fn set_base_model_override(
         &self,
         model_id: LLMId,
@@ -3603,58 +3543,6 @@ impl AgentDriver {
                 | BlocklistAIHistoryEvent::OrchestrationConfigUpdated { .. }
                 | BlocklistAIHistoryEvent::ConversationUsageMetadataUpdated { .. } => (),
             }
-        });
-
-        // Subscribe to document model events to emit artifact_created when plans sync to Warp Drive.
-        ctx.subscribe_to_model(&AIDocumentModel::handle(ctx), move |me, _, event, ctx| {
-            let AIDocumentModelEvent::DocumentSaveStatusUpdated(document_id) = event else {
-                return;
-            };
-
-            let doc_model = AIDocumentModel::as_ref(ctx);
-
-            // Only emit when the document transitions to "Saved" (has a ServerId)
-            if !doc_model.get_document_save_status(document_id).is_saved() {
-                return;
-            }
-
-            // Get the document to extract the notebook link
-            let Some(document) = doc_model.get_current_document(document_id) else {
-                return;
-            };
-
-            // Get the notebook link from the document model
-            let Some(notebook_link) =
-                doc_model.get_document_warp_drive_object_link(document_id, ctx)
-            else {
-                return;
-            };
-
-            let document_id_str = document_id.to_string();
-
-            report_if_error!(
-                output::with_stdout_buffered(|buf| {
-                    match me.output_format {
-                        OutputFormat::Json | OutputFormat::Ndjson => {
-                            output::json::plan_artifact_created(
-                                &document_id_str,
-                                &notebook_link,
-                                &document.title,
-                                buf,
-                            )
-                        }
-                        OutputFormat::Text | OutputFormat::Pretty => {
-                            output::text::plan_artifact_created(
-                                &document_id_str,
-                                &notebook_link,
-                                &document.title,
-                                buf,
-                            )
-                        }
-                    }
-                })
-                .context("Failed to write artifact_created")
-            );
         });
 
         // Submit the AI query.

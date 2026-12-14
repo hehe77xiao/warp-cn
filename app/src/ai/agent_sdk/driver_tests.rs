@@ -4,9 +4,6 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::ai::agent_task::AgentTaskState;
-use crate::ai::agent_task::PlatformErrorMessageFormat;
-use crate::cloud_object_models::CodeForge;
 use command::blocking::Command as ProcessCommand;
 use futures::channel::oneshot;
 use futures::poll;
@@ -43,8 +40,9 @@ use crate::ai::agent::{
 use crate::ai::agent_sdk::driver::environment::PrepareEnvironmentError;
 use crate::ai::agent_sdk::driver::harness::{HarnessKind, harness_kind};
 use crate::ai::agent_sdk::task_env_vars;
+use crate::ai::agent_task::{AgentTaskState, PlatformErrorMessageFormat};
+use crate::ai::agent_types::{CodeForge, GithubRepo, SourceRepo};
 use crate::ai::ambient_agents::AmbientAgentTaskId;
-use crate::ai::cloud_environments::{GithubRepo, SourceRepo};
 use crate::ai::skills::SkillManager;
 use crate::test_util::terminal::{add_window_with_terminal, initialize_app_for_terminal_view};
 use crate::workspace::view::tests::initialize_app as initialize_workspace_test_app;

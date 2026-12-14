@@ -32,7 +32,7 @@ impl ModelCommandRunner {
     fn list(
         &self,
         global_options: GlobalOptions,
-        args: ListModelsArgs,
+        _args: ListModelsArgs,
         ctx: &mut ModelContext<Self>,
     ) {
         let output_format = global_options.output_format;

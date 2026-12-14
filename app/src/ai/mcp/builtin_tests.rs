@@ -2,7 +2,7 @@ use chrono::Duration;
 
 use super::*;
 use crate::ai::mcp::parsing::resolve_json;
-use crate::ai::mcp::{MCPServer, MCPServerExt as _, TransportType};
+use crate::ai::mcp::{MCPServer, TransportType};
 use crate::auth::user::FirebaseAuthTokens;
 
 fn firebase_credentials(expires_in: Duration) -> Credentials {

@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use std::{fmt, io};
 
-use crate::cloud_object_models::{CodeForge, SourceRepo};
 use anyhow::anyhow;
 use async_compat::Compat;
 use build_cache::metadata::CacheUsage;
@@ -29,6 +28,7 @@ use super::environment_checkout_protocol::{
     sanitize_git_author_name, sanitize_git_credential_username,
 };
 use super::failure_output;
+use crate::ai::agent_types::{CodeForge, SourceRepo};
 
 const CHECKOUT_WORKERS: usize = 4;
 const CAPTURE_BYTES: usize = 64 * 1024;

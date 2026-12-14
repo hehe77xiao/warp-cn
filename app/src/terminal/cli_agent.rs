@@ -476,7 +476,7 @@ impl CLIAgent {
         command: &str,
         escape_char: Option<EscapeChar>,
         aliases: Option<&HashMap<SmolStr, String>>,
-        ctx: &AppContext,
+        _ctx: &AppContext,
     ) -> Option<CLIAgent> {
         let trimmed = command.trim_start();
         let first_word = Self::extract_first_command(trimmed, escape_char)?;

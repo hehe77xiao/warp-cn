@@ -23,9 +23,9 @@ use warpui::keymap::{FixedBinding, Keystroke};
 use warpui::ui_components::components::Coords;
 use warpui::units::Pixels;
 use warpui::{
-    AfterLayoutContext, AppContext, Element, Entity, EntityId, EventContext, FocusContext,
-    LayoutContext, ModelHandle, PaintContext, SingletonEntity, SizeConstraint, TypedActionView,
-    View, ViewContext, ViewHandle,
+    AfterLayoutContext, AppContext, Element, Entity, EventContext, FocusContext, LayoutContext,
+    ModelHandle, PaintContext, SingletonEntity, SizeConstraint, TypedActionView, View, ViewContext,
+    ViewHandle,
 };
 
 use crate::Appearance;
@@ -51,8 +51,7 @@ use crate::ai::blocklist::inline_action::inline_action_header::{
 };
 use crate::ai::blocklist::inline_action::inline_action_icons::{self, icon_size};
 use crate::ai::blocklist::inline_action::requested_action::CTRL_C_KEYSTROKE;
-use crate::ai::execution_profiles::AskUserQuestionPermission;
-use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
+use crate::ai::blocklist::permissions::{AskUserQuestionPermission, BlocklistAIPermissions};
 use crate::terminal::input::message_bar::common::{
     render_standard_message, standard_message_bar_height, styles,
 };
@@ -338,18 +337,12 @@ impl AskUserQuestionView {
     }
 
     /// Updates the dropdown's selected item to match the active execution profile.
-    pub fn refresh_speedbump_dropdown_selection(
-        &mut self,
-        terminal_view_id: EntityId,
-        ctx: &mut ViewContext<Self>,
-    ) {
+    pub fn refresh_speedbump_dropdown_selection(&mut self, ctx: &mut ViewContext<Self>) {
         let Some(dropdown) = self.speedbump_dropdown.clone() else {
             return;
         };
-        let permission = AIExecutionProfilesModel::as_ref(ctx)
-            .active_profile(Some(terminal_view_id), ctx)
-            .data()
-            .ask_user_question;
+        let permission =
+            BlocklistAIPermissions::as_ref(ctx).get_ask_user_question_setting(ctx, None);
         dropdown.update(ctx, |dropdown, ctx| {
             dropdown.set_selected_by_name(permission.label(), ctx);
         });

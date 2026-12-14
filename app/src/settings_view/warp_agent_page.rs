@@ -72,7 +72,6 @@ use crate::ai::blocklist::agent_view::agent_input_footer::editor::{
     AgentToolbarEditorMode, AgentToolbarInlineEditor,
 };
 use crate::ai::chatgpt_subscription::{ChatGPTSubscriptionEvent, ChatGPTSubscriptionModel};
-use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::ai::llms::{
     LLMId, LLMPreferences, LLMPreferencesEvent, LLMProvider, is_using_api_key_for_provider,
 };
@@ -1245,16 +1244,10 @@ impl WarpAgentPageView {
     ) {
         match event {
             SetDefaultModelModalBodyEvent::Close => self.hide_set_default_model_modal(ctx),
-            SetDefaultModelModalBodyEvent::SetDefault(id) => {
-                // Mirror `WarpAgentPageAction::SetBaseModel`: set the active
-                // profile's base model and clear any stale context-window limit.
-                AIExecutionProfilesModel::handle(ctx).update(ctx, |profiles_model, ctx| {
-                    let profile_id = profiles_model.active_profile(None, ctx).id().clone();
-                    profiles_model.set_base_model(&profile_id, Some(id.clone()), ctx);
-                    profiles_model.set_context_window_limit(&profile_id, None, ctx);
-                });
-                // The Profiles page owns the context-window editor and resyncs
-                // it from the resulting `ProfileUpdated` event.
+            SetDefaultModelModalBodyEvent::SetDefault(_id) => {
+                // Execution profiles owned the default-model setting; there is no
+                // local persistence target for it in this build.
+                log::warn!("Default model selection is not persisted in this build");
                 self.hide_set_default_model_modal(ctx);
 
                 let window_id = ctx.window_id();
@@ -2343,13 +2336,6 @@ impl WarpAgentPageView {
         other_widgets.push(Box::new(ConversationLayoutPreferenceWidget));
         categories.push(Category::new("Other", other_widgets));
 
-        if FeatureFlag::AgentModeComputerUse.is_enabled() {
-            categories.push(Category::new(
-                warp_i18n::t_static!("settings-ai-experimental"),
-                vec![Box::new(CloudAgentComputerUseWidget::default())],
-            ));
-        }
-
         let global_ai_switch_state = SwitchStateHandle::default();
         PageType::new_categorized(
             categories,
@@ -2485,7 +2471,6 @@ pub enum WarpAgentPageAction {
     SetOrchestrationMessageDisplayMode(OrchestrationMessageDisplayMode),
     SetPromptSubmissionMode(PromptSubmissionMode),
     SetLongRunningCommandSubmissionMode(LongRunningCommandSubmissionMode),
-    ToggleCloudAgentComputerUse,
     ToggleFileBasedMcp,
     ToggleIncludeAgentCommandsInHistory,
     ToggleAutoApproveBypassesCommandDenylist,
@@ -2897,16 +2882,6 @@ impl TypedActionView for WarpAgentPageView {
                         settings
                             .long_running_command_submission_mode
                             .set_value(*mode, ctx)
-                    );
-                });
-                ctx.notify();
-            }
-            WarpAgentPageAction::ToggleCloudAgentComputerUse => {
-                AISettings::handle(ctx).update(ctx, |settings, ctx| {
-                    report_if_error!(
-                        settings
-                            .cloud_agent_computer_use_enabled
-                            .toggle_and_save_value(ctx)
                     );
                 });
                 ctx.notify();
@@ -4065,7 +4040,7 @@ impl SettingsWidget for VoiceWidget {
         "voice agent oz ai a.i. speech input natural language talk english spanish french german estonian finnish"
     }
 
-    fn should_render(&self, app: &AppContext) -> bool {
+    fn should_render(&self, _app: &AppContext) -> bool {
         cfg!(feature = "voice_input") && policy::is_voice_enabled()
     }
 
@@ -4189,7 +4164,7 @@ impl SettingsWidget for ShowOzUpdatesInZeroStateWidget {
 
     fn render(
         &self,
-        view: &Self::View,
+        _view: &Self::View,
         _appearance: &Appearance,
         app: &AppContext,
     ) -> Box<dyn Element> {
@@ -4523,97 +4498,6 @@ impl SettingsWidget for AgentAttributionWidget {
 #[path = "warp_agent_page_tests.rs"]
 mod tests;
 
-#[derive(Default)]
-struct CloudAgentComputerUseWidget {
-    toggle: SwitchStateHandle,
-}
-
-impl SettingsWidget for CloudAgentComputerUseWidget {
-    type View = WarpAgentPageView;
-
-    fn search_terms(&self) -> &str {
-        "oz cloud agent computer use orchestration multi-agent"
-    }
-
-    fn render(
-        &self,
-        _view: &Self::View,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        use crate::ai::execution_profiles::{
-            CloudAgentComputerUseState, resolve_cloud_agent_computer_use_state,
-        };
-
-        let is_any_ai_enabled = AISettings::as_ref(app).is_any_ai_enabled(app);
-
-        // Determine toggle state based on workspace autonomy setting and user preference
-        let CloudAgentComputerUseState {
-            enabled: is_checked,
-            is_forced_by_org,
-        } = { resolve_cloud_agent_computer_use_state(app) };
-
-        // Toggle is disabled if forced by org settings OR if AI is globally disabled
-        let is_disabled = is_forced_by_org || !is_any_ai_enabled;
-
-        let ui_builder = appearance.ui_builder();
-        let toggle = if is_forced_by_org {
-            // Disabled by organization setting - show tooltip on hover
-            ui_builder
-                .switch(self.toggle.clone())
-                .check(is_checked)
-                .with_tooltip(TooltipConfig {
-                    text: "This option is enforced by your organization's settings and cannot be customized.".to_string(),
-                    styles: ui_builder.default_tool_tip_styles(),
-                })
-                .disable()
-                .build()
-                .finish()
-        } else if !is_any_ai_enabled {
-            // Disabled because AI is off globally - no tooltip needed
-            ui_builder
-                .switch(self.toggle.clone())
-                .check(is_checked)
-                .with_disabled(true)
-                .build()
-                .finish()
-        } else {
-            // Enabled - allow toggling
-            ui_builder
-                .switch(self.toggle.clone())
-                .check(is_checked)
-                .build()
-                .on_click(move |ctx, _, _| {
-                    ctx.dispatch_typed_action(WarpAgentPageAction::ToggleCloudAgentComputerUse);
-                })
-                .finish()
-        };
-
-        let toggle_row = build_toggle_element(
-            render_body_item_label::<WarpAgentPageAction>(
-                warp_i18n::t!("settings-ai-cloud-computer-use"),
-                Some(styles::header_font_color(!is_disabled, app)),
-                None,
-                LocalOnlyIconState::Hidden,
-                ToggleState::Enabled,
-                appearance,
-            ),
-            toggle,
-            appearance,
-            None,
-        );
-
-        Flex::column()
-            .with_child(toggle_row)
-            .with_child(render_ai_setting_description(
-                warp_i18n::t!("settings-ai-cloud-computer-use-desc"),
-                !is_disabled,
-                app,
-            ))
-            .finish()
-    }
-}
-
 /// Which action the SuperGrok (xAI) subscription row's button currently offers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum GrokSubscriptionButtonAction {
@@ -4749,7 +4633,7 @@ impl ApiKeysWidget {
                     }
                 });
                 let editor_clone = editor.clone();
-                ctx.subscribe_to_model(&workspace_handle, move |_, workspace, event, ctx| {
+                ctx.subscribe_to_model(&workspace_handle, move |_, _workspace, event, ctx| {
                     if matches!(event, UserWorkspacesEvent::WorkspaceMetadataChanged) {
                         let is_any_ai_enabled =
                             AISettings::handle(ctx).as_ref(ctx).is_any_ai_enabled(ctx);
@@ -4938,7 +4822,7 @@ impl ApiKeysWidget {
             chatgpt_connect_button.clone(),
             chatgpt_disconnect_button.clone(),
         ];
-        ctx.subscribe_to_model(&workspace_handle, move |_, workspace, event, ctx| {
+        ctx.subscribe_to_model(&workspace_handle, move |_, _workspace, event, ctx| {
             if matches!(event, UserWorkspacesEvent::WorkspaceMetadataChanged) {
                 let is_any_ai_enabled = AISettings::handle(ctx).as_ref(ctx).is_any_ai_enabled(ctx);
                 let is_byo_enabled = policy::is_byo_api_key_enabled(ctx);

@@ -2,7 +2,6 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use crate::cloud_object_models::{Argument, Workflow};
 use itertools::Itertools;
 use lazy_static::lazy_static;
 use pathfinder_color::ColorU;
@@ -110,24 +109,6 @@ impl AIGeneratedCommandParameter {
     /// warp-cn fork: parallels [`AIGeneratedCommand::new`].
     pub fn new(id: String, description: String) -> Self {
         Self { id, description }
-    }
-}
-
-impl From<AIGeneratedCommand> for Workflow {
-    fn from(ai_command: AIGeneratedCommand) -> Self {
-        // Note that we use the AI generated description as the _title_ of the workflow.
-        Workflow::new(ai_command.description, ai_command.command).with_arguments(
-            ai_command
-                .parameters
-                .into_iter()
-                .map(|p| Argument {
-                    name: p.id,
-                    description: Some(p.description),
-                    default_value: None,
-                    arg_type: Default::default(),
-                })
-                .collect_vec(),
-        )
     }
 }
 

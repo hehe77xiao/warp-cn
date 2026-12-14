@@ -45,7 +45,7 @@ pub fn is_voice_enabled() -> bool {
 /// Upstream gated BYO keys behind the Build plan and left solo users to the `SoloUserByok`
 /// flag; with no workspace the flag decided. This fork's `direct_llm_backend` builds serve
 /// inference in-process, so the paywall must not hide the user's own keys.
-pub fn is_byo_api_key_enabled(app: &AppContext) -> bool {
+pub fn is_byo_api_key_enabled(_app: &AppContext) -> bool {
     #[cfg(feature = "direct_llm_backend")]
     {
         return true;
@@ -56,7 +56,7 @@ pub fn is_byo_api_key_enabled(app: &AppContext) -> bool {
 
 /// Custom inference endpoints: this fork's builds serve inference in-process,
 /// so there is no login gate and no BYO_ENDPOINT paywall.
-pub fn is_byo_endpoint_enabled(app: &AppContext) -> bool {
+pub fn is_byo_endpoint_enabled(_app: &AppContext) -> bool {
     true
 }
 

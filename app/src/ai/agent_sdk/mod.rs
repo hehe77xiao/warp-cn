@@ -8,7 +8,6 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::cloud_object_models::Workflow;
 use anyhow::Context;
 pub use driver::AgentDriver;
 use driver::AgentDriverError;
@@ -43,23 +42,17 @@ use crate::ai::agent_sdk::mcp_config::build_mcp_servers_from_specs;
 use crate::ai::agent_sdk::setup_observability::{
     OzRunTimelineEvent, SetupClientEventReporter, SetupStep,
 };
+use crate::ai::agent_types::SourceRepo;
 use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::ai::ambient_agents::task::{HarnessConfig, TaskAttachment};
 use crate::ai::attachment_utils::attachments_download_dir;
-#[cfg(not(target_family = "wasm"))]
-use crate::ai::cloud_environments::{
-    AmbientAgentEnvironment, CloudAmbientAgentEnvironment, SourceRepo,
-};
 use crate::ai::llms::LLMId;
 use crate::ai::skills::{
     ResolveSkillError, ResolvedSkill, clone_repo_for_skill, resolve_skill_spec,
 };
 use crate::auth::AuthStateProvider;
 use crate::auth::auth_manager::{AuthManager, AuthManagerEvent};
-use crate::cloud_object::CloudObjectLookup as _;
-use crate::cloud_object::model::persistence::CloudModel;
 use crate::send_telemetry_sync_from_app_ctx;
-use crate::server::ids::{ServerId, SyncId};
 use crate::server::retry_strategies::with_retry;
 use crate::server::server_api::ai::{AIClient, AgentConfigSnapshot};
 use crate::server::server_api::{ServerApi, ServerApiProvider};
@@ -78,7 +71,6 @@ mod mcp_config;
 mod model;
 mod oauth_flow;
 pub mod output;
-mod profiles;
 pub(crate) mod retry;
 pub(crate) mod setup_observability;
 mod telemetry;
@@ -217,7 +209,9 @@ fn run_agent(
 
             Ok(())
         }
-        AgentCommand::Profile(sub) => profiles::run(ctx, global_options, sub),
+        AgentCommand::Profile(_) => Err(anyhow::anyhow!(
+            "execution profiles are not available in this build"
+        )),
         AgentCommand::Skills(args) => agent_config::list_skills(ctx, args),
     }
 }
@@ -563,18 +557,11 @@ fn reconcile_task_harness(
 }
 
 /// Resolve a `Prompt` to a plain string.
-fn resolve_prompt(prompt: &Prompt, ctx: &AppContext) -> Result<String, AgentDriverError> {
+fn resolve_prompt(prompt: &Prompt, _ctx: &AppContext) -> Result<String, AgentDriverError> {
     match prompt {
         Prompt::PlainText(prompt_str) => Ok(prompt_str.to_string()),
         Prompt::SavedPrompt(workflow_id) => {
-            let Some(workflow) = CloudModel::as_ref(ctx).get_workflow_by_uid(workflow_id) else {
-                return Err(AgentDriverError::AIWorkflowNotFound(workflow_id.to_owned()));
-            };
-
-            let Workflow::AgentMode { query, .. } = &workflow.model().data else {
-                return Err(AgentDriverError::AIWorkflowNotFound(workflow_id.to_owned()));
-            };
-            Ok(query.to_owned())
+            Err(AgentDriverError::AIWorkflowNotFound(workflow_id.to_owned()))
         }
     }
 }
@@ -642,23 +629,6 @@ impl AgentDriverRunner {
                     Self::refresh_team_metadata(&foreground),
                 )
                 .await?;
-            // Wait for Warp Drive to sync before building the task config, since
-            // prompt resolution (SavedPrompt -> workflow lookup) and environment
-            // resolution (CloudAmbientAgentEnvironment lookup) depend on it.
-            setup_events
-                .record_result(SetupStep::WarpDriveSync, async {
-                    if foreground
-                        .spawn(|_, ctx| common::refresh_warp_drive(ctx))
-                        .await?
-                        .await
-                        .is_err()
-                    {
-                        return Err(AgentDriverError::WarpDriveSyncFailed);
-                    }
-                    Ok(())
-                })
-                .await?;
-
             // Pull relevant variables out of args before moving it into the closure.
             let has_task_id = args.task_id.is_some();
             let resume_conversation_id = if has_execution_config {
@@ -1054,8 +1024,6 @@ impl AgentDriverRunner {
             .await?
             .map_err(AgentDriverError::ConfigBuildFailed)?;
 
-        let environment_id = merged_config.environment_id.clone();
-
         // Handle task metadata/attachments fetch (existing task) or task creation (new run).
         // The existing-task branch also surfaces the task's `conversation_id` (if any) so
         // the caller can wire up resume without a separate `--conversation` arg.
@@ -1096,15 +1064,8 @@ impl AgentDriverRunner {
             .await?;
             (None, Vec::new())
         };
-        // Resolve environment.
-        let environment = setup_events
-            .record_result(
-                SetupStep::EnvironmentResolution,
-                Self::resolve_environment(foreground, environment_id),
-            )
-            .await?;
         driver_options.workspace = driver::environment::WorkspaceConfiguration::from_legacy(
-            environment.as_ref(),
+            Vec::new(),
             additional_source_repos,
             repository_preparation_overrides,
             remove_repository_origins,
@@ -1178,7 +1139,7 @@ impl AgentDriverRunner {
             }
         };
         let regular_result = regular.await;
-        let mut attachments_dir = match regular_result {
+        let attachments_dir = match regular_result {
             Ok(dir) => dir,
             Err(error) => {
                 log::warn!("Failed to fetch and download attachments: {error:#}");
@@ -1247,7 +1208,7 @@ impl AgentDriverRunner {
         );
 
         // Extract attachments_dir from successful result, log errors
-        let mut attachments_dir = match attachments_result {
+        let attachments_dir = match attachments_result {
             Ok(dir) => dir,
             Err(e) => {
                 log::warn!("Failed to fetch and download attachments: {e:#}");
@@ -1394,44 +1355,6 @@ impl AgentDriverRunner {
                 ),
             }),
         }
-    }
-
-    /// Resolve the environment.
-    #[tracing::instrument(skip_all, err, fields(tags.cloud_agent = true, ?environment_id))]
-    async fn resolve_environment(
-        foreground: &ModelSpawner<Self>,
-        environment_id: Option<String>,
-    ) -> Result<Option<AmbientAgentEnvironment>, AgentDriverError> {
-        let Some(environment_id) = environment_id else {
-            return Ok(None);
-        };
-
-        let environment = foreground
-            .spawn(move |_, ctx| -> Result<_, AgentDriverError> {
-                let server_id = ServerId::try_from(environment_id.as_str()).map_err(|_| {
-                    report_error!(
-                        "Invalid environment ID",
-                        extra: { "environment_id" => %environment_id }
-                    );
-                    AgentDriver::log_valid_environments(ctx);
-                    AgentDriverError::EnvironmentNotFound(environment_id.clone())
-                })?;
-                let sync_id = SyncId::ServerId(server_id);
-
-                CloudAmbientAgentEnvironment::get_by_id(&sync_id, ctx)
-                    .ok_or_else(|| {
-                        report_error!(
-                            "Environment not found with ID",
-                            extra: { "environment_id" => %environment_id }
-                        );
-                        AgentDriver::log_valid_environments(ctx);
-                        AgentDriverError::EnvironmentNotFound(environment_id)
-                    })
-                    .map(|env| env.model().string_model.clone())
-            })
-            .await??;
-
-        Ok(Some(environment))
     }
 
     /// Create the AgentDriver and start running the task.
@@ -1586,7 +1509,7 @@ fn authenticate_and_dispatch(
     authentication: CommandAuthentication,
     parent_span: tracing::Span,
 ) {
-    let cli_name = warp_cli::binary_name().unwrap_or_else(|| "warp".to_string());
+    let _cli_name = warp_cli::binary_name().unwrap_or_else(|| "warp".to_string());
 
     // Subscribe to auth events and wait for validation before running the command.
     let mut dispatched = false;

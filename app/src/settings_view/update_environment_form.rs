@@ -30,9 +30,9 @@ use warpui::{
 use super::editor_text_colors;
 use super::settings_page::{InputListItem, render_input_list};
 use crate::ChannelState;
+use crate::ai::agent_types::GithubRepo;
 use crate::ai::ambient_agents::github_auth_url::{self, AuthSource, GithubAuthRedirectTarget};
 use crate::ai::ambient_agents::telemetry::CloudAgentTelemetryEvent;
-use crate::ai::cloud_environments::{AmbientAgentEnvironment, GithubRepo};
 use crate::appearance::Appearance;
 use crate::editor::{
     EditorOptions, EditorView, PropagateAndNoOpNavigationKeys, SingleLineEditorOptions, TextOptions,
@@ -93,41 +93,6 @@ pub struct EnvironmentFormValues {
 }
 
 impl EnvironmentFormValues {
-    /// Converts form values to an AmbientAgentEnvironment for submission.
-    pub fn to_ambient_agent_environment(&self) -> AmbientAgentEnvironment {
-        let setup_commands: Vec<String> = self
-            .setup_commands
-            .iter()
-            .map(|s| s.trim())
-            .filter(|s| !s.is_empty())
-            .map(ToString::to_string)
-            .collect();
-
-        let description = {
-            let trimmed = self.description.trim();
-            if trimmed.is_empty() {
-                None
-            } else {
-                Some(trimmed.to_string())
-            }
-        };
-
-        let docker_image = self.docker_image.trim();
-        let mut environment = AmbientAgentEnvironment::new(
-            self.name.trim().to_string(),
-            description,
-            self.selected_repos.clone(),
-            docker_image.to_string(),
-            setup_commands,
-        );
-        // An empty docker image field means the environment does not pin a base
-        // image; preserve that as `None` rather than an empty image string.
-        if docker_image.is_empty() {
-            environment.base_image = None;
-        }
-        environment
-    }
-
     /// Validates the form values. Only the name is required — an environment may
     /// omit its base image, so the docker image field is optional.
     pub fn is_valid(&self) -> bool {
@@ -157,16 +122,7 @@ pub enum EnvironmentFormMode {
 /// Events emitted by UpdateEnvironmentForm.
 #[derive(Debug, Clone)]
 pub enum UpdateEnvironmentFormEvent {
-    Created {
-        environment: AmbientAgentEnvironment,
-    },
-    Updated {
-        env_id: SyncId,
-        environment: AmbientAgentEnvironment,
-    },
-    DeleteRequested {
-        env_id: SyncId,
-    },
+    DeleteRequested { env_id: SyncId },
     Cancelled,
 }
 
@@ -3234,25 +3190,8 @@ impl TypedActionView for UpdateEnvironmentForm {
                     return;
                 }
 
-                let environment = self.form_state.to_ambient_agent_environment();
-                match &self.mode {
-                    EnvironmentFormMode::Create => {
-                        send_telemetry_from_ctx!(CloudAgentTelemetryEvent::EnvironmentCreated, ctx);
-                        ctx.emit(UpdateEnvironmentFormEvent::Created { environment });
-                    }
-                    EnvironmentFormMode::Edit { env_id } => {
-                        send_telemetry_from_ctx!(
-                            CloudAgentTelemetryEvent::EnvironmentUpdated {
-                                environment_id: env_id.into_server(),
-                            },
-                            ctx
-                        );
-                        ctx.emit(UpdateEnvironmentFormEvent::Updated {
-                            env_id: *env_id,
-                            environment,
-                        });
-                    }
-                }
+                // Cloud environments have been removed; there is nothing to persist.
+                log::warn!("Submitting an environment form is a no-op in this build");
             }
             UpdateEnvironmentFormAction::Delete => {
                 if let EnvironmentFormMode::Edit { env_id } = &self.mode {

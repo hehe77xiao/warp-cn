@@ -6,6 +6,7 @@ use std::time::Duration;
 use ai::agent::UnknownCitationTypeError;
 use ai::agent::action::ReadSkillRequest;
 use ai::agent::convert::ToolToAIAgentActionError;
+use ai::document::{AIDocumentId, AIDocumentVersion};
 use ai::skills::{
     ParsedSkill, SkillPathOrigin, skill_reference_from_api_skill_ref,
     skill_reference_from_read_skill_ref,
@@ -29,7 +30,6 @@ use crate::ai::agent::{
     SummarizationType, TodoOperation, UserQueryMode, WebFetchStatus, WebSearchStatus,
 };
 use crate::ai::artifact_download::sanitized_basename;
-use crate::ai::document::ai_document_model::{AIDocumentId, AIDocumentVersion};
 
 impl TryFrom<api::Attachment> for AIAgentAttachment {
     type Error = anyhow::Error;

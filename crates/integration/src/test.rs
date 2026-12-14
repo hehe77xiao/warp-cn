@@ -4,7 +4,6 @@
 
 mod agent_mode;
 mod ai_assistant;
-mod ai_document;
 mod block_filtering;
 mod bootstrapping;
 mod code_review;
@@ -24,10 +23,8 @@ mod pane_restoration;
 mod preview_config_migration;
 mod remote_server;
 mod rich_input_ctrl_enter;
-mod rules;
 mod secrets;
 mod session_restoration;
-mod settings_execution_profiles;
 mod settings_file_errors;
 mod settings_file_hot_reload;
 mod settings_file_migration;
@@ -38,7 +35,6 @@ mod subshell;
 mod sync_inputs;
 mod typeahead;
 mod video_recording;
-mod websockets;
 mod workspace;
 
 use std::borrow::Cow;
@@ -49,7 +45,6 @@ use std::time::Duration;
 
 pub use agent_mode::*;
 pub use ai_assistant::*;
-pub use ai_document::*;
 use anyhow::{Result, anyhow};
 pub use block_filtering::*;
 pub use bootstrapping::*;
@@ -79,7 +74,6 @@ use rust_embed::RustEmbed;
 pub use secrets::*;
 pub use session_restoration::*;
 use settings::Setting as _;
-pub use settings_execution_profiles::*;
 pub use settings_file_errors::*;
 pub use settings_file_hot_reload::*;
 pub use settings_file_migration::*;

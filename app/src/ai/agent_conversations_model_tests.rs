@@ -38,7 +38,6 @@ use crate::ai::blocklist::history_model::{
 };
 use crate::ai::conversation_navigation::ConversationNavigationData;
 use crate::auth::AuthStateProvider;
-use crate::cloud_object::{Owner, Revision, ServerMetadata, ServerPermissions};
 use crate::server::ids::ServerId;
 use crate::test_util::ai_agent_tasks::{create_api_task, create_message};
 use crate::test_util::settings::initialize_history_persistence_for_tests;
@@ -868,27 +867,6 @@ fn add_entry_projection_test_models(app: &mut App) {
     app.add_singleton_model(|_| WorkspaceRegistry::new());
 }
 
-fn mock_server_metadata() -> ServerMetadata {
-    ServerMetadata {
-        uid: ServerId::default(),
-        revision: Revision::now(),
-        metadata_last_updated_ts: Utc::now().into(),
-        trashed_ts: None,
-        folder_id: None,
-        is_welcome_object: false,
-        creator_uid: None,
-        last_editor_uid: None,
-        current_editor_uid: None,
-    }
-}
-
-fn mock_server_permissions() -> ServerPermissions {
-    ServerPermissions {
-        space: Owner::mock_current_user(),
-        permissions_last_updated_ts: Utc::now().into(),
-    }
-}
-
 fn create_server_conversation_metadata(
     title: &str,
     server_token: &str,
@@ -911,9 +889,6 @@ fn create_server_conversation_metadata(
             tool_usage_metadata: Default::default(),
             context_window_segments: Vec::new(),
         },
-        metadata: mock_server_metadata(),
-        creator: None,
-        permissions: mock_server_permissions(),
         ambient_agent_task_id,
         server_conversation_token: ServerConversationToken::new(server_token.to_string()),
         artifacts: Vec::new(),

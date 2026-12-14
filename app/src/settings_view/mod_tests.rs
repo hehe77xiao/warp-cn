@@ -55,7 +55,6 @@ fn match_data_countable_zero_is_not_truthy() {
 fn subpage_display_names_are_correct() {
     ensure_en();
     assert_eq!(SettingsSection::WarpAgent.to_string(), "Warp Agent");
-    assert_eq!(SettingsSection::AgentProfiles.to_string(), "Profiles");
     assert_eq!(SettingsSection::AgentMCPServers.to_string(), "MCP servers");
     assert_eq!(SettingsSection::Knowledge.to_string(), "Knowledge");
     assert_eq!(
@@ -88,7 +87,6 @@ const ALL_SECTIONS: &[SettingsSection] = &[
     SettingsSection::Scripting,
     SettingsSection::Warpify,
     SettingsSection::WarpAgent,
-    SettingsSection::AgentProfiles,
     SettingsSection::AgentMCPServers,
     SettingsSection::Knowledge,
     SettingsSection::ThirdPartyCLIAgents,
@@ -116,7 +114,6 @@ fn all_sections_list_is_exhaustive() {
             | SettingsSection::Scripting
             | SettingsSection::Warpify
             | SettingsSection::WarpAgent
-            | SettingsSection::AgentProfiles
             | SettingsSection::AgentMCPServers
             | SettingsSection::Knowledge
             | SettingsSection::ThirdPartyCLIAgents
@@ -189,10 +186,6 @@ fn from_slug_accepts_legacy_spellings() {
         Some(SettingsSection::WarpAgent)
     );
     assert_eq!(
-        SettingsSection::from_slug("AgentProfiles"),
-        Some(SettingsSection::AgentProfiles)
-    );
-    assert_eq!(
         SettingsSection::from_slug("AgentMCPServers"),
         Some(SettingsSection::AgentMCPServers)
     );
@@ -252,7 +245,6 @@ use nav::{SettingsNavItem, SettingsUmbrella};
 /// fixed nav-stop indices against a deliberately trimmed sidebar.
 const AGENT_SUBPAGES: &[SettingsSection] = &[
     SettingsSection::WarpAgent,
-    SettingsSection::AgentProfiles,
     SettingsSection::AgentMCPServers,
     SettingsSection::Knowledge,
     SettingsSection::ThirdPartyCLIAgents,
@@ -336,7 +328,7 @@ fn expanded_umbrella_produces_section_stop_per_subpage() {
 
     let stops = build_nav_stops(&nav_items, |_| true);
 
-    // Expect: Account, WarpAgent, AgentProfiles, AgentMCPServers, Knowledge,
+    // Expect: Account, WarpAgent, AgentMCPServers, Knowledge,
     // ThirdPartyCLIAgents, Appearance, <Code umbrella>.
     let sections: Vec<_> = stops
         .iter()
@@ -350,7 +342,6 @@ fn expanded_umbrella_produces_section_stop_per_subpage() {
         vec![
             "Account",
             "WarpAgent",
-            "AgentProfiles",
             "AgentMCPServers",
             "Knowledge",
             "ThirdPartyCLIAgents",
@@ -386,8 +377,8 @@ fn collapsed_umbrella_with_filtered_subpages_uses_first_visible_subpage() {
         } => {
             assert_eq!(
                 *first_subpage,
-                SettingsSection::AgentProfiles,
-                "WarpAgent is hidden by the filter, so the first visible subpage is AgentProfiles"
+                SettingsSection::AgentMCPServers,
+                "WarpAgent is hidden by the filter, so the first visible subpage is AgentMCPServers"
             );
             assert_eq!(
                 *last_subpage,
@@ -660,19 +651,13 @@ fn arrow_down_auto_expands_collapsed_umbrella_then_wraps() {
 fn arrow_down_collapsed_umbrella_respects_search_filter() {
     ensure_en();
     let nav_items = realistic_nav_items();
-    // Search filter hides WarpAgent and AgentProfiles so the first visible AI
-    // subpage is AgentMCPServers.
-    let is_visible = |section: SettingsSection| {
-        !matches!(
-            section,
-            SettingsSection::WarpAgent | SettingsSection::AgentProfiles
-        )
-    };
+    // Search filter hides WarpAgent so the first visible AI subpage is
+    // AgentMCPServers.
+    let is_visible = |section: SettingsSection| !matches!(section, SettingsSection::WarpAgent);
     let stops = build_nav_stops(&nav_items, is_visible);
 
     // From Account, Down should land on AgentMCPServers (first visible
-    // subpage of the still-collapsed Agents umbrella), not on WarpAgent /
-    // AgentProfiles.
+    // subpage of the still-collapsed Agents umbrella), not on WarpAgent.
     let next = simulate_cycle(
         &nav_items,
         &stops,

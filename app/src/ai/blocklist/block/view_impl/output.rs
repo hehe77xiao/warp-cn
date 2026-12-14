@@ -12,7 +12,6 @@ use std::sync::Arc;
 use ai::agent::action::{
     RequestComputerUseRequest, SuggestPromptRequest, UploadArtifactRequest, UseComputerRequest,
 };
-use ai::agent::document_action_presentation::DocumentActionPresentation;
 use ai::agent::file_locations::group_file_contexts_for_display;
 use ai::skills::{ParsedSkill, SkillReference};
 use indexmap::IndexMap;
@@ -31,7 +30,7 @@ use warpui::elements::{
     Align, Border, ChildAnchor, ChildView, ConstrainedBox, Container, CornerRadius,
     CrossAxisAlignment, Empty, Expanded, Fill, Flex, FormattedTextElement, Hoverable,
     MainAxisAlignment, MainAxisSize, NewScrollable, OffsetPositioning, ParentAnchor, ParentElement,
-    ParentOffsetBounds, Radius, Shrinkable, Stack, Text, Wrap,
+    ParentOffsetBounds, Radius, Shrinkable, Stack, Text,
 };
 use warpui::keymap::Keystroke;
 use warpui::platform::{Cursor, OperatingSystem};
@@ -83,7 +82,6 @@ use crate::ai::blocklist::block::{
 };
 use crate::ai::blocklist::history_model::BlocklistAIHistoryModel;
 use crate::ai::blocklist::inline_action::ask_user_question_view::AskUserQuestionView;
-use crate::ai::blocklist::inline_action::create_or_edit_document::CreateOrEditDocumentAction;
 use crate::ai::blocklist::inline_action::inline_action_header::{
     HeaderConfig, INLINE_ACTION_HEADER_VERTICAL_PADDING, INLINE_ACTION_HORIZONTAL_PADDING,
     InteractionMode,
@@ -105,7 +103,7 @@ use crate::ai::blocklist::usage::rollup::compute_orchestration_rollup;
 use crate::ai::blocklist::view_util::{
     FAILED_OUTPUT_USAGE_NOTICE_TEXT, format_credits, should_show_failed_output_usage_notice,
 };
-use crate::ai::blocklist::{AIBlockResponseRating, BlocklistAIActionModel, SuggestionChipView};
+use crate::ai::blocklist::{AIBlockResponseRating, BlocklistAIActionModel};
 use crate::ai::paths::shell_native_absolute_path;
 use crate::ai::skills::{
     SkillManager, SkillOpenOrigin, icon_override_for_skill_name, render_skill_button,
@@ -159,8 +157,6 @@ pub(crate) struct Props<'a> {
     pub(crate) find_context: Option<FindContext<'a>>,
     pub(super) is_references_section_open: bool,
     pub(super) autonomy_setting_speedbump: &'a AutonomySettingSpeedbump,
-    pub(super) suggested_rules: &'a Vec<ViewHandle<SuggestionChipView>>,
-    pub(super) manage_rules_button: &'a ViewHandle<ActionButton>,
     pub(super) keyboard_navigable_buttons: Option<&'a ViewHandle<KeyboardNavigableButtons>>,
     pub(super) response_rating: &'a OnceCell<AIBlockResponseRating>,
     pub(super) request_refunded_count: Option<i32>,
@@ -169,8 +165,6 @@ pub(crate) struct Props<'a> {
     pub(super) web_fetch_views: &'a HashMap<MessageId, ViewHandle<WebFetchView>>,
     pub(super) review_changes_button: &'a ViewHandle<ActionButton>,
     pub(super) open_all_comments_button: &'a ViewHandle<ActionButton>,
-    pub(super) dismiss_suggestion_button: &'a ViewHandle<ActionButton>,
-    pub(super) disable_rule_suggestions_button: &'a ViewHandle<ActionButton>,
     pub(super) current_todo_list: Option<&'a AIAgentTodoList>,
     pub(super) has_accepted_edits: bool,
     pub(super) finish_reason: Option<&'a FinishReason>,
@@ -236,15 +230,9 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                 let is_output_for_static_prompt_suggestions =
                     props.model.contains_static_prompt_suggestion_input(app);
 
-                // We only want to render the references section, thumbs up/down ratings, and suggestions
+                // We only want to render the references section and thumbs up/down ratings
                 // when the entire response is complete to avoid intermediate states.
                 let mut should_render_references_section = is_complete && request_type.is_active();
-                let mut should_render_suggestions = is_complete
-                    && props.model.is_latest_visible_exchange_in_root_task(app)
-                    && !has_expanded_last_requested_command
-                    && !is_conversation_in_progress
-                    && !is_output_for_static_prompt_suggestions
-                    && request_type.is_active();
 
                 // Passive code diffs footer, after acceptance, is different from the usual footer.
                 let requires_special_footer =
@@ -393,7 +381,6 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                             if !is_action_done {
                                 // Ratings & suggestions should not be rendered for requested command actions that are not complete.
                                 should_render_footer = false;
-                                should_render_suggestions = false;
                             }
 
                             if let Some(rendered_command) = props
@@ -411,7 +398,6 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                         }) => {
                             // Neither ratings nor suggestions should be rendered for relevant file queries.
                             should_render_footer = false;
-                            should_render_suggestions = false;
                             if let Some(rendered_message) = render_search_codebase(props, id, app) {
                                 output_items.add_child(rendered_message);
                             }
@@ -555,7 +541,6 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                             ..
                         }) => {
                             should_render_footer = false;
-                            should_render_suggestions = false;
                             output_items.add_child(render_file_retrieval_tool(
                                 props,
                                 id,
@@ -578,7 +563,6 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                             ..
                         }) => {
                             should_render_footer = false;
-                            should_render_suggestions = false;
                             output_items.add_child(render_file_retrieval_tool(
                                 props,
                                 id,
@@ -603,7 +587,6 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                             ..
                         }) => {
                             should_render_footer = false;
-                            should_render_suggestions = false;
                             let name = uri.as_ref().unwrap_or(name);
                             output_items.add_child(render_read_mcp_resource(props, id, name, app));
                         }
@@ -625,7 +608,6 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                             if !is_action_done {
                                 // Ratings & suggestions should not be rendered for MCP tool call actions that are not complete.
                                 should_render_footer = false;
-                                should_render_suggestions = false;
                             }
 
                             if let Some(rendered_mcp_tool) = props
@@ -642,7 +624,6 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                             ..
                         }) if FeatureFlag::AskUserQuestion.is_enabled() => {
                             should_render_footer = false;
-                            should_render_suggestions = false;
                             if let Some(rendered_ask_user_question) =
                                 render_ask_user_question(id, props, app)
                             {
@@ -662,7 +643,6 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                             }
                         }
                         AIAgentOutputMessageType::CommentsAddressed { comments } => {
-                            should_render_suggestions = false;
                             for comment in comments {
                                 output_items
                                     .add_child(render_comment_addressed_header(comment, app));
@@ -710,18 +690,6 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                                     unit_test_suggestion_view,
                                     app,
                                 ));
-                            }
-                        }
-                        AIAgentOutputMessageType::Action(AIAgentAction {
-                            action:
-                                action @ (AIAgentActionType::CreateDocuments(_)
-                                | AIAgentActionType::EditDocuments(_)),
-                            id,
-                            ..
-                        }) => {
-                            should_render_footer = false;
-                            if let Some(document) = maybe_render_document(props, id, action, app) {
-                                output_items.add_child(document);
                             }
                         }
                         AIAgentOutputMessageType::Action(AIAgentAction {
@@ -773,7 +741,6 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                             // streaming, then transitions to the full
                             // confirmation card once complete.
                             should_render_footer = false;
-                            should_render_suggestions = false;
                             if let Some(card_view) = props.run_agents_card_views.get(id) {
                                 output_items.add_child(ChildView::new(card_view).finish());
                             }
@@ -789,7 +756,6 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                             ..
                         }) => {
                             should_render_footer = false;
-                            should_render_suggestions = false;
                             output_items.add_child(orchestration::render_send_message(
                                 props,
                                 id,
@@ -903,7 +869,6 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                             task_id: subagent_task_id,
                         }) => {
                             should_render_footer = false;
-                            should_render_suggestions = false;
                             let conversation = props.model.conversation(app);
                             let is_finished = conversation
                                 .and_then(|c| {
@@ -1054,14 +1019,6 @@ pub(super) fn render(props: Props, app: &AppContext) -> Box<dyn Element> {
                     if let AIAgentOutputMessageType::Action(..) = output_message.message {
                         action_index += 1;
                     }
-                }
-
-                // Only render suggested rules and prompts if the response is complete.
-                if should_render_suggestions
-                    && FeatureFlag::SuggestedRules.is_enabled()
-                    && let Some(suggestions) = render_suggested_rules_and_prompts_footer(props, app)
-                {
-                    output_items.add_child(suggestions);
                 }
 
                 if should_render_references_section {
@@ -2110,35 +2067,6 @@ fn parsed_skill_for_common_locations(
         .flatten()
 }
 
-fn maybe_render_document(
-    props: Props,
-    id: &AIAgentActionId,
-    action: &AIAgentActionType,
-    app: &AppContext,
-) -> Option<Box<dyn Element>> {
-    let status = props.action_model.as_ref(app).get_action_status(id);
-
-    // Document operations are always auto-executed for now
-    if status.as_ref().is_some_and(|status| status.is_blocked()) {
-        todo!("Implement granular permissions for AI documents.");
-    }
-
-    let result = props
-        .action_model
-        .as_ref(app)
-        .get_action_result(id)
-        .map(|result| &result.result);
-    let presentation = DocumentActionPresentation::resolve(action, result)?;
-    let document = presentation.documents.first()?;
-    let action = CreateOrEditDocumentAction::new(
-        document.document_id?,
-        document.document_version?,
-        props.state_handles.ai_document_handle.clone(),
-        app,
-    )?;
-    Some(action.render(app))
-}
-
 fn render_stopped_output(props: Props, app: &AppContext) -> Box<dyn Element> {
     let appearance = Appearance::as_ref(app);
     let theme = appearance.theme();
@@ -3125,88 +3053,6 @@ fn render_references_footer(
     }
 
     Some(column.finish().with_agent_output_item_spacing(app).finish())
-}
-
-/// Renders the suggested rules footer at the bottom of the block.
-fn render_suggested_rules_and_prompts_footer(
-    props: Props,
-    app: &AppContext,
-) -> Option<Box<dyn Element>> {
-    // Filter out dismissed suggestions
-    let dismissed_ids = props
-        .model
-        .conversation(app)
-        .map(|c| c.dismissed_suggestion_ids().clone())
-        .unwrap_or_default();
-
-    let suggested_rules = props
-        .suggested_rules
-        .iter()
-        .filter(|chip| {
-            let logging_id = chip.as_ref(app).logging_id();
-            !dismissed_ids.contains(&logging_id)
-        })
-        .collect_vec();
-
-    // If no visible suggestions, don't render the footer
-    if suggested_rules.is_empty() {
-        return None;
-    }
-
-    let appearance = Appearance::as_ref(app);
-    let theme = appearance.theme();
-    let title_row_color = theme.sub_text_color(theme.background());
-    let title_text = Text::new_inline(
-        "Suggestions:",
-        appearance.ui_font_family(),
-        appearance.monospace_font_size(),
-    )
-    .with_color(title_row_color.into())
-    .with_selectable(false)
-    .finish();
-
-    let has_suggested_rules = !suggested_rules.is_empty();
-
-    let right_buttons = {
-        let mut row = Flex::row().with_cross_axis_alignment(CrossAxisAlignment::Center);
-        if has_suggested_rules {
-            row.add_child(
-                Container::new(ChildView::new(props.disable_rule_suggestions_button).finish())
-                    .with_margin_right(4.)
-                    .finish(),
-            );
-        }
-        row.add_child(ChildView::new(props.dismiss_suggestion_button).finish());
-        row.finish()
-    };
-
-    let title = Container::new(
-        Flex::row()
-            .with_main_axis_alignment(MainAxisAlignment::SpaceBetween)
-            .with_cross_axis_alignment(CrossAxisAlignment::Center)
-            .with_child(Expanded::new(1.0, title_text).finish())
-            .with_child(right_buttons)
-            .finish(),
-    )
-    .with_margin_bottom(8.)
-    .finish();
-
-    let suggested_rules = suggested_rules
-        .iter()
-        .map(|rule| ChildView::new(rule).finish())
-        .collect_vec();
-
-    let mut prompts_row = Wrap::row().with_children(suggested_rules);
-    prompts_row.add_child(ChildView::new(props.manage_rules_button).finish());
-
-    Some(
-        Flex::column()
-            .with_child(title)
-            .with_child(prompts_row.finish())
-            .finish()
-            .with_agent_output_item_spacing(app)
-            .finish(),
-    )
 }
 
 /// The shared (idle, hovered/active) styles for the icon buttons in a block's response footer.

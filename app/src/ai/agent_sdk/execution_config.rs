@@ -1,6 +1,5 @@
 use std::path::{Component, PathBuf};
 
-use crate::cloud_object_models::CodeForge as RuntimeForge;
 use anyhow::{Context as _, bail};
 use serde_json::{Map, Value};
 use warp_cli::agent::{Harness, RepositoryHeadRef};
@@ -12,7 +11,7 @@ use warp_graphql::queries::execution_config::{
 
 use super::driver::environment::ResolvedRepository;
 use super::{config_file, mcp_config};
-use crate::ai::cloud_environments::SourceRepo;
+use crate::ai::agent_types::{CodeForge as RuntimeForge, SourceRepo};
 
 pub(super) fn harness(value: &AgentHarness) -> anyhow::Result<Harness> {
     match value {

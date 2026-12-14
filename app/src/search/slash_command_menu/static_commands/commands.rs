@@ -217,22 +217,6 @@ pub static INVOKE_SKILL: LazyLock<StaticCommand> = LazyLock::new(|| StaticComman
     argument: None,
 });
 
-pub static ADD_PROMPT: LazyLock<StaticCommand> = LazyLock::new(|| StaticCommand {
-    name: "/add-prompt",
-    description_key: "command-slash-add-prompt-desc",
-    kind: SlashCommandKind::AddPrompt,
-    supported_surfaces: SlashCommandSurfaces::GuiOnly {
-        icon_path: if FeatureFlag::AgentView.is_enabled() {
-            "bundled/svg/prompt.svg"
-        } else {
-            "bundled/svg/agentmode.svg"
-        },
-    },
-    availability: Availability::AI_ENABLED,
-    auto_enter_ai_mode: false,
-    argument: None,
-});
-
 pub const ADD_RULE: StaticCommand = StaticCommand {
     name: "/add-rule",
     description_key: "command-slash-add-rule-desc",
@@ -494,20 +478,6 @@ pub static MODEL: LazyLock<StaticCommand> = LazyLock::new(|| StaticCommand {
     argument: None,
 });
 
-pub static PROFILE: LazyLock<StaticCommand> = LazyLock::new(|| StaticCommand {
-    name: "/profile",
-    description_key: "command-slash-profile-desc",
-    kind: SlashCommandKind::Profile,
-    supported_surfaces: SlashCommandSurfaces::GuiOnly {
-        icon_path: "bundled/svg/psychology.svg",
-    },
-    availability: Availability::AGENT_VIEW
-        | Availability::AI_ENABLED
-        | Availability::NOT_CLOUD_AGENT,
-    auto_enter_ai_mode: true,
-    argument: None,
-});
-
 pub const PLAN_NAME: &str = "/plan";
 
 pub static PLAN: LazyLock<StaticCommand> = LazyLock::new(|| StaticCommand {
@@ -664,18 +634,6 @@ pub const CONVERSATIONS: StaticCommand = StaticCommand {
     argument: None,
 };
 
-pub static PROMPTS: LazyLock<StaticCommand> = LazyLock::new(|| StaticCommand {
-    name: "/prompts",
-    description_key: "command-slash-prompts-desc",
-    kind: SlashCommandKind::Prompts,
-    supported_surfaces: SlashCommandSurfaces::GuiOnly {
-        icon_path: "bundled/svg/prompt.svg",
-    },
-    availability: Availability::AI_ENABLED,
-    auto_enter_ai_mode: false,
-    argument: None,
-});
-
 pub const REWIND: StaticCommand = StaticCommand {
     name: "/rewind",
     description_key: "command-slash-rewind-desc",
@@ -820,7 +778,6 @@ fn all_commands(settings_mode: settings::SettingsMode) -> Vec<StaticCommand> {
 fn all_commands_for_all_surfaces() -> Vec<StaticCommand> {
     let mut commands = vec![
         ADD_MCP,
-        ADD_PROMPT.clone(),
         ADD_RULE,
         AUTO_APPROVE,
         COST,
@@ -869,10 +826,6 @@ fn all_commands_for_all_surfaces() -> Vec<StaticCommand> {
         commands.push(CHANGELOG);
     }
 
-    if FeatureFlag::AgentView.is_enabled() {
-        commands.push(PROMPTS.clone());
-    }
-
     commands.push(OPEN_CODE_REVIEW);
 
     if FeatureFlag::CreateProjectFlow.is_enabled() {
@@ -903,10 +856,6 @@ fn all_commands_for_all_surfaces() -> Vec<StaticCommand> {
     if FeatureFlag::ListSkills.is_enabled() && !cfg!(target_family = "wasm") {
         commands.push(EDIT_SKILL.clone());
         commands.push(INVOKE_SKILL.clone());
-    }
-
-    if FeatureFlag::InlineProfileSelector.is_enabled() {
-        commands.push(PROFILE.clone());
     }
 
     if FeatureFlag::RevertToCheckpoints.is_enabled() && FeatureFlag::RewindSlashCommand.is_enabled()

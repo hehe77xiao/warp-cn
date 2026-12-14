@@ -1,4 +1,3 @@
-use chrono::{Local, TimeZone};
 use uuid::Uuid;
 use warp_core::ui::external_product_icon::ExternalProductIcon;
 use warp_core::ui::icons::Icon;
@@ -16,14 +15,13 @@ use warpui::{
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
 
-use crate::ai::mcp::{Author, MCPServerUpdate};
+use crate::ai::mcp::MCPServerUpdate;
 use crate::appearance::Appearance;
 use crate::settings_view::mcp_servers::style::{
     INSTALLATION_MODAL_BUTTON_GAP, INSTALLATION_MODAL_PADDING,
 };
 use crate::ui_components::avatar::{Avatar, AvatarContent};
 use crate::ui_components::blended_colors;
-use crate::util::time_format::format_approx_duration_from_now;
 use crate::view_components::action_button::{
     ActionButton, KeystrokeSource, NakedTheme, PrimaryTheme,
 };
@@ -256,31 +254,6 @@ impl UpdateModalBody {
             .finish();
 
         let (title, description) = match option {
-            MCPServerUpdate::CloudTemplate {
-                publisher,
-                new_version_ts,
-                ..
-            } => {
-                let publisher_string: std::borrow::Cow<'_, str> = match publisher {
-                    Author::CurrentUser => std::borrow::Cow::Owned(
-                        warp_i18n::t!("settings-mcp-update-publisher-another-device").to_string(),
-                    ),
-                    Author::OtherUser { name } => std::borrow::Cow::Borrowed(name.as_str()),
-                    Author::Unknown => std::borrow::Cow::Owned(
-                        warp_i18n::t!("settings-mcp-update-publisher-team-member").to_string(),
-                    ),
-                };
-                let datetime = Local
-                    .timestamp_opt(*new_version_ts, 0)
-                    .single()
-                    .unwrap_or_else(Local::now);
-                let formatted_time = format_approx_duration_from_now(datetime);
-                (
-                    warp_i18n::t!("settings-mcp-update-from", publisher = &*publisher_string)
-                        .to_string(),
-                    formatted_time.to_string(),
-                )
-            }
             MCPServerUpdate::Gallery {
                 name, new_version, ..
             } => (

@@ -530,7 +530,7 @@ impl AIRequestUsageModel {
     }
 
     fn has_usable_member_byo_inference_path(ctx: &AppContext) -> bool {
-        let user_workspaces = UserWorkspaces::as_ref(ctx);
+        let _user_workspaces = UserWorkspaces::as_ref(ctx);
         let api_keys = ApiKeyManager::as_ref(ctx);
         let has_provider_key = api_keys.keys().provider_key_count() > 0
             || api_keys.has_grok_subscription()

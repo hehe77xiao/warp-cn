@@ -381,7 +381,6 @@ pub enum CliCommand {
     /// Manage available models.
     #[command(subcommand)]
     Model(crate::model::ModelCommand),
-
 }
 
 impl CliCommand {

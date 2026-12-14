@@ -6,23 +6,13 @@ use chrono::Local;
 use lazy_static::lazy_static;
 use regex::Regex;
 use warp_core::features::FeatureFlag;
-use warp_graphql::generic_string_object::GenericStringObjectFormat as GraphQLFormat;
 use warpui::{AppContext, SingletonEntity};
 
 use crate::ai::agent::conversation::AIConversationId;
-use crate::ai::agent::{
-    AIAgentAttachment, AIAgentContext, DocumentContentAttachmentSource, DriveObjectPayload,
-};
+use crate::ai::agent::{AIAgentAttachment, AIAgentContext};
 use crate::ai::block_context::BlockContext;
 use crate::ai::blocklist::{BlocklistAIContextModel, SessionContext};
-use crate::ai::document::ai_document_model::{AIDocumentId, AIDocumentModel};
-use crate::ai::facts::CloudAIFactModel;
 use crate::ai::skills::list_skills_if_changed;
-use crate::cloud_object::model::generic_string_model::{CloudStringObject, GenericStringObjectId};
-use crate::cloud_object::model::persistence::CloudModel;
-use crate::cloud_object::{
-    GenericCloudObject, GenericStringObjectFormat, JsonObjectType, ObjectType,
-};
 use crate::terminal::TerminalView;
 use crate::terminal::model::block::BlockId;
 use crate::terminal::model::session::active_session::ActiveSession;
@@ -144,71 +134,6 @@ pub(super) fn parse_context_attachments(
         }
     }
 
-    // Parse drive object attachments (notebooks, workflows, etc)
-    for capture in DRIVE_OBJECT_ATTACHMENT_REGEX.captures_iter(query) {
-        if let (Some(full_match), Some(object_type_match), Some(object_id_match)) =
-            (capture.get(0), capture.get(1), capture.get(2))
-        {
-            let reference_string = full_match.as_str().to_string();
-            let object_type_str = object_type_match.as_str();
-            let id_str = object_id_match.as_str();
-
-            if object_type_str == "plan" {
-                // For plans, id_str is ai_document_id
-                let ai_doc_id = match AIDocumentId::try_from(id_str) {
-                    Ok(id) => id,
-                    Err(_) => {
-                        log::warn!("Invalid ai_document_id in plan reference: {id_str}");
-                        continue;
-                    }
-                };
-
-                // Prefer live editor content from AIDocumentModel (picks up unsaved user edits).
-                // Fall back to the synced CloudModel notebook if the document isn't loaded in
-                // the current session.
-                let content = AIDocumentModel::as_ref(ctx)
-                    .get_document_content(&ai_doc_id, ctx)
-                    .or_else(|| {
-                        CloudModel::as_ref(ctx)
-                            .get_all_active_notebooks()
-                            .find(|nb| nb.model().ai_document_id.as_ref() == Some(&ai_doc_id))
-                            .map(|nb| nb.model().data.clone())
-                    });
-
-                if let Some(content) = content {
-                    let attachment = AIAgentAttachment::DocumentContent {
-                        document_id: id_str.to_string(),
-                        content,
-                        source: DocumentContentAttachmentSource::UserAttached,
-                        line_range: None,
-                    };
-                    referenced_attachments.insert(reference_string, attachment);
-                } else {
-                    log::warn!("Plan not found for ai_document_id: {ai_doc_id}");
-                }
-            } else {
-                let object_type = match object_type_str {
-                    "workflow" => ObjectType::Workflow,
-                    "notebook" => ObjectType::Notebook,
-                    "rule" => ObjectType::GenericStringObject(GenericStringObjectFormat::Json(
-                        JsonObjectType::AIFact,
-                    )),
-                    _ => continue, // Skip unknown object types
-                };
-
-                // Try to get the object data from CloudModel
-                let payload = get_object_attachment_payload(id_str, object_type, ctx);
-
-                // Create a DriveObject attachment with the object UID and payload
-                let attachment = AIAgentAttachment::DriveObject {
-                    uid: id_str.to_string(),
-                    payload,
-                };
-                referenced_attachments.insert(reference_string, attachment);
-            }
-        }
-    }
-
     // Parse diff hunk attachments
     for capture in DIFF_HUNK_ATTACHMENT_REGEX.captures_iter(query) {
         if let (Some(full_match), Some(diff_hunk_match)) = (capture.get(0), capture.get(1)) {
@@ -220,21 +145,6 @@ pub(super) fn parse_context_attachments(
                 referenced_attachments.insert(reference_string, attachment.clone());
             }
         }
-    }
-
-    // Add pending AI document as attachment if present
-    if let Some(document_id) = context_model.pending_document_id()
-        && let Some(content) = AIDocumentModel::as_ref(ctx).get_document_content(&document_id, ctx)
-    {
-        let document_id_str = document_id.to_string();
-        let attachment = AIAgentAttachment::DocumentContent {
-            document_id: document_id_str.clone(),
-            content,
-            source: DocumentContentAttachmentSource::PlanEdited,
-            line_range: None,
-        };
-        // Use the document ID as the reference key
-        referenced_attachments.insert(document_id_str, attachment);
     }
 
     referenced_attachments
@@ -280,51 +190,4 @@ fn find_block_attachment_in_all_terminals(
     }
 
     None
-}
-
-/// Gets the object payload from CloudModel for the given UID and object type.
-/// Returns None if the object is not found.
-fn get_object_attachment_payload(
-    uid: &str,
-    object_type: ObjectType,
-    ctx: &AppContext,
-) -> Option<DriveObjectPayload> {
-    match object_type {
-        ObjectType::Workflow => CloudModel::as_ref(ctx)
-            .get_workflow_by_uid(uid)
-            .map(|workflow| {
-                let workflow_data = &workflow.model().data;
-                DriveObjectPayload::Workflow {
-                    name: workflow_data.name().to_string(),
-                    description: workflow_data.description().cloned().unwrap_or_default(),
-                    command: workflow_data.content().to_string(),
-                }
-            }),
-        ObjectType::Notebook => CloudModel::as_ref(ctx)
-            .get_notebook_by_uid(uid)
-            .map(|notebook| DriveObjectPayload::Notebook {
-                title: notebook.model().title.clone(),
-                content: notebook.model().data.clone(),
-            }),
-        ObjectType::GenericStringObject(_) => {
-            // For generic string objects, we only support AI facts (rules) for now
-            CloudModel::as_ref(ctx)
-                .get_by_uid(&uid.to_string())
-                .and_then(|object| {
-                    if let Some(ai_fact) = object.as_any().downcast_ref::<GenericCloudObject<GenericStringObjectId, CloudAIFactModel>>() {
-                        let string_object = ai_fact as &dyn CloudStringObject;
-                        // Convert the format to GraphQL format since that's what the server expects
-                        let graphql_format: GraphQLFormat =
-                            string_object.generic_string_object_format().into();
-                        Some(DriveObjectPayload::GenericStringObject {
-                            payload: string_object.serialized().model_as_str().to_string(),
-                            object_type: graphql_format.to_string(),
-                        })
-                    } else {
-                        None
-                    }
-                })
-        }
-        _ => None, // Other object types not supported for drive object attachments
-    }
 }

@@ -8,6 +8,7 @@ use std::ops::Range;
 use lazy_static::lazy_static;
 use rangemap::RangeSet;
 use string_offset::CharOffset;
+use warp_core::semantic_selection::SemanticSelection;
 use warp_editor::content::version::BufferVersion;
 use warp_editor::editor::{EmbeddedItemModel, RunnableCommandModel, TextDecoration};
 use warp_editor::model::{CoreEditorModel, PlainTextEditorModel};
@@ -22,7 +23,7 @@ use warpui::keymap::{
     BindingDescription, EditableBinding, FixedBinding, Keystroke, PerPlatformKeystroke,
 };
 use warpui::units::Pixels;
-use warpui::{AppContext, TypedActionView, ViewContext, WeakViewHandle};
+use warpui::{AppContext, SingletonEntity, TypedActionView, ViewContext, WeakViewHandle};
 
 use crate::cmd_or_ctrl_shift;
 use crate::code::editor::line::EditorLineLocation;
@@ -31,7 +32,6 @@ use crate::code::editor::view::{CodeEditorEvent, CodeEditorView, VimMode};
 use crate::code_review::comments::CommentId;
 use crate::editor::InteractionState;
 use crate::features::FeatureFlag;
-use crate::notebooks::editor::model::word_unit;
 use crate::util::bindings::{BindingDescriptionFluentExt, CustomAction};
 
 /// Limit the keybindings that conflict with the Agent Mode embedded editor.
@@ -934,10 +934,20 @@ impl TypedActionView for CodeEditorView {
                 );
             }),
             DeleteWordLeft => self.model.update(ctx, |model, ctx| {
-                model.delete(TextDirection::Backwards, word_unit(ctx), false, ctx);
+                model.delete(
+                    TextDirection::Backwards,
+                    TextUnit::Word(SemanticSelection::as_ref(ctx).word_boundary_policy()),
+                    false,
+                    ctx,
+                );
             }),
             DeleteWordRight => self.model.update(ctx, |model, ctx| {
-                model.delete(TextDirection::Forwards, word_unit(ctx), false, ctx);
+                model.delete(
+                    TextDirection::Forwards,
+                    TextUnit::Word(SemanticSelection::as_ref(ctx).word_boundary_policy()),
+                    false,
+                    ctx,
+                );
             }),
             CutLineLeft => self.model.update(ctx, |model, ctx| {
                 model.delete(TextDirection::Backwards, TextUnit::LineBoundary, true, ctx);
@@ -946,10 +956,20 @@ impl TypedActionView for CodeEditorView {
                 model.delete(TextDirection::Forwards, TextUnit::LineBoundary, true, ctx);
             }),
             CutWordLeft => self.model.update(ctx, |model, ctx| {
-                model.delete(TextDirection::Backwards, word_unit(ctx), true, ctx);
+                model.delete(
+                    TextDirection::Backwards,
+                    TextUnit::Word(SemanticSelection::as_ref(ctx).word_boundary_policy()),
+                    true,
+                    ctx,
+                );
             }),
             CutWordRight => self.model.update(ctx, |model, ctx| {
-                model.delete(TextDirection::Forwards, word_unit(ctx), true, ctx);
+                model.delete(
+                    TextDirection::Forwards,
+                    TextUnit::Word(SemanticSelection::as_ref(ctx).word_boundary_policy()),
+                    true,
+                    ctx,
+                );
             }),
             MoveUp => self.model.update(ctx, |model, ctx| model.move_up(ctx)),
             MoveDown => self.model.update(ctx, |model, ctx| model.move_down(ctx)),

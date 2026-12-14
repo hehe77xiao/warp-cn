@@ -27,7 +27,6 @@ use super::{
 };
 use crate::ai::agent::conversation::ConversationStatus;
 use crate::context_chips::display_chip::GitLineChanges;
-use crate::pane_group::pane::IPaneType;
 use crate::pane_group::{PaneId, TerminalPaneId};
 use crate::safe_triangle::SafeTriangle;
 use crate::tab::{ShortcutModifierKind, reveals_shortcut_hints};
@@ -68,7 +67,7 @@ fn summary_pane_kind_icons_pick_two_oldest_distinct_pane_kinds() {
         select_summary_pane_kind_icons([
             (EntityId::from_usize(30), SummaryPaneKind::Terminal),
             (EntityId::from_usize(20), code_summary_kind("main.rs")),
-            (EntityId::from_usize(40), SummaryPaneKind::File,),
+            (EntityId::from_usize(40), SummaryPaneKind::Settings,),
             (EntityId::from_usize(10), SummaryPaneKind::Terminal),
         ]),
         Some(SummaryPaneKindIcons::Pair {
@@ -313,13 +312,6 @@ fn preferred_agent_tab_titles_fall_back_when_preferred_text_is_missing() {
             Some("Latest CLI prompt".to_string())
         )
     );
-}
-
-fn pane_type_supports_vertical_tabs_detail_sidecar(pane_type: IPaneType) -> bool {
-    matches!(
-        pane_type,
-        IPaneType::Terminal | IPaneType::Code | IPaneType::AIFact | IPaneType::AIDocument
-    )
 }
 
 fn collect_normalized_unique_summary_texts(

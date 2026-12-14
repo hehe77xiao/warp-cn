@@ -15,7 +15,6 @@ use warpui::{AppContext, Entity, EntityId, ModelContext, SingletonEntity};
 
 use super::agent::conversation::AIConversation;
 use super::custom_model_routers::{self, CustomModelRouter, ModelConfigError};
-use super::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::auth::AuthStateProvider;
 use crate::server::server_api::ServerApiProvider;
 use crate::user_config::{WarpConfig, WarpConfigUpdateEvent};
@@ -122,7 +121,7 @@ pub fn first_party_key_source_for_provider(
     conversation: Option<&AIConversation>,
     app: &AppContext,
 ) -> Option<ByoKeySource> {
-    let workspaces = UserWorkspaces::as_ref(app);
+    let _workspaces = UserWorkspaces::as_ref(app);
     if crate::plan::policy::are_member_byo_keys_allowed()
         && is_using_api_key_for_provider_in_conversation(provider, conversation, app)
     {
@@ -146,7 +145,7 @@ pub fn byo_key_source_for_model(
     conversation: Option<&AIConversation>,
     app: &AppContext,
 ) -> Option<ByoKeySource> {
-    let workspaces = UserWorkspaces::as_ref(app);
+    let _workspaces = UserWorkspaces::as_ref(app);
     let is_custom_endpoint = LLMPreferences::as_ref(app)
         .custom_llm_info_for_id(&llm.id)
         .is_some();
@@ -786,7 +785,6 @@ impl LLMPreferences {
             &ApiKeyManager::handle(ctx),
             |me, _, event: &ApiKeyManagerEvent, ctx| {
                 me.rebuild_custom_llms(ctx);
-                me.reconcile_disabled_model_preferences(ctx);
                 ctx.emit(LLMPreferencesEvent::UpdatedAvailableLLMs);
                 if matches!(event, ApiKeyManagerEvent::ChatGPTConnectionUpdated) {
                     me.refresh_models_if_chatgpt_subscription_changed(ctx);
@@ -850,29 +848,11 @@ impl LLMPreferences {
                 return llm_info;
             }
         }
-        let profile = AIExecutionProfilesModel::as_ref(app).active_profile(terminal_view_id, app);
-        profile
-            .data()
-            .base_model
-            .clone()
-            .and_then(|id| self.usable_model_info_for_id(&models_by_feature.agent_mode, &id, app))
-            .unwrap_or_else(|| self.fallback_llm_info(&models_by_feature.agent_mode, app))
+        self.fallback_llm_info(&models_by_feature.agent_mode, app)
     }
 
-    pub fn get_active_profile_base_model<'a>(
-        &'a self,
-        app: &'a AppContext,
-        terminal_view_id: Option<EntityId>,
-    ) -> &'a LLMInfo {
-        let profile = AIExecutionProfilesModel::as_ref(app).active_profile(terminal_view_id, app);
-        let models_by_feature = &self.models_by_feature;
-
-        profile
-            .data()
-            .base_model
-            .clone()
-            .and_then(|id| self.usable_model_info_for_id(&models_by_feature.agent_mode, &id, app))
-            .unwrap_or_else(|| self.fallback_llm_info(&models_by_feature.agent_mode, app))
+    pub fn get_active_profile_base_model<'a>(&'a self, app: &'a AppContext) -> &'a LLMInfo {
+        self.fallback_llm_info(&self.models_by_feature.agent_mode, app)
     }
 
     /// Disable-aware fallback for when the user has no explicit (usable)
@@ -934,15 +914,8 @@ impl LLMPreferences {
         app: &'a AppContext,
         terminal_view_id: Option<EntityId>,
     ) -> &'a LLMInfo {
-        let profile = AIExecutionProfilesModel::as_ref(app).active_profile(terminal_view_id, app);
-        let models_by_feature = &self.models_by_feature;
-
-        profile
-            .data()
-            .coding_model
-            .clone()
-            .and_then(|id| self.model_info_for_id(&models_by_feature.coding, &id, app))
-            .unwrap_or_else(|| self.fallback_llm_info(&models_by_feature.coding, app))
+        let _ = terminal_view_id;
+        self.fallback_llm_info(&self.models_by_feature.coding, app)
     }
 
     /// Resolves `id` against a server-provided model list, but hides cloud/team
@@ -1029,19 +1002,8 @@ impl LLMPreferences {
         app: &'a AppContext,
         terminal_view_id: Option<EntityId>,
     ) -> &'a LLMInfo {
-        let profile = AIExecutionProfilesModel::as_ref(app).active_profile(terminal_view_id, app);
-
-        let available = self.get_cli_agent_available(app);
-        profile
-            .data()
-            .cli_agent_model
-            .clone()
-            .and_then(|id| {
-                available
-                    .info_for_id(&id)
-                    .or_else(|| self.custom_llm_info_for_id_if_enabled(&id, app))
-            })
-            .unwrap_or_else(|| self.fallback_llm_info(available, app))
+        let _ = terminal_view_id;
+        self.fallback_llm_info(self.get_cli_agent_available(app), app)
     }
 
     pub fn get_default_cli_agent_model<'a>(&'a self, app: &'a AppContext) -> &'a LLMInfo {
@@ -1049,7 +1011,7 @@ impl LLMPreferences {
     }
 
     /// Helper to get the AvailableLLMs for cli_agent, falling back to agent_mode.
-    fn get_cli_agent_available<'a>(&'a self, app: &'a AppContext) -> &'a AvailableLLMs {
+    fn get_cli_agent_available<'a>(&'a self, _app: &'a AppContext) -> &'a AvailableLLMs {
         let models_by_feature = &self.models_by_feature;
         models_by_feature
             .cli_agent
@@ -1071,15 +1033,11 @@ impl LLMPreferences {
         app: &'a AppContext,
         terminal_view_id: Option<EntityId>,
     ) -> &'a LLMInfo {
-        let profile = AIExecutionProfilesModel::as_ref(app).active_profile(terminal_view_id, app);
-
         let available = self.get_computer_use_available(app);
-        let selected_model = terminal_view_id
+        terminal_view_id
             .and_then(|id| self.computer_use_llm_for_terminal_view.get(&id))
-            .map(Option::as_ref)
-            .unwrap_or_else(|| profile.data().computer_use_model.as_ref());
-        selected_model
-            .and_then(|id| available.info_for_id(id))
+            .and_then(Option::as_ref)
+            .and_then(|model_id| available.info_for_id(model_id))
             .unwrap_or_else(|| self.get_default_computer_use_model(app))
     }
 
@@ -1108,7 +1066,7 @@ impl LLMPreferences {
 
     /// Helper to get the AvailableLLMs for computer_use.
     /// Falls back to a computer-use-specific default if None.
-    fn get_computer_use_available<'a>(&'a self, app: &'a AppContext) -> &'a AvailableLLMs {
+    fn get_computer_use_available<'a>(&'a self, _app: &'a AppContext) -> &'a AvailableLLMs {
         static DEFAULT: OnceLock<AvailableLLMs> = OnceLock::new();
         self.models_by_feature
             .computer_use
@@ -1119,7 +1077,7 @@ impl LLMPreferences {
     /// Returns metadata about an LLM, if the client knows about it.
     /// Falls back to the user's custom-endpoint LLMs when the id isn't a server-known model
     /// id (e.g. when it's a `config_key` UUID).
-    pub fn get_llm_info<'a>(&'a self, id: &LLMId, app: &'a AppContext) -> Option<&'a LLMInfo> {
+    pub fn get_llm_info<'a>(&'a self, id: &LLMId, _app: &'a AppContext) -> Option<&'a LLMInfo> {
         self.models_by_feature
             .info_for_id(id)
             .or_else(|| self.custom_llm_info_for_id(id))
@@ -1306,17 +1264,6 @@ impl LLMPreferences {
     /// Clears the in-memory per-pane Agent Mode override for any local custom-router
     /// selection that no longer resolves to a loaded definition, so the visible
     /// model chip updates to the fallback when a config file is removed or renamed.
-    ///
-    /// **Execution-profile (persisted/synced) preferences are intentionally NOT
-    /// cleared here**, even when a `custom-router:local:…` id is absent from the
-    /// current registry.  An id missing from the local registry may have been
-    /// configured on another device and synced to this one; clearing it would
-    /// propagate the removal back to cloud and erase the user's setting on the
-    /// device that still has the router configured.  This mirrors the QUALITY-866
-    /// guard in `reconcile_disabled_model_preferences`: only recognised (locally
-    /// known) ids are cleared.  The display fallback (`model_info_for_id` returning
-    /// `None` → `fallback_llm_info`) already shows the default when a router
-    /// cannot be resolved locally — no explicit profile clear is required.
     fn reconcile_stale_custom_router_selection(&mut self, ctx: &mut ModelContext<Self>) {
         let valid_local: HashSet<LLMId> = self
             .custom_model_routers
@@ -1357,8 +1304,6 @@ impl LLMPreferences {
             .map(|info| info.id.clone())
             .collect();
         let mut updated_agent_mode = false;
-        let mut updated_coding = false;
-        let mut updated_other = false;
 
         self.base_llm_for_terminal_view.retain(|_, id| {
             let keep = !custom_ids.contains(id);
@@ -1366,58 +1311,9 @@ impl LLMPreferences {
             keep
         });
 
-        AIExecutionProfilesModel::handle(ctx).update(ctx, |profiles, ctx| {
-            for profile_id in profiles.get_all_profile_ids() {
-                let Some(profile) = profiles.get_profile_by_id(&profile_id, ctx) else {
-                    continue;
-                };
-                let profile_data = profile.data();
-
-                if profile_data
-                    .base_model
-                    .as_ref()
-                    .is_some_and(|id| custom_ids.contains(id))
-                {
-                    profiles.set_base_model(&profile_id, None, ctx);
-                    profiles.set_context_window_limit(&profile_id, None, ctx);
-                    updated_agent_mode = true;
-                }
-                if profile_data
-                    .coding_model
-                    .as_ref()
-                    .is_some_and(|id| custom_ids.contains(id))
-                {
-                    profiles.set_coding_model(&profile_id, None, ctx);
-                    updated_coding = true;
-                }
-                if profile_data
-                    .cli_agent_model
-                    .as_ref()
-                    .is_some_and(|id| custom_ids.contains(id))
-                {
-                    profiles.set_cli_agent_model(&profile_id, None, ctx);
-                    updated_other = true;
-                }
-                if profile_data
-                    .computer_use_model
-                    .as_ref()
-                    .is_some_and(|id| custom_ids.contains(id))
-                {
-                    profiles.set_computer_use_model(&profile_id, None, ctx);
-                    updated_other = true;
-                }
-            }
-        });
-
         if updated_agent_mode {
             self.trigger_snapshot_save(ctx);
             ctx.emit(LLMPreferencesEvent::UpdatedActiveAgentModeLLM);
-        }
-        if updated_coding {
-            ctx.emit(LLMPreferencesEvent::UpdatedActiveCodingLLM);
-        }
-        if updated_other {
-            ctx.emit(LLMPreferencesEvent::UpdatedAvailableLLMs);
         }
     }
 
@@ -1432,7 +1328,7 @@ impl LLMPreferences {
     }
 
     /// Returns the preferred Codex model, if set by the server.
-    pub fn get_preferred_codex_model<'a>(&'a self, app: &'a AppContext) -> Option<&'a LLMInfo> {
+    pub fn get_preferred_codex_model<'a>(&'a self, _app: &'a AppContext) -> Option<&'a LLMInfo> {
         let agent_mode = &self.models_by_feature.agent_mode;
         agent_mode
             .preferred_codex_model_id
@@ -1465,10 +1361,7 @@ impl LLMPreferences {
         terminal_view_id: EntityId,
         ctx: &mut ModelContext<Self>,
     ) {
-        let profile_default_model_id = self
-            .get_active_profile_base_model(ctx, Some(terminal_view_id))
-            .id
-            .clone();
+        let profile_default_model_id = self.get_active_profile_base_model(ctx).id.clone();
 
         // Only remove override if we're setting to the profile's default.
         // Otherwise, always set the override explicitly.
@@ -1486,42 +1379,6 @@ impl LLMPreferences {
             self.trigger_snapshot_save(ctx);
             ctx.emit(LLMPreferencesEvent::UpdatedActiveAgentModeLLM);
         }
-    }
-
-    /// Updates the active execution profile's default Agent Mode model.
-    pub fn update_active_profile_base_model(
-        &self,
-        preferred_llm_id: &LLMId,
-        terminal_view_id: Option<EntityId>,
-        ctx: &mut ModelContext<Self>,
-    ) -> bool {
-        let profiles = AIExecutionProfilesModel::handle(ctx);
-        let profile_id = profiles
-            .as_ref(ctx)
-            .active_profile(terminal_view_id, ctx)
-            .id()
-            .clone();
-        let (persisted, changed) = profiles.update(ctx, |profiles, ctx| {
-            let profile = profiles
-                .get_profile_by_id(&profile_id, ctx)
-                .expect("active execution profile should exist");
-            if profile.data().base_model.as_ref() == Some(preferred_llm_id) {
-                return (true, false);
-            }
-            profiles.set_base_model(&profile_id, Some(preferred_llm_id.clone()), ctx);
-            profiles.set_context_window_limit(&profile_id, None, ctx);
-            let persisted = profiles
-                .get_profile_by_id(&profile_id, ctx)
-                .is_some_and(|profile| {
-                    profile.data().base_model.as_ref() == Some(preferred_llm_id)
-                        && profile.data().context_window_limit.is_none()
-                });
-            (persisted, persisted)
-        });
-        if changed {
-            ctx.emit(LLMPreferencesEvent::UpdatedActiveAgentModeLLM);
-        }
-        persisted
     }
 
     /// Pins an explicit child-run model independently of profile or TUI
@@ -1594,29 +1451,10 @@ impl LLMPreferences {
 
     pub fn update_preferred_coding_llm(
         &self,
-        preferred_llm_id: &LLMId,
-        terminal_view_id: Option<EntityId>,
-        ctx: &mut ModelContext<Self>,
+        _preferred_llm_id: &LLMId,
+        _terminal_view_id: Option<EntityId>,
+        _ctx: &mut ModelContext<Self>,
     ) {
-        let new_value = if preferred_llm_id == &self.models_by_feature.coding.default_id {
-            None
-        } else {
-            Some(preferred_llm_id.clone())
-        };
-
-        let mut changed = false;
-        AIExecutionProfilesModel::handle(ctx).update(ctx, |profiles, ctx| {
-            let profile = profiles.active_profile(terminal_view_id, ctx);
-
-            if profile.data().coding_model != new_value {
-                profiles.set_coding_model(profile.id(), new_value, ctx);
-                changed = true;
-            }
-        });
-
-        if changed {
-            ctx.emit(LLMPreferencesEvent::UpdatedActiveCodingLLM);
-        }
     }
 
     pub fn new_choices_since_last_update(&self) -> Option<Vec<LLMInfo>> {
@@ -1808,8 +1646,6 @@ impl LLMPreferences {
 
         self.models_by_feature = update;
 
-        self.reconcile_disabled_model_preferences(ctx);
-
         // Re-evaluate custom model routers now that the server catalog is fresh.
         // A router that was excluded at startup (because its target wasn't in the
         // cached catalog) is reconsidered here with the authoritative model list.
@@ -1835,118 +1671,6 @@ impl LLMPreferences {
         }
 
         ctx.emit(LLMPreferencesEvent::UpdatedAvailableLLMs);
-    }
-
-    /// Reconcile stored model selections with the current model catalog and credentials.
-    ///
-    /// An `AdminDisabled` base-model selection and its context limit are preserved because
-    /// profiles are shared across teams. Other unusable base, coding, CLI agent, and computer use
-    /// selections are cleared.
-    ///
-    /// Called both when the model list is refreshed from the server and when
-    /// BYOK API keys change (since `RequiresUpgrade` usability is BYOK-aware).
-    ///
-    /// Note: model selections are only cleared when the model ID is *recognized*
-    /// on this device (present in the server catalog or the local custom endpoints).
-    /// An unrecognized ID is silently preserved so that cross-device profiles —
-    /// where a custom endpoint was configured on device A but not yet on device B —
-    /// are not erroneously reset and synced back to cloud, which would destroy the
-    /// user's settings on their primary device.
-    fn reconcile_disabled_model_preferences(&self, ctx: &mut ModelContext<Self>) {
-        let models_by_feature = self.models_by_feature.clone();
-        let profiles_model = AIExecutionProfilesModel::handle(ctx);
-        profiles_model.update(ctx, |profiles, ctx| {
-            for profile_id in profiles.get_all_profile_ids() {
-                if let Some(profile) = profiles.get_profile_by_id(&profile_id, ctx) {
-                    let profile_data = profile.data();
-                    let preferred_base_model = profile_data.base_model.clone();
-                    let effective_base_model_id = preferred_base_model
-                        .as_ref()
-                        .unwrap_or(&models_by_feature.agent_mode.default_id);
-                    let preferred_base_model_info = models_by_feature
-                        .agent_mode
-                        .info_for_id(effective_base_model_id);
-                    let preferred_base_model_is_recognized = preferred_base_model.is_none()
-                        || preferred_base_model_info.is_some()
-                        || self
-                            .custom_llm_info_for_id(effective_base_model_id)
-                            .is_some();
-                    let preferred_base_model_is_admin_disabled = preferred_base_model_info
-                        .is_some_and(|info| {
-                            info.disable_reason == Some(DisableReason::AdminDisabled)
-                        });
-                    let effective_base_model_usable = models_by_feature
-                        .agent_mode
-                        .usable_info_for_id(effective_base_model_id, ctx)
-                        .or_else(|| {
-                            self.custom_llm_info_for_id_if_enabled(effective_base_model_id, ctx)
-                        });
-                    let effective_base_model_unusable = effective_base_model_usable.is_none();
-                    let effective_base_model_is_configurable = effective_base_model_usable
-                        .is_some_and(|info| info.context_window.is_configurable);
-                    let has_context_window_limit = profile_data.context_window_limit.is_some();
-
-                    if preferred_base_model.is_some()
-                        && preferred_base_model_is_recognized
-                        && !preferred_base_model_is_admin_disabled
-                        && effective_base_model_unusable
-                    {
-                        profiles.set_base_model(&profile_id, None, ctx);
-                    }
-                    if has_context_window_limit
-                        && preferred_base_model_is_recognized
-                        && !preferred_base_model_is_admin_disabled
-                        && (effective_base_model_unusable || !effective_base_model_is_configurable)
-                    {
-                        profiles.set_context_window_limit(&profile_id, None, ctx);
-                    }
-                    if let Some(preferred_llm_id) = &profile.data().coding_model {
-                        let is_recognized = models_by_feature
-                            .coding
-                            .info_for_id(preferred_llm_id)
-                            .is_some()
-                            || self.custom_llm_info_for_id(preferred_llm_id).is_some();
-                        if is_recognized
-                            && models_by_feature
-                                .coding
-                                .usable_info_for_id(preferred_llm_id, ctx)
-                                .or_else(|| {
-                                    self.custom_llm_info_for_id_if_enabled(preferred_llm_id, ctx)
-                                })
-                                .is_none()
-                        {
-                            profiles.set_coding_model(&profile_id, None, ctx);
-                        }
-                    }
-                    if let Some(preferred_llm_id) = &profile.data().cli_agent_model {
-                        let is_recognized = self
-                            .get_cli_agent_available(ctx)
-                            .info_for_id(preferred_llm_id)
-                            .is_some()
-                            || self.custom_llm_info_for_id(preferred_llm_id).is_some();
-                        if is_recognized
-                            && self
-                                .get_cli_agent_available(ctx)
-                                .usable_info_for_id(preferred_llm_id, ctx)
-                                .or_else(|| {
-                                    self.custom_llm_info_for_id_if_enabled(preferred_llm_id, ctx)
-                                })
-                                .is_none()
-                        {
-                            profiles.set_cli_agent_model(&profile_id, None, ctx);
-                        }
-                    }
-                    if let Some(preferred_llm_id) = &profile.data().computer_use_model
-                        && self
-                            .get_computer_use_available(ctx)
-                            .usable_info_for_id(preferred_llm_id, ctx)
-                            .is_none()
-                    {
-                        profiles.set_computer_use_model(&profile_id, None, ctx);
-                    }
-                }
-            }
-        });
     }
 
     pub fn vision_supported(&self, app: &AppContext, terminal_view_id: Option<EntityId>) -> bool {

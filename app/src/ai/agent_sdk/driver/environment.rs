@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use crate::cloud_object_models::CodeForge;
 use ai::index::full_source_code_embedding::manager::{
     CodebaseIndexManager, CodebaseIndexManagerEvent,
 };
@@ -36,7 +35,7 @@ use crate::ai::agent_sdk::environment_snapshot::{
     EnvironmentSnapshot, EnvironmentSnapshotReporter, RepositoryRevision,
 };
 use crate::ai::agent_sdk::setup_observability::{SetupClientEventReporter, SetupStep};
-use crate::ai::cloud_environments::{AmbientAgentEnvironment, SourceRepo};
+use crate::ai::agent_types::{CodeForge, SourceRepo};
 use crate::server::telemetry::secret_redaction::redact_secrets_in_string;
 use crate::terminal::model::BlockId;
 use crate::terminal::model::session::command_executor::shell_escape_single_quotes;
@@ -257,20 +256,12 @@ pub(crate) struct ResolvedRepository {
 }
 impl WorkspaceConfiguration {
     pub fn from_legacy(
-        environment: Option<&AmbientAgentEnvironment>,
+        setup_commands: Vec<String>,
         additional_source_repos: Vec<SourceRepo>,
         preparation_overrides: Vec<RepositoryPreparationOverride>,
         remove_origins: bool,
     ) -> Result<Self, PrepareEnvironmentError> {
-        let setup_commands = environment
-            .map(|environment| environment.setup_commands.clone())
-            .unwrap_or_default();
-        let source_repos = merge_repos_deduped(
-            environment
-                .map(AmbientAgentEnvironment::effective_repos)
-                .unwrap_or_default(),
-            additional_source_repos,
-        )?;
+        let source_repos = merge_repos_deduped(Vec::new(), additional_source_repos)?;
         let clone_requests =
             repository_clone_requests(&source_repos, &preparation_overrides, remove_origins)?;
         Ok(Self {
@@ -278,7 +269,7 @@ impl WorkspaceConfiguration {
             deferred_repos: Vec::new(),
             setup_commands,
             factory_skill_dirs: None,
-            has_environment: environment.is_some(),
+            has_environment: false,
             clone_requests,
         })
     }

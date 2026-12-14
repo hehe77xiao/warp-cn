@@ -1,6 +1,4 @@
 //! Settings UI for local scripting and Warp control permissions.
-use std::cell::RefCell;
-use std::collections::HashMap;
 
 use settings::Setting as _;
 #[cfg(target_os = "macos")]
@@ -20,7 +18,7 @@ use super::settings_page::{
 use super::{SettingsSection, ToggleState};
 use crate::appearance::Appearance;
 use crate::features::FeatureFlag;
-use crate::settings::{LocalControlMode, LocalControlModeSetting, LocalControlSettings};
+use crate::settings::{LocalControlMode, LocalControlSettings};
 #[cfg(target_os = "macos")]
 use crate::view_components::DismissibleToast;
 use crate::view_components::{Dropdown, DropdownItem};
@@ -280,7 +278,7 @@ impl SettingsWidget for LocalControlModeWidget {
         &self,
         view: &Self::View,
         appearance: &Appearance,
-        app: &AppContext,
+        _app: &AppContext,
     ) -> Box<dyn Element> {
         render_body_item::<ScriptingSettingsPageAction>(
             "warpctrl CLI".into(),

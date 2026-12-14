@@ -4,7 +4,6 @@ use pathfinder_color::ColorU;
 use pathfinder_geometry::vector::Vector2F;
 use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::Fill;
-use warp_editor::render::element::VerticalExpansionBehavior;
 use warp_i18n::t;
 use warpui::elements::{
     Border, ChildView, Clipped, ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Flex,
@@ -21,12 +20,9 @@ use warpui::{
 use crate::code::editor::comments::{EditorCommentsModel, PendingCommentEvent};
 use crate::code::editor::line::EditorLineLocation;
 use crate::code_review::comments::{CommentId, CommentOrigin};
-use crate::editor::InteractionState;
-use crate::notebooks::editor::model::NotebooksEditorModel;
-use crate::notebooks::editor::rich_text_styles;
-use crate::notebooks::editor::view::{EditorViewEvent, RichTextEditorConfig, RichTextEditorView};
-use crate::notebooks::link::{NotebookLinks, SessionSource};
-use crate::settings::FontSettings;
+use crate::editor::{
+    EditorOptions, EditorView, Event as EditorViewEvent, InteractionState, TextOptions,
+};
 use crate::ui_components::blended_colors;
 use crate::ui_components::icons::Icon;
 use crate::view_components::action_button::{
@@ -61,7 +57,7 @@ pub enum CommentEditorAction {
 pub struct CommentEditor {
     /// Comment ID if editing an existing comment, None for new comments.
     comment_id: Option<CommentId>,
-    editor: ViewHandle<RichTextEditorView>,
+    editor: ViewHandle<EditorView>,
     save_button: ViewHandle<ActionButton>,
     close_button: ViewHandle<ActionButton>,
     remove_button: ViewHandle<ActionButton>,
@@ -144,7 +140,7 @@ impl CommentEditor {
 
     #[cfg_attr(not(feature = "local_fs"), allow(unused))]
     pub fn comment_text(&self, app: &AppContext) -> String {
-        self.editor.as_ref(app).model().as_ref(app).markdown(app)
+        self.editor.as_ref(app).buffer_text(app)
     }
 
     #[cfg_attr(not(feature = "local_fs"), allow(unused))]
@@ -203,7 +199,7 @@ impl CommentEditor {
     }
 
     fn update_save_button_state(&mut self, ctx: &mut ViewContext<Self>) {
-        let is_empty = self.editor.as_ref(ctx).model().as_ref(ctx).is_empty(ctx);
+        let is_empty = self.editor.as_ref(ctx).is_empty(ctx);
         if is_empty != self.save_button_disabled {
             self.save_button_disabled = is_empty;
             self.save_button.update(ctx, |button, ctx| {
@@ -232,16 +228,16 @@ impl CommentEditor {
 
     fn handle_editor_event(&mut self, event: &EditorViewEvent, ctx: &mut ViewContext<Self>) {
         match event {
-            EditorViewEvent::Edited => {
+            EditorViewEvent::Edited(_) => {
                 self.update_save_button_state(ctx);
                 ctx.emit(CommentEditorEvent::ContentChanged);
             }
             EditorViewEvent::CmdEnter => {
                 self.save_comment(ctx);
             }
-            EditorViewEvent::EscapePressed => {
+            EditorViewEvent::Escape => {
                 // Dismiss the comment composer when pressing Escape on an empty draft.
-                if self.editor.as_ref(ctx).model().as_ref(ctx).is_empty(ctx) {
+                if self.editor.as_ref(ctx).is_empty(ctx) {
                     self.reset(ctx);
                     ctx.emit(CommentEditorEvent::CloseEditor);
                 }
@@ -252,9 +248,7 @@ impl CommentEditor {
 
     fn attach_to_line(&mut self, line: &EditorLineLocation, ctx: &mut ViewContext<Self>) {
         self.editor.update(ctx, |editor, ctx| {
-            // TODO: clear_buffer doesn't properly clear code blocks.
-            // The `reset_with_markdown` call below is a band-aid fix.
-            editor.reset_with_markdown("", ctx);
+            editor.set_buffer_text("", ctx);
         });
         self.line = Some(line.clone());
         self.update_save_button_state(ctx);
@@ -269,9 +263,7 @@ impl CommentEditor {
         ctx: &mut ViewContext<Self>,
     ) {
         self.editor.update(ctx, |editor, ctx| {
-            editor.model().update(ctx, |model, ctx| {
-                model.reset_with_markdown(comment_text, ctx);
-            });
+            editor.set_buffer_text(comment_text, ctx);
         });
 
         self.comment_id = Some(*id);
@@ -289,9 +281,7 @@ impl CommentEditor {
 
     fn reset(&mut self, ctx: &mut ViewContext<Self>) {
         self.editor.update(ctx, |editor, ctx| {
-            // TODO: system_clear_buffer doesn't properly clear code blocks.
-            // The `reset_with_markdown` call below is a band-aid fix.
-            editor.reset_with_markdown("", ctx);
+            editor.set_buffer_text("", ctx);
         });
         self.comment_id = None;
         self.line = None;
@@ -307,7 +297,7 @@ impl CommentEditor {
     }
 
     pub fn save_comment(&mut self, ctx: &mut ViewContext<Self>) {
-        let comment_text = self.editor.as_ref(ctx).model().as_ref(ctx).markdown(ctx);
+        let comment_text = self.editor.as_ref(ctx).buffer_text(ctx);
 
         if comment_text.trim().is_empty() {
             log::debug!("CommentEditor attempted to save empty comment, ignoring");
@@ -480,33 +470,23 @@ impl Entity for CommentEditor {
 pub(crate) fn create_editable_comment_markdown_editor<V>(
     markdown_content: Option<&str>,
     ctx: &mut ViewContext<V>,
-) -> ViewHandle<RichTextEditorView>
+) -> ViewHandle<EditorView>
 where
     V: View,
 {
-    create_comment_markdown_editor_inner(
-        markdown_content,
-        false,
-        Some(Pixels::new(DEFAULT_COMMENT_MAX_WIDTH)),
-        ctx,
-    )
+    create_comment_markdown_editor_inner(markdown_content, ctx)
 }
 
 pub(crate) fn create_readonly_comment_markdown_editor<V>(
     markdown_content: &str,
-    disable_scrolling: bool,
-    max_width: Option<Pixels>,
+    _disable_scrolling: bool,
+    _max_width: Option<Pixels>,
     ctx: &mut ViewContext<V>,
-) -> ViewHandle<RichTextEditorView>
+) -> ViewHandle<EditorView>
 where
     V: View,
 {
-    let editor = create_comment_markdown_editor_inner(
-        Some(markdown_content),
-        disable_scrolling,
-        max_width,
-        ctx,
-    );
+    let editor = create_comment_markdown_editor_inner(Some(markdown_content), ctx);
     editor.update(ctx, |editor, ctx| {
         editor.set_interaction_state(InteractionState::Selectable, ctx);
     });
@@ -515,51 +495,25 @@ where
 
 fn create_comment_markdown_editor_inner<V>(
     markdown_content: Option<&str>,
-    disable_scrolling: bool,
-    max_width: Option<Pixels>,
     ctx: &mut ViewContext<V>,
-) -> ViewHandle<RichTextEditorView>
+) -> ViewHandle<EditorView>
 where
     V: View,
 {
-    let rich_text_styles = rich_text_styles(Appearance::as_ref(ctx), FontSettings::as_ref(ctx));
-    let window_id = ctx.window_id();
-    let parent_view_id = ctx.view_id();
-
-    let model = ctx.add_model(|ctx| NotebooksEditorModel::new(rich_text_styles, window_id, ctx));
-    let links = ctx.add_model(|ctx| NotebookLinks::new(SessionSource::Active(window_id), ctx));
-
-    let parent_view_name = ctx.view_name(window_id, parent_view_id).unwrap_or_default();
-    let parent_position_id = format!("{}_{}", parent_view_name, parent_view_id);
-
-    // Embedded objects (notebooks, workflows) are disabled since comments don't support them.
-    // Shell command execution is disabled so Cmd/Ctrl+Enter submits the comment instead.
-    // Block insertion menu (slash menu) is disabled since the comment editor is small.
-    let editor = ctx.add_typed_action_view(|ctx| {
-        RichTextEditorView::new(
-            parent_position_id,
-            model.clone(),
-            links,
-            RichTextEditorConfig {
-                gutter_width: Some(0.0),
-                embedded_objects_enabled: Some(false),
-                vertical_expansion_behavior: Some(VerticalExpansionBehavior::GrowToMaxHeight),
-                max_width,
-                can_execute_shell_commands: Some(false),
-                disable_block_insertion_menu: true,
-                disable_scrolling,
-            },
-            ctx,
-        )
-    });
-
-    if let Some(comment_content) = markdown_content {
-        model.update(ctx, |m, ctx| {
-            m.reset_with_markdown(comment_content, ctx);
-        });
-    }
-
-    editor
+    ctx.add_typed_action_view(|ctx| {
+        let text_options = TextOptions::ui_text(None, &Appearance::as_ref(ctx));
+        let options = EditorOptions {
+            text: text_options,
+            autogrow: true,
+            soft_wrap: true,
+            ..Default::default()
+        };
+        let mut editor = EditorView::new(options, ctx);
+        if let Some(content) = markdown_content {
+            editor.set_buffer_text(content, ctx);
+        }
+        editor
+    })
 }
 
 #[cfg(test)]

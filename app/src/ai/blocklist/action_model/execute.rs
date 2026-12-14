@@ -1,12 +1,9 @@
 pub(super) mod ask_user_question;
 pub(super) mod call_mcp_tool;
-pub(super) mod create_documents;
-pub(super) mod edit_documents;
 pub(super) mod fetch_conversation;
 pub(super) mod file_glob;
 pub(super) mod grep;
 pub(super) mod lrc_activity;
-pub(super) mod read_documents;
 pub(super) mod read_files;
 pub(super) mod read_mcp_resource;
 pub(super) mod read_skill;
@@ -30,8 +27,6 @@ use ai::agent::action_result::{InsertReviewCommentsResult, RequestCommandOutputR
 pub use ask_user_question::AskUserQuestionExecutor;
 use call_mcp_tool::CallMCPToolExecutor;
 pub(crate) use call_mcp_tool::coerce_integer_args;
-use create_documents::CreateDocumentsExecutor;
-use edit_documents::EditDocumentsExecutor;
 use fetch_conversation::FetchConversationExecutor;
 use file_glob::FileGlobExecutor;
 #[cfg(feature = "local_fs")]
@@ -42,7 +37,6 @@ use grep::GrepExecutor;
 #[cfg(feature = "local_fs")]
 use mime_guess::from_path;
 use parking_lot::FairMutex;
-use read_documents::ReadDocumentsExecutor;
 pub(super) use read_files::ReadFilesExecutor;
 use read_mcp_resource::ReadMCPResourceExecutor;
 use read_skill::ReadSkillExecutor;
@@ -251,9 +245,6 @@ pub struct BlocklistAIActionExecutor {
     call_mcp_tool_executor: ModelHandle<CallMCPToolExecutor>,
     suggest_new_conversation_executor: ModelHandle<SuggestNewConversationExecutor>,
     suggest_prompt_executor: ModelHandle<PromptSuggestionExecutor>,
-    read_documents_executor: ModelHandle<ReadDocumentsExecutor>,
-    edit_documents_executor: ModelHandle<EditDocumentsExecutor>,
-    create_documents_executor: ModelHandle<CreateDocumentsExecutor>,
     use_computer_executor: ModelHandle<UseComputerExecutor>,
     request_computer_use_executor: ModelHandle<RequestComputerUseExecutor>,
     read_skill_executor: ModelHandle<ReadSkillExecutor>,
@@ -310,10 +301,6 @@ impl BlocklistAIActionExecutor {
         let suggest_new_conversation_executor =
             ctx.add_model(|_| SuggestNewConversationExecutor::new());
         let suggest_prompt_executor = ctx.add_model(|_| PromptSuggestionExecutor::new());
-        let read_documents_executor = ctx.add_model(|_| ReadDocumentsExecutor::new());
-        let edit_documents_executor = ctx.add_model(|_| EditDocumentsExecutor::new());
-        let create_documents_executor = ctx
-            .add_model(|_| CreateDocumentsExecutor::new(active_session.clone(), terminal_view_id));
         let use_computer_executor = ctx.add_model(|_| UseComputerExecutor::new());
         let request_computer_use_executor =
             ctx.add_model(|_| RequestComputerUseExecutor::new(terminal_view_id));
@@ -336,9 +323,6 @@ impl BlocklistAIActionExecutor {
             call_mcp_tool_executor,
             suggest_new_conversation_executor,
             suggest_prompt_executor,
-            read_documents_executor,
-            edit_documents_executor,
-            create_documents_executor,
             use_computer_executor,
             request_computer_use_executor,
             async_executing_actions: Default::default(),
@@ -482,15 +466,9 @@ impl BlocklistAIActionExecutor {
             AIAgentActionType::SuggestPrompt { .. } => self
                 .suggest_prompt_executor
                 .update(ctx, |executor, ctx| executor.preprocess_action(input, ctx)),
-            AIAgentActionType::ReadDocuments(_) => self
-                .read_documents_executor
-                .update(ctx, |executor, ctx| executor.preprocess_action(input, ctx)),
-            AIAgentActionType::EditDocuments(_) => self
-                .edit_documents_executor
-                .update(ctx, |executor, ctx| executor.preprocess_action(input, ctx)),
-            AIAgentActionType::CreateDocuments(_) => self
-                .create_documents_executor
-                .update(ctx, |executor, ctx| executor.preprocess_action(input, ctx)),
+            AIAgentActionType::ReadDocuments(_)
+            | AIAgentActionType::EditDocuments(_)
+            | AIAgentActionType::CreateDocuments(_) => futures::future::ready(()).boxed(),
             AIAgentActionType::UseComputer(_) => self
                 .use_computer_executor
                 .update(ctx, |executor, ctx| executor.preprocess_action(input, ctx)),
@@ -648,20 +626,9 @@ impl BlocklistAIActionExecutor {
                 .suggest_prompt_executor
                 .update(ctx, |executor, ctx| executor.execute(input, ctx))
                 .into(),
-            AIAgentActionType::ReadDocuments(_) => self
-                .read_documents_executor
-                .update(ctx, |executor, ctx| executor.execute(input, ctx))
-                .into(),
-            AIAgentActionType::EditDocuments(_) => self
-                .edit_documents_executor
-                .update(ctx, |executor, ctx| executor.execute(input, ctx))
-                .into(),
-            AIAgentActionType::CreateDocuments(_) => self
-                .create_documents_executor
-                .update(ctx, |executor, ctx| {
-                    executor.execute(input, conversation_id, ctx)
-                })
-                .into(),
+            AIAgentActionType::ReadDocuments(_)
+            | AIAgentActionType::EditDocuments(_)
+            | AIAgentActionType::CreateDocuments(_) => ActionExecution::<()>::InvalidAction.into(),
             AIAgentActionType::UseComputer(_) => self
                 .use_computer_executor
                 .update(ctx, |executor, ctx| executor.execute(input, ctx))
@@ -895,15 +862,9 @@ impl BlocklistAIActionExecutor {
             AIAgentActionType::SuggestPrompt { .. } => self
                 .suggest_prompt_executor
                 .update(ctx, |executor, ctx| executor.should_autoexecute(input, ctx)),
-            AIAgentActionType::ReadDocuments(_) => self
-                .read_documents_executor
-                .update(ctx, |executor, ctx| executor.should_autoexecute(input, ctx)),
-            AIAgentActionType::EditDocuments(_) => self
-                .edit_documents_executor
-                .update(ctx, |executor, ctx| executor.should_autoexecute(input, ctx)),
-            AIAgentActionType::CreateDocuments(_) => self
-                .create_documents_executor
-                .update(ctx, |executor, ctx| executor.should_autoexecute(input, ctx)),
+            AIAgentActionType::ReadDocuments(_)
+            | AIAgentActionType::EditDocuments(_)
+            | AIAgentActionType::CreateDocuments(_) => false,
             AIAgentActionType::UseComputer(_) => self
                 .use_computer_executor
                 .update(ctx, |executor, ctx| executor.should_autoexecute(input, ctx)),

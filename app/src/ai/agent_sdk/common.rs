@@ -4,15 +4,13 @@ use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
-use futures::TryFutureExt;
 use warp_cli::agent::Harness;
 use warpui::r#async::FutureExt;
 use warpui::{AppContext, GetSingletonModelHandle, SingletonEntity as _, UpdateModel};
 
 use crate::ai::agent::conversation::ServerAIConversationMetadata;
-use crate::ai::agent_sdk::driver::{AgentDriverError, WARP_DRIVE_SYNC_TIMEOUT};
+use crate::ai::agent_sdk::driver::AgentDriverError;
 use crate::ai::llms::{LLMId, LLMPreferences};
-use crate::server::cloud_objects::update_manager::UpdateManager;
 use crate::server::server_api::ai::AIClient;
 use crate::workspaces::update_manager::WorkspaceUpdateManager;
 
@@ -74,12 +72,6 @@ fn classify_agent_mode_base_model_id(
     }
 }
 
-/// Resolve the owner of a new cloud object, based on the CLI `--team` and `--personal` flags.
-///
-/// With neither flag, a user on exactly one team gets a team object and a user on no team gets
-/// a personal one. A user on several teams is asked to choose rather than silently handed a
-/// personal object.
-
 /// Refresh workspace metadata before executing an operation.
 ///
 /// This ensures that team state is up-to-date before creating cloud objects or performing
@@ -102,16 +94,6 @@ where
             .map_err(|_| anyhow::anyhow!("Timed out refreshing team metadata"))?
             .map_err(|_| anyhow::anyhow!("Team metadata refresh was canceled"))?
     }
-}
-
-/// Refresh Warp Drive before executing an operation.
-pub fn refresh_warp_drive(
-    ctx: &AppContext,
-) -> impl Future<Output = anyhow::Result<()>> + Send + 'static + use<> {
-    UpdateManager::as_ref(ctx)
-        .initial_load_complete()
-        .with_timeout(WARP_DRIVE_SYNC_TIMEOUT)
-        .map_err(|_| anyhow::anyhow!("Timed out waiting for Warp Drive to sync"))
 }
 
 /// Fetch the conversation's server metadata and validate that its harness matches the caller's

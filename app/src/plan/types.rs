@@ -5,9 +5,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::ai::execution_profiles::{
-    ActionPermission, ComputerUsePermission, WriteToPtyPermission,
-};
+use crate::ai::blocklist::{ActionPermission, ComputerUsePermission, WriteToPtyPermission};
 use crate::settings::AgentModeCommandExecutionPredicate;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -19,8 +17,8 @@ pub enum AdminEnablementSetting {
 }
 
 /// The AI autonomy policy an admin has imposed, in the shape the enforcement paths
-/// consume: `None` on a field means no admin override, so the user's execution profile
-/// decides.
+/// consume: `None` on a field means no admin override, so the user's own settings
+/// decide.
 ///
 /// The workspace layer stores it directly on [`WorkspaceSettings`]. The wire shape's extra
 /// structure —

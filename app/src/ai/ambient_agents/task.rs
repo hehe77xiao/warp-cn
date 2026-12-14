@@ -1,8 +1,5 @@
 //! Ambient agent task types and utilities.
 
-#[cfg(not(target_family = "wasm"))]
-pub use crate::cloud_object_models::HarnessModelConfig;
-pub use crate::cloud_object_models::{AgentConfigSnapshot, HarnessConfig};
 use chrono::{DateTime, Duration as ChronoDuration, Utc};
 use iso8601_duration::Duration as Iso8601Duration;
 use serde::{Deserialize, Serialize};
@@ -15,6 +12,9 @@ use warpui::color::ColorU;
 use warpui::{SingletonEntity, View, ViewContext};
 
 use super::AmbientAgentTaskId;
+#[cfg(not(target_family = "wasm"))]
+pub use crate::ai::agent_types::HarnessModelConfig;
+pub use crate::ai::agent_types::{AgentConfigSnapshot, HarnessConfig};
 use crate::ai::artifacts::{Artifact, deserialize_artifacts};
 use crate::server::server_api::ServerApiProvider;
 use crate::ui_components::icons::Icon;
@@ -718,7 +718,3 @@ pub fn cancel_task_silently<V: View>(task_id: AmbientAgentTaskId, ctx: &mut View
         },
     );
 }
-
-#[cfg(test)]
-#[path = "task_tests.rs"]
-mod tests;

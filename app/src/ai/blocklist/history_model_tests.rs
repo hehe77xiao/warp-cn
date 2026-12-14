@@ -32,7 +32,6 @@ use crate::ai::blocklist::ResponseStreamId;
 use crate::ai::blocklist::controller::RequestInput;
 use crate::ai::llms::LLMId;
 use crate::auth::AuthStateProvider;
-use crate::cloud_object::{Owner, Revision, ServerMetadata, ServerPermissions};
 use crate::features::FeatureFlag;
 use crate::input_suggestions::HistoryInputSuggestion;
 use crate::persistence::ModelEvent;
@@ -40,7 +39,6 @@ use crate::persistence::model::{
     AgentConversation, AgentConversationData, AgentConversationRecord, AgentConversationSummary,
     PersistedAutoexecuteMode,
 };
-use crate::server::ids::ServerId;
 use crate::server::server_api::ServerApiProvider;
 use crate::server::telemetry::context_provider::AppTelemetryContextProvider;
 use crate::terminal::model::session::SessionId;
@@ -1398,29 +1396,6 @@ fn test_ai_queries_for_terminal_view_up_arrow_history() {
     });
 }
 
-/// Helper function to create ServerMetadata for testing
-fn create_mock_server_metadata() -> ServerMetadata {
-    ServerMetadata {
-        uid: ServerId::default(),
-        revision: Revision::now(),
-        metadata_last_updated_ts: Utc::now().into(),
-        trashed_ts: None,
-        folder_id: None,
-        is_welcome_object: false,
-        creator_uid: None,
-        last_editor_uid: None,
-        current_editor_uid: None,
-    }
-}
-
-/// Helper function to create ServerPermissions for testing
-fn create_mock_server_permissions() -> ServerPermissions {
-    ServerPermissions {
-        space: Owner::mock_current_user(),
-        permissions_last_updated_ts: Utc::now().into(),
-    }
-}
-
 /// Helper function to create ServerAIConversationMetadata for testing
 fn create_server_metadata(
     title: &str,
@@ -1448,9 +1423,6 @@ fn create_server_metadata(
     ServerAIConversationMetadata {
         title: title.to_string(),
         usage,
-        metadata: create_mock_server_metadata(),
-        creator: None,
-        permissions: create_mock_server_permissions(),
         ambient_agent_task_id,
         server_conversation_token: ServerConversationToken::new(server_token.to_string()),
         artifacts: Vec::new(),

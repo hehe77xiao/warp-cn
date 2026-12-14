@@ -3,7 +3,7 @@ use std::time::Duration;
 use settings::{Setting, ToggleableSetting};
 use warp_errors::report_if_error;
 use warpui::elements::{
-    Container, CrossAxisAlignment, Flex, MainAxisAlignment, MouseStateHandle, ParentElement, Text,
+    Container, CrossAxisAlignment, Flex, MainAxisAlignment, ParentElement, Text,
 };
 use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::ui_components::switch::SwitchStateHandle;

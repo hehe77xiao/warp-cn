@@ -1,4 +1,3 @@
-use crate::cloud_object_models::EnvVarValue;
 use async_channel::Sender;
 use itertools::Itertools as _;
 pub use warp_terminal::shell::{shell_escape_single_quotes, shell_quote_arg};
@@ -24,7 +23,7 @@ pub enum ExecutorCommandEvent {
 
 /// Serializes environment-variable pairs into a shell-specific assignment prefix so
 /// in-band commands (SSH/WSL) observe the session's environment.
-pub fn serialize_variables_for_shell<'s, I: IntoIterator<Item = (&'s str, &'s EnvVarValue)>>(
+pub fn serialize_variables_for_shell<'s, I: IntoIterator<Item = (&'s str, &'s str)>>(
     pairs: I,
     shell_type: ShellType,
 ) -> String {
@@ -50,7 +49,7 @@ pub fn serialize_variables_for_shell<'s, I: IntoIterator<Item = (&'s str, &'s En
 // ------     -             -   -
 //   ^        ^             ^   ^
 // prefix  separator   postfix  delimiter (in this case 4 spaces, usually one space or newline)
-fn serialize_variables_internal<'s, I: IntoIterator<Item = (&'s str, &'s EnvVarValue)>>(
+fn serialize_variables_internal<'s, I: IntoIterator<Item = (&'s str, &'s str)>>(
     pairs: I,
     prefix: &str,
     separator: &str,
@@ -74,15 +73,9 @@ fn serialize_variables_internal<'s, I: IntoIterator<Item = (&'s str, &'s EnvVarV
         .join(delimiter)
 }
 
-fn get_init_command_for_env_var(value: &EnvVarValue, shell_family: ShellFamily) -> String {
-    match value {
-        EnvVarValue::Constant(val) => match shell_family {
-            ShellFamily::Posix => shell_family.escape(val).into_owned(),
-            ShellFamily::PowerShell => format!("'{}'", val.replace("'", "''")),
-        },
-        EnvVarValue::Command(cmd) => format!("$({})", cmd.command),
-        EnvVarValue::Secret(secret) => {
-            format!("$({})", secret.get_secret_extraction_command(shell_family))
-        }
+fn get_init_command_for_env_var(value: &str, shell_family: ShellFamily) -> String {
+    match shell_family {
+        ShellFamily::Posix => shell_family.escape(value).into_owned(),
+        ShellFamily::PowerShell => format!("'{}'", value.replace("'", "''")),
     }
 }

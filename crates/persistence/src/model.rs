@@ -519,7 +519,6 @@ pub struct NewTerminalPane {
     /// This is serialized JSON data for an InputConfig struct.
     pub input_config: Option<String>,
     pub llm_model_override: Option<String>,
-    pub active_profile_id: Option<String>,
     /// This is serialized JSON data for a Vec<AIConversationId>.
     pub conversation_ids: Option<String>,
     /// The active conversation ID if the agent view was open in fullscreen mode.

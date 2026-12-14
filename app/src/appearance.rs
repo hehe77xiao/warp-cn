@@ -411,18 +411,18 @@ fn get_or_load_font_family(font_name: &str, ctx: &mut AppContext) -> Option<Fami
 /// proportional PingFang SC is the last resort so Chinese still renders when no
 /// monospace CJK font is installed.
 #[cfg(target_os = "macos")]
-const MONO_CJK_FALLBACK_CANDIDATES: &[&str] = &[
-    "Sarasa Mono SC",
-    "Noto Sans Mono CJK SC",
-    "PingFang SC",
-];
+const MONO_CJK_FALLBACK_CANDIDATES: &[&str] =
+    &["Sarasa Mono SC", "Noto Sans Mono CJK SC", "PingFang SC"];
 
 /// Resolves the user's CJK and emoji fallback-font settings and pushes the
 /// resulting font families into the font cache, so the terminal grid renders
 /// CJK/emoji glyphs the primary font lacks from the user's chosen fonts.
 fn apply_fallback_font_settings(ctx: &mut AppContext) {
     let cjk_setting = FontSettings::as_ref(ctx).fallback_font_name.value().clone();
-    let emoji_setting = FontSettings::as_ref(ctx).emoji_fallback_font_name.value().clone();
+    let emoji_setting = FontSettings::as_ref(ctx)
+        .emoji_fallback_font_name
+        .value()
+        .clone();
 
     let cjk_family = resolve_cjk_fallback_font(&cjk_setting, ctx);
     let emoji_family = resolve_emoji_fallback_font(&emoji_setting, ctx);

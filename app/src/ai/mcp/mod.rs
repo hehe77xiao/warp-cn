@@ -14,11 +14,6 @@ pub use templatable_manager::McpIntegration;
 pub use templatable_manager::TemplatableMCPServerManager;
 use warp_core::ui::Icon;
 
-use crate::cloud_object::model::generic_string_model::StringModel;
-use crate::cloud_object::model::json_model::JsonModel;
-use crate::cloud_object::{
-    CloudObjectUuid, GenericStringObjectFormat, GenericStringObjectUniqueKey, JsonObjectType,
-};
 #[cfg(not(target_family = "wasm"))]
 use crate::persistence::model::MCPEnvironmentVariables;
 
@@ -44,12 +39,14 @@ pub mod gallery;
 pub use gallery::MCPGalleryManager;
 #[cfg(not(target_family = "wasm"))]
 pub mod builtin;
+pub mod server_types;
 pub mod templatable;
 #[cfg(not(target_family = "wasm"))]
-pub use crate::cloud_object_models::{
+pub use server_types::{
     CLIServer, JSONMCPServer, JSONTransportType, ServerSentEvents, StaticEnvVar, StaticHeader,
+    TransportType,
 };
-pub use crate::cloud_object_models::{CloudMCPServer, MCPServer, MCPServerState, TransportType};
+pub use server_types::{MCPServer, MCPServerState};
 pub use templatable::{JsonTemplate, TemplatableMCPServer, TemplateVariable};
 pub mod logs;
 pub mod templatable_installation;
@@ -63,54 +60,6 @@ pub use parsing::ParsedTemplatableMCPServerResult;
 use warp_errors::report_error;
 #[cfg(not(target_family = "wasm"))]
 pub mod reconnecting_peer;
-
-impl CloudObjectUuid for MCPServer {
-    fn uuid(&self) -> uuid::Uuid {
-        self.uuid
-    }
-}
-
-impl StringModel for MCPServer {
-    type CloudObjectType = CloudMCPServer;
-
-    fn model_type_name(&self) -> &'static str {
-        "MCP server"
-    }
-
-    fn should_enforce_revisions() -> bool {
-        true
-    }
-
-    fn model_format() -> GenericStringObjectFormat {
-        GenericStringObjectFormat::Json(JsonObjectType::MCPServer)
-    }
-
-    fn should_show_activity_toasts() -> bool {
-        true
-    }
-
-    fn warn_if_unsaved_at_quit() -> bool {
-        true
-    }
-
-    fn display_name(&self) -> String {
-        self.name.clone()
-    }
-
-    fn uniqueness_key(&self) -> Option<GenericStringObjectUniqueKey> {
-        None
-    }
-
-    fn renders_in_warp_drive(&self) -> bool {
-        false
-    }
-}
-
-impl JsonModel for MCPServer {
-    fn json_object_type() -> JsonObjectType {
-        JsonObjectType::MCPServer
-    }
-}
 
 /// Trait for types that have a name and value field.
 /// Used for shared operations on `StaticEnvVar` and `StaticHeader`.
@@ -436,19 +385,7 @@ impl MCPServerExt for MCPServer {
 }
 
 #[derive(Debug, Clone)]
-pub enum Author {
-    CurrentUser,
-    OtherUser { name: String },
-    Unknown,
-}
-
-#[derive(Debug, Clone)]
 pub enum MCPServerUpdate {
-    CloudTemplate {
-        publisher: Author,
-        new_version_ts: i64,
-        json_template: JsonTemplate,
-    },
     Gallery {
         name: String,
         new_version: i32,

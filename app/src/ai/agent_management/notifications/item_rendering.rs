@@ -13,20 +13,18 @@ use warpui::elements::{
 };
 use warpui::fonts::Weight;
 use warpui::ui_components::components::{UiComponent, UiComponentStyles};
-use warpui::{SingletonEntity, View, ViewContext, ViewHandle};
+use warpui::{View, ViewContext, ViewHandle};
 
 use crate::ai::agent::conversation::ConversationStatus;
 use crate::ai::agent_management::notifications::item::NotificationSourceAgent;
 use crate::ai::agent_management::notifications::{NotificationCategory, NotificationItem};
 use crate::ai::agent_management::telemetry::{AgentManagementTelemetryEvent, ArtifactType};
 use crate::ai::artifacts::{Artifact, ArtifactButtonsRow, ArtifactButtonsRowEvent};
-use crate::ai::document::ai_document_model::{AIDocumentId, AIDocumentModel};
 use crate::appearance::Appearance;
 use crate::send_telemetry_from_ctx;
 use crate::ui_components::icon_with_status::{IconWithStatusVariant, render_icon_with_status};
 use crate::util::time_format::format_elapsed_since;
 use crate::view_components::action_button::ActionButtonTheme;
-use crate::workspace::WorkspaceAction;
 
 const COLLAPSED_MAX_CHARS: usize = 100;
 const EXPANDED_MAX_CHARS: usize = 500;
@@ -455,23 +453,13 @@ pub(crate) fn handle_notification_artifact_buttons_event(
     ctx: &mut ViewContext<impl View>,
 ) {
     match event {
-        ArtifactButtonsRowEvent::OpenPlan { document_uid } => {
+        ArtifactButtonsRowEvent::OpenPlan { .. } => {
             send_telemetry_from_ctx!(
                 AgentManagementTelemetryEvent::ArtifactClicked {
                     artifact_type: ArtifactType::Plan
                 },
                 ctx
             );
-            if let Ok(document_id) = AIDocumentId::try_from(document_uid.as_str()) {
-                let document_version = AIDocumentModel::as_ref(ctx)
-                    .get_current_document(&document_id)
-                    .map(|doc| doc.version)
-                    .unwrap_or_default();
-                ctx.dispatch_typed_action(&WorkspaceAction::OpenAIDocumentPane {
-                    document_id,
-                    document_version,
-                });
-            }
         }
         ArtifactButtonsRowEvent::CopyBranch { branch } => {
             send_telemetry_from_ctx!(

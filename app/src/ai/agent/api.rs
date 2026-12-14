@@ -31,8 +31,6 @@ use super::{AIAgentInput, MCPContext, MCPServer, RequestMetadata, ServerOutputId
 use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::ai::blocklist::{BlocklistAIPermissions, RequestInput, SessionContext};
-use crate::ai::execution_profiles::AIExecutionProfileAppExt;
-use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::ai::llms::{LLMId, LLMPreferences};
 use crate::ai::mcp::TemplatableMCPServerManager;
 use crate::plan::policy;
@@ -150,7 +148,6 @@ pub struct RequestParams {
     pub cli_agent_model: LLMId,
     pub computer_use_model: LLMId,
     pub is_memory_enabled: bool,
-    pub warp_drive_context_enabled: bool,
     pub context_window_limit: Option<u32>,
     pub mcp_context: Option<MCPContext>,
     pub planning_enabled: bool,
@@ -227,7 +224,6 @@ impl RequestParams {
             cli_agent_model: LLMId::from("test-model"),
             computer_use_model: LLMId::from("test-model"),
             is_memory_enabled: false,
-            warp_drive_context_enabled: false,
             context_window_limit: None,
             mcp_context: None,
             planning_enabled: false,
@@ -261,7 +257,6 @@ impl RequestParams {
     ) -> Self {
         let ai_settings = AISettings::as_ref(app);
         let is_memory_enabled = ai_settings.is_memory_enabled(app);
-        let warp_drive_context_enabled = ai_settings.is_warp_drive_context_enabled(app);
 
         // Build MCP context - either grouped by server or flat lists based on feature flag
         let mcp_context = if FeatureFlag::MCPGroupedServerContext.is_enabled() {
@@ -387,9 +382,7 @@ impl RequestParams {
         {
             report_computer_use_unavailable(task_id, app_execution_mode.is_sandboxed(), app);
         }
-        let ask_user_question_enabled = BlocklistAIPermissions::as_ref(app)
-            .get_ask_user_question_setting(app, terminal_view_id)
-            != crate::ai::execution_profiles::AskUserQuestionPermission::Never;
+        let ask_user_question_enabled = true;
 
         let orchestration_enabled = ai_settings.is_orchestration_enabled(app)
             && BlocklistAIPermissions::as_ref(app)
@@ -400,17 +393,6 @@ impl RequestParams {
                 .as_ref()
                 .is_none_or(|t| matches!(t, crate::terminal::model::session::SessionType::Local));
 
-        // Reconcile the persisted override against the active base model's
-        // current `LLMContextWindow` instead of trusting whatever was stored
-        // last. If the active model isn't configurable or has been removed
-        // server-side, drop the override; otherwise clamp it to the model's
-        // current `[min, max]` range. This closes the window between an
-        // in-flight model metadata refresh and the next request.
-        let context_window_limit = AIExecutionProfilesModel::as_ref(app)
-            .active_profile(terminal_view_id, app)
-            .data()
-            .context_window_limit_for_request(app);
-
         Self {
             input: request_input.all_inputs().cloned().collect(),
             conversation_token: conversation.server_conversation_token,
@@ -418,7 +400,7 @@ impl RequestParams {
             ambient_agent_task_id: conversation.ambient_agent_task_id,
             tasks: conversation.tasks,
             existing_suggestions: conversation.existing_suggestions,
-            context_window_limit,
+            context_window_limit: None,
             metadata,
             session_context,
             model: request_input.model_id.clone(),
@@ -426,7 +408,6 @@ impl RequestParams {
             cli_agent_model: request_input.cli_agent_model_id.clone(),
             computer_use_model: request_input.computer_use_model_id.clone(),
             is_memory_enabled,
-            warp_drive_context_enabled,
             mcp_context,
             planning_enabled: true,
             should_redact_secrets,

@@ -6,7 +6,6 @@ use warpui::{AppContext, ModelContext, SingletonEntity};
 
 use crate::ai::agent_sdk::output::{self, TableFormat};
 use crate::ai::mcp::TemplatableMCPServerManager;
-use crate::server::cloud_objects::update_manager::UpdateManager;
 
 /// Handle MCP-related CLI commands.
 pub fn run(
@@ -28,9 +27,7 @@ struct MCPCommandRunner;
 
 impl MCPCommandRunner {
     fn list(&self, global_options: GlobalOptions, ctx: &mut ModelContext<Self>) {
-        let initial_sync = UpdateManager::as_ref(ctx).initial_load_complete();
-
-        ctx.spawn(initial_sync, move |_, _, ctx| {
+        ctx.spawn(futures::future::ready(()), move |_, _, ctx| {
             let mut servers = TemplatableMCPServerManager::get_all_runnable_mcp_servers(ctx);
             servers.sort_by_key(|(uuid, _)| *uuid);
 

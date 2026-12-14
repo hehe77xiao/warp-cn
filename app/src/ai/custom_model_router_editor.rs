@@ -12,26 +12,29 @@ use warpui::elements::{
     HighlightedHyperlink, Hoverable, MainAxisAlignment, MainAxisSize, MouseStateHandle,
     ParentElement, Radius, ScrollbarWidth, Text,
 };
+use warpui::fonts::{Properties, Style};
 use warpui::platform::Cursor;
 use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::ui_components::segmented_control::{
     LabelConfig, RenderableOptionConfig, SegmentedControl, SegmentedControlEvent,
 };
 use warpui::{
-    AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
+    Action, AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext,
+    ViewHandle,
 };
 
 use crate::ai::custom_model_routers::{
     ComplexityRouting, CustomModelRouter, CustomModelRouting, PromptRouting, PromptRule,
-    is_auto_target,
+    is_auto_target, is_custom_router_id,
 };
-use crate::ai::execution_profiles::model_menu_items::{
-    CollapsedModelVariants, available_model_menu_items,
+use crate::ai::llms::{
+    LLMInfo, LLMPreferences, LLMPreferencesEvent, ModelIconFlags, model_leading_icon,
+    should_show_key_icon_for_model,
 };
-use crate::ai::llms::{LLMPreferences, LLMPreferencesEvent};
 use crate::appearance::Appearance;
 use crate::auth::AuthStateProvider;
 use crate::editor::{EditorView, SingleLineEditorOptions, TextOptions};
+use crate::menu::{MenuItem, MenuItemFields, MenuTooltipPosition};
 use crate::pane_group::focus_state::PaneFocusHandle;
 use crate::pane_group::pane::view;
 use crate::pane_group::{BackingView, PaneConfiguration, PaneEvent};
@@ -1036,6 +1039,49 @@ fn repopulate_filterable<F>(
     });
 }
 
+/// Builds rich model-menu rows for the model picker: provider icon, display name,
+/// disable reason tooltip, and the select action.
+fn available_model_menu_items<A: Action + Clone>(
+    choices: Vec<&LLMInfo>,
+    action: impl Fn(&LLMInfo) -> A,
+    app: &AppContext,
+) -> Vec<MenuItem<A>> {
+    choices
+        .into_iter()
+        .map(|llm| {
+            let is_auto_model = llm.display_name.to_lowercase().contains("auto")
+                || llm.id.to_string().to_lowercase().contains("auto");
+            let leading_icon = model_leading_icon(
+                llm,
+                ModelIconFlags {
+                    is_custom_router: is_custom_router_id(llm.id.as_str()),
+                    is_auto: is_auto_model,
+                },
+            );
+
+            let mut item = MenuItemFields::new(llm.menu_display_name())
+                .with_icon(leading_icon)
+                .with_on_select_action(action(llm))
+                .with_disabled(llm.disable_reason.is_some());
+            if let Some(reason) = &llm.disable_reason {
+                item = item
+                    .with_tooltip(reason.tooltip_text())
+                    .with_tooltip_position(MenuTooltipPosition::Above);
+                if matches!(reason, crate::ai::llms::DisableReason::RequiresUpgrade) {
+                    item = item.with_right_side_label(
+                        "disabled",
+                        Properties::default().style(Style::Italic),
+                    );
+                }
+            }
+            if should_show_key_icon_for_model(llm, None, app) {
+                item = item.with_right_side_icon(warp_core::ui::Icon::Key);
+            }
+            item.into_item()
+        })
+        .collect()
+}
+
 /// Inner helper: fills a [`FilterableDropdown`] with rich model items.
 fn fill_filterable_dropdown<F>(
     ctx: &mut warpui::ViewContext<FilterableDropdown<CustomRouterEditorAction>>,
@@ -1056,10 +1102,6 @@ fn fill_filterable_dropdown<F>(
             .filter(|llm| !is_auto_target(llm.id.as_str()))
             .collect_vec(),
         |llm| DropdownAction::select_action_and_close(make_action(llm.id.to_string())),
-        None,
-        None,
-        CollapsedModelVariants::default(),
-        None,
         ctx,
     );
     dropdown.set_rich_items(items, ctx);

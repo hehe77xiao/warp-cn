@@ -60,9 +60,7 @@ use super::workspace::{
     Workspace, WorkspaceMember, WorkspaceMemberUsageInfo, WorkspaceSettings, WorkspaceSizePolicy,
 };
 use crate::ai::blocklist::usage::conversation_usage_view::ConversationUsageInfo;
-use crate::ai::execution_profiles::{
-    ActionPermission, ComputerUsePermission, WriteToPtyPermission,
-};
+use crate::ai::blocklist::{ActionPermission, ComputerUsePermission, WriteToPtyPermission};
 use crate::ai::llms::{LLMProvider, ModelsByFeature};
 use crate::ai::{BonusGrant, BonusGrantScope};
 use crate::auth::UserUid;

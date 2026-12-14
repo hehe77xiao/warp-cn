@@ -9,7 +9,6 @@ use warpui::{AppContext, SingletonEntity};
 use crate::ai::request_usage_model::{AIRequestUsageModel, CodebaseContextUsageLimit};
 use crate::features::FeatureFlag;
 use crate::settings::CodeSettings;
-use crate::workspaces::user_workspaces::UserWorkspaces;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CodebaseIndexBackend {
@@ -101,11 +100,7 @@ mod tests {
         }
     }
 
-    fn assert_backend(
-        logged_in: bool,
-        auggie: bool,
-        expected: Option<CodebaseIndexBackend>,
-    ) {
+    fn assert_backend(logged_in: bool, auggie: bool, expected: Option<CodebaseIndexBackend>) {
         App::test((), |mut app| async move {
             let _a = FeatureFlag::AuggieCodebaseIndex.override_enabled(auggie);
             install_auth(&mut app, logged_in);

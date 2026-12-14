@@ -24,33 +24,24 @@ use crate::ai::agent_management::notifications::NotificationSourceAgent;
 use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
 use crate::ai::blocklist::{
-    AIBlockResponseRating, CommandExecutionPermissionAllowedReason, InputType,
-    InputTypeAutoDetectionSource, QueuedQueryOrigin,
+    AIBlockResponseRating, AskUserQuestionPermission, CommandExecutionPermissionAllowedReason,
+    InputType, InputTypeAutoDetectionSource, QueuedQueryOrigin,
 };
-use crate::ai::execution_profiles::AskUserQuestionPermission;
 use crate::ai::mcp::TemplateVariable;
 use crate::ai::predict::generate_ai_input_suggestions::{
     GenerateAIInputSuggestionsRequest, GenerateAIInputSuggestionsResponseV2,
 };
 use crate::ai::predict::next_command_model::HistoryBasedAutosuggestionState;
 use crate::channel::Channel;
-use crate::cloud_object::model::generic_string_model::GenericStringObjectId;
-use crate::cloud_object::workflow_content::{WorkflowSelectionSource, WorkflowSource};
-use crate::cloud_object::{
-    CloudObjectTypeAndId, GenericStringObjectFormat, ObjectType, Space, WorkflowId,
-};
 #[cfg(feature = "local_fs")]
 use crate::code::editor_management::CodeSource;
 use crate::features::FeatureFlag;
 use crate::launch_configs::save_modal::SaveState;
-use crate::notebooks::telemetry::NotebookTelemetryAction;
-use crate::notebooks::{NotebookId, NotebookLocation};
 use crate::palette::PaletteMode;
 use crate::pane_group::PaneDragDropLocation;
 use crate::prompt::editor_modal::OpenSource as PromptEditorOpenSource;
 use crate::search::QueryFilter;
 use crate::search::command_search::searcher::CommandSearchItemAction;
-use crate::server::ids::{ObjectUid, ServerId};
 use crate::settings::AgentModeCodingPermissionsType;
 use crate::settings::import::config::ParsedTerminalSetting;
 use crate::settings::import::model::TerminalType;
@@ -131,145 +122,6 @@ pub struct AppStartupInfo {
 pub enum DownloadSource {
     Website,
     Homebrew,
-}
-
-// For use when recording what type of cloud object a particular telemetry is for.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub enum TelemetryCloudObjectType {
-    Workflow,
-    Notebook,
-    Folder,
-    GenericStringObject(GenericStringObjectFormat),
-}
-
-impl From<&CloudObjectTypeAndId> for TelemetryCloudObjectType {
-    fn from(cloud_object_type_and_id: &CloudObjectTypeAndId) -> Self {
-        match cloud_object_type_and_id {
-            CloudObjectTypeAndId::Notebook(_) => Self::Notebook,
-            CloudObjectTypeAndId::Workflow(_) => Self::Workflow,
-            CloudObjectTypeAndId::Folder(_) => Self::Folder,
-            CloudObjectTypeAndId::GenericStringObject { object_type, .. } => {
-                Self::GenericStringObject(*object_type)
-            }
-        }
-    }
-}
-
-/// For use when recording how a user has access to a cloud object.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
-pub enum TelemetrySpace {
-    /// The object is owned by the current user.
-    Personal,
-    /// The object was shared with the user.
-    Shared,
-}
-
-impl From<Space> for TelemetrySpace {
-    fn from(space: Space) -> Self {
-        match space {
-            Space::Personal => Self::Personal,
-            Space::Shared => Self::Shared,
-        }
-    }
-}
-
-/// Common metadata to include in all Warp Drive telemetry events that act on a specific object.
-/// Events that only apply to a single object type may use specific metadata like [`WorkflowTelemetryMetadata`],
-/// [`NotebookTelemetryMetadata`], or [`EnvVarTelemetryMetadata`] instead.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct CloudObjectTelemetryMetadata {
-    pub object_type: TelemetryCloudObjectType,
-    /// The server UID of the object. This only exists for objects that have been synced to the
-    /// server.
-    pub object_uid: Option<ServerId>,
-    /// The space through which the user has access to the object.
-    pub space: Option<TelemetrySpace>,
-    /// If the object is owned by a team, this is the owning team's UID. For shared objects, the
-    /// user might not be on the team.
-    pub team_uid: Option<ServerId>,
-}
-
-#[derive(Clone, Serialize, Deserialize)]
-pub struct WorkflowTelemetryMetadata {
-    pub workflow_categories: Option<Vec<String>>,
-    pub workflow_source: WorkflowSource,
-    pub workflow_space: Option<TelemetrySpace>,
-    pub workflow_selection_source: WorkflowSelectionSource,
-    // This field is only populated for cloud workflows that have been synced to the server
-    pub workflow_id: Option<WorkflowId>,
-    // Any referenced workflow enums that have been synced to the cloud
-    pub enum_ids: Vec<GenericStringObjectId>,
-}
-
-/// Metadata to include in all notebook telemetry events.
-///
-/// There are 4 expected configurations:
-/// * Personal cloud notebooks: `notebook_id` is `Some`, `team_uid` is `None`, and location is `PersonalCloud`
-/// * Team cloud notebooks: `notebook_id` is `Some`, `team_uid` is `Some`, and location is `Team`
-/// * Local file-based notebooks: `notebook_id` and `team_uid` are `None`, and location is `LocalFile`
-/// * Remote file-based notebooks: `notebook_id` and `team_uid` are `None`, and location is `RemoteFile`
-///
-/// This representation allows for invalid combinations, but makes querying the data easier (for
-/// example, to find all notebook events for a given team).
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
-pub struct NotebookTelemetryMetadata {
-    /// The notebook ID, only available for cloud notebooks that have been synced to the server.
-    pub notebook_id: Option<NotebookId>,
-    /// The team UID, only available for cloud notebooks in a shared team.
-    pub team_uid: Option<ServerId>,
-    pub space: Option<TelemetrySpace>,
-    /// Where the notebook is canonically located.
-    pub location: NotebookLocation,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub markdown_table_count: Option<usize>,
-}
-
-impl NotebookTelemetryMetadata {
-    pub fn new(
-        notebook_id: impl Into<Option<NotebookId>>,
-        team_uid: impl Into<Option<ServerId>>,
-        location: impl Into<NotebookLocation>,
-        space: Option<TelemetrySpace>,
-    ) -> Self {
-        Self {
-            notebook_id: notebook_id.into(),
-            team_uid: team_uid.into(),
-            location: location.into(),
-            space,
-            markdown_table_count: None,
-        }
-    }
-
-    pub fn with_markdown_table_count(mut self, markdown_table_count: usize) -> Self {
-        self.markdown_table_count = Some(markdown_table_count);
-        self
-    }
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct NotebookActionEvent {
-    #[serde(flatten)]
-    pub action: NotebookTelemetryAction,
-    #[serde(flatten)]
-    pub metadata: NotebookTelemetryMetadata,
-}
-
-#[derive(Clone, Serialize, Deserialize)]
-pub struct EnvVarTelemetryMetadata {
-    /// The object ID, only available for cloud env vars that have been synced to the server.
-    pub object_id: Option<GenericStringObjectId>,
-    /// The team UID, only available for cloud env vars in a shared team.
-    pub team_uid: Option<ServerId>,
-    pub space: TelemetrySpace,
-}
-
-#[derive(Clone, Serialize, Deserialize)]
-pub struct MCPServerTelemetryMetadata {
-    pub object_id: GenericStringObjectId,
-    pub name: String,
-    pub transport_type: MCPServerTelemetryTransportType,
-    /// The MCP server string extracted from '@modelcontextprotocol/<...>'.
-    pub mcp_server: Option<String>,
 }
 
 #[derive(Clone, Debug, Copy, Serialize, Deserialize)]
@@ -375,7 +227,6 @@ pub enum PaletteSource {
     PrefixChange,
     Keybinding,
     CtrlTab { shift_pressed_initially: bool },
-    WarpDrive,
     QuitModal,
     IntegrationTest,
     ConversationManager,
@@ -455,20 +306,11 @@ pub enum PluginChipTelemetryAction {
     UpdateInstructions,
 }
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
-pub enum WarpDriveSource {
-    Legacy,
-    LeftPanelToolbelt,
-    ForceOpened,
-}
-
 #[derive(Clone, Serialize, Deserialize)]
 pub enum CommandSearchResultType {
     History,
-    Workflow,
     OpenWarpAI,
     TranslateUsingWarpAI,
-    ViewInWarpDrive,
     AIQuery,
     Project,
 }
@@ -530,14 +372,6 @@ pub enum WarpAIActionType {
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
-pub enum SaveAsWorkflowModalSource {
-    Block,
-    Input,
-    WarpAIWorkflowCard,
-    WarpAIPanel,
-}
-
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub enum LaunchConfigUiLocation {
     CommandPalette,
     AppMenu,
@@ -587,9 +421,6 @@ pub enum KnowledgePaneEntrypoint {
     #[serde(rename = "settings")]
     Settings,
 
-    #[serde(rename = "warp_drive")]
-    WarpDrive,
-
     #[serde(rename = "ai_blocklist")]
     AIBlocklist,
 
@@ -605,9 +436,6 @@ pub enum MCPServerCollectionPaneEntrypoint {
 
     #[serde(rename = "settings")]
     Settings,
-
-    #[serde(rename = "warp_drive")]
-    WarpDrive,
 
     #[serde(rename = "slash_command")]
     SlashCommand,
@@ -857,10 +685,6 @@ pub enum CodeContextDestination {
 
 #[derive(Clone, Debug, Serialize)]
 pub enum AgentModeCitation {
-    WarpDriveObject {
-        object_type: ObjectType,
-        uid: ObjectUid,
-    },
     WarpDocs {
         page: String,
     },
@@ -954,7 +778,6 @@ pub enum TelemetryAgentViewEntryOrigin {
     ConversationSelector,
     AgentModeHomepage,
     AgentViewBlock,
-    AIDocument,
     AutoFollowUp,
     RestoreExistingConversation,
     SharedSessionSelection,
@@ -1003,7 +826,6 @@ impl From<AgentViewEntryOrigin> for TelemetryAgentViewEntryOrigin {
             AgentViewEntryOrigin::ConversationSelector => Self::ConversationSelector,
             AgentViewEntryOrigin::AgentModeHomepage => Self::AgentModeHomepage,
             AgentViewEntryOrigin::AgentViewBlock => Self::AgentViewBlock,
-            AgentViewEntryOrigin::AIDocument => Self::AIDocument,
             AgentViewEntryOrigin::AutoFollowUp => Self::AutoFollowUp,
             AgentViewEntryOrigin::RestoreExistingConversation => Self::RestoreExistingConversation,
             AgentViewEntryOrigin::SharedSessionSelection => Self::SharedSessionSelection,
@@ -1242,9 +1064,6 @@ pub enum TelemetryEvent {
         action: String,
         value: String,
     },
-    WorkflowExecuted(WorkflowTelemetryMetadata),
-    WorkflowSelected(WorkflowTelemetryMetadata),
-    OpenWorkflowSearch,
     OpenQuakeModeWindow,
     OpenWelcomeTips,
     CompleteWelcomeTipFeature {
@@ -1279,12 +1098,6 @@ pub enum TelemetryEvent {
         enabled: bool,
     },
     OpenNewSessionFromFilePath,
-    ShowedSuggestedAgentModeWorkflowChip {
-        logging_id: SuggestedLoggingId,
-    },
-    ShowedSuggestedAgentModeWorkflowModal {
-        logging_id: SuggestedLoggingId,
-    },
     SelectNavigationPaletteItem,
     SelectCommandPaletteOption(String),
     PaletteSearchOpened {
@@ -1350,8 +1163,6 @@ pub enum TelemetryEvent {
     ToggleSettingsSync {
         is_settings_sync_enabled: bool,
     },
-    DeletedWorkflow,
-    DeletedNotebook,
     ToggleApprovalsModal,
     SendEmailInvites,
     SetLineHeight {
@@ -1399,12 +1210,6 @@ pub enum TelemetryEvent {
     AICommandSearchOpened {
         entrypoint: AICommandSearchEntrypoint,
     },
-    OpenNotebook(NotebookTelemetryMetadata),
-    EditNotebook {
-        metadata: NotebookTelemetryMetadata,
-        meaningful_change: bool,
-    },
-    NotebookAction(NotebookActionEvent),
     OpenedAltScreenFind,
     UserInitiatedClose {
         initiated_on: CloseTarget,
@@ -1466,9 +1271,6 @@ pub enum TelemetryEvent {
     InputCommandSearch,
     InputAICommandSearch,
     InputAskWarpAI,
-    SaveAsWorkflowModal {
-        source: SaveAsWorkflowModalSource,
-    },
     ExperimentTriggered {
         experiment: &'static str,
         layer: &'static str,
@@ -1531,10 +1333,6 @@ pub enum TelemetryEvent {
     ShowVimKeybindingsBanner,
     EnableVimKeybindingsFromBanner,
     DismissVimKeybindingsBanner,
-    WarpDriveOpened {
-        source: WarpDriveSource,
-        is_code_mode_v2: bool,
-    },
     // Toggled the legacy Warp AI side panel.
     ToggleWarpAI {
         opened: bool,
@@ -1560,9 +1358,6 @@ pub enum TelemetryEvent {
         /// The maximum PTY throughput in bytes/sec, aggregated over a 10 minute period.
         max_bytes_per_second: usize,
     },
-    DuplicateObject(TelemetryCloudObjectType),
-    ExportObject(TelemetryCloudObjectType),
-    DriveSharingOnboardingBlockShown,
     CommandFileRun,
     PageUpDownInEditorPressed {
         // Key pressed when nothing is in the editor (no-op)
@@ -1570,14 +1365,10 @@ pub enum TelemetryEvent {
         // Is PageDown. Otherwise is PageUp
         is_down: bool,
     },
-    WebCloudObjectOpenedOnDesktop {
-        object_metadata: CloudObjectTelemetryMetadata,
-    },
     UnsupportedShell {
         shell: String,
     },
     SettingsImportInitiated,
-    CopyObjectToClipboard(TelemetryCloudObjectType),
     OpenAndWarpifyDockerSubshell {
         /// Some variant if we support this shell type, and None otherwise.
         shell_type: Option<ShellType>,
@@ -1607,9 +1398,6 @@ pub enum TelemetryEvent {
     PaneDragInitiated,
     PaneDropped {
         drop_location: PaneDragDropLocation,
-    },
-    ObjectLinkCopied {
-        link: String,
     },
     FileTreeToggled {
         source: FileTreeSource,
@@ -1936,7 +1724,6 @@ pub enum TelemetryEvent {
         is_enabled: bool,
     },
 
-    SharedObjectLimitHitBannerViewPlansButtonClicked,
     ResourceUsageStats {
         cpu: CpuUsageStats,
         mem: MemoryUsageStats,
@@ -1970,9 +1757,6 @@ pub enum TelemetryEvent {
         /// The OS footprint, not RSS, at confirmation time.
         confirmation_footprint_bytes: u64,
     },
-    EnvVarCollectionInvoked(EnvVarTelemetryMetadata),
-    EnvVarWorkflowParameterization(EnvVarTelemetryMetadata),
-
     /// The user imported settings from another terminal.
     CompletedSettingsImport {
         terminal_type: TerminalType,
@@ -2011,25 +1795,6 @@ pub enum TelemetryEvent {
     ToggleLigatureRendering {
         enabled: bool,
     },
-    WorkflowAliasAdded {
-        workflow_id: Option<WorkflowId>,
-        workflow_space: Option<TelemetrySpace>,
-    },
-    WorkflowAliasRemoved {
-        workflow_id: Option<WorkflowId>,
-        workflow_space: Option<TelemetrySpace>,
-    },
-    WorkflowAliasEnvVarsAttached {
-        workflow_id: Option<WorkflowId>,
-        workflow_space: Option<TelemetrySpace>,
-        env_vars_id: Option<GenericStringObjectId>,
-        env_vars_space: Option<TelemetrySpace>,
-    },
-    WorkflowAliasArgumentEdited {
-        workflow_id: Option<WorkflowId>,
-        workflow_space: Option<TelemetrySpace>,
-    },
-
     ToggledAgentModeAutoexecuteReadonlyCommandsSetting {
         src: AutonomySettingToggleSource,
         enabled: bool,
@@ -2061,9 +1826,6 @@ pub enum TelemetryEvent {
     AutoexecutedAgentModeRequestedCommand {
         reason: CommandExecutionPermissionAllowedReason,
     },
-    KnowledgePaneOpened {
-        entrypoint: KnowledgePaneEntrypoint,
-    },
     #[cfg(feature = "local_fs")]
     CodePaneOpened {
         source: CodeSource,
@@ -2087,9 +1849,6 @@ pub enum TelemetryEvent {
         rule_id: SuggestedLoggingId,
         is_saved: bool,
     },
-    AISuggestedAgentModeWorkflowAdded {
-        logging_id: SuggestedLoggingId,
-    },
     AttachedImagesToAgentModeQuery {
         num_images: usize,
         /// Whether or not Universal Developer Input mode is enabled
@@ -2112,10 +1871,6 @@ pub enum TelemetryEvent {
     #[cfg(windows)]
     AutoupdateMinidumpCleanupFailed {
         exit_code: i32,
-    },
-    ExecutedWarpDrivePrompt {
-        id: Option<WorkflowId>,
-        selection_source: WorkflowSelectionSource,
     },
     /// A file from the result of an AI Agent Action exceeded the context limit.
     FileExceededContextLimit {
@@ -2156,9 +1911,6 @@ pub enum TelemetryEvent {
     MCPServerCollectionPaneOpened {
         entrypoint: MCPServerCollectionPaneEntrypoint,
     },
-    MCPServerAdded {
-        metadata: MCPServerTelemetryMetadata,
-    },
     MCPTemplateCreated {
         source: MCPTemplateCreationSource,
         variables: Vec<TemplateVariable>,
@@ -2167,7 +1919,6 @@ pub enum TelemetryEvent {
     MCPTemplateInstalled {
         source: MCPTemplateInstallationSource,
     },
-    MCPTemplateShared,
     MCPServerSpawned {
         transport_type: MCPServerTelemetryTransportType,
         error: Option<MCPServerTelemetryError>,
@@ -2229,36 +1980,6 @@ pub enum TelemetryEvent {
     },
     ExpandedCodeSuggestions {
         identifiers: AIIdentifiers,
-    },
-    AIExecutionProfileCreated,
-    AIExecutionProfileDeleted,
-    AIExecutionProfileSettingUpdated {
-        setting_type: String,
-        setting_value: String,
-    },
-    AIExecutionProfileAddedToAllowlist {
-        list_type: String,
-        value: String,
-    },
-    AIExecutionProfileAddedToDenylist {
-        list_type: String,
-        value: String,
-    },
-    AIExecutionProfileRemovedFromAllowlist {
-        list_type: String,
-        value: String,
-    },
-    AIExecutionProfileRemovedFromDenylist {
-        list_type: String,
-        value: String,
-    },
-    AIExecutionProfileModelSelected {
-        model_type: String,
-        model_value: String,
-    },
-    AIExecutionProfileContextWindowSelected {
-        tokens: Option<u32>,
-        model_id: String,
     },
     /// The AI input was not sent because there was already an in-flight request.
     AIInputNotSent {
@@ -2697,15 +2418,6 @@ impl TelemetryEvent {
 
     pub fn payload(&self) -> Option<Value> {
         match self {
-            TelemetryEvent::ShowedSuggestedAgentModeWorkflowChip { logging_id } => Some(json!({
-                "logging_id": logging_id,
-            })),
-            TelemetryEvent::ShowedSuggestedAgentModeWorkflowModal { logging_id } => Some(json!({
-                "logging_id": logging_id,
-            })),
-            TelemetryEvent::AISuggestedAgentModeWorkflowAdded { logging_id } => Some(json!({
-                "logging_id": logging_id,
-            })),
             TelemetryEvent::AgentModeContinueConversationButtonClicked { conversation_id } => {
                 Some(json!({"conversation_id": conversation_id}))
             }
@@ -2802,7 +2514,6 @@ impl TelemetryEvent {
             TelemetryEvent::CursorDisplayType {
                 cursor: cursor_display_type,
             } => Some(json!({"cursor": cursor_display_type})),
-            TelemetryEvent::ObjectLinkCopied { link } => Some(json!({"link": link})),
             TelemetryEvent::FileTreeToggled {
                 source,
                 is_code_mode_v2,
@@ -2831,8 +2542,6 @@ impl TelemetryEvent {
             TelemetryEvent::FeaturesPageAction { action, value } => {
                 Some(json!({"action": action, "value": value}))
             }
-            TelemetryEvent::WorkflowExecuted(metadata) => Some(json!(metadata)),
-            TelemetryEvent::WorkflowSelected(metadata) => Some(json!(metadata)),
             TelemetryEvent::CompleteWelcomeTipFeature {
                 total_completed_count,
                 tip_name,
@@ -2897,7 +2606,6 @@ impl TelemetryEvent {
             }
             TelemetryEvent::OpenChangelogLink { url } => Some(json!({ "url": url })),
             TelemetryEvent::SaveLaunchConfig { state } => Some(json!({ "state": state })),
-            TelemetryEvent::SaveAsWorkflowModal { source } => Some(json!({ "source": source })),
             TelemetryEvent::SetLineHeight { new_value } => Some(json!({ "new_value": new_value })),
             TelemetryEvent::SetAILineHeight { new_value } => {
                 Some(json!({ "new_value": new_value }))
@@ -2925,16 +2633,6 @@ impl TelemetryEvent {
             TelemetryEvent::AICommandSearchOpened { entrypoint } => {
                 Some(json!({ "entrypoint": entrypoint }))
             }
-            TelemetryEvent::OpenNotebook(metadata) => Some(json!(metadata)),
-            TelemetryEvent::EditNotebook {
-                metadata,
-                meaningful_change,
-            } => Some(json!({
-                "notebook_id": metadata.notebook_id,
-                "team_uid": metadata.team_uid,
-                "meaningful_change": meaningful_change,
-            })),
-            TelemetryEvent::NotebookAction(event) => Some(json!(event)),
             TelemetryEvent::UserInitiatedClose { initiated_on } => {
                 Some(json!({ "initiated_on": initiated_on }))
             }
@@ -2969,12 +2667,6 @@ impl TelemetryEvent {
             TelemetryEvent::MCPServerCollectionPaneOpened { entrypoint } => {
                 Some(json!({ "entrypoint": entrypoint }))
             }
-            TelemetryEvent::MCPServerAdded { metadata } => Some(json!({
-                "object_id": metadata.object_id,
-                "name": metadata.name,
-                "transport_type": metadata.transport_type,
-                "mcp_server": metadata.mcp_server,
-            })),
             TelemetryEvent::MCPTemplateCreated {
                 source,
                 variables,
@@ -2987,7 +2679,6 @@ impl TelemetryEvent {
             TelemetryEvent::MCPTemplateInstalled { source } => Some(json!({
                 "source": source,
             })),
-            TelemetryEvent::MCPTemplateShared => None,
             TelemetryEvent::MCPServerSpawned {
                 transport_type,
                 server_model,
@@ -3004,9 +2695,6 @@ impl TelemetryEvent {
                 "tool_call": tool_call,
                 "error": error,
             })),
-            TelemetryEvent::KnowledgePaneOpened { entrypoint } => {
-                Some(json!({ "entrypoint": entrypoint }))
-            }
             #[cfg(feature = "local_fs")]
             TelemetryEvent::CodePaneOpened {
                 source,
@@ -3110,20 +2798,11 @@ impl TelemetryEvent {
             } => Some(json!({
                 "max_bytes_per_second": max_bytes_per_second,
             })),
-            TelemetryEvent::DuplicateObject(object_type) => {
-                Some(json!({ "object_type": object_type }))
-            }
-            TelemetryEvent::ExportObject(object_type) => {
-                Some(json!({ "object_type": object_type }))
-            }
             TelemetryEvent::PageUpDownInEditorPressed {
                 is_empty_editor,
                 is_down,
             } => Some(json!({"is_empty_editor": is_empty_editor, "is_down": is_down})),
             TelemetryEvent::UnsupportedShell { shell } => Some(json!({ "shell": shell })),
-            TelemetryEvent::CopyObjectToClipboard(object_type) => {
-                Some(json!({ "object_type": object_type }))
-            }
             TelemetryEvent::OpenAndWarpifyDockerSubshell { shell_type } => {
                 Some(json!({ "shell_type": shell_type }))
             }
@@ -3153,9 +2832,6 @@ impl TelemetryEvent {
             TelemetryEvent::SshRemoteServerChoiceDoNotAskAgainToggled { checked } => {
                 Some(json!({"checked": checked}))
             }
-            TelemetryEvent::WebCloudObjectOpenedOnDesktop { object_metadata } => Some(json!({
-                "object": object_metadata,
-            })),
             TelemetryEvent::ToggleSnackbarInActivePane { show_snackbar } => {
                 Some(json!({ "show_snackbar": show_snackbar }))
             }
@@ -3421,8 +3097,6 @@ impl TelemetryEvent {
                 "triggering_footprint_bytes": triggering_footprint_bytes,
                 "confirmation_footprint_bytes": confirmation_footprint_bytes,
             })),
-            TelemetryEvent::EnvVarCollectionInvoked(metadata) => Some(json!(metadata)),
-            TelemetryEvent::EnvVarWorkflowParameterization(metadata) => Some(json!(metadata)),
             TelemetryEvent::CompletedSettingsImport {
                 terminal_type,
                 imported_settings,
@@ -3484,38 +3158,6 @@ impl TelemetryEvent {
             TelemetryEvent::ToggleLigatureRendering { enabled } => {
                 Some(json!({"enabled": enabled}))
             }
-            TelemetryEvent::WorkflowAliasAdded {
-                workflow_id,
-                workflow_space,
-            } => Some(json!({
-                "workflow_id": workflow_id,
-                "workflow_space": workflow_space,
-            })),
-            TelemetryEvent::WorkflowAliasRemoved {
-                workflow_id,
-                workflow_space,
-            } => Some(json!({
-                "workflow_id": workflow_id,
-                "workflow_space": workflow_space,
-            })),
-            TelemetryEvent::WorkflowAliasArgumentEdited {
-                workflow_id,
-                workflow_space,
-            } => Some(json!({
-                "workflow_id": workflow_id,
-                "workflow_space": workflow_space,
-            })),
-            TelemetryEvent::WorkflowAliasEnvVarsAttached {
-                workflow_id,
-                workflow_space,
-                env_vars_id,
-                env_vars_space,
-            } => Some(json!({
-                "workflow_id": workflow_id,
-                "workflow_space": workflow_space,
-                "env_vars_id": env_vars_id,
-                "env_vars_space": env_vars_space,
-            })),
             TelemetryEvent::AutoupdateRelaunchAttempt { new_version } => Some(json!({
                 "new_version": new_version,
             })),
@@ -3576,13 +3218,6 @@ impl TelemetryEvent {
                 "server_output_id": server_output_id,
                 "conversation_id": conversation_id,
                 "rating": rating,
-            })),
-            TelemetryEvent::ExecutedWarpDrivePrompt {
-                id,
-                selection_source,
-            } => Some(json!({
-                "id": id,
-                "selection_source": selection_source,
             })),
             TelemetryEvent::FileExceededContextLimit { identifiers } => Some(json!({
                 "server_output_id": identifiers.server_output_id,
@@ -3719,7 +3354,6 @@ impl TelemetryEvent {
             | TelemetryEvent::UnableToAutoUpdateToNewVersion
             | TelemetryEvent::SkipOnboardingSurvey
             | TelemetryEvent::LoggedOutStartup
-            | TelemetryEvent::OpenWorkflowSearch
             | TelemetryEvent::OpenQuakeModeWindow
             | TelemetryEvent::OpenWelcomeTips
             | TelemetryEvent::DismissWelcomeTips
@@ -3737,8 +3371,6 @@ impl TelemetryEvent {
             | TelemetryEvent::ShowInFileExplorer
             | TelemetryEvent::OpenLaunchConfigSaveModal
             | TelemetryEvent::OpenLaunchConfigFile
-            | TelemetryEvent::DeletedWorkflow
-            | TelemetryEvent::DeletedNotebook
             | TelemetryEvent::ToggleApprovalsModal
             | TelemetryEvent::SendEmailInvites
             | TelemetryEvent::ResourceCenterOpened
@@ -3777,19 +3409,15 @@ impl TelemetryEvent {
             | TelemetryEvent::UpdateBlockFilterQuery
             | TelemetryEvent::BlockFilterToolbeltButtonClicked
             | TelemetryEvent::PaneDragInitiated
-            | TelemetryEvent::SharedObjectLimitHitBannerViewPlansButtonClicked
             | TelemetryEvent::AgentModePotentialAutoDetectionFalsePositive(
                 AgentModeAutoDetectionFalsePositivePayload::ExternalUsers,
             )
             | TelemetryEvent::SettingsImportResetButtonClicked
             | TelemetryEvent::ITermMultipleHotkeys
-            | TelemetryEvent::DriveSharingOnboardingBlockShown
             | TelemetryEvent::SettingsImportInitiated
             | TelemetryEvent::GrepToolSucceeded
             | TelemetryEvent::FileGlobToolSucceeded
             | TelemetryEvent::UserMenuUpgradeClicked
-            | TelemetryEvent::AIExecutionProfileCreated
-            | TelemetryEvent::AIExecutionProfileDeleted
             | TelemetryEvent::FileTreeItemCreated
             | TelemetryEvent::ConversationListItemDeleted
             | TelemetryEvent::ConversationListViewOpened
@@ -3953,48 +3581,6 @@ impl TelemetryEvent {
             TelemetryEvent::ConversationListLinkCopied { is_ambient_agent } => Some(json!({
                 "is_ambient_agent": is_ambient_agent,
             })),
-            TelemetryEvent::AIExecutionProfileSettingUpdated {
-                setting_type,
-                setting_value,
-            } => Some(json!({
-                "setting_type": setting_type,
-                "setting_value": setting_value,
-            })),
-            TelemetryEvent::AIExecutionProfileAddedToAllowlist { list_type, value } => {
-                Some(json!({
-                    "list_type": list_type,
-                    "value": value,
-                }))
-            }
-            TelemetryEvent::AIExecutionProfileAddedToDenylist { list_type, value } => Some(json!({
-                "list_type": list_type,
-                "value": value,
-            })),
-            TelemetryEvent::AIExecutionProfileRemovedFromAllowlist { list_type, value } => {
-                Some(json!({
-                    "list_type": list_type,
-                    "value": value,
-                }))
-            }
-            TelemetryEvent::AIExecutionProfileRemovedFromDenylist { list_type, value } => {
-                Some(json!({
-                    "list_type": list_type,
-                    "value": value,
-                }))
-            }
-            TelemetryEvent::AIExecutionProfileModelSelected {
-                model_type,
-                model_value,
-            } => Some(json!({
-                "model_type": model_type,
-                "model_value": model_value,
-            })),
-            TelemetryEvent::AIExecutionProfileContextWindowSelected { tokens, model_id } => {
-                Some(json!({
-                    "tokens": tokens,
-                    "model_id": model_id,
-                }))
-            }
             TelemetryEvent::AIInputNotSent {
                 entrypoint,
                 inputs,
@@ -4098,13 +3684,6 @@ impl TelemetryEvent {
                 "enabled": enabled,
                 "banner_toggle_flag_enabled": banner_toggle_flag_enabled,
                 "post_purchase_modal_flag_enabled": post_purchase_modal_flag_enabled,
-            })),
-            TelemetryEvent::WarpDriveOpened {
-                source,
-                is_code_mode_v2,
-            } => Some(json!({
-                "source": source,
-                "is_code_mode_v2": is_code_mode_v2,
             })),
             TelemetryEvent::AgentTipShown { tip } => Some(json!({
                 "tip": tip,
@@ -4347,10 +3926,7 @@ impl TelemetryEvent {
                     AgentModeAutoDetectionFalsePositivePayload::InternalDogfoodUsers { .. }
                 )
             }
-            TelemetryEvent::ShowedSuggestedAgentModeWorkflowModal { .. }
-            | TelemetryEvent::ShowedSuggestedAgentModeWorkflowChip { .. }
-            | TelemetryEvent::AISuggestedAgentModeWorkflowAdded { .. }
-            | TelemetryEvent::BlockCompleted { .. }
+            TelemetryEvent::BlockCompleted { .. }
             | TelemetryEvent::BlockCompletedOnDogfoodOnly { .. }
             | TelemetryEvent::BackgroundBlockStarted
             | TelemetryEvent::SessionCreation
@@ -4396,9 +3972,6 @@ impl TelemetryEvent {
             | TelemetryEvent::KeybindingResetToDefault { .. }
             | TelemetryEvent::KeybindingRemoved { .. }
             | TelemetryEvent::FeaturesPageAction { .. }
-            | TelemetryEvent::WorkflowExecuted(_)
-            | TelemetryEvent::WorkflowSelected(_)
-            | TelemetryEvent::OpenWorkflowSearch
             | TelemetryEvent::OpenQuakeModeWindow
             | TelemetryEvent::OpenWelcomeTips
             | TelemetryEvent::CompleteWelcomeTipFeature { .. }
@@ -4442,8 +4015,6 @@ impl TelemetryEvent {
             | TelemetryEvent::OpenLaunchConfigFile
             | TelemetryEvent::OpenLaunchConfig { .. }
             | TelemetryEvent::ToggleSettingsSync { .. }
-            | TelemetryEvent::DeletedWorkflow
-            | TelemetryEvent::DeletedNotebook
             | TelemetryEvent::ToggleApprovalsModal
             | TelemetryEvent::SendEmailInvites
             | TelemetryEvent::SetLineHeight { .. }
@@ -4459,9 +4030,6 @@ impl TelemetryEvent {
             | TelemetryEvent::CommandSearchExited { .. }
             | TelemetryEvent::CommandSearchResultAccepted { .. }
             | TelemetryEvent::AICommandSearchOpened { .. }
-            | TelemetryEvent::OpenNotebook(_)
-            | TelemetryEvent::EditNotebook { .. }
-            | TelemetryEvent::NotebookAction(_)
             | TelemetryEvent::OpenedAltScreenFind
             | TelemetryEvent::UserInitiatedClose { .. }
             | TelemetryEvent::QuitModalShown { .. }
@@ -4487,7 +4055,6 @@ impl TelemetryEvent {
             | TelemetryEvent::InputCommandSearch
             | TelemetryEvent::InputAICommandSearch
             | TelemetryEvent::InputAskWarpAI
-            | TelemetryEvent::SaveAsWorkflowModal { .. }
             | TelemetryEvent::ExperimentTriggered { .. }
             | TelemetryEvent::ToggleSyncAllPanesInAllTabs { .. }
             | TelemetryEvent::ToggleSyncAllPanesInTab { .. }
@@ -4514,7 +4081,6 @@ impl TelemetryEvent {
             | TelemetryEvent::ShowVimKeybindingsBanner
             | TelemetryEvent::EnableVimKeybindingsFromBanner
             | TelemetryEvent::DismissVimKeybindingsBanner
-            | TelemetryEvent::WarpDriveOpened { .. }
             | TelemetryEvent::ToggleWarpAI { .. }
             | TelemetryEvent::ToggleSecretRedaction { .. }
             | TelemetryEvent::CustomSecretRegexAdded
@@ -4524,14 +4090,9 @@ impl TelemetryEvent {
             | TelemetryEvent::AutoGenerateMetadataError { .. }
             | TelemetryEvent::UndoClose { .. }
             | TelemetryEvent::PtyThroughput { .. }
-            | TelemetryEvent::DuplicateObject(_)
-            | TelemetryEvent::ExportObject(_)
-            | TelemetryEvent::DriveSharingOnboardingBlockShown
             | TelemetryEvent::CommandFileRun
             | TelemetryEvent::PageUpDownInEditorPressed { .. }
-            | TelemetryEvent::WebCloudObjectOpenedOnDesktop { .. }
             | TelemetryEvent::UnsupportedShell { .. }
-            | TelemetryEvent::CopyObjectToClipboard(_)
             | TelemetryEvent::OpenAndWarpifyDockerSubshell { .. }
             | TelemetryEvent::UpdateBlockFilterQuery
             | TelemetryEvent::UpdateBlockFilterQueryContextLines { .. }
@@ -4543,7 +4104,6 @@ impl TelemetryEvent {
             | TelemetryEvent::ToggleSnackbarInActivePane { .. }
             | TelemetryEvent::PaneDragInitiated
             | TelemetryEvent::PaneDropped { .. }
-            | TelemetryEvent::ObjectLinkCopied { .. }
             | TelemetryEvent::FileTreeToggled { .. }
             | TelemetryEvent::AgentModeClickedEntrypoint { .. }
             | TelemetryEvent::AgentModeAttachedBlockContext { .. }
@@ -4568,13 +4128,10 @@ impl TelemetryEvent {
             | TelemetryEvent::TogglePromptSuggestionsSetting { .. }
             | TelemetryEvent::ToggleCodeSuggestionsSetting { .. }
             | TelemetryEvent::ToggleVoiceInputSetting { .. }
-            | TelemetryEvent::SharedObjectLimitHitBannerViewPlansButtonClicked
             | TelemetryEvent::ResourceUsageStats { .. }
             | TelemetryEvent::MemoryUsageStats { .. }
             | TelemetryEvent::MemoryUsageHigh { .. }
             | TelemetryEvent::TransientMemorySpike { .. }
-            | TelemetryEvent::EnvVarCollectionInvoked(_)
-            | TelemetryEvent::EnvVarWorkflowParameterization(_)
             | TelemetryEvent::CompletedSettingsImport { .. }
             | TelemetryEvent::SettingsImportConfigFocused(_)
             | TelemetryEvent::SettingsImportResetButtonClicked
@@ -4585,25 +4142,17 @@ impl TelemetryEvent {
             | TelemetryEvent::AgentModeSurfacedCitations { .. }
             | TelemetryEvent::AgentModeOpenedCitation { .. }
             | TelemetryEvent::ToggleLigatureRendering { .. }
-            | TelemetryEvent::WorkflowAliasAdded { .. }
-            | TelemetryEvent::WorkflowAliasRemoved { .. }
-            | TelemetryEvent::WorkflowAliasEnvVarsAttached { .. }
-            | TelemetryEvent::WorkflowAliasArgumentEdited { .. }
             | TelemetryEvent::ToggledAgentModeAutoexecuteReadonlyCommandsSetting { .. }
             | TelemetryEvent::ChangedAgentModeCodingPermissions { .. }
             | TelemetryEvent::ChangedAgentModeAskUserQuestionPermission { .. }
             | TelemetryEvent::RepoOutlineConstructionSuccess { .. }
             | TelemetryEvent::RepoOutlineConstructionFailed { .. }
             | TelemetryEvent::AutoexecutedAgentModeRequestedCommand { .. }
-            | TelemetryEvent::KnowledgePaneOpened { .. }
             | TelemetryEvent::MCPServerCollectionPaneOpened { .. }
-            | TelemetryEvent::MCPServerAdded { .. }
             | TelemetryEvent::MCPTemplateCreated { .. }
             | TelemetryEvent::MCPTemplateInstalled { .. }
-            | TelemetryEvent::MCPTemplateShared
             | TelemetryEvent::MCPServerSpawned { .. }
             | TelemetryEvent::MCPToolCallAccepted { .. }
-            | TelemetryEvent::ExecutedWarpDrivePrompt { .. }
             | TelemetryEvent::ToggleSshWarpification { .. }
             | TelemetryEvent::SetSshExtensionInstallMode { .. }
             | TelemetryEvent::SshRemoteServerChoiceDoNotAskAgainToggled { .. }
@@ -4635,15 +4184,6 @@ impl TelemetryEvent {
             | TelemetryEvent::UserMenuUpgradeClicked
             | TelemetryEvent::TabCloseButtonPositionUpdated { .. }
             | TelemetryEvent::ExpandedCodeSuggestions { .. }
-            | TelemetryEvent::AIExecutionProfileCreated
-            | TelemetryEvent::AIExecutionProfileDeleted
-            | TelemetryEvent::AIExecutionProfileSettingUpdated { .. }
-            | TelemetryEvent::AIExecutionProfileAddedToAllowlist { .. }
-            | TelemetryEvent::AIExecutionProfileAddedToDenylist { .. }
-            | TelemetryEvent::AIExecutionProfileRemovedFromAllowlist { .. }
-            | TelemetryEvent::AIExecutionProfileRemovedFromDenylist { .. }
-            | TelemetryEvent::AIExecutionProfileModelSelected { .. }
-            | TelemetryEvent::AIExecutionProfileContextWindowSelected { .. }
             | TelemetryEvent::OpenSlashMenu { .. }
             | TelemetryEvent::SlashCommandAccepted { .. }
             | TelemetryEvent::AgentModeSetupBannerAccepted
@@ -4766,11 +4306,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::SearchCodebaseRequested { .. } | Self::SearchCodebaseRepoUnavailable { .. } => {
                 EnablementState::Flag(FeatureFlag::CrossRepoContext)
             }
-            Self::AISuggestedAgentModeWorkflowAdded
-            | Self::ShowedSuggestedAgentModeWorkflowChip
-            | Self::ShowedSuggestedAgentModeWorkflowModal => {
-                EnablementState::Flag(FeatureFlag::SuggestedAgentModeWorkflows)
-            }
             Self::RepoOutlineConstructionSuccess { .. } => {
                 EnablementState::Flag(FeatureFlag::AgentModeAnalytics)
             }
@@ -4781,7 +4316,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             | Self::FullEmbedCodebaseContextSearchSuccess { .. } => {
                 EnablementState::Flag(FeatureFlag::AuggieCodebaseIndex)
             }
-            Self::ObjectLinkCopied => EnablementState::Always,
             Self::FileTreeToggled => EnablementState::Flag(FeatureFlag::FileTree),
             Self::FileTreeItemAttachedAsContext => EnablementState::Flag(FeatureFlag::FileTree),
             Self::CodeSelectionAddedAsContext => EnablementState::Flag(FeatureFlag::HoaCodeReview),
@@ -4806,13 +4340,11 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::PtyThroughput => EnablementState::Flag(FeatureFlag::RecordPtyThroughput),
             Self::AgentModeCreatedAIBlock => EnablementState::Flag(FeatureFlag::AgentMode),
             Self::MCPServerCollectionPaneOpened { .. }
-            | Self::MCPServerAdded { .. }
             | Self::MCPServerSpawned { .. }
             | Self::MCPToolCallAccepted { .. } => EnablementState::Flag(FeatureFlag::McpServer),
-            Self::MCPTemplateCreated { .. }
-            | Self::MCPTemplateInstalled { .. }
-            | Self::MCPTemplateShared { .. } => EnablementState::Always,
-            Self::KnowledgePaneOpened { .. } => EnablementState::Flag(FeatureFlag::AIRules),
+            Self::MCPTemplateCreated { .. } | Self::MCPTemplateInstalled { .. } => {
+                EnablementState::Always
+            }
             #[cfg(feature = "local_fs")]
             Self::CodePaneOpened { .. } => EnablementState::Always,
             #[cfg(feature = "local_fs")]
@@ -4829,9 +4361,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::ToggleFocusPaneOnHover { .. } => EnablementState::Always,
 
             Self::AgentModeChangedInputType => EnablementState::Always,
-            Self::OpenNotebook | Self::EditNotebook | Self::NotebookAction => {
-                EnablementState::Always
-            }
             Self::ToggleSettingsSync { .. } => EnablementState::Always,
             Self::AgentTipShown | Self::AgentTipClicked | Self::ToggleShowAgentTips => {
                 EnablementState::Flag(FeatureFlag::AgentTips)
@@ -4880,9 +4409,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::KeybindingResetToDefault => EnablementState::Always,
             Self::KeybindingRemoved => EnablementState::Always,
             Self::FeaturesPageAction => EnablementState::Always,
-            Self::WorkflowExecuted => EnablementState::Always,
-            Self::WorkflowSelected => EnablementState::Always,
-            Self::OpenWorkflowSearch => EnablementState::Always,
             Self::OpenQuakeModeWindow => EnablementState::Always,
             Self::OpenWelcomeTips => EnablementState::Always,
             Self::CompleteWelcomeTipFeature => EnablementState::Always,
@@ -4924,8 +4450,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::SaveLaunchConfig => EnablementState::Always,
             Self::OpenLaunchConfigFile => EnablementState::Always,
             Self::OpenLaunchConfig => EnablementState::Always,
-            Self::DeletedWorkflow => EnablementState::Always,
-            Self::DeletedNotebook => EnablementState::Always,
             Self::ToggleApprovalsModal => EnablementState::Always,
             Self::SendEmailInvites => EnablementState::Always,
             Self::SetLineHeight => EnablementState::Always,
@@ -4965,7 +4489,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::InputCommandSearch => EnablementState::Always,
             Self::InputAICommandSearch => EnablementState::Always,
             Self::InputAskWarpAI => EnablementState::Always,
-            Self::SaveAsWorkflowModal => EnablementState::Always,
             Self::ExperimentTriggered => EnablementState::Always,
             Self::ToggleSyncAllPanesInAllTabs => EnablementState::Always,
             Self::ToggleSyncAllPanesInTab => EnablementState::Always,
@@ -4995,7 +4518,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::ShowVimKeybindingsBanner => EnablementState::Always,
             Self::EnableVimKeybindingsFromBanner => EnablementState::Always,
             Self::DismissVimKeybindingsBanner => EnablementState::Always,
-            Self::WarpDriveOpened => EnablementState::Always,
             Self::ToggleWarpAI => EnablementState::Always,
             Self::ToggleSecretRedaction => EnablementState::Always,
             Self::CustomSecretRegexAdded => EnablementState::Always,
@@ -5004,13 +4526,10 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::AutoGenerateMetadataSuccess => EnablementState::Always,
             Self::AutoGenerateMetadataError => EnablementState::Always,
             Self::UndoClose => EnablementState::Always,
-            Self::DuplicateObject => EnablementState::Always,
-            Self::ExportObject => EnablementState::Always,
             Self::CommandFileRun => EnablementState::Always,
             Self::PageUpDownInEditorPressed => EnablementState::Always,
             Self::UnsupportedShell => EnablementState::Always,
             Self::SettingsImportInitiated => EnablementState::Always,
-            Self::CopyObjectToClipboard => EnablementState::Always,
             Self::OpenAndWarpifyDockerSubshell => EnablementState::Always,
             Self::UpdateBlockFilterQuery => EnablementState::Always,
             Self::UpdateBlockFilterQueryContextLines => EnablementState::Always,
@@ -5022,10 +4541,7 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::ToggleSnackbarInActivePane => EnablementState::Always,
             Self::PaneDragInitiated => EnablementState::Always,
             Self::PaneDropped => EnablementState::Always,
-            Self::WebCloudObjectOpenedOnDesktop => EnablementState::Always,
             Self::ToggleShowBlockDividers => EnablementState::Flag(FeatureFlag::MinimalistUI),
-            Self::DriveSharingOnboardingBlockShown => EnablementState::Always,
-            Self::SharedObjectLimitHitBannerViewPlansButtonClicked => EnablementState::Always,
             Self::ResourceUsageStats => EnablementState::Always,
             Self::ToggleGlobalAI => EnablementState::Always,
             Self::SuperGrokSubscriptionConnectInitiated
@@ -5043,9 +4559,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             | Self::AgentModeToggleAutoDetectionSetting
             | Self::AgentModePotentialAutoDetectionFalsePositive => {
                 EnablementState::Flag(FeatureFlag::AgentMode)
-            }
-            Self::EnvVarCollectionInvoked | Self::EnvVarWorkflowParameterization => {
-                EnablementState::Always
             }
             Self::BlockCompletedOnDogfoodOnly => EnablementState::ChannelSpecific {
                 channels: vec![Channel::Local, Channel::Dev],
@@ -5089,12 +4602,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
                 EnablementState::Always
             }
             Self::ToggleLigatureRendering => EnablementState::Flag(FeatureFlag::Ligatures),
-            Self::WorkflowAliasAdded
-            | Self::WorkflowAliasRemoved
-            | Self::WorkflowAliasArgumentEdited
-            | Self::WorkflowAliasEnvVarsAttached => {
-                EnablementState::Flag(FeatureFlag::WorkflowAliases)
-            }
             Self::ToggledAgentModeAutoexecuteReadonlyCommandsSetting
             | Self::ChangedAgentModeCodingPermissions
             | Self::ChangedAgentModeAskUserQuestionPermission
@@ -5114,7 +4621,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::AgentModeRatedResponse => {
                 EnablementState::Flag(FeatureFlag::GlobalAIAnalyticsBanner)
             }
-            Self::ExecutedWarpDrivePrompt => EnablementState::Flag(FeatureFlag::AgentModeWorkflows),
             Self::FileExceededContextLimit => EnablementState::Always,
             Self::AgentModeError => EnablementState::Always,
             Self::AgentModeRequestRetrySucceeded => EnablementState::Always,
@@ -5129,17 +4635,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::UserMenuUpgradeClicked => EnablementState::Always,
             Self::TabCloseButtonPositionUpdated { .. } => EnablementState::Always,
             Self::ExpandedCodeSuggestions { .. } => EnablementState::Always,
-            Self::AIExecutionProfileCreated
-            | Self::AIExecutionProfileDeleted
-            | Self::AIExecutionProfileSettingUpdated { .. }
-            | Self::AIExecutionProfileAddedToAllowlist { .. }
-            | Self::AIExecutionProfileAddedToDenylist { .. }
-            | Self::AIExecutionProfileRemovedFromAllowlist { .. }
-            | Self::AIExecutionProfileRemovedFromDenylist { .. }
-            | Self::AIExecutionProfileModelSelected { .. }
-            | Self::AIExecutionProfileContextWindowSelected { .. } => {
-                EnablementState::Flag(FeatureFlag::MultiProfile)
-            }
             Self::AIInputNotSent { .. } => EnablementState::Always,
             Self::OpenSlashMenu { .. } => EnablementState::Always,
             Self::SlashCommandAccepted { .. } => EnablementState::Always,
@@ -5247,7 +4742,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::BlockSelection => "Block Selection",
             Self::BootstrappingSlow => "Bootstrapping Slow",
             Self::BootstrappingSlowContents => "Bootstrap Slow Contents",
-            Self::ObjectLinkCopied => "Object Link Copied",
             Self::FileTreeToggled => "File Tree Toggled",
             Self::FileTreeItemAttachedAsContext => "FileTree.AttachedAsContext",
             Self::CodeSelectionAddedAsContext => "CodeView.SelectionAddedAsContext",
@@ -5268,13 +4762,10 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::CloneRepoPromptSubmitted => "Clone Repo Prompt Submitted",
             Self::GetStartedSkipToTerminal => "Get Started Skip to Terminal",
             Self::MCPServerCollectionPaneOpened { .. } => "MCP Server Collection Pane Opened",
-            Self::MCPServerAdded { .. } => "MCP Server Added",
             Self::MCPTemplateCreated { .. } => "MCP Template Created",
             Self::MCPTemplateInstalled { .. } => "MCP Template Installed",
-            Self::MCPTemplateShared => "MCP Template Shared",
             Self::MCPServerSpawned { .. } => "MCP Server Spawned",
             Self::MCPToolCallAccepted { .. } => "MCP Tool Call Accepted",
-            Self::KnowledgePaneOpened { .. } => "Knowledge Pane Opened",
             #[cfg(feature = "local_fs")]
             Self::CodePaneOpened { .. } => "Code Pane Opened",
             #[cfg(feature = "local_fs")]
@@ -5317,9 +4808,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::KeybindingChanged => "Keybinding Changed",
             Self::KeybindingResetToDefault => "Keybinding Reset to Default",
             Self::KeybindingRemoved => "Keybinding Removed",
-            Self::OpenWorkflowSearch => "Open Workflows Search",
-            Self::WorkflowExecuted => "Workflow Executed",
-            Self::WorkflowSelected => "Workflow Selected",
             Self::FeaturesPageAction => "Features Page Action",
             Self::OpenQuakeModeWindow => "Open Quake Mode Window",
             Self::OpenWelcomeTips => "Open Welcome Tips",
@@ -5376,9 +4864,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::CommandSearchExited => "Command Search Exited",
             Self::CommandSearchResultAccepted => "Command Search Result Accepted",
             Self::AICommandSearchOpened => "AI Command Search opened",
-            Self::OpenNotebook => "Notebook Opened",
-            Self::EditNotebook => "Notebook Edited",
-            Self::NotebookAction => "Notebook Action",
             Self::OpenedAltScreenFind => "Opened alt screen find bar",
             Self::UserInitiatedClose => "User Initiated Closing Something",
             Self::QuitModalShown => "Quit Modal Shown",
@@ -5407,7 +4892,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::InputCommandSearch => "InputBoxCommandSearch",
             Self::InputAICommandSearch => "InputBoxAICommandSearch",
             Self::InputAskWarpAI => "InputBoxAskWarpAI",
-            Self::SaveAsWorkflowModal => "Opened Save As Workflow Modal",
             Self::ExperimentTriggered => "experiments.client.enroll_client",
             Self::ToggleSyncAllPanesInAllTabs => "Toggle Sync Inputs Across All Panes in All Tabs",
             Self::ToggleSyncAllPanesInTab => "Toggle Sync Inputs Across All Panes in Current Tab",
@@ -5434,7 +4918,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::ShowAliasExpansionBanner => "Show Alias Expansion Banner",
             Self::DismissAliasExpansionBanner => "Dismiss Alias Expansion Banner",
             Self::EnableAliasExpansionFromBanner => "Enable Alias Expansion From Banner",
-            Self::WarpDriveOpened => "Warp Drive Opened",
             Self::ToggleWarpAI => "Toggle Warp AI",
             Self::ToggleSecretRedaction => "Toggle Secret Redaction",
             Self::CustomSecretRegexAdded => "Custom Secret Regex Added",
@@ -5446,15 +4929,10 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::OpenPromptEditor => "Prompt Editor Opened",
             Self::PromptEdited => "Prompt Edited",
             Self::PtyThroughput => "PTY Throughput",
-            Self::DuplicateObject => "Duplicate Object",
-            Self::ExportObject => "Export Object",
             Self::CommandFileRun => "Command File Run",
             Self::PageUpDownInEditorPressed => "Page Up/Down In Editor Pressed",
-            Self::WebCloudObjectOpenedOnDesktop { .. } => "Warp Drive object opened on desktop",
-            Self::DriveSharingOnboardingBlockShown => "Warp Drive Sharing onboarding block shown",
             Self::UnsupportedShell => "Unsupported Shell",
             Self::SettingsImportInitiated => "Settings Import Initiated",
-            Self::CopyObjectToClipboard => "Copy Object To Clipboard",
             Self::OpenAndWarpifyDockerSubshell => "OpenAndWarpifyDockerSubshell",
             Self::UpdateBlockFilterQuery => "Update Block Filter Query",
             Self::ToggleBlockFilterQuery => "Toggle Block Filter Query",
@@ -5472,13 +4950,8 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::PaneDragInitiated => "Pane Drag Inititiated",
             Self::PaneDropped => "Pane Drag Ended",
             Self::AgentModeCreatedAIBlock => "AgentMode.CreatedAIBlock",
-            Self::DeletedWorkflow => "Deleted Workflow",
-            Self::DeletedNotebook => "Deleted Notebook",
             Self::ToggleApprovalsModal => "Toggle Approvals Modal",
             Self::SendEmailInvites => "Sent email invites",
-            Self::SharedObjectLimitHitBannerViewPlansButtonClicked => {
-                "Shared Object Limit Hit Banner View Plans Button Clicked"
-            }
             Self::AgentModeClickedEntrypoint => "AgentMode.ClickedEntrypoint",
             Self::AgentModeAttachedBlockContext => "AgentMode.AttachedContext",
             Self::ResourceUsageStats => "perf_metrics.resource_usage",
@@ -5516,10 +4989,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
                 "Toggle Intelligent Autosuggestions Setting"
             }
             Self::ToggleVoiceInputSetting => "Toggle Voice Input Setting",
-            Self::EnvVarCollectionInvoked => "Invoked Environment Variables",
-            Self::EnvVarWorkflowParameterization => {
-                "Parameterized Workflow With Environment Variables"
-            }
             Self::CompletedSettingsImport => "Completed Settings Import",
             Self::SettingsImportConfigFocused => "Focused Config in Settings Import",
             Self::SettingsImportResetButtonClicked => {
@@ -5536,11 +5005,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::SuperGrokSubscriptionConnectFinished => "SuperGrok.Connect.Finished",
             Self::ToggleActiveAI => "Toggle Active AI Enablement",
             Self::ToggleLigatureRendering => "Toggle Ligature Rendering",
-            Self::WorkflowAliasAdded => "Added Workflow Alias",
-            Self::WorkflowAliasRemoved => "Removed Workflow Alias",
-            Self::WorkflowAliasArgumentEdited => "Edited Workflow Alias Argument",
-            Self::WorkflowAliasEnvVarsAttached => "Attached Workflow Alias Environment Variables",
-
             Self::ToggledAgentModeAutoexecuteReadonlyCommandsSetting => {
                 "AIAutonomy.ToggledAutoexecuteReadonlyCommandsSetting"
             }
@@ -5589,7 +5053,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::ToggleAutoIndexing => "Toggle Codebase Context Autoindexing",
             Self::AttachedImagesToAgentModeQuery => "AgentMode.AttachedImages",
             Self::AgentModeRatedResponse => "AgentMode.RatedResponse",
-            Self::ExecutedWarpDrivePrompt => "AgentMode.ExecutedWarpDrivePrompt",
             Self::FileExceededContextLimit => "AgentMode.Code.FileExceededContextLimit",
             Self::AgentModeError => "AgentMode.Error",
             Self::AgentModeRequestRetrySucceeded => "AgentMode.RequestRetrySucceeded",
@@ -5604,13 +5067,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::FullEmbedCodebaseContextSearchFailed { .. } => {
                 "AgentMode.FullEmbedCodebaseContextSearch.Failed"
             }
-            Self::ShowedSuggestedAgentModeWorkflowChip => "AgentMode.ShowedSuggestedWorkflowChip",
-            Self::AISuggestedAgentModeWorkflowAdded => {
-                "AgentMode.AISuggestedAgentModeWorkflowAdded"
-            }
-            Self::ShowedSuggestedAgentModeWorkflowModal => {
-                "AgentMode.ShowedSuggestedAgentModeWorkflowModal"
-            }
             Self::SearchCodebaseRequested { .. } => "AgentMode.SearchCodebase.Requested",
             Self::SearchCodebaseRepoUnavailable { .. } => {
                 "AgentMode.SearchCodebase.RepoUnavailable"
@@ -5621,27 +5077,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::UserMenuUpgradeClicked => "User Menu Upgrade Clicked",
             Self::TabCloseButtonPositionUpdated { .. } => "Update Tab Close Button Position",
             Self::ExpandedCodeSuggestions { .. } => "Expanded Code Suggestion",
-            Self::AIExecutionProfileCreated => "AI Execution Profile Created",
-            Self::AIExecutionProfileDeleted => "AI Execution Profile Deleted",
-            Self::AIExecutionProfileSettingUpdated { .. } => {
-                "AI Execution Profile: Setting Updated"
-            }
-            Self::AIExecutionProfileAddedToAllowlist { .. } => {
-                "AI Execution Profile: Added To Allowlist"
-            }
-            Self::AIExecutionProfileAddedToDenylist { .. } => {
-                "AI Execution Profile: Added To Denylist"
-            }
-            Self::AIExecutionProfileRemovedFromAllowlist { .. } => {
-                "AI Execution Profile: Removed From Allowlist"
-            }
-            Self::AIExecutionProfileRemovedFromDenylist { .. } => {
-                "AI Execution Profile: Removed From Denylist"
-            }
-            Self::AIExecutionProfileModelSelected { .. } => "AI Execution Profile: Model Selected",
-            Self::AIExecutionProfileContextWindowSelected { .. } => {
-                "AI Execution Profile: Context Window Selected"
-            }
             Self::AIInputNotSent { .. } => "AI Input Not Sent",
             Self::OpenSlashMenu { .. } => "Open Slash Menu",
             Self::SlashCommandAccepted { .. } => "Slash Command Accepted",
@@ -5700,15 +5135,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
 
     fn description(&self) -> &'static str {
         match self {
-            Self::AIExecutionProfileContextWindowSelected { .. } => {
-                "Selected a context window limit for an execution profile's base model"
-            }
-            Self::AISuggestedAgentModeWorkflowAdded => {
-                "User created an AI suggested Agent Mode workflow"
-            }
-            Self::ShowedSuggestedAgentModeWorkflowModal => {
-                "Showed the suggested Agent Mode workflow modal to the user"
-            }
             Self::RepoOutlineConstructionSuccess => {
                 "Repository outline built successfully for providing codebase context"
             }
@@ -5731,13 +5157,10 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             }
             Self::SessionCreation => "Created a tab",
             Self::MCPServerCollectionPaneOpened { .. } => "MCP Server Collection Pane Opened",
-            Self::MCPServerAdded { .. } => "MCP Server Added",
             Self::MCPTemplateCreated { .. } => "MCP Template Created",
             Self::MCPTemplateInstalled { .. } => "MCP Template Installed",
-            Self::MCPTemplateShared => "MCP Template Shared",
             Self::MCPServerSpawned { .. } => "MCP Server Spawned",
             Self::MCPToolCallAccepted { .. } => "MCP Tool Call Accepted",
-            Self::KnowledgePaneOpened { .. } => "Knowledge Pane Opened",
             #[cfg(feature = "local_fs")]
             Self::CodePaneOpened { .. } => "Opened the code editor pane from various sources",
             #[cfg(feature = "local_fs")]
@@ -5820,9 +5243,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::KeybindingResetToDefault => "Reset a custom keybinding to its default",
             Self::KeybindingRemoved => "Removed / cleared a keybinding",
             Self::FeaturesPageAction => "Changed settings in Features Page",
-            Self::WorkflowExecuted => "Executed workflow",
-            Self::WorkflowSelected => "Selected workflow and populated into the Input Editor",
-            Self::OpenWorkflowSearch => "Opened workflows search in command search pane",
             Self::OpenQuakeModeWindow => {
                 "Toggled quake mode window when previously hidden or closed"
             }
@@ -5894,8 +5314,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
                 "Opened the launch config YAML file from modal once saved successfully"
             }
             Self::OpenLaunchConfig => "Opened launch config for a session",
-            Self::DeletedWorkflow => "Deleted workflow from Warp Drive team",
-            Self::DeletedNotebook => "Deleted notebook from Warp Drive team",
             Self::ToggleApprovalsModal => "Opened or closed teams modal",
             Self::SendEmailInvites => "Sent email invites for Warp Drive team",
             Self::SetLineHeight => "Set line height through Settings -> Appearance",
@@ -5911,11 +5329,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::CommandSearchResultAccepted => "Accepted command search result",
             Self::AICommandSearchOpened => {
                 "Opened the modal for AI Command Search, where you can use natural language to search for commands"
-            }
-            Self::OpenNotebook => "Opened a notebook",
-            Self::EditNotebook => "Edited a notebook",
-            Self::NotebookAction => {
-                "Took an action on a notebook: edit, delete, modified font size, etc."
             }
             Self::OpenedAltScreenFind => "Opened the Find bar in the Alt Screen",
             Self::UserInitiatedClose => "Attempted to either quit the app or close a window",
@@ -5971,9 +5384,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
                 "Opened AI Command Search via the Input Editor's context menu (right clicking the buffer)"
             }
             Self::InputAskWarpAI => "Clicked \"Ask Warp AI\" from the Input Editor's context menu",
-            Self::SaveAsWorkflowModal => {
-                "Opened the modal to create a new workflow using a Block's context--command, etc."
-            }
             Self::ExperimentTriggered => "Client assigned to A/B test",
             Self::ToggleSyncAllPanesInAllTabs => {
                 "Enable the synchronization of the Input Editor's buffer to all the panes in all the tabs"
@@ -6053,7 +5463,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::DismissVimKeybindingsBanner => {
                 "Dismissed the banner to enable Vim keybindings in the Input Editor"
             }
-            Self::WarpDriveOpened => "Opened Warp Drive panel",
             Self::ToggleWarpAI => {
                 "Toggled Warp AI--an AI assistant to help you debug errors, look up forgotten commands and more"
             }
@@ -6071,23 +5480,14 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             }
             Self::UndoClose => "Re-opened a closed tab or window (undo closing a tab or window)",
             Self::PtyThroughput => "A sample of the max PTY throughput in bytes/sec",
-            Self::DuplicateObject => "Cloned a Warp Drive object",
-            Self::ExportObject => "Exported a Warp Drive object",
             Self::CommandFileRun => {
                 "Opened a .cmd or unix executable file and ran it directly in Warp"
             }
             Self::PageUpDownInEditorPressed => {
                 "Pressed `PAGE-UP` or `PAGE-DOWN` within the Input Editor"
             }
-            Self::WebCloudObjectOpenedOnDesktop => {
-                "Warp Drive object on the web was opened on the desktop"
-            }
-            Self::DriveSharingOnboardingBlockShown => {
-                "Showed onboarding block for Warp Drive sharing"
-            }
             Self::UnsupportedShell => "Booted Warp with a shell that isn't supported",
             Self::SettingsImportInitiated => "Started the import settings flow for new users",
-            Self::CopyObjectToClipboard => "Copied an object to the user's keyboard",
             Self::OpenAndWarpifyDockerSubshell => {
                 "Warpifying a docker subshell from using the docker extension"
             }
@@ -6110,9 +5510,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::PaneDragInitiated => "Initiated dragging a pane via the header",
             Self::PaneDropped => "Ended dragging a pane via the pane header",
             Self::AgentModeCreatedAIBlock => "Created an AI block in agent mode",
-            Self::SharedObjectLimitHitBannerViewPlansButtonClicked => {
-                "Clicked the 'View Plans' button on the persistent drive banner"
-            }
             Self::AgentModeClickedEntrypoint => "Clicked on an Agent Mode entrypoint",
             Self::AgentModeAttachedBlockContext => {
                 "Attached block as context to an Agent Mode query"
@@ -6163,11 +5560,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             }
             Self::AgentModeCodeFilesNavigated => "Agent Mode Code files navigated",
             Self::AgentModeCodeDiffHunksNavigated => "Agent Mode Code diff hunks navigated",
-            Self::EnvVarCollectionInvoked => "Invoked an environment variables object",
-            Self::EnvVarWorkflowParameterization => {
-                "Selected from environment variables dropdown to parameterize workflow"
-            }
-            Self::ObjectLinkCopied => "The web link to an object has been copied.",
             Self::FileTreeToggled => "Opened the file tree/project explorer",
             Self::GlobalSearchOpened => "Opened the global search view",
             Self::GlobalSearchQueryStarted => "Started a global search (warp_ripgrep) search",
@@ -6240,14 +5632,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             }
             Self::ToggleActiveAI => "Toggled active AI enablement.",
             Self::ToggleLigatureRendering => "Toggled ligature rendering",
-            Self::WorkflowAliasAdded => "Added an alias to a Warp Drive workflow",
-            Self::WorkflowAliasRemoved => "Removed an alias from a Warp Drive workflow",
-            Self::WorkflowAliasArgumentEdited => {
-                "Edited an argument in a Warp Drive workflow alias"
-            }
-            Self::WorkflowAliasEnvVarsAttached => {
-                "Added or removed environment variables for a Warp Drive workflow alias"
-            }
             Self::ToggledAgentModeAutoexecuteReadonlyCommandsSetting => {
                 "Toggled setting to autoexecute readonly Agent Mode requested commands"
             }
@@ -6291,7 +5675,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::ToggleAutoIndexing => {
                 "Toggled on/off the enablement of autoindexing for codebase context."
             }
-            Self::ExecutedWarpDrivePrompt => "Executed a saved prompt.",
             Self::FileExceededContextLimit => "File from AI exceeded context limit",
             Self::AgentModeError => "Received an error when getting Agent Mode response",
             Self::AgentModeRequestRetrySucceeded => {
@@ -6308,9 +5691,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::FullEmbedCodebaseContextSearchFailed => {
                 "Failed to search full embed codebase context"
             }
-            Self::ShowedSuggestedAgentModeWorkflowChip => {
-                "Showed the Suggested Agent Mode workflow chip to the user"
-            }
             Self::SearchCodebaseRequested { .. } => "Ran the Search Codebase tool",
             Self::SearchCodebaseRepoUnavailable { .. } => {
                 "Tried to use the Search Codebase tool on a repo that is unavailable"
@@ -6321,26 +5701,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::UserMenuUpgradeClicked => "Clicked the 'Upgrade' menu item in the user menu",
             Self::TabCloseButtonPositionUpdated { .. } => "Updated the tab close button position",
             Self::ExpandedCodeSuggestions { .. } => "Expanded the passive code diff suggestion",
-            Self::AIExecutionProfileCreated => "A new AI execution profile was created",
-            Self::AIExecutionProfileDeleted => "An AI execution profile was deleted",
-            Self::AIExecutionProfileSettingUpdated { .. } => {
-                "An AI execution profile setting was updated"
-            }
-            Self::AIExecutionProfileAddedToAllowlist { .. } => {
-                "An item was added to an AI execution profile allowlist"
-            }
-            Self::AIExecutionProfileAddedToDenylist { .. } => {
-                "An item was added to an AI execution profile denylist"
-            }
-            Self::AIExecutionProfileRemovedFromAllowlist { .. } => {
-                "An item was removed from an AI execution profile allowlist"
-            }
-            Self::AIExecutionProfileRemovedFromDenylist { .. } => {
-                "An item was removed from an AI execution profile denylist"
-            }
-            Self::AIExecutionProfileModelSelected { .. } => {
-                "An AI model was selected for an AI execution profile"
-            }
             Self::AIInputNotSent { .. } => "The AI input was not sent",
             Self::OpenSlashMenu { .. } => "Opened the slash commands menu",
             Self::SlashCommandAccepted { .. } => "User accepted a slash command",

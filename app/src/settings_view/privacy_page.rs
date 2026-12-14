@@ -42,15 +42,12 @@ use crate::modal::{Modal, ModalEvent, ModalViewState};
 use crate::plan::policy;
 use crate::send_telemetry_from_ctx;
 use crate::server::telemetry::TelemetryEvent;
-use crate::settings::{
-    AISettings, CustomSecretRegex, PrivacySettings, RegexDisplayInfo, WarpDrivePrivacySettings,
-};
+use crate::settings::{AISettings, CustomSecretRegex, PrivacySettings, RegexDisplayInfo};
 use crate::settings_view::privacy::AddRegexModalViewState;
 use crate::settings_view::render_body_item_label;
 use crate::settings_view::settings_page::CONTENT_FONT_SIZE;
 use crate::terminal::safe_mode_settings::{
-    SafeModeEnabled, SafeModeSettings, SecretDisplayMode, SecretDisplayModeSetting,
-    get_effective_secret_display_mode,
+    SafeModeSettings, SecretDisplayMode, get_effective_secret_display_mode,
 };
 use crate::ui_components::buttons::icon_button;
 use crate::ui_components::icons::Icon;
@@ -1410,7 +1407,7 @@ impl AppAnalyticsWidget {
         .finish()
     }
 
-    fn should_show_zdr_badge(&self, app: &AppContext) -> bool {
+    fn should_show_zdr_badge(&self, _app: &AppContext) -> bool {
         let setting = policy::get_ugc_collection_enablement_setting();
         matches!(setting, UgcCollectionEnablementSetting::Disable)
     }

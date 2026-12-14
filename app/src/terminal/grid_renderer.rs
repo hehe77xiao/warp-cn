@@ -1805,7 +1805,8 @@ fn render_cell_glyph(
                     actual_font_id != *font_id && ctx.font_cache.has_user_fallback_for(class_char);
                 if is_user_fallback_glyph {
                     if let Ok(advance) =
-                        ctx.font_cache.glyph_advance(actual_font_id, font_size, glyph_id)
+                        ctx.font_cache
+                            .glyph_advance(actual_font_id, font_size, glyph_id)
                     {
                         if advance.x() > 0.0 {
                             let scale = cell_size.x() / advance.x();

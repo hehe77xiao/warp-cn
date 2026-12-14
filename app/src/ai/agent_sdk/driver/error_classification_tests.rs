@@ -1,11 +1,9 @@
-use crate::ai::agent_task::PlatformErrorMessageFormat;
-use crate::ai::agent_task::{AgentTaskState, PlatformErrorCode};
-
 use super::{classify_driver_error, markdown_code_span};
 use crate::ai::agent::{RenderableAIError, TransientNetworkErrorKind};
 use crate::ai::agent_sdk::driver::AgentDriverError;
 use crate::ai::agent_sdk::driver::environment::{PrepareEnvironmentError, SetupCommandPhase};
 use crate::ai::agent_sdk::driver::terminal::BootstrapError;
+use crate::ai::agent_task::{AgentTaskState, PlatformErrorCode, PlatformErrorMessageFormat};
 
 fn assert_state_and_code(
     error: AgentDriverError,
@@ -260,15 +258,6 @@ fn setup_command_exited_shell_is_failed_with_env_setup_and_names_command() {
             .contains("Check the setup commands for this environment"),
         "{}",
         update.message
-    );
-}
-
-#[test]
-fn profile_error_is_failed_with_resource_not_found() {
-    assert_state_and_code(
-        AgentDriverError::ProfileError("my-profile".into()),
-        AgentTaskState::Failed,
-        Some(PlatformErrorCode::ResourceNotFound),
     );
 }
 

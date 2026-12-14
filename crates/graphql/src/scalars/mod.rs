@@ -2,7 +2,6 @@ pub mod uint32;
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-
 pub use uint32::Uint32;
 
 /// Wire-side scalar wrapper around [`warp_core::ServerTimestamp`].

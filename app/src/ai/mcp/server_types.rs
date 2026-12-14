@@ -1,18 +1,14 @@
+//! Local data types for MCP servers (warp-cn: extracted from the removed cloud
+//! object models; MCP servers are file-based / local-only in this fork).
+
 use std::collections::HashMap;
 
-use crate::cloud_objects::cloud_object::{
-    GenericCloudObject, GenericServerObject, GenericStringModel, JsonObjectType,
-};
-use crate::cloud_objects::ids::GenericStringObjectId;
+pub use ::mcp::{CLIServer, ServerSentEvents, StaticEnvVar, StaticHeader, TransportType};
 use chrono::Utc;
 use handlebars::get_arguments;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use warp_errors::report_error;
-
-pub use ::mcp::{CLIServer, ServerSentEvents, StaticEnvVar, StaticHeader, TransportType};
-
-use crate::cloud_object_models::{JsonModel, JsonSerializer};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct JSONMCPServer {
@@ -48,6 +44,79 @@ pub struct MCPServer {
     pub uuid: uuid::Uuid,
 }
 
+impl MCPServer {
+    /// Parses user-pasted MCP JSON into servers.
+    ///
+    /// Accepts servers under known wrapper keys (VSCode, Claude Desktop, etc.) and
+    /// falls back to treating the whole object as a bare server map, which is what
+    /// user-pasted input needs.
+    pub fn from_user_json(json: &str) -> serde_json::Result<Vec<Self>> {
+        // Some docs don't show curly braces around the json object, so add them if necessary.
+        let json = json.trim();
+        let json = if json.starts_with('{') {
+            json.to_owned()
+        } else {
+            format!("{{{json}}}")
+        };
+
+        let config: serde_json::Value = serde_json::from_str(&json)?;
+        let servers = Self::find_json_servers(&config)?;
+        Ok(servers
+            .into_iter()
+            .map(|(name, server)| Self {
+                name,
+                transport_type: server.transport_type.into(),
+                uuid: Uuid::new_v4(),
+            })
+            .collect())
+    }
+
+    fn find_json_servers(
+        config: &serde_json::Value,
+    ) -> serde_json::Result<HashMap<String, JSONMCPServer>> {
+        const POINTERS: [&str; 3] = ["/mcp/servers", "/servers", "/mcpServers"];
+        for pointer in POINTERS {
+            if let Some(value) = config.pointer(pointer)
+                && let Ok(servers) =
+                    serde_json::from_value::<HashMap<String, JSONMCPServer>>(value.clone())
+            {
+                return Ok(servers);
+            }
+        }
+        serde_json::from_value::<HashMap<String, JSONMCPServer>>(config.clone())
+    }
+}
+
+impl From<JSONTransportType> for TransportType {
+    fn from(transport_type: JSONTransportType) -> Self {
+        match transport_type {
+            JSONTransportType::CLIServer {
+                command,
+                args,
+                env,
+                working_directory,
+            } => Self::CLIServer(CLIServer {
+                command,
+                args,
+                cwd_parameter: working_directory,
+                static_env_vars: env
+                    .into_iter()
+                    .map(|(name, value)| StaticEnvVar { name, value })
+                    .collect(),
+            }),
+            JSONTransportType::SSEServer { url, headers } => {
+                Self::ServerSentEvents(ServerSentEvents {
+                    url,
+                    headers: headers
+                        .into_iter()
+                        .map(|(name, value)| StaticHeader { name, value })
+                        .collect(),
+                })
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 pub enum MCPServerState {
     NotRunning,
@@ -57,16 +126,6 @@ pub enum MCPServerState {
     ShuttingDown,
     FailedToStart,
 }
-
-impl JsonModel for MCPServer {
-    fn json_object_type() -> JsonObjectType {
-        JsonObjectType::MCPServer
-    }
-}
-
-pub type CloudMCPServer = GenericCloudObject<GenericStringObjectId, CloudMCPServerModel>;
-pub type CloudMCPServerModel = GenericStringModel<MCPServer, JsonSerializer>;
-pub type ServerMCPServer = GenericServerObject<GenericStringObjectId, CloudMCPServerModel>;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default, Hash)]
 pub struct JsonTemplate {
@@ -211,19 +270,3 @@ impl TemplatableMCPServer {
             .collect())
     }
 }
-
-impl JsonModel for TemplatableMCPServer {
-    fn json_object_type() -> JsonObjectType {
-        JsonObjectType::TemplatableMCPServer
-    }
-}
-
-pub type CloudTemplatableMCPServer =
-    GenericCloudObject<GenericStringObjectId, CloudTemplatableMCPServerModel>;
-pub type CloudTemplatableMCPServerModel = GenericStringModel<TemplatableMCPServer, JsonSerializer>;
-pub type ServerTemplatableMCPServer =
-    GenericServerObject<GenericStringObjectId, CloudTemplatableMCPServerModel>;
-
-#[cfg(test)]
-#[path = "mcp_tests.rs"]
-mod tests;

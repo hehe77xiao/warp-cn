@@ -3,8 +3,6 @@ use std::collections::HashMap;
 use warpui::App;
 
 use super::{classify_agent_mode_base_model_id, validate_agent_mode_base_model_id};
-use crate::LaunchMode;
-use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::ai::llms::{
     AvailableLLMs, LLMContextWindow, LLMId, LLMInfo, LLMPreferences, LLMProvider, LLMUsageMetadata,
     ModelsByFeature,
@@ -12,9 +10,7 @@ use crate::ai::llms::{
 use crate::ai::mcp::TemplatableMCPServerManager;
 use crate::auth::AuthStateProvider;
 use crate::auth::auth_manager::AuthManager;
-use crate::cloud_object::model::persistence::CloudModel;
 use crate::network::NetworkStatus;
-use crate::server::cloud_objects::update_manager::UpdateManager;
 use crate::server::server_api::ServerApiProvider;
 use crate::test_util::settings::initialize_settings_for_tests;
 use crate::workspaces::user_workspaces::UserWorkspaces;
@@ -106,12 +102,7 @@ fn update_feature_model_choices_clears_unavailable_flag_after_failed_fetch() {
         app.add_singleton_model(AuthManager::new_for_test);
         app.add_singleton_model(|_| NetworkStatus::new());
         app.add_singleton_model(UserWorkspaces::default_mock);
-        app.add_singleton_model(CloudModel::mock);
-        app.add_singleton_model(|_| UpdateManager::mock());
         app.add_singleton_model(|_| TemplatableMCPServerManager::default());
-        app.add_singleton_model(|ctx| {
-            AIExecutionProfilesModel::new(&LaunchMode::new_for_unit_test(), ctx)
-        });
         let llm_preferences = app.add_singleton_model(LLMPreferences::new);
 
         // Simulate a failed authed fetch: the server was unhealthy, so the

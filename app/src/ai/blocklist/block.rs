@@ -24,7 +24,6 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use ai::agent::action::{AskUserQuestionItem, InsertReviewComment, RunAgentsRequest};
-use ai::document::DEFAULT_PLANNING_DOCUMENT_TITLE;
 use base64::Engine as _;
 use chrono::{DateTime, Duration, Local};
 use cli_controller::{CLISubagentController, CLISubagentEvent};
@@ -79,9 +78,7 @@ use super::inline_action::code_diff_view::{
     CodeDiffState, CodeDiffView, CodeDiffViewAction, CodeDiffViewEvent,
 };
 use super::inline_action::requested_action::{CTRL_C_KEYSTROKE, ENTER_KEYSTROKE};
-use super::inline_action::requested_command_attribution::is_command_copied_from_document;
 use super::permissions::is_agent_mode_autonomy_allowed;
-use super::suggested_rule_modal::SuggestedRuleAndId;
 use super::telemetry_banner::should_collect_ai_ugc_telemetry;
 use super::{
     BlocklistAIActionModel, BlocklistAIController, BlocklistAIHistoryModel, BlocklistAIPermissions,
@@ -93,12 +90,10 @@ use crate::ai::agent::telemetry::ForTelemetry as _;
 use crate::ai::agent::{
     AIAgentAction, AIAgentActionId, AIAgentActionResultType, AIAgentActionType, AIAgentAttachment,
     AIAgentCitation, AIAgentContext, AIAgentInput, AIAgentOutput, AIAgentOutputMessage,
-    AIAgentOutputMessageType, AIAgentTextSection, AIIdentifiers, CancellationReason,
-    CreateDocumentsRequest, CreateDocumentsResult, DocumentToCreate, EditDocumentsResult,
-    MessageId, PassiveSuggestionTrigger, ProgrammingLanguage, RenderableAIError,
-    RequestCommandOutputResult, RequestFileEditsResult, ScreenshotSource, SearchCodebaseResult,
-    ServerOutputId, SubagentCall, SubagentType, SuggestPromptRequest, SuggestPromptResult,
-    SuggestedLoggingId, SummarizationType, TodoOperation,
+    AIAgentOutputMessageType, AIAgentTextSection, AIIdentifiers, CancellationReason, MessageId,
+    PassiveSuggestionTrigger, ProgrammingLanguage, RenderableAIError, RequestCommandOutputResult,
+    RequestFileEditsResult, ScreenshotSource, SearchCodebaseResult, ServerOutputId, SubagentCall,
+    SubagentType, SuggestPromptRequest, SuggestPromptResult, SummarizationType, TodoOperation,
 };
 use crate::ai::agent_conversations_model::{AgentConversationsModel, AgentConversationsModelEvent};
 use crate::ai::ambient_agents::AmbientAgentTaskId;
@@ -133,13 +128,7 @@ use crate::ai::blocklist::inline_action::web_search::WebSearchView;
 use crate::ai::blocklist::permissions::{
     CommandExecutionPermission, CommandExecutionPermissionDeniedReason,
 };
-use crate::ai::blocklist::suggestion_chip_view::{SuggestedChipViewEvent, SuggestionChipView};
-use crate::ai::blocklist::{
-    BlocklistAIContextEvent, BlocklistAIContextModel, SuggestionDismissButtonTheme,
-};
-use crate::ai::document::ai_document_model::{AIDocumentId, AIDocumentModel, AIDocumentVersion};
-use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
-use crate::ai::facts::{AIFact, AIMemory, CloudAIFactModel};
+use crate::ai::blocklist::{BlocklistAIContextEvent, BlocklistAIContextModel};
 use crate::ai::get_relevant_files::controller::{
     GetRelevantFilesController, GetRelevantFilesControllerEvent,
 };
@@ -148,9 +137,7 @@ use crate::ai::skills::SkillOpenOrigin;
 use crate::ai::skills::{SkillManager, SkillTelemetryEvent};
 use crate::ai::stored_screenshots::stored_screenshot_asset_source;
 use crate::ai::{AIRequestUsageModel, AIRequestUsageModelEvent};
-use crate::auth::{AuthStateProvider, UserUid};
-use crate::cloud_object::model::generic_string_model::GenericStringObjectId;
-use crate::cloud_object::model::persistence::CloudModel;
+use crate::auth::AuthStateProvider;
 use crate::code::editor::comment_editor::create_readonly_comment_markdown_editor;
 use crate::code::editor::view::{CodeEditorEvent, CodeEditorRenderOptions, CodeEditorView};
 use crate::code::editor_management::CodeSource;
@@ -161,10 +148,7 @@ use crate::code_review::comments::{
     convert_insert_review_comments,
 };
 use crate::code_review::telemetry_event::CodeReviewPaneEntrypoint;
-use crate::editor::InteractionState;
-use crate::notebooks::editor::model::FileLinkResolutionContext;
-use crate::notebooks::editor::view::{EditorViewEvent, RichTextEditorView};
-use crate::server::ids::SyncId;
+use crate::editor::{EditorView, Event as EditorViewEvent, InteractionState};
 use crate::server::server_api::ServerApiProvider;
 use crate::server::telemetry::{
     AgentModeRewindEntrypoint, AutonomySettingToggleSource, InteractionSource, TelemetryEvent,
@@ -199,7 +183,6 @@ use crate::view_components::action_button::{
 use crate::view_components::compactible_action_button::CompactibleActionButton;
 use crate::view_components::find::FindEvent;
 use crate::workspace::{ForkAIConversationParams, ForkedConversationDestination, WorkspaceAction};
-use crate::workspaces::user_profiles::{UserProfileWithUID, UserProfiles};
 use crate::{
     AIAgentTodoList, Appearance, FileEdit, LLMPreferences, PrivacySettings, ToastStack,
     send_telemetry_from_ctx,
@@ -239,62 +222,6 @@ fn current_user_avatar_info(app: &AppContext) -> UserAvatarInfo {
             .unwrap_or_else(|| DEFAULT_USER_DISPLAY_NAME.to_owned()),
         profile_image_path: auth_state.user_photo_url(),
     }
-}
-
-fn non_empty_photo_url(photo_url: &str) -> Option<String> {
-    (!photo_url.is_empty()).then(|| photo_url.to_string())
-}
-
-fn display_name_for_user_profile(profile: &UserProfileWithUID) -> String {
-    profile
-        .display_name
-        .as_ref()
-        .filter(|name| !name.is_empty())
-        .or_else(|| (!profile.email.is_empty()).then_some(&profile.email))
-        .cloned()
-        .unwrap_or_else(|| profile.firebase_uid.to_string())
-}
-
-fn user_avatar_info_for_conversation_creator(
-    creator: Option<&UserProfileWithUID>,
-    creator_uid: Option<&str>,
-    fallback: UserAvatarInfo,
-    app: &AppContext,
-) -> UserAvatarInfo {
-    if let Some(creator) = creator {
-        return UserAvatarInfo {
-            display_name: display_name_for_user_profile(creator),
-            profile_image_path: non_empty_photo_url(&creator.photo_url),
-        };
-    }
-
-    if let Some(creator_uid) = creator_uid
-        && let Some(profile) = UserProfiles::as_ref(app).profile_for_uid(UserUid::new(creator_uid))
-    {
-        return UserAvatarInfo {
-            display_name: profile.displayable_identifier(),
-            profile_image_path: non_empty_photo_url(&profile.photo_url),
-        };
-    }
-
-    fallback
-}
-
-fn user_avatar_info_for_ai_block(
-    model: &dyn AIBlockModel<View = AIBlock>,
-    app: &AppContext,
-) -> UserAvatarInfo {
-    let fallback = current_user_avatar_info(app);
-    let server_metadata = model
-        .conversation(app)
-        .and_then(|conversation| conversation.server_metadata());
-
-    user_avatar_info_for_conversation_creator(
-        server_metadata.and_then(|metadata| metadata.creator.as_ref()),
-        server_metadata.and_then(|metadata| metadata.metadata.creator_uid.as_deref()),
-        fallback,
-        app,
-    )
 }
 
 pub fn init(app: &mut AppContext) {
@@ -488,9 +415,6 @@ pub(super) struct AIBlockStateHandles {
     /// Per-action mouse state handles for the recovery buttons on a ChatGPT subscription
     /// error, indexed in the server's action order.
     chatgpt_subscription_action_handles: Vec<MouseStateHandle>,
-
-    /// Mouse state handle for AI document created block
-    ai_document_handle: MouseStateHandle,
 
     /// Per-action mouse state handles for the 'open skill' button shown on
     /// ReadSkill and ReadFiles action banners. Keyed by action id so that
@@ -702,7 +626,7 @@ impl ImportedCommentGroup {
 pub(super) struct CommentElementState {
     pub(super) header_toggle_mouse_state: MouseStateHandle,
     pub(super) maximize_minimize_button: ViewHandle<ActionButton>,
-    pub(super) rich_text_editor: ViewHandle<RichTextEditorView>,
+    pub(super) rich_text_editor: ViewHandle<EditorView>,
     pub(super) is_expanded: bool,
 }
 
@@ -1019,11 +943,6 @@ pub struct AIBlock {
     /// Assumes we only have 1 action per AI block.
     autonomy_setting_speedbump: AutonomySettingSpeedbump,
 
-    /// The suggested rules to render in the block.
-    suggested_rules: Vec<ViewHandle<SuggestionChipView>>,
-
-    manage_rules_button: ViewHandle<ActionButton>,
-
     action_buttons: HashMap<AIAgentActionId, ActionButtons>,
 
     /// A user menu presenting an accept and reject choice.
@@ -1044,9 +963,6 @@ pub struct AIBlock {
 
     review_changes_button: ViewHandle<ActionButton>,
     open_all_comments_button: ViewHandle<ActionButton>,
-
-    dismiss_suggestion_button: ViewHandle<ActionButton>,
-    disable_rule_suggestions_button: ViewHandle<ActionButton>,
 
     /// Rewind button to revert to before this block.
     rewind_button: ViewHandle<ActionButton>,
@@ -1125,7 +1041,7 @@ impl AIBlock {
         terminal_view_id: EntityId,
         ctx: &mut ViewContext<Self>,
     ) -> Self {
-        let user_avatar_info = user_avatar_info_for_ai_block(model.as_ref(), ctx);
+        let user_avatar_info = current_user_avatar_info(ctx);
         let num_attached_context_blocks = num_attached_context_blocks(model.inputs_to_render(ctx));
         let has_attached_context_selected_text =
             has_attached_context_selected_text(model.inputs_to_render(ctx));
@@ -1212,15 +1128,6 @@ impl AIBlock {
             me.handle_safe_mode_settings_changed_event(event, ctx)
         });
 
-        ctx.subscribe_to_model(&AIExecutionProfilesModel::handle(ctx), |me, _, _, ctx| {
-            let terminal_view_id = me.terminal_view_id;
-            if let Some(view) = me.ask_user_question_view.clone() {
-                view.update(ctx, |v, ctx| {
-                    v.refresh_speedbump_dropdown_selection(terminal_view_id, ctx);
-                });
-            }
-        });
-
         let detected_links_state: DetectedLinksState = Default::default();
         let secret_redaction_state = SecretRedactionState::default();
 
@@ -1257,11 +1164,6 @@ impl AIBlock {
             {
                 ctx.notify();
             }
-        });
-
-        let manage_rules_button = ctx.add_typed_action_view(|_| {
-            ActionButton::new("Manage rules", NakedTheme)
-                .on_click(|ctx| ctx.dispatch_typed_action(AIBlockAction::OpenAIFactCollection))
         });
 
         ctx.subscribe_to_model(&AIRequestUsageModel::handle(ctx), |me, _, event, ctx| {
@@ -1365,23 +1267,6 @@ impl AIBlock {
                 })
         });
 
-        let dismiss_suggestion_button = ctx.add_typed_action_view(|_| {
-            ActionButton::new("Dismiss", SuggestionDismissButtonTheme)
-                .with_icon(Icon::X)
-                .with_size(ButtonSize::Small)
-                .on_click(|ctx| {
-                    ctx.dispatch_typed_action(AIBlockAction::DismissSuggestionsSection);
-                })
-        });
-
-        let disable_rule_suggestions_button = ctx.add_typed_action_view(|_| {
-            ActionButton::new("Don't show again", SuggestionDismissButtonTheme)
-                .with_size(ButtonSize::Small)
-                .on_click(|ctx| {
-                    ctx.dispatch_typed_action(AIBlockAction::DisableRuleSuggestions);
-                })
-        });
-
         let ai_block_view_id = ctx.view_id();
         let exchange_id = client_ids.client_exchange_id;
         let conversation_id = client_ids.conversation_id;
@@ -1417,8 +1302,8 @@ impl AIBlock {
         for (id, content) in comment_data {
             let state = CommentElementState::new(id, &content, ctx);
             ctx.subscribe_to_view(&state.rich_text_editor, |me, view, event, ctx| {
-                if matches!(event, EditorViewEvent::TextSelectionChanged)
-                    && view.as_ref(ctx).selected_text(ctx).is_some()
+                if matches!(event, EditorViewEvent::SelectionChanged)
+                    && !view.as_ref(ctx).selected_text(ctx).is_empty()
                 {
                     me.clear_other_selections(Some(view.id()), ctx.window_id(), ctx);
                     ctx.emit(AIBlockEvent::ChildViewTextSelected);
@@ -1470,8 +1355,6 @@ impl AIBlock {
             is_references_section_open: false,
             active_session,
             autonomy_setting_speedbump: Default::default(),
-            suggested_rules: Default::default(),
-            manage_rules_button,
             keyboard_navigable_buttons: None,
             response_rating: OnceCell::new(),
             terminal_view_id,
@@ -1483,8 +1366,6 @@ impl AIBlock {
             requested_commands_to_auto_collapse: Default::default(),
             review_changes_button,
             open_all_comments_button,
-            dismiss_suggestion_button,
-            disable_rule_suggestions_button,
             rewind_button,
             view_screenshot_buttons: Default::default(),
             last_right_clicked_command: None,
@@ -1786,7 +1667,7 @@ impl AIBlock {
         self.client_ids.conversation_id = new_conversation_id;
         self.model = new_model;
         self.is_passive = self.model.request_type(ctx).is_passive();
-        let user_avatar_info = user_avatar_info_for_ai_block(self.model.as_ref(), ctx);
+        let user_avatar_info = current_user_avatar_info(ctx);
         self.profile_image_path = user_avatar_info.profile_image_path;
         self.user_display_name = user_avatar_info.display_name;
         self.run_secret_redaction_on_user_query(new_conversation_id, ctx);
@@ -2076,13 +1957,6 @@ impl AIBlock {
                         *server_id,
                         ctx,
                     );
-                }
-                AIAgentAction {
-                    id: action_id,
-                    action: AIAgentActionType::CreateDocuments(CreateDocumentsRequest { documents }),
-                    ..
-                } => {
-                    self.handle_create_documents_stream_update(action_id, documents, ctx);
                 }
                 AIAgentAction {
                     id: action_id,
@@ -2472,60 +2346,6 @@ impl AIBlock {
 
     fn handle_complete_output(&mut self, output: &AIAgentOutput, ctx: &mut ViewContext<Self>) {
         self.finish_orchestration_message_collapsible_states(output, ctx);
-        let mut suggestions = BlocklistAIHistoryModel::as_ref(ctx)
-            .existing_suggestions_for_conversation(self.client_ids.conversation_id)
-            .cloned()
-            .unwrap_or_default();
-        if let Some(output_suggestions) = &output.suggestions {
-            suggestions.extend(output_suggestions);
-        }
-
-        if FeatureFlag::SuggestedRules.is_enabled()
-            && AISettings::as_ref(ctx).is_rule_suggestions_enabled(ctx)
-        {
-            // Ensure we don't suggest rules that were already suggested and saved by checking the logging id.
-            let existing_suggestions = self
-                .suggested_rules
-                .iter()
-                .map(|rule| rule.read(ctx, |rule, _| rule.logging_id()))
-                .collect_vec();
-
-            let existing_rules: HashSet<SuggestedLoggingId> = {
-                CloudModel::as_ref(ctx)
-                    .get_all_objects_of_type::<GenericStringObjectId, CloudAIFactModel>()
-                    .filter_map(|fact| {
-                        let AIFact::Memory(AIMemory {
-                            suggested_logging_id,
-                            ..
-                        }) = fact.model().string_model.clone();
-                        suggested_logging_id
-                    })
-                    .collect()
-            };
-
-            for rule in suggestions.rules.into_iter() {
-                if existing_rules.contains(&rule.logging_id)
-                    || existing_suggestions.contains(&rule.logging_id)
-                {
-                    continue;
-                }
-
-                let rule_view =
-                    ctx.add_typed_action_view(|ctx| SuggestionChipView::new_rule_chip(rule, ctx));
-                ctx.subscribe_to_view(&rule_view, |_me, _view, event, ctx| match event {
-                    SuggestedChipViewEvent::OpenAIFactCollection { sync_id } => {
-                        ctx.emit(AIBlockEvent::OpenAIFactCollection { sync_id: *sync_id });
-                    }
-                    SuggestedChipViewEvent::ShowSuggestedRuleDialog { rule_and_id } => {
-                        ctx.emit(AIBlockEvent::OpenSuggestedRuleDialog {
-                            rule_and_id: rule_and_id.clone(),
-                        });
-                    }
-                    _ => {}
-                });
-                self.suggested_rules.push(rule_view);
-            }
-        }
 
         for action in output.actions() {
             match action {
@@ -2730,18 +2550,6 @@ impl AIBlock {
                         )
                     }
                     _ => (),
-                }
-            }
-
-            for citation in &output.citations {
-                if is_command_copied_from_document(command, citation, ctx)
-                    && let Some(requested_command) =
-                        self.requested_commands.get(requested_command_action_id)
-                {
-                    requested_command.view.update(ctx, |view, ctx| {
-                        view.update_copied_from_citation(citation);
-                        ctx.notify();
-                    });
                 }
             }
         }
@@ -3705,11 +3513,10 @@ impl AIBlock {
             {
                 *shown.lock() = true;
             }
-            let terminal_view_id = self.terminal_view_id;
             view.update(ctx, |view, ctx| {
                 view.set_speedbump_settings_link(Some(settings_link_handle), ctx);
                 view.init_speedbump_dropdown(ctx);
-                view.refresh_speedbump_dropdown_selection(terminal_view_id, ctx);
+                view.refresh_speedbump_dropdown_selection(ctx);
             });
             true
         } else {
@@ -3737,12 +3544,8 @@ impl AIBlock {
             }
             AskUserQuestionViewEvent::SpeedbumpPermissionChanged(permission) => {
                 let permission = *permission;
-                let profile_id = AIExecutionProfilesModel::as_ref(ctx)
-                    .active_profile(Some(self.terminal_view_id), ctx)
-                    .id()
-                    .clone();
-                AIExecutionProfilesModel::handle(ctx).update(ctx, |model, ctx| {
-                    model.set_ask_user_question(&profile_id, permission, ctx);
+                BlocklistAIPermissions::handle(ctx).update(ctx, |permissions, _| {
+                    permissions.set_ask_user_question_permission(permission);
                 });
                 send_telemetry_from_ctx!(
                     TelemetryEvent::ChangedAgentModeAskUserQuestionPermission {
@@ -3754,75 +3557,6 @@ impl AIBlock {
                 Self::mark_ask_user_question_speedbump_as_shown(ctx);
                 self.autonomy_setting_speedbump = AutonomySettingSpeedbump::None;
                 ctx.notify();
-            }
-        }
-    }
-
-    fn handle_create_documents_stream_update(
-        &mut self,
-        action_id: &AIAgentActionId,
-        documents: &[DocumentToCreate],
-        ctx: &mut ViewContext<Self>,
-    ) {
-        let model_handle = AIDocumentModel::handle(ctx);
-        let conversation_id = self.client_ids.conversation_id;
-        // If the conversation stream has already been stopped, don't process the updates.
-        // We need to do this to avoid marking the document as streaming again in the AIDocumentModel on
-        // get_or_create_streaming_document_for_create_documents below after the stream has already been stopped.
-        // This might throw away the last update for a normally completed stream, but that's okay because
-        // we'll reset using the full content in the CreateDocumentsExecutor.
-        if !self.model.status(ctx).is_streaming() {
-            return;
-        }
-        let active_session_ref = self.active_session.as_ref(ctx);
-        let file_link_resolution_context =
-            active_session_ref
-                .current_working_directory()
-                .map(|working_directory| FileLinkResolutionContext {
-                    working_directory: working_directory.clone(),
-                    shell_launch_data: active_session_ref.shell_launch_data(ctx),
-                });
-
-        let mut opened_first = false;
-
-        for (index, document) in documents.iter().enumerate() {
-            let title = if document.title.is_empty() {
-                DEFAULT_PLANNING_DOCUMENT_TITLE.to_string()
-            } else {
-                document.title.clone()
-            };
-
-            let will_auto_open = !opened_first;
-            let (document_id, created_new) = model_handle.update(ctx, |model, model_ctx| {
-                let (document_id, created_new) = model
-                    .get_or_create_streaming_document_for_create_documents(
-                        conversation_id,
-                        action_id,
-                        index,
-                        &title,
-                        document.content.clone(),
-                        file_link_resolution_context.clone(),
-                        will_auto_open,
-                        model_ctx,
-                    );
-                if !created_new {
-                    model.apply_streamed_agent_update(
-                        &document_id,
-                        &title,
-                        &document.content,
-                        model_ctx,
-                    );
-                }
-                (document_id, created_new)
-            });
-
-            if created_new && will_auto_open {
-                ctx.emit(AIBlockEvent::OpenAIDocumentPane {
-                    document_id,
-                    document_version: AIDocumentVersion::default(),
-                    is_auto_open: true,
-                });
-                opened_first = true;
             }
         }
     }
@@ -4497,19 +4231,11 @@ impl AIBlock {
                                     permission,
                                     AgentModeCodingPermissionsType::AllowReadingSpecificFiles
                                 ) {
-                                    let profile_id = AIExecutionProfilesModel::as_ref(ctx)
-                                        .active_profile(Some(me.terminal_view_id), ctx)
-                                        .id()
-                                        .clone();
-                                    AIExecutionProfilesModel::handle(ctx).update(
-                                        ctx,
-                                        |profiles, ctx| {
-                                            profiles.add_to_directory_allowlist(
-                                                &profile_id,
-                                                &root_repo_path,
-                                                ctx,
-                                            );
-                                        },
+                                    report_if_error!(
+                                        permissions.add_filepath_to_code_read_allowlist(
+                                            root_repo_path.clone(),
+                                            ctx,
+                                        )
                                     );
                                 }
                             });
@@ -4596,37 +4322,6 @@ impl AIBlock {
                                     ctx.notify();
                                 })
                             }
-                        }
-                    }
-
-                    // Open the AI document pane when documents are created or edited
-                    if let Some(action_result) =
-                        action_model.as_ref(ctx).get_action_result(action_id)
-                    {
-                        match &action_result.result {
-                            AIAgentActionResultType::CreateDocuments(
-                                CreateDocumentsResult::Success { created_documents },
-                            ) => {
-                                if let Some(first_doc) = created_documents.first() {
-                                    ctx.emit(AIBlockEvent::OpenAIDocumentPane {
-                                        document_id: first_doc.document_id,
-                                        document_version: first_doc.document_version,
-                                        is_auto_open: true,
-                                    });
-                                }
-                            }
-                            AIAgentActionResultType::EditDocuments(
-                                EditDocumentsResult::Success { updated_documents },
-                            ) => {
-                                if let Some(first_doc) = updated_documents.first() {
-                                    ctx.emit(AIBlockEvent::OpenAIDocumentPane {
-                                        document_id: first_doc.document_id,
-                                        document_version: first_doc.document_version,
-                                        is_auto_open: true,
-                                    });
-                                }
-                            }
-                            _ => {}
                         }
                     }
 
@@ -4923,9 +4618,10 @@ impl AIBlock {
                     .find_map(|search_view| search_view.as_ref(ctx).selected_text(ctx))
             })
             .or_else(|| {
-                self.comment_states
-                    .values()
-                    .find_map(|comment| comment.rich_text_editor.as_ref(ctx).selected_text(ctx))
+                self.comment_states.values().find_map(|comment| {
+                    let selected = comment.rich_text_editor.as_ref(ctx).selected_text(ctx);
+                    (!selected.is_empty()).then_some(selected)
+                })
             })
             .or_else(|| self.selected_text.read().clone())
             .filter(|selection| !selection.is_empty())
@@ -5072,7 +4768,7 @@ impl AIBlock {
             }
             comment
                 .rich_text_editor
-                .update(ctx, |view, ctx| view.clear_text_selection(ctx));
+                .update(ctx, |view, ctx| view.clear_selections(ctx));
         }
 
         // If the event was dispatched by a nested view (i.e. code block, requested command, etc.),
@@ -5309,17 +5005,6 @@ impl AIBlock {
         {
             auto_expand_requested_command_timer_handle.abort();
         }
-    }
-
-    /// Returns the document that the requested command was copied from, if any.
-    pub fn requested_command_copied_from_doc(
-        &self,
-        action_id: &AIAgentActionId,
-        ctx: &ViewContext<TerminalView>,
-    ) -> Option<AIAgentCitation> {
-        let requested_command = self.requested_commands.get(action_id)?;
-        let requested_command_view = requested_command.view.as_ref(ctx);
-        requested_command_view.copied_from_citation().cloned()
     }
 
     pub fn handle_passive_code_diff_action(
@@ -5991,10 +5676,6 @@ pub enum AIBlockEvent {
     ShowSecretTooltip(RichContentSecretTooltipInfo),
     DismissSecretTooltip,
     OpenCitation(AIAgentCitation),
-    OpenAIFactCollection {
-        /// If set, open the fact collection to the specific rule.
-        sync_id: Option<SyncId>,
-    },
     /// Emitted when the continue conversation button is clicked
     ContinueConversation {
         conversation_id: AIConversationId,
@@ -6006,9 +5687,6 @@ pub enum AIBlockEvent {
         /// this is the ID of that block.
         trigger_block_id: Option<BlockId>,
         auto_resume: bool,
-    },
-    OpenSuggestedRuleDialog {
-        rule_and_id: SuggestedRuleAndId,
     },
     FocusTerminal,
     OpenThemeChooser,
@@ -6048,11 +5726,6 @@ pub enum AIBlockEvent {
         entrypoint: CodeReviewPaneEntrypoint,
     },
     DismissedPassiveBlock,
-    OpenAIDocumentPane {
-        document_id: AIDocumentId,
-        document_version: AIDocumentVersion,
-        is_auto_open: bool,
-    },
     OpenActiveAgentProfileEditor,
     /// Emitted when a passive code diff has loaded its diffs and is ready to display.
     /// This is used to trigger height recalculation since the diffs are loaded asynchronously
@@ -6142,7 +5815,6 @@ pub enum AIBlockAction {
         location: TextLocation,
     },
     OpenCitation(AIAgentCitation),
-    OpenAIFactCollection,
     ToggleReferencesSection,
     ToggleAutoexecuteReadonlyCommandsSpeedbumpCheckbox,
     ToggleAutoreadFilesSpeedbumpCheckbox,
@@ -6191,8 +5863,6 @@ pub enum AIBlockAction {
         pinned_to_bottom: bool,
     },
     ToggleCodeReviewPane,
-    DismissSuggestionsSection,
-    DisableRuleSuggestions,
     /// Copy the debug ID to clipboard
     CopyDebugId(String),
     /// Open Warp feedback documentation
@@ -6478,9 +6148,6 @@ impl TypedActionView for AIBlock {
                     );
                 }
             }
-            AIBlockAction::OpenAIFactCollection => {
-                ctx.emit(AIBlockEvent::OpenAIFactCollection { sync_id: None });
-            }
             AIBlockAction::ToggleReferencesSection => {
                 self.is_references_section_open = !self.is_references_section_open;
             }
@@ -6508,34 +6175,6 @@ impl TypedActionView for AIBlock {
                 });
 
                 ctx.notify()
-            }
-            AIBlockAction::DismissSuggestionsSection => {
-                BlocklistAIHistoryModel::handle(ctx).update(ctx, |model, _| {
-                    if let Some(conversation) =
-                        model.conversation_mut(&self.client_ids.conversation_id)
-                    {
-                        conversation.dismiss_current_suggestions();
-                    }
-                });
-                ctx.notify();
-            }
-            AIBlockAction::DisableRuleSuggestions => {
-                // Dismiss the current suggestions and permanently disable future ones.
-                BlocklistAIHistoryModel::handle(ctx).update(ctx, |model, _| {
-                    if let Some(conversation) =
-                        model.conversation_mut(&self.client_ids.conversation_id)
-                    {
-                        conversation.dismiss_current_suggestions();
-                    }
-                });
-                AISettings::handle(ctx).update(ctx, |settings, ctx| {
-                    report_if_error!(
-                        settings
-                            .rule_suggestions_enabled_internal
-                            .set_value(false, ctx)
-                    );
-                });
-                ctx.notify();
             }
             AIBlockAction::ToggleAutoexecuteReadonlyCommandsSpeedbumpCheckbox => {
                 if let AutonomySettingSpeedbump::ShouldShowForAutoexecutingReadonlyCommands {

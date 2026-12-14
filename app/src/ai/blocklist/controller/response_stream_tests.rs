@@ -6,7 +6,6 @@ use super::{FailReason, MAX_RECOVERY_ATTEMPTS, RecoveryAction, RecoveryBudget, r
 #[cfg(not(target_family = "wasm"))]
 use super::{ResponseStream, ResponseStreamId};
 #[cfg(not(target_family = "wasm"))]
-use crate::ai::agent::api::RequestParams;
 // `agent_sdk` (and so the driver's recovery deadline) is native-only.
 #[cfg(not(target_family = "wasm"))]
 use crate::ai::agent_sdk::driver::AUTO_RESUME_TIMEOUT;

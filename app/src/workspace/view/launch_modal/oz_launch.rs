@@ -168,7 +168,7 @@ impl Slide for OzLaunchSlide {
         })
     }
 
-    fn should_show_checkbox(&self, app: &AppContext) -> bool {
+    fn should_show_checkbox(&self, _app: &AppContext) -> bool {
         let cloud_storage_setting = policy::get_cloud_conversation_storage_enablement_setting();
         let ugc_setting = policy::get_ugc_collection_enablement_setting();
 

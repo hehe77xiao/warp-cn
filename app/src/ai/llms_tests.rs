@@ -4,18 +4,14 @@ use std::rc::Rc;
 use warpui::App;
 
 use super::*;
-use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::ai::mcp::TemplatableMCPServerManager;
 use crate::auth::AuthStateProvider;
 use crate::auth::auth_manager::AuthManager;
-use crate::cloud_object::model::persistence::CloudModel;
 use crate::network::NetworkStatus;
-use crate::server::cloud_objects::update_manager::UpdateManager;
 use crate::server::server_api::ServerApiProvider;
 use crate::terminal::input::models::query_model_picker_choices;
 use crate::test_util::settings::initialize_settings_for_tests;
 use crate::workspaces::user_workspaces::UserWorkspaces;
-use crate::{LaunchMode, TuiEntryPoint};
 
 // -- DisableReason::should_clear_preference tests --
 
@@ -498,13 +494,7 @@ fn active_models_fall_back_to_usable_choice_or_custom_endpoint_when_default_disa
         app.add_singleton_model(AuthManager::new_for_test);
         app.add_singleton_model(|_| NetworkStatus::new());
         app.add_singleton_model(UserWorkspaces::default_mock);
-        app.add_singleton_model(CloudModel::mock);
-        app.add_singleton_model(|_| UpdateManager::mock());
         app.add_singleton_model(|_| TemplatableMCPServerManager::default());
-
-        app.add_singleton_model(|ctx| {
-            AIExecutionProfilesModel::new(&LaunchMode::new_for_unit_test(), ctx)
-        });
         let llm_preferences = app.add_singleton_model(LLMPreferences::new);
 
         let custom_model_id = LLMId::from("custom-config-key");
@@ -578,7 +568,7 @@ fn active_models_fall_back_to_usable_choice_or_custom_endpoint_when_default_disa
 /// the app singletons consulted by model eligibility logic. The scope is teamless: these
 /// fixtures exercise ordering and filtering, not team credential policy.
 fn with_model_picker_query_test_context(f: impl FnOnce(&LLMPreferences, &AppContext) + 'static) {
-    App::test((), |mut app| async move {
+    App::test((), |app| async move {
         app.add_singleton_model(|_| AuthStateProvider::new_for_test());
         app.add_singleton_model(UserWorkspaces::default_mock);
 
@@ -612,13 +602,7 @@ fn active_models_use_default_when_usable() {
         app.add_singleton_model(AuthManager::new_for_test);
         app.add_singleton_model(|_| NetworkStatus::new());
         app.add_singleton_model(UserWorkspaces::default_mock);
-        app.add_singleton_model(CloudModel::mock);
-        app.add_singleton_model(|_| UpdateManager::mock());
         app.add_singleton_model(|_| TemplatableMCPServerManager::default());
-
-        app.add_singleton_model(|ctx| {
-            AIExecutionProfilesModel::new(&LaunchMode::new_for_unit_test(), ctx)
-        });
         let llm_preferences = app.add_singleton_model(LLMPreferences::new);
 
         let models = ModelsByFeature {
@@ -653,329 +637,6 @@ fn active_models_use_default_when_usable() {
     });
 }
 
-#[test]
-fn reconcile_preserves_custom_models_saved_on_execution_profile() {
-    App::test((), |mut app| async move {
-        initialize_settings_for_tests(&mut app);
-        app.add_singleton_model(|_| ServerApiProvider::new_for_test());
-        app.add_singleton_model(|_| AuthStateProvider::new_for_test());
-        app.add_singleton_model(AuthManager::new_for_test);
-        app.add_singleton_model(|_| NetworkStatus::new());
-        app.add_singleton_model(UserWorkspaces::default_mock);
-        app.add_singleton_model(CloudModel::mock);
-        app.add_singleton_model(|_| UpdateManager::mock());
-        app.add_singleton_model(|_| TemplatableMCPServerManager::default());
-
-        let profiles_model = app.add_singleton_model(|ctx| {
-            AIExecutionProfilesModel::new(&LaunchMode::new_for_unit_test(), ctx)
-        });
-        let llm_preferences = app.add_singleton_model(LLMPreferences::new);
-
-        let custom_model_id = LLMId::from("custom-model-config-key");
-        ApiKeyManager::handle(&app).update(&mut app, |api_key_manager, ctx| {
-            api_key_manager.add_custom_endpoint(
-                ai::api_keys::CustomEndpointParams {
-                    name: "local".to_string(),
-                    url: "https://example.com/v1".to_string(),
-                    api_key: "test-key".to_string(),
-                    models: vec![(
-                        "custom-model".to_string(),
-                        Some("Custom Model".to_string()),
-                        Some(custom_model_id.to_string()),
-                    )],
-                    schema: ai::api_keys::CustomEndpointSchema::default(),
-                },
-                ctx,
-            );
-        });
-
-        let default_profile_id =
-            profiles_model.read(&app, |profiles, _| profiles.default_profile_id());
-        profiles_model.update(&mut app, |profiles, ctx| {
-            profiles.set_base_model(&default_profile_id, Some(custom_model_id.clone()), ctx);
-            profiles.set_coding_model(&default_profile_id, Some(custom_model_id.clone()), ctx);
-            profiles.set_cli_agent_model(&default_profile_id, Some(custom_model_id.clone()), ctx);
-        });
-
-        llm_preferences.update(&mut app, |preferences, ctx| {
-            preferences.update_feature_model_choices(Ok(ModelsByFeature::default()), ctx);
-        });
-
-        profiles_model.read(&app, |profiles, ctx| {
-            let profile = profiles.default_profile(ctx);
-            assert_eq!(profile.data().base_model.as_ref(), Some(&custom_model_id));
-            assert_eq!(profile.data().coding_model.as_ref(), Some(&custom_model_id));
-            assert_eq!(
-                profile.data().cli_agent_model.as_ref(),
-                Some(&custom_model_id)
-            );
-        });
-    });
-}
-
-#[test]
-fn reconcile_clears_unavailable_base_model_preference() {
-    App::test((), |mut app| async move {
-        initialize_settings_for_tests(&mut app);
-        app.add_singleton_model(|_| ServerApiProvider::new_for_test());
-        app.add_singleton_model(|_| AuthStateProvider::new_for_test());
-        app.add_singleton_model(AuthManager::new_for_test);
-        app.add_singleton_model(|_| NetworkStatus::new());
-        app.add_singleton_model(UserWorkspaces::default_mock);
-        app.add_singleton_model(CloudModel::mock);
-        app.add_singleton_model(|_| UpdateManager::mock());
-        app.add_singleton_model(|_| TemplatableMCPServerManager::default());
-
-        let profiles_model = app.add_singleton_model(|ctx| {
-            AIExecutionProfilesModel::new(&LaunchMode::new_for_unit_test(), ctx)
-        });
-        let llm_preferences = app.add_singleton_model(LLMPreferences::new);
-        let profile_id = profiles_model.read(&app, |profiles, _| profiles.default_profile_id());
-        let unavailable_model_id = LLMId::from("unavailable-model");
-        let mut unavailable_model = server_llm(
-            unavailable_model_id.as_str(),
-            Some(DisableReason::Unavailable),
-        );
-        unavailable_model.context_window.is_configurable = true;
-        profiles_model.update(&mut app, |profiles, ctx| {
-            profiles.set_base_model(&profile_id, Some(unavailable_model_id), ctx);
-            profiles.set_context_window_limit(&profile_id, Some(200_000), ctx);
-        });
-        llm_preferences.update(&mut app, |preferences, ctx| {
-            preferences.update_feature_model_choices(
-                Ok(ModelsByFeature {
-                    agent_mode: available(
-                        "auto-genius",
-                        vec![server_llm("auto-genius", None), unavailable_model],
-                    ),
-                    ..Default::default()
-                }),
-                ctx,
-            );
-        });
-
-        profiles_model.read(&app, |profiles, ctx| {
-            let profile = profiles.default_profile(ctx);
-            assert_eq!(profile.data().base_model, None);
-            assert_eq!(profile.data().context_window_limit, None);
-        });
-    });
-}
-
-#[test]
-fn reconcile_clears_requires_upgrade_base_model_preference_without_byok() {
-    App::test((), |mut app| async move {
-        initialize_settings_for_tests(&mut app);
-        app.add_singleton_model(|_| ServerApiProvider::new_for_test());
-        app.add_singleton_model(|_| AuthStateProvider::new_for_test());
-        app.add_singleton_model(AuthManager::new_for_test);
-        app.add_singleton_model(|_| NetworkStatus::new());
-        app.add_singleton_model(UserWorkspaces::default_mock);
-        app.add_singleton_model(CloudModel::mock);
-        app.add_singleton_model(|_| UpdateManager::mock());
-        app.add_singleton_model(|_| TemplatableMCPServerManager::default());
-
-        let profiles_model = app.add_singleton_model(|ctx| {
-            AIExecutionProfilesModel::new(&LaunchMode::new_for_unit_test(), ctx)
-        });
-        let llm_preferences = app.add_singleton_model(LLMPreferences::new);
-        let profile_id = profiles_model.read(&app, |profiles, _| profiles.default_profile_id());
-
-        let upgrade_model_id = LLMId::from("upgrade-model");
-        let mut upgrade_model = server_llm(
-            upgrade_model_id.as_str(),
-            Some(DisableReason::RequiresUpgrade),
-        );
-        upgrade_model.context_window.is_configurable = true;
-        profiles_model.update(&mut app, |profiles, ctx| {
-            profiles.set_base_model(&profile_id, Some(upgrade_model_id), ctx);
-            profiles.set_context_window_limit(&profile_id, Some(200_000), ctx);
-        });
-        llm_preferences.update(&mut app, |preferences, ctx| {
-            preferences.update_feature_model_choices(
-                Ok(ModelsByFeature {
-                    agent_mode: available(
-                        "auto-genius",
-                        vec![server_llm("auto-genius", None), upgrade_model],
-                    ),
-                    ..Default::default()
-                }),
-                ctx,
-            );
-        });
-
-        profiles_model.read(&app, |profiles, ctx| {
-            let profile = profiles.default_profile(ctx);
-            assert_eq!(profile.data().base_model, None);
-            assert_eq!(profile.data().context_window_limit, None);
-        });
-    });
-}
-
-#[test]
-fn reconcile_preserves_custom_endpoint_models_not_configured_locally() {
-    // Regression test for QUALITY-866: a profile whose model was set to a custom
-    // endpoint on device A should NOT be reset when device B syncs that profile
-    // but does not have the corresponding custom endpoint configured.
-    //
-    // Before the fix, `reconcile_disabled_model_preferences` would clear any model
-    // ID that couldn't be resolved locally, causing the profile to revert to Auto
-    // and syncing that change back to cloud — erasing the user's setting on device A.
-    //
-    // The `context_window_limit` clear is a separately-guarded branch in
-    // `reconcile_disabled_model_preferences` (gated on
-    // `preferred_base_model_is_recognized`), so this test also sets a limit and
-    // asserts it is preserved for the unrecognized custom endpoint ID.
-    App::test((), |mut app| async move {
-        initialize_settings_for_tests(&mut app);
-        app.add_singleton_model(|_| ServerApiProvider::new_for_test());
-        app.add_singleton_model(|_| AuthStateProvider::new_for_test());
-        app.add_singleton_model(AuthManager::new_for_test);
-        app.add_singleton_model(|_| NetworkStatus::new());
-        app.add_singleton_model(UserWorkspaces::default_mock);
-        app.add_singleton_model(CloudModel::mock);
-        app.add_singleton_model(|_| UpdateManager::mock());
-        app.add_singleton_model(|_| TemplatableMCPServerManager::default());
-
-        let profiles_model = app.add_singleton_model(|ctx| {
-            AIExecutionProfilesModel::new(&LaunchMode::new_for_unit_test(), ctx)
-        });
-        let llm_preferences = app.add_singleton_model(LLMPreferences::new);
-
-        // Simulate a model ID from a custom endpoint on another device.
-        // This device (device B) does NOT have the endpoint configured locally.
-        let remote_custom_model_id = LLMId::from("a1b2c3d4-5e6f-7890-abcd-ef1234567890");
-        // Intentionally skip adding the endpoint to ApiKeyManager.
-
-        let default_profile_id =
-            profiles_model.read(&app, |profiles, _| profiles.default_profile_id());
-        // Also set a context window limit so the separately-guarded
-        // `context_window_limit` clear branch in `reconcile_disabled_model_preferences`
-        // is exercised: it must NOT clear the limit for an unrecognized model ID.
-        let preserved_context_window_limit: u32 = 200_000;
-        profiles_model.update(&mut app, |profiles, ctx| {
-            profiles.set_base_model(
-                &default_profile_id,
-                Some(remote_custom_model_id.clone()),
-                ctx,
-            );
-            profiles.set_coding_model(
-                &default_profile_id,
-                Some(remote_custom_model_id.clone()),
-                ctx,
-            );
-            profiles.set_cli_agent_model(
-                &default_profile_id,
-                Some(remote_custom_model_id.clone()),
-                ctx,
-            );
-            profiles.set_context_window_limit(
-                &default_profile_id,
-                Some(preserved_context_window_limit),
-                ctx,
-            );
-        });
-
-        // Trigger a model list refresh (as happens on login, network reconnect, etc.).
-        llm_preferences.update(&mut app, |preferences, ctx| {
-            preferences.update_feature_model_choices(Ok(ModelsByFeature::default()), ctx);
-        });
-
-        // The model IDs should be PRESERVED even though no matching custom endpoint
-        // is configured on this device.
-        profiles_model.read(&app, |profiles, ctx| {
-            let profile = profiles.default_profile(ctx);
-            assert_eq!(
-                profile.data().base_model.as_ref(),
-                Some(&remote_custom_model_id),
-                "base_model must be preserved for unknown custom endpoint IDs (cross-device sync)"
-            );
-            assert_eq!(
-                profile.data().coding_model.as_ref(),
-                Some(&remote_custom_model_id),
-                "coding_model must be preserved for unknown custom endpoint IDs (cross-device sync)"
-            );
-            assert_eq!(
-                profile.data().cli_agent_model.as_ref(),
-                Some(&remote_custom_model_id),
-                "cli_agent_model must be preserved for unknown custom endpoint IDs (cross-device sync)"
-            );
-            assert_eq!(
-                profile.data().context_window_limit,
-                Some(preserved_context_window_limit),
-                "context_window_limit must be preserved for unknown custom endpoint IDs (cross-device sync)"
-            );
-        });
-    });
-}
-
-#[test]
-fn reconcile_preserves_custom_router_models_not_configured_locally() {
-    // Regression test for QUALITY-1308: a profile whose model was set to a local
-    // custom router on device A should NOT be reset when device B syncs that profile
-    // but does not have the corresponding router configured locally.
-    //
-    // Before the fix, `reconcile_stale_custom_router_selection` called
-    // `set_base_model(None)` / `set_coding_model(None)` for any
-    // `custom-router:local:…` id absent from the loaded registry, causing the
-    // preference to be cleared and synced back — wiping device A's setting.
-    //
-    // The fix: profile (persisted/synced) preferences are never cleared for
-    // unrecognized local router ids. The display fallback already handles
-    // rendering the default model when the router cannot be resolved locally.
-    App::test((), |mut app| async move {
-        initialize_settings_for_tests(&mut app);
-        app.add_singleton_model(|_| ServerApiProvider::new_for_test());
-        app.add_singleton_model(|_| AuthStateProvider::new_for_test());
-        app.add_singleton_model(AuthManager::new_for_test);
-        app.add_singleton_model(|_| NetworkStatus::new());
-        app.add_singleton_model(UserWorkspaces::default_mock);
-        app.add_singleton_model(CloudModel::mock);
-        app.add_singleton_model(|_| UpdateManager::mock());
-        app.add_singleton_model(|_| TemplatableMCPServerManager::default());
-
-        let profiles_model = app.add_singleton_model(|ctx| {
-            AIExecutionProfilesModel::new(&LaunchMode::new_for_unit_test(), ctx)
-        });
-        let llm_preferences = app.add_singleton_model(LLMPreferences::new);
-
-        // Simulate a local custom-router id from another device.
-        // This device (device B) has NO local routers configured in its registry.
-        let remote_router_id = LLMId::from("custom-router:local:my-special-router");
-
-        let default_profile_id =
-            profiles_model.read(&app, |profiles, _| profiles.default_profile_id());
-        profiles_model.update(&mut app, |profiles, ctx| {
-            profiles.set_base_model(&default_profile_id, Some(remote_router_id.clone()), ctx);
-            profiles.set_coding_model(&default_profile_id, Some(remote_router_id.clone()), ctx);
-        });
-
-        // Call reconcile_stale_custom_router_selection directly.
-        // self.custom_model_routers is empty (device B has no local routers),
-        // so valid_local = {} and the old code would have cleared both fields.
-        llm_preferences.update(&mut app, |preferences, ctx| {
-            preferences.reconcile_stale_custom_router_selection(ctx);
-        });
-
-        // The model IDs must be PRESERVED — no profile clear should be synced back.
-        profiles_model.read(&app, |profiles, ctx| {
-            let profile = profiles.default_profile(ctx);
-            assert_eq!(
-                profile.data().base_model.as_ref(),
-                Some(&remote_router_id),
-                "base_model must be preserved for unknown custom-router:local:* IDs (cross-device sync)"
-            );
-            assert_eq!(
-                profile.data().coding_model.as_ref(),
-                Some(&remote_router_id),
-                "coding_model must be preserved for unknown custom-router:local:* IDs (cross-device sync)"
-            );
-        });
-    });
-}
-
-// -- execution-profile model selection tests --
-
 fn agent_llm(id: &str, display_name: &str) -> LLMInfo {
     LLMInfo {
         display_name: display_name.to_owned(),
@@ -999,7 +660,7 @@ fn agent_llm(id: &str, display_name: &str) -> LLMInfo {
 
 /// Preferences whose agent-mode models are a server-style list with an
 /// `"auto"` default plus one concrete model.
-fn preferences_for_profile_model_tests() -> LLMPreferences {
+fn preferences_for_agent_mode_model_tests() -> LLMPreferences {
     let agent_mode = AvailableLLMs::new(
         "auto".into(),
         vec![
@@ -1026,20 +687,7 @@ fn with_computer_use_test_context(f: impl FnOnce(&mut App) + 'static) {
         app.add_singleton_model(AuthManager::new_for_test);
         app.add_singleton_model(|_| NetworkStatus::new());
         app.add_singleton_model(UserWorkspaces::default_mock);
-        app.add_singleton_model(CloudModel::mock);
-        app.add_singleton_model(|_| UpdateManager::mock());
         app.add_singleton_model(|_| TemplatableMCPServerManager::default());
-        app.add_singleton_model(|ctx| {
-            AIExecutionProfilesModel::new(
-                &LaunchMode::Tui {
-                    entrypoint: TuiEntryPoint::Interactive {
-                        mount: Box::new(|_| {}),
-                        api_key: None,
-                    },
-                },
-                ctx,
-            )
-        });
         app.add_singleton_model(|_| {
             let mut preferences = LLMPreferences::for_test(Vec::new());
             preferences.set_models_by_feature_for_test(ModelsByFeature {
@@ -1049,7 +697,6 @@ fn with_computer_use_test_context(f: impl FnOnce(&mut App) + 'static) {
                         vec![
                             agent_llm("computer-use-agent-auto", "auto"),
                             agent_llm("computer-use-model", "selected"),
-                            agent_llm("profile-model", "profile"),
                         ],
                         None,
                     )
@@ -1065,78 +712,10 @@ fn with_computer_use_test_context(f: impl FnOnce(&mut App) + 'static) {
 
 #[cfg(not(target_family = "wasm"))]
 #[test]
-fn session_computer_use_enablement_is_scoped_to_the_terminal() {
+fn computer_use_model_override_takes_precedence_over_the_default() {
     with_computer_use_test_context(|app| {
-        let profiles = AIExecutionProfilesModel::handle(app);
-        let terminal_view_id = EntityId::new();
-        profiles.update(app, |profiles, ctx| {
-            profiles.set_session_computer_use(terminal_view_id, true, ctx);
-        });
-
-        profiles.read(app, |profiles, _| {
-            assert_eq!(
-                profiles
-                    .session_computer_use(terminal_view_id)
-                    .map(|selection| selection.enabled),
-                Some(true)
-            );
-            assert!(profiles.session_computer_use(EntityId::new()).is_none());
-        });
-    });
-}
-
-#[cfg(not(target_family = "wasm"))]
-#[test]
-fn clearing_session_computer_use_removes_the_selection() {
-    with_computer_use_test_context(|app| {
-        let profiles = AIExecutionProfilesModel::handle(app);
-        let terminal_view_id = EntityId::new();
-        profiles.update(app, |profiles, ctx| {
-            profiles.set_session_computer_use(terminal_view_id, true, ctx);
-        });
-
-        profiles.update(app, |profiles, ctx| {
-            profiles.clear_session_computer_use(terminal_view_id, ctx);
-        });
-
-        profiles.read(app, |profiles, _| {
-            assert!(profiles.session_computer_use(terminal_view_id).is_none());
-        });
-    });
-}
-
-#[cfg(not(target_family = "wasm"))]
-#[test]
-fn resetting_profiles_clears_session_computer_use() {
-    with_computer_use_test_context(|app| {
-        let profiles = AIExecutionProfilesModel::handle(app);
-        let terminal_view_id = EntityId::new();
-        profiles.update(app, |profiles, ctx| {
-            profiles.set_session_computer_use(terminal_view_id, true, ctx);
-        });
-
-        profiles.update(app, |profiles, _| profiles.reset(true));
-
-        profiles.read(app, |profiles, _| {
-            assert!(profiles.session_computer_use(terminal_view_id).is_none());
-        });
-    });
-}
-
-#[cfg(not(target_family = "wasm"))]
-#[test]
-fn computer_use_model_override_takes_precedence_over_the_profile() {
-    with_computer_use_test_context(|app| {
-        let profiles = AIExecutionProfilesModel::handle(app);
         let preferences = LLMPreferences::handle(app);
         let terminal_view_id = EntityId::new();
-        profiles.update(app, |profiles, ctx| {
-            profiles.set_computer_use_model(
-                &profiles.default_profile_id(),
-                Some("profile-model".into()),
-                ctx,
-            );
-        });
 
         preferences.update(app, |preferences, _| {
             preferences
@@ -1157,18 +736,10 @@ fn computer_use_model_override_takes_precedence_over_the_profile() {
 
 #[cfg(not(target_family = "wasm"))]
 #[test]
-fn computer_use_default_override_ignores_the_profile_model() {
+fn computer_use_default_override_uses_the_default_model() {
     with_computer_use_test_context(|app| {
-        let profiles = AIExecutionProfilesModel::handle(app);
         let preferences = LLMPreferences::handle(app);
         let terminal_view_id = EntityId::new();
-        profiles.update(app, |profiles, ctx| {
-            profiles.set_computer_use_model(
-                &profiles.default_profile_id(),
-                Some("profile-model".into()),
-                ctx,
-            );
-        });
 
         preferences.update(app, |preferences, _| {
             preferences.set_computer_use_llm_override(terminal_view_id, None);
@@ -1188,18 +759,10 @@ fn computer_use_default_override_ignores_the_profile_model() {
 
 #[cfg(not(target_family = "wasm"))]
 #[test]
-fn computer_use_model_falls_back_to_the_profile_without_a_terminal_override() {
+fn computer_use_model_falls_back_to_the_default_without_a_terminal_override() {
     with_computer_use_test_context(|app| {
-        let profiles = AIExecutionProfilesModel::handle(app);
         let preferences = LLMPreferences::handle(app);
         let terminal_view_id = EntityId::new();
-        profiles.update(app, |profiles, ctx| {
-            profiles.set_computer_use_model(
-                &profiles.default_profile_id(),
-                Some("profile-model".into()),
-                ctx,
-            );
-        });
 
         preferences.read(app, |preferences, ctx| {
             assert_eq!(
@@ -1207,7 +770,7 @@ fn computer_use_model_falls_back_to_the_profile_without_a_terminal_override() {
                     .get_active_computer_use_model(ctx, Some(terminal_view_id))
                     .id
                     .as_str(),
-                "profile-model"
+                "computer-use-agent-auto"
             );
         });
     });
@@ -1215,18 +778,10 @@ fn computer_use_model_falls_back_to_the_profile_without_a_terminal_override() {
 
 #[cfg(not(target_family = "wasm"))]
 #[test]
-fn clearing_computer_use_model_override_restores_the_profile_model() {
+fn clearing_computer_use_model_override_restores_the_default_model() {
     with_computer_use_test_context(|app| {
-        let profiles = AIExecutionProfilesModel::handle(app);
         let preferences = LLMPreferences::handle(app);
         let terminal_view_id = EntityId::new();
-        profiles.update(app, |profiles, ctx| {
-            profiles.set_computer_use_model(
-                &profiles.default_profile_id(),
-                Some("profile-model".into()),
-                ctx,
-            );
-        });
         preferences.update(app, |preferences, _| {
             preferences
                 .set_computer_use_llm_override(terminal_view_id, Some("computer-use-model".into()));
@@ -1242,7 +797,7 @@ fn clearing_computer_use_model_override_restores_the_profile_model() {
                     .get_active_computer_use_model(ctx, Some(terminal_view_id))
                     .id
                     .as_str(),
-                "profile-model"
+                "computer-use-agent-auto"
             );
         });
     });
@@ -1274,18 +829,10 @@ fn computer_use_model_override_falls_back_to_default_for_an_unknown_model() {
 
 #[cfg(not(target_family = "wasm"))]
 #[test]
-fn resetting_session_model_overrides_restores_the_computer_use_profile_model() {
+fn resetting_session_model_overrides_restores_the_computer_use_default_model() {
     with_computer_use_test_context(|app| {
-        let profiles = AIExecutionProfilesModel::handle(app);
         let preferences = LLMPreferences::handle(app);
         let terminal_view_id = EntityId::new();
-        profiles.update(app, |profiles, ctx| {
-            profiles.set_computer_use_model(
-                &profiles.default_profile_id(),
-                Some("profile-model".into()),
-                ctx,
-            );
-        });
         preferences.update(app, |preferences, _| {
             preferences
                 .set_computer_use_llm_override(terminal_view_id, Some("computer-use-model".into()));
@@ -1299,7 +846,7 @@ fn resetting_session_model_overrides_restores_the_computer_use_profile_model() {
                     .get_active_computer_use_model(ctx, Some(terminal_view_id))
                     .id
                     .as_str(),
-                "profile-model"
+                "computer-use-agent-auto"
             );
         });
     });
@@ -1307,7 +854,7 @@ fn resetting_session_model_overrides_restores_the_computer_use_profile_model() {
 
 #[cfg(not(target_family = "wasm"))]
 #[test]
-fn resetting_session_model_overrides_restores_the_agent_mode_profile_model() {
+fn resetting_session_model_overrides_restores_the_agent_mode_default_model() {
     with_computer_use_test_context(|app| {
         let preferences = LLMPreferences::handle(app);
         let terminal_view_id = EntityId::new();
@@ -1365,7 +912,7 @@ fn shared_model_picker_query_orders_filters_and_marks_disabled_choices() {
 }
 
 #[test]
-fn updating_active_profile_base_model_persists_and_updates_resolution() {
+fn selecting_default_agent_mode_model_clears_the_session_override() {
     App::test((), |mut app| async move {
         initialize_settings_for_tests(&mut app);
         app.add_singleton_model(|_| ServerApiProvider::new_for_test());
@@ -1373,93 +920,13 @@ fn updating_active_profile_base_model_persists_and_updates_resolution() {
         app.add_singleton_model(AuthManager::new_for_test);
         app.add_singleton_model(|_| NetworkStatus::new());
         app.add_singleton_model(UserWorkspaces::default_mock);
-        app.add_singleton_model(CloudModel::mock);
-        app.add_singleton_model(|_| UpdateManager::mock());
         app.add_singleton_model(|_| TemplatableMCPServerManager::default());
-        let profiles = app.add_singleton_model(|ctx| {
-            AIExecutionProfilesModel::new(
-                &LaunchMode::Tui {
-                    entrypoint: TuiEntryPoint::Interactive {
-                        mount: Box::new(|_| {}),
-                        api_key: None,
-                    },
-                },
-                ctx,
-            )
-        });
-        let preferences = app.add_singleton_model(|_| preferences_for_profile_model_tests());
+        let preferences = app.add_singleton_model(|_| preferences_for_agent_mode_model_tests());
         let surface_id = EntityId::new();
-        let profile_id = profiles.read(&app, |profiles, ctx| {
-            profiles.active_profile(Some(surface_id), ctx).id().clone()
-        });
-        profiles.update(&mut app, |profiles, ctx| {
-            profiles.set_context_window_limit(&profile_id, Some(123), ctx);
-        });
 
-        let persisted = preferences.update(&mut app, |preferences, ctx| {
-            preferences.update_active_profile_base_model(
-                &LLMId::from("claude-opus"),
-                Some(surface_id),
-                ctx,
-            )
-        });
-
-        assert!(persisted);
-        profiles.read(&app, |profiles, ctx| {
-            let profile = profiles
-                .get_profile_by_id(&profile_id, ctx)
-                .expect("active profile should exist");
-            assert_eq!(
-                profile.data().base_model.as_ref().map(LLMId::as_str),
-                Some("claude-opus")
-            );
-            assert_eq!(profile.data().context_window_limit, None);
-        });
-        preferences.read(&app, |preferences, ctx| {
-            assert_eq!(
-                preferences
-                    .get_active_base_model(ctx, Some(surface_id))
-                    .id
-                    .as_str(),
-                "claude-opus"
-            );
-        });
-    });
-}
-
-#[test]
-fn selecting_a_custom_profile_default_clears_the_session_override() {
-    App::test((), |mut app| async move {
-        initialize_settings_for_tests(&mut app);
-        app.add_singleton_model(|_| ServerApiProvider::new_for_test());
-        app.add_singleton_model(|_| AuthStateProvider::new_for_test());
-        app.add_singleton_model(AuthManager::new_for_test);
-        app.add_singleton_model(|_| NetworkStatus::new());
-        app.add_singleton_model(UserWorkspaces::default_mock);
-        app.add_singleton_model(CloudModel::mock);
-        app.add_singleton_model(|_| UpdateManager::mock());
-        app.add_singleton_model(|_| TemplatableMCPServerManager::default());
-        let profiles = app.add_singleton_model(|ctx| {
-            AIExecutionProfilesModel::new(&LaunchMode::new_for_unit_test(), ctx)
-        });
-        let custom_model_id = LLMId::from("custom-endpoint");
-        let preferences = app.add_singleton_model(|_| {
-            let mut preferences = preferences_for_profile_model_tests();
-            preferences
-                .custom_llms
-                .push(agent_llm(custom_model_id.as_str(), "Custom Endpoint"));
-            preferences
-        });
-        let surface_id = EntityId::new();
-        let profile_id = profiles.read(&app, |profiles, ctx| {
-            profiles.active_profile(Some(surface_id), ctx).id().clone()
-        });
-        profiles.update(&mut app, |profiles, ctx| {
-            profiles.set_base_model(&profile_id, Some(custom_model_id.clone()), ctx);
-        });
         preferences.update(&mut app, |preferences, ctx| {
             preferences.set_agent_mode_llm_override(surface_id, LLMId::from("claude-opus"), ctx);
-            preferences.update_preferred_agent_mode_llm(&custom_model_id, surface_id, ctx);
+            preferences.update_preferred_agent_mode_llm(&LLMId::from("auto"), surface_id, ctx);
         });
 
         preferences.read(&app, |preferences, _| {
@@ -1467,9 +934,6 @@ fn selecting_a_custom_profile_default_clears_the_session_override() {
                 preferences.base_llm_for_terminal_view.get(&surface_id),
                 None
             );
-        });
-        profiles.update(&mut app, |profiles, ctx| {
-            profiles.set_base_model(&profile_id, Some(LLMId::from("auto")), ctx);
         });
         preferences.read(&app, |preferences, ctx| {
             assert_eq!(
@@ -1492,13 +956,8 @@ fn explicit_child_model_pin_preserves_gui_behavior_and_only_emits_for_effective_
         app.add_singleton_model(AuthManager::new_for_test);
         app.add_singleton_model(|_| NetworkStatus::new());
         app.add_singleton_model(UserWorkspaces::default_mock);
-        app.add_singleton_model(CloudModel::mock);
-        app.add_singleton_model(|_| UpdateManager::mock());
         app.add_singleton_model(|_| TemplatableMCPServerManager::default());
-        let profiles = app.add_singleton_model(|ctx| {
-            AIExecutionProfilesModel::new(&LaunchMode::new_for_unit_test(), ctx)
-        });
-        let preferences = app.add_singleton_model(|_| preferences_for_profile_model_tests());
+        let preferences = app.add_singleton_model(|_| preferences_for_agent_mode_model_tests());
         let active_model_events = Rc::new(Cell::new(0));
         let captured_events = active_model_events.clone();
         app.update(|ctx| {
@@ -1528,20 +987,6 @@ fn explicit_child_model_pin_preserves_gui_behavior_and_only_emits_for_effective_
                     .get(&surface_id)
                     .map(LLMId::as_str),
                 Some("auto")
-            );
-        });
-
-        profiles.update(&mut app, |profiles, ctx| {
-            let profile_id = profiles.active_profile(Some(surface_id), ctx).id().clone();
-            profiles.set_base_model(&profile_id, Some(LLMId::from("claude-opus")), ctx);
-        });
-        preferences.read(&app, |preferences, ctx| {
-            assert_eq!(
-                preferences
-                    .get_active_base_model(ctx, Some(surface_id))
-                    .id
-                    .as_str(),
-                "auto"
             );
         });
 

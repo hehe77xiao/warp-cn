@@ -1,7 +1,7 @@
-use crate::ai::agent_task::{AgentTaskState, PlatformErrorCode};
-use crate::ai::agent_task::{PlatformErrorInfo, PlatformErrorMessageFormat};
-
 use super::AgentDriverError;
+use crate::ai::agent_task::{
+    AgentTaskState, PlatformErrorCode, PlatformErrorInfo, PlatformErrorMessageFormat,
+};
 use crate::ai::blocklist::local_agent_task_sync_model::classify_renderable_error;
 use crate::server::server_api::ai::TaskStatusUpdate;
 
@@ -89,15 +89,6 @@ pub fn classify_driver_error(error: &AgentDriverError) -> (AgentTaskState, TaskS
             TaskStatusUpdate::with_error_code(
                 "MCP server configuration is missing required variables. Provide all required environment variables or template values.",
                 PlatformErrorCode::EnvironmentSetupFailed,
-            ),
-        ),
-        AgentDriverError::ProfileError(name) => (
-            AgentTaskState::Failed,
-            TaskStatusUpdate::with_error_code(
-                format!(
-                    "Agent profile \"{name}\" not found. Check the profile ID and ensure it exists in your team's Warp Drive."
-                ),
-                PlatformErrorCode::ResourceNotFound,
             ),
         ),
         AgentDriverError::AIWorkflowNotFound(id) => (

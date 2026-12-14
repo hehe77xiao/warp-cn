@@ -49,13 +49,9 @@ use crate::ai::ambient_agents::{AmbientAgentTaskId, cancel_task_with_toast};
 use crate::ai::artifacts::{Artifact, ArtifactButtonsRow, ArtifactButtonsRowEvent};
 use crate::ai::blocklist::BlocklistAIHistoryModel;
 use crate::ai::blocklist::view_util::{UsageLabelKind, format_credits, usage_label};
-use crate::ai::cloud_environments::{AmbientAgentEnvironment, CloudAmbientAgentEnvironment};
 use crate::ai::runner_display::{self, RunnerPlatform};
 use crate::appearance::Appearance;
-use crate::auth::UserUid;
-use crate::cloud_object::CloudObjectLookup as _;
 use crate::send_telemetry_from_ctx;
-use crate::server::ids::{ServerId, SyncId};
 use crate::server::server_api::ServerApiProvider;
 use crate::server::server_api::ai::AmbientAgentTask;
 use crate::settings::ai::{AISettings, AISettingsChangedEvent};
@@ -73,7 +69,6 @@ use crate::view_components::copyable_text_field::{
     COPY_FEEDBACK_DURATION, CopyableTextFieldConfig, render_copyable_text_field,
 };
 use crate::workspace::{ForkedConversationDestination, ToastStack, WorkspaceAction};
-use crate::workspaces::user_profiles::{UserProfileWithUID, UserProfiles};
 
 const FIELD_SPACING: f32 = 16.0;
 const HEADER_SPACING: f32 = 12.0;
@@ -135,7 +130,6 @@ struct PanelMouseStates {
     copy_conversation_id: MouseStateHandle,
     copy_run_id: MouseStateHandle,
     copy_environment_id: MouseStateHandle,
-    copy_docker_image: MouseStateHandle,
     copy_fetch_error: MouseStateHandle,
     copy_error: MouseStateHandle,
     copy_setup_commands: MouseStateHandle,
@@ -153,7 +147,6 @@ enum CopyButtonKind {
     ConversationId,
     RunId,
     EnvironmentId,
-    DockerImage,
     FetchError,
     Error,
     SetupCommands,
@@ -171,42 +164,6 @@ struct PrincipalInfo {
     pub uid: Option<String>,
     /// Whether this principal is a service account.
     pub is_service_account: bool,
-}
-
-impl PrincipalInfo {
-    /// Create a new PrincipalInfo with a display name and optional photo URL.
-    fn new(display_name: String, photo_url: Option<String>) -> Self {
-        Self {
-            display_name,
-            photo_url,
-            uid: None,
-            is_service_account: false,
-        }
-    }
-
-    /// Create a PrincipalInfo with just the first character as a fallback.
-    fn from_uid_fallback(uid: &str) -> Self {
-        let first_char = uid.chars().next().unwrap_or('?').to_uppercase().to_string();
-        Self::new(first_char, None)
-    }
-
-    fn from_user_profile(profile: &UserProfileWithUID) -> Self {
-        let display_name = profile
-            .display_name
-            .as_ref()
-            .filter(|name| !name.is_empty())
-            .or_else(|| (!profile.email.is_empty()).then_some(&profile.email))
-            .cloned()
-            .unwrap_or_else(|| profile.firebase_uid.to_string());
-        let photo_url = Some(profile.photo_url.clone()).filter(|url| !url.is_empty());
-
-        Self {
-            display_name,
-            photo_url,
-            uid: Some(profile.firebase_uid.to_string()),
-            is_service_account: false,
-        }
-    }
 }
 
 impl From<&TaskPrincipalInfo> for PrincipalInfo {
@@ -278,30 +235,12 @@ impl ConversationDetailsData {
     /// Build details data from an in-memory `AIConversation`. Used both by the WASM
     /// transcript/shared-session details panel and by the native pane-level details panel
     /// when the active conversation is a local (non-cloud) Warp Agent run.
-    pub fn from_conversation(conversation: &AIConversation, app: &AppContext) -> Self {
+    pub fn from_conversation(conversation: &AIConversation, _app: &AppContext) -> Self {
         let mut directory = None;
+
+        // Server metadata (conversation ID)
         let mut conversation_id = None;
-
-        // Server metadata (creator, timestamps)
-        let mut creator = None;
         if let Some(server_metadata) = conversation.server_metadata() {
-            if let Some(creator_profile) = &server_metadata.creator {
-                creator = Some(PrincipalInfo::from_user_profile(creator_profile));
-            } else if let Some(creator_uid_str) = &server_metadata.metadata.creator_uid {
-                let creator_uid = UserUid::new(creator_uid_str);
-                let user_profiles = UserProfiles::handle(app).as_ref(app);
-
-                if let Some(profile) = user_profiles.profile_for_uid(creator_uid) {
-                    let display_name = profile.displayable_identifier();
-                    let photo_url = Some(profile.photo_url.clone()).filter(|url| !url.is_empty());
-                    creator = Some(PrincipalInfo::new(display_name, photo_url));
-                } else {
-                    // Fallback to first character of UID
-                    creator = Some(PrincipalInfo::from_uid_fallback(creator_uid_str));
-                }
-            }
-
-            // Conversation ID (from server token)
             conversation_id = Some(
                 server_metadata
                     .server_conversation_token
@@ -346,7 +285,7 @@ impl ConversationDetailsData {
             title: conversation
                 .title()
                 .unwrap_or_else(|| "Conversation".to_string()),
-            creator,
+            creator: None,
             executor: None,
             created_at,
             credits: Some(conversation.credits_spent()),
@@ -475,7 +414,6 @@ pub enum ConversationDetailsPanelAction {
     CopyConversationId,
     CopyRunId,
     CopyEnvironmentId,
-    CopyDockerImage,
     CopyFetchError,
     CopyError,
     CopySetupCommands(String),
@@ -608,40 +546,16 @@ impl ConversationDetailsPanel {
     }
 
     /// The runner backing this run, by the precedence the server resolves with.
-    fn referenced_runner_uid(&self, app: &AppContext) -> Option<String> {
-        let PanelMode::Task {
-            runner_id,
-            environment_id,
-            ..
-        } = &self.data.mode
-        else {
+    fn referenced_runner_uid(&self, _app: &AppContext) -> Option<String> {
+        let PanelMode::Task { runner_id, .. } = &self.data.mode else {
             return None;
         };
 
-        if let Some(runner_id) = runner_id
+        runner_id
             .as_deref()
             .map(str::trim)
             .filter(|id| !id.is_empty())
-        {
-            return Some(runner_id.to_string());
-        }
-
-        Self::environment_model(environment_id.as_deref(), app)?
-            .default_runner_uid
-            .as_deref()
-            .map(str::trim)
-            .filter(|uid| !uid.is_empty())
             .map(str::to_string)
-    }
-
-    /// Looks up the synced environment for this run.
-    fn environment_model(
-        environment_id: Option<&str>,
-        app: &AppContext,
-    ) -> Option<AmbientAgentEnvironment> {
-        let sync_id = SyncId::ServerId(ServerId::try_from(environment_id?).ok()?);
-        let environment = CloudAmbientAgentEnvironment::get_by_id(&sync_id, app)?;
-        Some(environment.model().string_model.clone())
     }
 
     /// Loads the runners needed to name this run's platform. Runs that
@@ -1412,224 +1326,6 @@ impl ConversationDetailsPanel {
         )
     }
 
-    fn format_setup_commands_for_copy(commands: &[String]) -> String {
-        let wrapped: Vec<String> = commands.iter().map(|cmd| format!("({cmd})")).collect();
-        wrapped.join(" && \n")
-    }
-
-    fn render_setup_commands_section(
-        &self,
-        setup_commands: &[String],
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Option<Box<dyn Element>> {
-        if setup_commands.is_empty() {
-            return None;
-        }
-
-        let theme = appearance.theme();
-        let ui_font_size = appearance.ui_font_size();
-
-        let header_text = Text::new(
-            t!("ai-ui-conversation-env-setup"),
-            appearance.ui_font_family(),
-            ui_font_size,
-        )
-        .with_color(blended_colors::text_sub(theme, theme.surface_1()))
-        .finish();
-
-        let commands_text = setup_commands
-            .iter()
-            .enumerate()
-            .map(|(i, cmd)| format!("{}. {cmd}", i + 1))
-            .collect::<Vec<_>>()
-            .join("\n");
-
-        let field = render_copyable_text_field(
-            CopyableTextFieldConfig::new(commands_text)
-                .with_font_size(ui_font_size)
-                .with_text_color(theme.foreground().into())
-                .with_icon_size(16.)
-                .with_wrap_text(true)
-                .with_mouse_state(self.mouse_state_for_copy_button(CopyButtonKind::SetupCommands))
-                .with_last_copied_at(self.copy_feedback_times.get(&CopyButtonKind::SetupCommands)),
-            {
-                let copy_text = Self::format_setup_commands_for_copy(setup_commands);
-                move |ctx| {
-                    ctx.dispatch_typed_action(ConversationDetailsPanelAction::CopySetupCommands(
-                        copy_text.clone(),
-                    ));
-                }
-            },
-            app,
-        );
-
-        Some(
-            Flex::column()
-                .with_cross_axis_alignment(CrossAxisAlignment::Start)
-                .with_child(
-                    Container::new(header_text)
-                        .with_margin_bottom(SECTION_HEADER_GAP)
-                        .finish(),
-                )
-                .with_child(
-                    Container::new(field)
-                        .with_margin_bottom(FIELD_SPACING)
-                        .finish(),
-                )
-                .finish(),
-        )
-    }
-
-    fn render_environment_section(
-        &self,
-        environment_id: &str,
-        env_model: &AmbientAgentEnvironment,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        let environment_name = &env_model.name;
-        let docker_image = env_model.base_image_display();
-
-        let theme = appearance.theme();
-        let ui_font_size = appearance.ui_font_size();
-
-        // Section header
-        let header = Text::new(
-            t!("ai-ui-conversation-env-details"),
-            appearance.ui_font_family(),
-            ui_font_size,
-        )
-        .with_color(blended_colors::text_sub(theme, theme.surface_1()))
-        .finish();
-
-        let mut section = Flex::column().with_cross_axis_alignment(CrossAxisAlignment::Stretch);
-        section.add_child(
-            Container::new(header)
-                .with_margin_bottom(LABEL_VALUE_GAP)
-                .finish(),
-        );
-
-        // Helper to render a copyable field with "Label: Value" format
-        let render_copyable_field =
-            |label: &str,
-             value: &str,
-             copy_button_kind: CopyButtonKind,
-             action: ConversationDetailsPanelAction| {
-                render_copyable_text_field(
-                    CopyableTextFieldConfig::new(format!("{label}: {value}"))
-                        .with_font_size(ui_font_size)
-                        .with_text_color(theme.foreground().into())
-                        .with_icon_size(16.)
-                        .with_mouse_state(self.mouse_state_for_copy_button(copy_button_kind))
-                        .with_last_copied_at(self.copy_feedback_times.get(&copy_button_kind)),
-                    move |ctx| {
-                        ctx.dispatch_typed_action(action.clone());
-                    },
-                    app,
-                )
-            };
-
-        let name_text = Text::new(
-            format!("Name: {environment_name}"),
-            appearance.ui_font_family(),
-            ui_font_size,
-        )
-        .with_color(theme.foreground().into())
-        .with_selectable(true)
-        .finish();
-        section.add_child(
-            Container::new(name_text)
-                .with_vertical_padding(4.)
-                .with_margin_bottom(LABEL_VALUE_GAP)
-                .finish(),
-        );
-
-        section.add_child(
-            Container::new(render_copyable_field(
-                "ID",
-                environment_id,
-                CopyButtonKind::EnvironmentId,
-                ConversationDetailsPanelAction::CopyEnvironmentId,
-            ))
-            .with_margin_bottom(LABEL_VALUE_GAP)
-            .finish(),
-        );
-
-        section.add_child(
-            Container::new(render_copyable_field(
-                "Image",
-                &docker_image,
-                CopyButtonKind::DockerImage,
-                ConversationDetailsPanelAction::CopyDockerImage,
-            ))
-            .with_margin_bottom(LABEL_VALUE_GAP)
-            .finish(),
-        );
-
-        if let Some(platform_row) = self.render_platform_row(env_model, appearance) {
-            section.add_child(
-                Container::new(platform_row)
-                    .with_margin_bottom(LABEL_VALUE_GAP)
-                    .finish(),
-            );
-        }
-
-        Container::new(section.finish())
-            .with_margin_bottom(FIELD_SPACING)
-            .finish()
-    }
-
-    /// Renders the compute this run executes on, so a run's platform is
-    /// visible without opening the runner it came from.
-    ///
-    /// Absent when a referenced runner cannot be resolved — naming the wrong
-    /// platform would be worse than naming none.
-    fn render_platform_row(
-        &self,
-        env_model: &AmbientAgentEnvironment,
-        appearance: &Appearance,
-    ) -> Option<Box<dyn Element>> {
-        let PanelMode::Task { runner_id, .. } = &self.data.mode else {
-            return None;
-        };
-
-        let platform = runner_display::resolve_run_platform(
-            runner_id.as_deref(),
-            env_model.default_runner_uid.as_deref(),
-            &self.runner_platforms,
-        )?;
-
-        let theme = appearance.theme();
-        let ui_font_size = appearance.ui_font_size();
-
-        let icon = ConstrainedBox::new(platform.icon().to_warpui_icon(theme.foreground()).finish())
-            .with_width(PLATFORM_ICON_SIZE)
-            .with_height(PLATFORM_ICON_SIZE)
-            .finish();
-
-        let label = Text::new(
-            platform.summary(),
-            appearance.ui_font_family(),
-            ui_font_size,
-        )
-        .with_color(theme.foreground().into())
-        .with_selectable(true)
-        .finish();
-
-        Some(
-            Container::new(
-                Flex::row()
-                    .with_cross_axis_alignment(CrossAxisAlignment::Center)
-                    .with_child(Container::new(icon).with_margin_right(4.).finish())
-                    .with_child(Shrinkable::new(1., label).finish())
-                    .finish(),
-            )
-            .with_vertical_padding(4.)
-            .finish(),
-        )
-    }
-
     // Render a simple field with a button to copy the field's contents.
     fn render_field_with_copy(
         &self,
@@ -1707,7 +1403,6 @@ impl ConversationDetailsPanel {
             CopyButtonKind::ConversationId => self.mouse_states.copy_conversation_id.clone(),
             CopyButtonKind::RunId => self.mouse_states.copy_run_id.clone(),
             CopyButtonKind::EnvironmentId => self.mouse_states.copy_environment_id.clone(),
-            CopyButtonKind::DockerImage => self.mouse_states.copy_docker_image.clone(),
             CopyButtonKind::FetchError => self.mouse_states.copy_fetch_error.clone(),
             CopyButtonKind::Error => self.mouse_states.copy_error.clone(),
             CopyButtonKind::SetupCommands => self.mouse_states.copy_setup_commands.clone(),
@@ -2009,23 +1704,7 @@ impl View for ConversationDetailsPanel {
         }
 
         // Task-only fields
-        if let PanelMode::Task { environment_id, .. } = &self.data.mode {
-            if let Some((eid, env)) = environment_id.as_deref().and_then(|eid| {
-                let server_id = ServerId::try_from(eid).ok()?;
-                let sync_id = SyncId::ServerId(server_id);
-                let env = CloudAmbientAgentEnvironment::get_by_id(&sync_id, app).cloned()?;
-                Some((eid, env))
-            }) {
-                let env_model = &env.model().string_model;
-                content.add_child(self.render_environment_section(eid, env_model, appearance, app));
-
-                if let Some(setup_commands_section) =
-                    self.render_setup_commands_section(&env_model.setup_commands, appearance, app)
-                {
-                    content.add_child(setup_commands_section);
-                }
-            }
-
+        if let PanelMode::Task { .. } = &self.data.mode {
             if let Some(error_field) = self.render_error_field(appearance, app) {
                 content.add_child(
                     Container::new(error_field)
@@ -2157,24 +1836,6 @@ impl TypedActionView for ConversationDetailsPanel {
                     ctx.clipboard()
                         .write(ClipboardContent::plain_text(env_id.clone()));
                     self.record_copy(CopyButtonKind::EnvironmentId, ctx);
-                }
-            }
-            ConversationDetailsPanelAction::CopyDockerImage => {
-                if let PanelMode::Task {
-                    environment_id: Some(env_id),
-                    ..
-                } = &self.data.mode
-                {
-                    // Fetch docker image from environment
-                    if let Ok(server_id) = ServerId::try_from(env_id.as_str()) {
-                        let sync_id = SyncId::ServerId(server_id);
-                        if let Some(env) = CloudAmbientAgentEnvironment::get_by_id(&sync_id, ctx) {
-                            let docker_image = env.model().string_model.base_image_display();
-                            ctx.clipboard()
-                                .write(ClipboardContent::plain_text(docker_image));
-                            self.record_copy(CopyButtonKind::DockerImage, ctx);
-                        }
-                    }
                 }
             }
             ConversationDetailsPanelAction::CopyFetchError => {

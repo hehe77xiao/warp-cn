@@ -1,7 +1,6 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use crate::ai::agent_task::{AgentTaskState, PlatformErrorCode};
 use chrono::Local;
 use uuid::Uuid;
 use warp_multi_agent_api::{AgentType, response_event};
@@ -14,6 +13,7 @@ use crate::ai::agent::{
     AIAgentAttachment, AIAgentContext, AIAgentInput, BaseUserQuery, CancellationReason,
     ImageContext, PassiveSuggestionTrigger, UserQueryMode,
 };
+use crate::ai::agent_task::{AgentTaskState, PlatformErrorCode};
 use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::ai::blocklist::local_agent_task_sync_model::map_conversation_status_for_test;
 use crate::ai::blocklist::{

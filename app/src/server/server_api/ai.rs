@@ -2,9 +2,6 @@
 use std::path::Path;
 use std::time::Duration;
 
-use crate::ai::agent_task::PlatformErrorInfo;
-use crate::ai::agent_task::{AgentTaskState, PlatformErrorCode};
-use crate::cloud_object_models::CodeForge;
 use ai::api_keys::{ChatGPTConnection, ChatGPTConnectionStatus};
 use anyhow::anyhow;
 use async_trait::async_trait;
@@ -96,6 +93,8 @@ use crate::ai::agent::conversation::{
     AIAgentConversationFormat, AIAgentHarness, AIAgentSerializedBlockFormat,
     ServerAIConversationMetadata,
 };
+use crate::ai::agent_task::{AgentTaskState, PlatformErrorCode, PlatformErrorInfo};
+use crate::ai::agent_types::CodeForge;
 use crate::ai::ambient_agents::AmbientAgentTaskId;
 // Re-export ambient agent types for backwards compatibility
 pub use crate::ai::ambient_agents::{
@@ -2096,8 +2095,6 @@ impl TryFrom<warp_graphql::ai::AIConversation> for ServerAIConversationMetadata 
         // stats, so restored conversations render the same usage details
         // (e.g. the credits-expansion "Models" rows) as live ones.
         let usage: ConversationUsageMetadata = (&value.usage.usage_metadata).into();
-        let metadata = value.metadata.try_into()?;
-        let permissions = value.permissions.try_into()?;
         let ambient_agent_task_id = value
             .ambient_agent_task_id
             .map(|id| id.into_inner().parse())
@@ -2118,9 +2115,6 @@ impl TryFrom<warp_graphql::ai::AIConversation> for ServerAIConversationMetadata 
             working_directory: value.working_directory,
             harness: convert_harness(value.harness),
             usage,
-            metadata,
-            creator: value.creator.map(Into::into),
-            permissions,
             ambient_agent_task_id,
             server_conversation_token,
             artifacts,
@@ -2137,8 +2131,6 @@ impl TryFrom<warp_graphql::queries::list_ai_conversations::AIConversationMetadat
         value: warp_graphql::queries::list_ai_conversations::AIConversationMetadata,
     ) -> Result<Self, Self::Error> {
         let usage: ConversationUsageMetadata = (&value.usage.usage_metadata).into();
-        let metadata = value.metadata.try_into()?;
-        let permissions = value.permissions.try_into()?;
         let ambient_agent_task_id = value
             .ambient_agent_task_id
             .map(|id| id.into_inner().parse())
@@ -2158,9 +2150,6 @@ impl TryFrom<warp_graphql::queries::list_ai_conversations::AIConversationMetadat
             working_directory: value.working_directory,
             harness: convert_harness(value.harness),
             usage,
-            metadata,
-            creator: value.creator.map(Into::into),
-            permissions,
             ambient_agent_task_id,
             server_conversation_token,
             artifacts,

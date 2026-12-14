@@ -11,10 +11,8 @@ use warpui::platform::WindowStyle;
 use warpui::{App, Element as _, ModelHandle, SingletonEntity, ViewHandle};
 
 use super::*;
-use crate::NotebookKeybindings;
 use crate::ai::request_usage_model::AIRequestUsageModel;
 use crate::auth::AuthStateProvider;
-use crate::cloud_object::model::persistence::CloudModel;
 use crate::code::buffer_location::LocalOrRemotePath;
 use crate::code::editor::view::{CodeEditorRenderOptions, CodeEditorView};
 use crate::code::local_code_editor::LocalCodeEditorView;
@@ -162,10 +160,7 @@ fn initialize_test_app(app: &mut App) {
         UserWorkspaces::mock(Arc::new(MockWorkspaceClient::new()), vec![], ctx)
     });
 
-    // Add mocks required by rich text editor (used in the CommentEditor)
-    app.add_singleton_model(CloudModel::mock);
     app.add_singleton_model(|_| ActiveSession::default());
-    app.add_singleton_model(NotebookKeybindings::new);
 
     // CodeReviewView reads AI usage/availability when comments are populated
     // (e.g. to compute the comment tray's "Send to Agent" button state), so

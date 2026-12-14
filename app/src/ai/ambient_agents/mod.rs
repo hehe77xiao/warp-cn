@@ -4,7 +4,6 @@ use crate::ai::agent::{
 };
 
 pub mod github_auth_url;
-pub mod scheduled;
 pub mod task;
 pub mod telemetry;
 

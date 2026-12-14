@@ -65,13 +65,11 @@ use crate::persistence::model::{
     AgentConversationData, ChargedUsageTotals, ContextWindowSegment, ConversationUsageMetadata,
     ModelTokenUsage, PersistedAutoexecuteMode, ToolUsageMetadata,
 };
-use crate::server::ids::ServerId;
 use crate::terminal::general_settings::GeneralSettings;
 use crate::terminal::model::block::{
     AgentInteractionMetadata, AgentViewVisibility, BlockId, SerializedAIMetadata, SerializedBlock,
 };
 use crate::ui_components::icons::Icon;
-use crate::workspaces::user_profiles::UserProfileWithUID;
 use crate::{BlocklistAIHistoryModel, GlobalResourceHandlesProvider};
 
 /// How a conversation's status should synchronize to the server `ai_tasks` row via
@@ -1239,12 +1237,6 @@ impl AIConversation {
     /// This ensures we only send the forked_from token once during session sharing.
     pub(crate) fn clear_forked_from_server_conversation_token(&mut self) {
         self.forked_from_server_conversation_token = None;
-    }
-
-    pub fn server_id(&self) -> Option<ServerId> {
-        self.server_metadata
-            .as_ref()
-            .map(|metadata| metadata.metadata.uid)
     }
 
     pub fn server_metadata(&self) -> Option<&ServerAIConversationMetadata> {
@@ -4574,14 +4566,6 @@ pub struct ServerAIConversationMetadata {
 
     /// Usage metadata including token counts, credits spent, etc.
     pub usage: ConversationUsageMetadata,
-
-    /// Server metadata (revision, timestamps, creator info, etc.).
-    pub metadata: crate::cloud_object::ServerMetadata,
-    /// Public profile for the conversation's creator, when available.
-    pub creator: Option<UserProfileWithUID>,
-
-    /// Permissions for this conversation (space, guests, link sharing).
-    pub permissions: crate::cloud_object::ServerPermissions,
 
     /// The ID of the associated ambient agent task, if any.
     pub ambient_agent_task_id: Option<crate::ai::ambient_agents::AmbientAgentTaskId>,

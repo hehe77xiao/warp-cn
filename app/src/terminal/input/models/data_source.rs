@@ -26,7 +26,6 @@ use super::model_spec_scores::{
 use crate::ai::agent::conversation::AIConversation;
 use crate::ai::blocklist::BlocklistAIHistoryModel;
 use crate::ai::custom_model_routers::is_custom_router_id;
-use crate::ai::execution_profiles::model_menu_items::is_auto;
 use crate::ai::llms::{
     ByoKeySource, DisableReason, LLMId, LLMInfo, LLMPreferences, LLMProvider, LLMSpec,
     ModelIconFlags, byo_key_source_for_model, model_leading_icon, should_show_key_icon_for_model,
@@ -128,6 +127,12 @@ fn model_specs_width(app: &AppContext) -> f32 {
         appearance.ui_font_family(),
         appearance.monospace_font_size(),
     ) * 34.
+}
+
+/// Returns true when the model is an "auto" routing model.
+fn is_auto(llm: &LLMInfo) -> bool {
+    llm.display_name.to_lowercase().contains("auto")
+        || llm.id.to_string().to_lowercase().contains("auto")
 }
 /// Frontend-neutral model picker result shared by GUI and TUI surfaces.
 #[derive(Clone, Debug)]

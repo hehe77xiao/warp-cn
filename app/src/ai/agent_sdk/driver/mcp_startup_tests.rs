@@ -29,8 +29,6 @@ use crate::ai::agent_sdk::driver::terminal::TerminalDriver;
 use crate::ai::agent_sdk::driver::{AgentRunPrompt, Task};
 use crate::ai::agent_sdk::setup_observability::{SetupClientEventReporter, SetupStep};
 use crate::ai::ambient_agents::AmbientAgentTaskId;
-use crate::ai::cloud_environments::AmbientAgentEnvironment;
-use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::ai::mcp::builtin::{FACTORY_MCP_INSTALLATION_UUID, FACTORY_MCP_SERVER_NAME};
 use crate::ai::mcp::file_based_manager::{FileBasedMCPManager, FileBasedMCPManagerEvent};
 use crate::ai::mcp::file_mcp_watcher::PendingScan;
@@ -762,16 +760,12 @@ fn install_profile_mcp_server(app: &mut App, json: &str) -> Uuid {
         .expect("profile MCP configuration should produce an installation")
         .variable_values()
         .clone();
-    let profile_uuid = TemplatableMCPServerManager::handle(app).update(app, |manager, ctx| {
+    TemplatableMCPServerManager::handle(app).update(app, |manager, ctx| {
         manager
             .install_from_template(profile_server, profile_variables, false, ctx)
             .expect("profile MCP server should install")
             .uuid()
-    });
-    AIExecutionProfilesModel::handle(app).update(app, |profiles, ctx| {
-        profiles.add_to_mcp_allowlist(&profiles.default_profile_id(), &profile_uuid, ctx);
-    });
-    profile_uuid
+    })
 }
 
 fn runnable_mcp_server_json(name: &str) -> String {
@@ -870,13 +864,7 @@ fn configured_and_profile_mcp_servers_wait_for_environment_setup() {
             let mut driver = AgentDriver::new_for_test(std::env::temp_dir(), terminal_driver, ctx);
             driver.workspace = Some(
                 WorkspaceConfiguration::from_legacy(
-                    Some(&AmbientAgentEnvironment::new(
-                        "test".to_string(),
-                        None,
-                        vec![],
-                        String::new(),
-                        vec!["environment-setup-is-still-running".to_string()],
-                    )),
+                    vec!["environment-setup-is-still-running".to_string()],
                     Vec::new(),
                     Vec::new(),
                     false,

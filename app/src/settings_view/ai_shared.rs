@@ -13,9 +13,7 @@ use settings::Setting;
 use warp_core::context_flag::ContextFlag;
 use warp_core::features::FeatureFlag;
 use warp_core::ui::theme::color::internal_colors;
-use warpui::elements::{
-    ChildView, Container, Element, Fill, Flex, MouseStateHandle, ParentElement,
-};
+use warpui::elements::{ChildView, Container, Element, Fill, Flex, ParentElement};
 use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::ui_components::switch::SwitchStateHandle;
 use warpui::{Action, AppContext, SingletonEntity, View, ViewContext, ViewHandle};

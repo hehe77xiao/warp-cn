@@ -240,15 +240,15 @@ where
 /// - Whether Warp is already the default editor (skip if so)
 /// - Whether this file is openable in Warp (skips binary files and directories)
 /// - Whether the file renders in Warp's notebook viewer, which is reached via a
-///   different affordance (skips Markdown and, when enabled, Jupyter notebooks)
+///   different affordance (skips Markdown)
 #[cfg(feature = "local_fs")]
 pub fn should_show_open_in_warp_link(path: &Path, app: &AppContext) -> bool {
     use warpui::SingletonEntity;
 
     use crate::code::view::is_binary_file;
-    use crate::notebooks::file::renders_in_warp_notebook_viewer;
     use crate::util::file::external_editor::EditorSettings;
     use crate::util::file::external_editor::settings::EditorChoice;
+    use crate::util::openable_file_type::renders_in_warp_notebook_viewer;
 
     let settings = EditorSettings::as_ref(app);
 

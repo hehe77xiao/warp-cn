@@ -2,14 +2,11 @@ use std::ffi::OsStr;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use crate::cloud_object_persistence::objects::to_cloud_object_permissions;
 use ai::workspace::WorkspaceMetadata;
 use chrono::{Local, Utc};
 use diesel::connection::SimpleConnection;
 use pathfinder_geometry::rect::RectF;
 use pathfinder_geometry::vector::Vector2F;
-use warp_core::ServerTimestamp;
-use warp_core::features::FeatureFlag;
 
 use super::{
     app_database_file_path, database_file_path_for_current_scope, database_file_path_for_scope,
@@ -20,23 +17,16 @@ use crate::app_state::{
     AppState, CodePaneSnapShot, CodePaneTabSnapshot, LeafContents, LeafSnapshot, PaneNodeSnapshot,
     TabGroupSnapshot, TabSnapshot, TerminalPaneSnapshot, WindowSnapshot,
 };
-use crate::auth::UserUid;
-use crate::cloud_object::{CloudObjectPermissions, Owner};
 use crate::code::editor_management::CodeSource;
-use crate::notebooks::{CloudNotebook, CloudNotebookModel};
-use crate::persistence::model::ObjectPermissions;
 use crate::persistence::{
     BlockCompleted, ModelEvent, PersistedDataScope, PersistenceScope, StartedCommandMetadata,
 };
-use crate::server::ids::{ClientId, ServerId};
 use crate::tab::SelectedTabColor;
 use crate::terminal::ShellLaunchData;
 use crate::terminal::model::block::SerializedBlock;
 use crate::terminal::model::session::SessionId;
 use crate::themes::theme::AnsiColorIdentifier;
 use crate::workspace::tab_group::TabGroupId;
-use crate::workspaces::user_profiles::UserProfileWithUID;
-use crate::workspaces::workspace::Workspace;
 
 #[test]
 fn app_scope_database_path_matches_app_database_path() {
@@ -158,8 +148,8 @@ fn sqlite_read_restores_app_state_and_codebase_metadata() {
     let metadata = test_codebase_metadata("/tmp/remote-repo");
     save_codebase_index_metadata(&mut conn, metadata.clone())
         .expect("codebase index metadata should save");
-    let restored = read_sqlite_data(&mut conn, None, PersistedDataScope::Full)
-        .expect("persisted data should load");
+    let restored =
+        read_sqlite_data(&mut conn, PersistedDataScope::Full).expect("persisted data should load");
     let restored_app_state = restored
         .app_state
         .expect("app state should be present for the full scope");
@@ -205,36 +195,19 @@ fn tui_database_in_tui_subdirectory_round_trips_data() {
         .expect("insert command event should send");
     writer
         .sender
-        .send(ModelEvent::UpsertUserProfiles {
-            profiles: vec![UserProfileWithUID {
-                firebase_uid: UserUid::new("creator-uid"),
-                display_name: Some("MCP Creator".to_owned()),
-                email: "creator@example.com".to_owned(),
-                photo_url: String::new(),
-            }],
-        })
-        .expect("user profile event should send");
-    writer
-        .sender
         .send(ModelEvent::Terminate)
         .expect("terminate event should send");
     writer.handle.join().expect("writer should terminate");
 
     let mut conn = setup_database(&database_path).expect("database should reopen");
 
-    let restored = read_sqlite_data(&mut conn, None, PersistedDataScope::TuiFrontend)
+    let restored = read_sqlite_data(&mut conn, PersistedDataScope::TuiFrontend)
         .expect("persisted data should load");
     // The TUI data scope skips GUI session restoration...
     assert!(restored.app_state.is_none());
-    // ...but restores command history and shared data like creator profiles and
-    // codebase index metadata.
+    // ...but restores command history and codebase index metadata.
     assert_eq!(restored.command_history.len(), 1);
     assert_eq!(restored.command_history[0].command, "ls");
-    assert_eq!(restored.user_profiles.len(), 1);
-    assert_eq!(
-        restored.user_profiles[0].display_name.as_deref(),
-        Some("MCP Creator")
-    );
     assert_eq!(restored.codebase_indices.len(), 1);
     assert_eq!(restored.codebase_indices[0].path, metadata.path);
 }
@@ -283,17 +256,6 @@ fn sqlite_writer_reuses_codebase_index_metadata_events() {
 }
 #[test]
 fn test_deduplicate_snapshots() {
-    let local_notebook = CloudNotebook::new_local(
-        CloudNotebookModel {
-            title: "Hello".to_string(),
-            data: "World".to_string(),
-            ai_document_id: None,
-            conversation_id: None,
-        },
-        Owner::mock_current_user(),
-        None,
-        ClientId::new(),
-    );
     let completed_block_1 = BlockCompleted {
         pane_id: vec![1, 2, 3],
         block: Arc::new(SerializedBlock::default()),
@@ -324,16 +286,16 @@ fn test_deduplicate_snapshots() {
     };
 
     let original_events = vec![
-        ModelEvent::UpsertNotebook {
-            notebook: local_notebook.clone(),
+        ModelEvent::SaveExperiments {
+            experiments: vec![],
         },
         ModelEvent::Snapshot(snapshot_1.clone()),
         ModelEvent::SaveBlock(completed_block_1.clone()),
         ModelEvent::Snapshot(snapshot_2.clone()),
         ModelEvent::SaveBlock(completed_block_2.clone()),
         ModelEvent::Snapshot(snapshot_3.clone()),
-        ModelEvent::UpsertNotebook {
-            notebook: local_notebook.clone(),
+        ModelEvent::SaveExperiments {
+            experiments: vec![],
         },
     ];
 
@@ -342,7 +304,7 @@ fn test_deduplicate_snapshots() {
 
     assert!(matches!(
         &filtered_events[0],
-        &ModelEvent::UpsertNotebook { .. }
+        &ModelEvent::SaveExperiments { .. }
     ));
     // The first snapshot should have been filtered out.
     assert!(matches!(&filtered_events[1], &ModelEvent::SaveBlock(_)));
@@ -355,7 +317,7 @@ fn test_deduplicate_snapshots() {
     }
     assert!(matches!(
         &filtered_events[4],
-        &ModelEvent::UpsertNotebook { .. }
+        &ModelEvent::SaveExperiments { .. }
     ));
 }
 
@@ -389,7 +351,6 @@ fn test_terminal_window_snapshot(vertical_tabs_panel_open: bool) -> WindowSnapsh
                     is_read_only: false,
                     input_config: None,
                     llm_model_override: None,
-                    active_profile_id: None,
                     conversation_ids_to_restore: vec![],
                     active_conversation_id: None,
                 }),
@@ -433,7 +394,7 @@ fn test_sqlite_round_trips_vertical_tabs_panel_open() {
 
     save_app_state(&mut conn, &app_state).expect("app state should save");
 
-    let restored = read_sqlite_data(&mut conn, None, PersistedDataScope::Full)
+    let restored = read_sqlite_data(&mut conn, PersistedDataScope::Full)
         .expect("app state should load")
         .app_state
         .expect("app state should be present for the full scope");
@@ -473,7 +434,6 @@ fn test_sqlite_round_trips_custom_vertical_tabs_title() {
                         is_read_only: false,
                         input_config: None,
                         llm_model_override: None,
-                        active_profile_id: None,
                         conversation_ids_to_restore: vec![],
                         active_conversation_id: None,
                     }),
@@ -504,7 +464,7 @@ fn test_sqlite_round_trips_custom_vertical_tabs_title() {
 
     save_app_state(&mut conn, &app_state).expect("app state should save");
 
-    let restored = read_sqlite_data(&mut conn, None, PersistedDataScope::Full)
+    let restored = read_sqlite_data(&mut conn, PersistedDataScope::Full)
         .expect("app state should load")
         .app_state
         .expect("app state should be present for the full scope");
@@ -579,7 +539,7 @@ fn test_sqlite_round_trips_code_pane_with_multiple_tabs() {
 
     save_app_state(&mut conn, &app_state).expect("app state should save");
 
-    let restored = read_sqlite_data(&mut conn, None, PersistedDataScope::Full)
+    let restored = read_sqlite_data(&mut conn, PersistedDataScope::Full)
         .expect("app state should load")
         .app_state
         .expect("app state should be present for the full scope");
@@ -631,7 +591,6 @@ fn test_sqlite_round_trips_tab_groups() {
                 is_read_only: false,
                 input_config: None,
                 llm_model_override: None,
-                active_profile_id: None,
                 conversation_ids_to_restore: vec![],
                 active_conversation_id: None,
             }),
@@ -659,7 +618,6 @@ fn test_sqlite_round_trips_tab_groups() {
                 is_read_only: false,
                 input_config: None,
                 llm_model_override: None,
-                active_profile_id: None,
                 conversation_ids_to_restore: vec![],
                 active_conversation_id: None,
             }),
@@ -700,7 +658,7 @@ fn test_sqlite_round_trips_tab_groups() {
 
     save_app_state(&mut conn, &app_state).expect("app state should save");
 
-    let restored = read_sqlite_data(&mut conn, None, PersistedDataScope::Full)
+    let restored = read_sqlite_data(&mut conn, PersistedDataScope::Full)
         .expect("app state should load")
         .app_state
         .expect("app state should be present for the full scope");
@@ -751,7 +709,6 @@ fn test_sqlite_round_trips_pinned_state() {
                 is_read_only: false,
                 input_config: None,
                 llm_model_override: None,
-                active_profile_id: None,
                 conversation_ids_to_restore: vec![],
                 active_conversation_id: None,
             }),
@@ -779,7 +736,6 @@ fn test_sqlite_round_trips_pinned_state() {
                 is_read_only: false,
                 input_config: None,
                 llm_model_override: None,
-                active_profile_id: None,
                 conversation_ids_to_restore: vec![],
                 active_conversation_id: None,
             }),
@@ -807,7 +763,6 @@ fn test_sqlite_round_trips_pinned_state() {
                 is_read_only: false,
                 input_config: None,
                 llm_model_override: None,
-                active_profile_id: None,
                 conversation_ids_to_restore: vec![],
                 active_conversation_id: None,
             }),
@@ -857,7 +812,7 @@ fn test_sqlite_round_trips_pinned_state() {
 
     save_app_state(&mut conn, &app_state).expect("app state should save");
 
-    let restored = read_sqlite_data(&mut conn, None, PersistedDataScope::Full)
+    let restored = read_sqlite_data(&mut conn, PersistedDataScope::Full)
         .expect("app state should load")
         .app_state
         .expect("app state should be present for the full scope");
@@ -895,7 +850,7 @@ fn assert_encode_then_decode_preserves_original_path(original_path: PathBuf) {
 }
 
 /// Test that a local path can be encoded and decoded. We use this when persisting a local
-/// file path for notebooks in sqlite. We need this test because Windows `OsString`s are
+/// file path in sqlite. We need this test because Windows `OsString`s are
 /// often arbitrary sequences of 16-bit values, unlike Unix which uses sequences of 8-bit
 /// values (bytes). Since `diesel::sql_types::Binary` deals with sequences of bytes (`u8`)
 /// we need to perform special casting on `OsString`s on Windows.
@@ -922,41 +877,6 @@ fn test_path_encode_decode() {
     assert_encode_then_decode_preserves_original_path(PathBuf::from("/temp/ñoñàscii/temp.txt"));
     assert_encode_then_decode_preserves_original_path(PathBuf::from("/temp/hindi/हिन्दी"));
     assert_encode_then_decode_preserves_original_path(PathBuf::from("/temp/cjk/狗没有耐心"));
-}
-
-#[test]
-fn test_deserialize_corrupted_guests() {
-    let _ = FeatureFlag::SharedWithMe.override_enabled(true);
-    // Use a hardcoded timestamp to ensure this test works on systems with more-than-microsecond
-    // precision.
-    let permissions_ts_micros = 123456;
-    let permissions_ts =
-        ServerTimestamp::from_unix_timestamp_micros(permissions_ts_micros).unwrap();
-
-    let db_permissions = ObjectPermissions {
-        id: 42,
-        object_metadata_id: 10,
-        subject_type: "USER".to_string(),
-        subject_id: Some("user_uid123456789123456".to_string()),
-        subject_uid: "user_uid123456789123456".to_string(),
-        permissions_last_updated_at: Some(permissions_ts_micros),
-        // This is not a valid set of encoded object guests.
-        object_guests: Some(vec![1, 2, 3]),
-        anyone_with_link_access_level: None,
-        anyone_with_link_source: None,
-    };
-
-    // The overall permissions should successfully convert, minus the object guests.
-    let cloud_permissions = to_cloud_object_permissions(&db_permissions, None);
-    assert_eq!(
-        cloud_permissions,
-        Some(CloudObjectPermissions {
-            owner: Owner::User {
-                user_uid: UserUid::new("user_uid123456789123456"),
-            },
-            permissions_last_updated_ts: Some(permissions_ts),
-        })
-    );
 }
 
 // Regression: GH#10083. The macOS green-tile button could leave a 1px-wide
@@ -1033,7 +953,7 @@ fn test_sqlite_drops_too_small_bounds_on_read() {
     )
     .expect("corrupting update should succeed");
 
-    let restored = read_sqlite_data(&mut conn, None, PersistedDataScope::Full)
+    let restored = read_sqlite_data(&mut conn, PersistedDataScope::Full)
         .expect("app state should load")
         .app_state
         .expect("app state should be present for the full scope");

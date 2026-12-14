@@ -2,7 +2,6 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-use crate::ai::agent_task::{AgentTaskState, PlatformErrorCode};
 use anyhow::anyhow;
 use warpui::r#async::FutureExt as _;
 use warpui::{App, EntityId, SingletonEntity};
@@ -17,6 +16,7 @@ use crate::ai::agent::{
     AIAgentExchange, AIAgentExchangeId, AIAgentOutputStatus, FinishedAIAgentOutput,
     RenderableAIError, TransientNetworkErrorKind,
 };
+use crate::ai::agent_task::{AgentTaskState, PlatformErrorCode};
 use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::ai::llms::LLMId;
 use crate::server::server_api::ai::{AIClient, MockAIClient, TaskStatusUpdate};

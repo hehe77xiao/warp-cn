@@ -10,7 +10,6 @@ use warpui::{Entity, ModelContext, SingletonEntity};
 
 use super::model::block::{AgentInteractionMetadata, Block, SerializedAIMetadata, SerializedBlock};
 use super::shell::ShellType;
-use crate::server::ids::HashableId as _;
 use crate::terminal::model::session::{Session, SessionId};
 use crate::util::dedupe_from_last;
 

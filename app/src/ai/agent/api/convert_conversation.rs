@@ -13,6 +13,7 @@ use ai::agent::action_result::{
     RecordingStarted, RecordingStopped, RequestComputerUseResult, ScreenshotSource,
     SendMessageToAgentResult, StartRecordingResult, StopRecordingResult, UseComputerResult,
 };
+use ai::document::{AIDocumentId, AIDocumentVersion};
 use ai::skills::{ParsedSkill, SkillPathOrigin};
 use chrono::{DateTime, Local, TimeZone};
 use persistence::model::AgentConversationData;
@@ -44,7 +45,6 @@ use crate::ai::agent::{
     UpdatedFileContext, UploadArtifactResult, UserQueryMode, WriteToLongRunningShellCommandResult,
 };
 use crate::ai::block_context::BlockContext;
-use crate::ai::document::ai_document_model::{AIDocumentId, AIDocumentVersion};
 use crate::ai::llms::LLMId;
 use crate::ai_assistant::execution_context::{WarpAiExecutionContext, WarpAiOsContext};
 use crate::terminal::model::block::BlockId;

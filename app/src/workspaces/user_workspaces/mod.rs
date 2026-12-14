@@ -14,8 +14,6 @@ use super::workspace::{MembershipRole, WorkspaceMemberUsageInfo};
 use crate::ai::credit_availability::AICreditAvailability;
 use crate::auth::{AuthStateProvider, UserUid};
 use crate::channel::ChannelState;
-use crate::cloud_object::model::persistence::CloudModel;
-use crate::cloud_object::{Owner, Space};
 use crate::server::experiments::{ServerExperiment, ServerExperiments, ServerExperimentsEvent};
 #[cfg(test)]
 use crate::server::ids::ServerId;
@@ -231,64 +229,6 @@ impl UserWorkspaces {
         self.notify_and_emit_teams_changed(ctx);
         if changed {
             ctx.emit(UserWorkspacesEvent::CurrentWorkspaceChanged);
-        }
-    }
-
-    /// The Drive spaces this user can hold objects in. A team space needs a team,
-    /// which this fork never has, so only shared/personal remain.
-    pub fn spaces(&self, ctx: &AppContext) -> Vec<Space> {
-        if AuthStateProvider::as_ref(ctx)
-            .get()
-            .is_user_web_anonymous_user()
-            .unwrap_or_default()
-        {
-            return vec![Space::Shared];
-        }
-        let mut spaces = vec![];
-
-        if FeatureFlag::SharedWithMe.is_enabled()
-            && CloudModel::as_ref(ctx).has_directly_shared_objects(self, ctx)
-        {
-            spaces.push(Space::Shared);
-        }
-        spaces.push(Space::Personal);
-
-        spaces
-    }
-
-    // Returns the [`Owner`] for the user's personal drive. If the user is not authenticated, this
-    // returns `None`.
-    pub fn personal_drive(&self, ctx: &AppContext) -> Option<Owner> {
-        AuthStateProvider::as_ref(ctx)
-            .get()
-            .user_id()
-            .map(|user_uid| Owner::User { user_uid })
-    }
-
-    // Maps a [`Space`] into an [`Owner`]. If the space does not directly identify an owner
-    // (it's the space for shared objects), returns `None`.
-    pub fn space_to_owner(&self, space: Space, ctx: &AppContext) -> Option<Owner> {
-        match space {
-            Space::Personal => self.personal_drive(ctx),
-            Space::Shared => None,
-        }
-    }
-
-    // Maps an [`Owner`] into a [`Space`].
-    pub fn owner_to_space(&self, owner: Owner, ctx: &AppContext) -> Space {
-        match owner {
-            Owner::User { user_uid } => {
-                if !FeatureFlag::SharedWithMe.is_enabled() {
-                    return Space::Personal;
-                }
-
-                let current_user = AuthStateProvider::as_ref(ctx).get().user_id();
-                if Some(user_uid) == current_user {
-                    Space::Personal
-                } else {
-                    Space::Shared
-                }
-            }
         }
     }
 

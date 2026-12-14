@@ -3,6 +3,7 @@ pub mod transaction;
 
 use std::collections::{HashMap, HashSet};
 
+use ai::document::{AIDocumentId, AIDocumentVersion};
 use ai::skills::SkillPathOrigin;
 pub use ai_types::TaskId;
 use anyhow::Context as _;
@@ -28,7 +29,6 @@ use super::{
     Shared,
 };
 use crate::AIAgentTodoList;
-use crate::ai::document::ai_document_model::{AIDocumentId, AIDocumentVersion};
 use crate::terminal::model::block::BlockId;
 
 #[derive(Debug, thiserror::Error)]

@@ -1,4 +1,3 @@
-use crate::cloud_object_models::BaseImage;
 use serial_test::serial;
 use url::Url;
 use warp_core::ui::appearance::Appearance;
@@ -13,12 +12,10 @@ use super::{
     EnvironmentFormCopy, EnvironmentFormInitArgs, EnvironmentFormValues, SuggestImageState,
     UpdateEnvironmentForm, UpdateEnvironmentFormAction,
 };
+use crate::ai::agent_types::GithubRepo;
 use crate::ai::ambient_agents::github_auth_url::{self, AuthSource, GithubAuthRedirectTarget};
-use crate::ai::cloud_environments::GithubRepo;
 use crate::auth::AuthStateProvider;
-use crate::cloud_object::model::persistence::CloudModel;
 use crate::network::NetworkStatus;
-use crate::server::cloud_objects::update_manager::UpdateManager;
 use crate::server::ids::{ClientId, SyncId};
 use crate::server::server_api::ServerApiProvider;
 use crate::settings::PrivacySettings;
@@ -202,13 +199,11 @@ fn init_update_environment_form_test_models(app: &mut App) {
     app.add_singleton_model(|_ctx| ServerApiProvider::new_for_test());
     app.add_singleton_model(|_| AuthStateProvider::new_for_test());
     app.add_singleton_model(|_| Appearance::mock());
-    app.add_singleton_model(CloudModel::mock);
     app.add_singleton_model(UserWorkspaces::default_mock);
     app.add_singleton_model(|_| NetworkStatus::new());
 
     // These are required by some settings/UI code paths and by UserWorkspaces::update_workspaces.
     app.add_singleton_model(PrivacySettings::mock);
-    app.add_singleton_model(|_| UpdateManager::mock());
     app.add_singleton_model(|_| KeybindingChangedNotifier::new());
 }
 
@@ -403,29 +398,6 @@ fn test_is_valid_requires_only_name() {
         ..values
     };
     assert!(!no_name.is_valid());
-}
-
-#[test]
-#[serial]
-fn test_empty_docker_image_produces_none_base_image() {
-    ensure_en();
-    let values = EnvironmentFormValues {
-        name: "env".to_string(),
-        description: String::new(),
-        selected_repos: vec![],
-        docker_image: "  ".to_string(),
-        setup_commands: vec![],
-    };
-    assert_eq!(values.to_ambient_agent_environment().base_image, None);
-
-    let with_image = EnvironmentFormValues {
-        docker_image: "ubuntu:latest".to_string(),
-        ..values
-    };
-    assert_eq!(
-        with_image.to_ambient_agent_environment().base_image,
-        Some(BaseImage::DockerImage("ubuntu:latest".to_string()))
-    );
 }
 
 #[test]
