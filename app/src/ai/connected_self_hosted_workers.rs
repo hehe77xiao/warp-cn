@@ -27,19 +27,9 @@ impl ConnectedSelfHostedWorkersModel {
         });
 
         ctx.subscribe_to_model(&AuthManager::handle(ctx), |me, _, event, ctx| match event {
-            AuthManagerEvent::AuthComplete => {
+            AuthManagerEvent::AuthComplete | AuthManagerEvent::AuthFailed(_) => {
                 me.clear_workers(ctx);
             }
-            AuthManagerEvent::AuthFailed(_)
-            | AuthManagerEvent::SkippedLogin
-            | AuthManagerEvent::NeedsReauth => {
-                me.clear_workers(ctx);
-            }
-            AuthManagerEvent::CreateAnonymousUserFailed
-            | AuthManagerEvent::AttemptedLoginGatedFeature { .. }
-            | AuthManagerEvent::LoginOverrideDetected(_)
-            | AuthManagerEvent::MintCustomTokenFailed(_)
-            | AuthManagerEvent::ReceivedDeviceAuthorizationCode { .. } => {}
         });
 
         ctx.subscribe_to_model(&UserWorkspaces::handle(ctx), |me, _, event, ctx| {
