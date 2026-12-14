@@ -1,51 +1,27 @@
 //! Turns the attachments on a follow-up prompt into ACP prompt content.
 //!
 //! Shared-session viewers attach context in the `AgentAttachment` wire shape; the agent only
-//! understands `ContentBlock`s. Plain text is inlined as its own text block, and uploaded files
-//! are downloaded next to the harness working directory and handed over as resource links, which
-//! every ACP agent accepts (unlike inline images, which agents opt into through
-//! `promptCapabilities`). Block references need the terminal's block contents and are not
-//! forwarded yet.
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
+//! understands `ContentBlock`s. Plain text is inlined as its own text block. Block references
+//! and uploaded files are not forwarded: they lived behind the Warp cloud API, which is
+//! unavailable in this build, so they are logged and left out rather than failing the turn.
+use std::path::Path;
 
 use session_sharing_protocol::common::AgentAttachment;
 use url::Url;
 
 use super::protocol::ContentBlock;
-use crate::ai::ambient_agents::AmbientAgentTaskId;
-use crate::ai::attachment_utils::{
-    DownloadedAttachment, download_task_file_attachments, resolve_agent_attachments,
-};
-use crate::server::server_api::ai::AIClient;
+use crate::ai::attachment_utils::{DownloadedAttachment, resolve_agent_attachments};
 
-/// Downloads a follow-up's uploaded files so they can be referenced from the prompt.
-pub(super) struct AttachmentResolver {
-    ai_client: Arc<dyn AIClient>,
-    http_client: Arc<http_client::Client>,
-    /// Uploaded files are stored against the run's task, so without one there is nothing to
-    /// download them from.
-    task_id: Option<AmbientAgentTaskId>,
-    download_dir: PathBuf,
-}
+/// Builds the prompt content for `text` plus `attachments`.
+pub(super) struct AttachmentResolver;
 
 impl AttachmentResolver {
-    pub(super) fn new(
-        ai_client: Arc<dyn AIClient>,
-        http_client: Arc<http_client::Client>,
-        task_id: Option<AmbientAgentTaskId>,
-        download_dir: PathBuf,
-    ) -> Self {
-        Self {
-            ai_client,
-            http_client,
-            task_id,
-            download_dir,
-        }
+    pub(super) fn new() -> Self {
+        Self
     }
 
-    /// Builds the prompt content for `text` plus `attachments`. A file that cannot be downloaded
-    /// is logged and left out rather than failing the turn; the text always goes through.
+    /// Builds the prompt content for `text` plus `attachments`. The text and any plain-text
+    /// selections always go through; unsupported attachment kinds are logged and left out.
     pub(super) async fn prompt_content(
         &self,
         text: String,
@@ -59,28 +35,14 @@ impl AttachmentResolver {
                 block_ids.len()
             );
         }
-        let downloaded = match (self.task_id, file_downloads.is_empty()) {
-            (_, true) => Vec::new(),
-            (Some(task_id), false) => {
-                download_task_file_attachments(
-                    self.ai_client.clone(),
-                    self.http_client.clone(),
-                    task_id,
-                    self.download_dir.clone(),
-                    file_downloads,
-                )
-                .await
-            }
-            (None, false) => {
-                log::warn!(
-                    "Ignoring {} file attachment(s) on an ACP follow-up; the run has no task to \
-                     download them from",
-                    file_downloads.len()
-                );
-                Vec::new()
-            }
-        };
-        prompt_content(text, selected_text, &downloaded)
+        if !file_downloads.is_empty() {
+            log::warn!(
+                "Ignoring {} file attachment(s) on an ACP follow-up; file downloads require the \
+                 Warp cloud API, which is unavailable in this build",
+                file_downloads.len()
+            );
+        }
+        prompt_content(text, selected_text, &[])
     }
 }
 

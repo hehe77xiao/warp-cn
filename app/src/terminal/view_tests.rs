@@ -26,7 +26,6 @@ use crate::ai::blocklist::agent_view::{
     ExitAgentViewError,
 };
 use crate::ai::blocklist::block::cli_controller::UserTakeOverReason;
-use crate::ai::blocklist::local_agent_task_sync_model::LocalAgentTaskSyncModel;
 use crate::ai::blocklist::{
     BlocklistAIHistoryEvent, BlocklistAIHistoryModel, FakeAIBlockModel, InputConfig, InputType,
     ResponseStream, ResponseStreamId,
@@ -7703,8 +7702,8 @@ fn cli_session_status_updates_active_child_conversation() {
             // Status updates only route to a conversation whose `task_id` matches
             // the ambient task this pane's CLI-harness session is registered
             // under (see `TerminalView::conversation_id_for_cli_status_updates`).
-            LocalAgentTaskSyncModel::handle(ctx).update(ctx, |sync_model, _ctx| {
-                sync_model.register_cli_session_for_test(view.view_id, task_id);
+            CLIAgentSessionsModel::handle(ctx).update(ctx, |sessions, _| {
+                sessions.register_task_id(view.view_id, task_id);
             });
 
             CLIAgentSessionsModel::handle(ctx).update(ctx, |sessions, ctx| {
@@ -7863,8 +7862,8 @@ fn cli_session_status_updates_single_child_conversation_without_agent_view() {
             // Status updates only route to a conversation whose `task_id` matches
             // the ambient task this pane's CLI-harness session is registered
             // under (see `TerminalView::conversation_id_for_cli_status_updates`).
-            LocalAgentTaskSyncModel::handle(ctx).update(ctx, |sync_model, _ctx| {
-                sync_model.register_cli_session_for_test(view.view_id, task_id);
+            CLIAgentSessionsModel::handle(ctx).update(ctx, |sessions, _| {
+                sessions.register_task_id(view.view_id, task_id);
             });
 
             CLIAgentSessionsModel::handle(ctx).update(ctx, |sessions, ctx| {

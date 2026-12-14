@@ -1,20 +1,15 @@
-#[cfg(not(target_family = "wasm"))]
-use std::collections::HashMap;
-
 use instant::{Duration, Instant};
 use log::debug;
-use url::Url;
 use warp_core::send_telemetry_from_ctx;
 use warp_editor::editor::NavigationKey;
-use warp_graphql::queries::user_github_info::UserGithubInfoResult;
 use warp_i18n::t;
 use warpui::elements::{
     Border, ChildAnchor, ChildView, Clipped, ClippedScrollStateHandle, ClippedScrollable,
     ConstrainedBox, Container, CornerRadius, CrossAxisAlignment, Dismiss, Element, Empty, Expanded,
     Fill, Flex, Hoverable, MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning,
-    ParentAnchor, ParentElement, ParentOffsetBounds, PositionedElementAnchor,
-    PositionedElementOffsetBounds, Radius, SavePosition, ScrollTarget, ScrollToPositionMode,
-    ScrollbarWidth, SizeConstraintCondition, SizeConstraintSwitch, Stack, Text,
+    ParentElement, PositionedElementAnchor, PositionedElementOffsetBounds, Radius, SavePosition,
+    ScrollTarget, ScrollToPositionMode, ScrollbarWidth, SizeConstraintCondition,
+    SizeConstraintSwitch, Stack, Text,
 };
 use warpui::fonts::{Properties, Weight};
 use warpui::geometry::vector::vec2f;
@@ -37,18 +32,13 @@ use crate::appearance::Appearance;
 use crate::editor::{
     EditorOptions, EditorView, PropagateAndNoOpNavigationKeys, SingleLineEditorOptions, TextOptions,
 };
-use crate::root_view::CreateEnvironmentArg;
 use crate::server::ids::SyncId;
-use crate::server::server_api::ServerApiProvider;
 use crate::ui_components::buttons::icon_button;
 use crate::ui_components::icons::Icon;
 use crate::view_components::action_button::{
     ActionButton, DangerSecondaryTheme, PrimaryTheme, SecondaryTheme,
 };
-use crate::view_components::{
-    SubmittableTextInput, SubmittableTextInputEvent, WarningBoxButtonConfig, WarningBoxConfig,
-    render_warning_box,
-};
+use crate::view_components::{SubmittableTextInput, SubmittableTextInputEvent};
 
 const SUBMIT_BUTTON_FOCUSED: &str = "SubmitButtonFocused";
 
@@ -143,8 +133,6 @@ pub enum UpdateEnvironmentFormAction {
 
     RemoveSetupCommand(usize),
 
-    SuggestImage,
-    LaunchAgentForSelectedRepos,
     RetryFetchGithubRepos,
     StartGithubAuth,
     OpenUrl(String),
@@ -163,41 +151,6 @@ pub struct GithubReposDropdownState {
     app_install_link: Option<String>,
     repo_row_mouse_states: Vec<MouseStateHandle>,
     scroll_state: ClippedScrollStateHandle,
-}
-
-#[cfg(not(target_family = "wasm"))]
-#[derive(Clone, Debug)]
-enum CachedSuggestImageResult {
-    Success {
-        image: String,
-        needs_custom_image: bool,
-        reason: String,
-    },
-    AuthRequired {
-        auth_url: String,
-    },
-}
-
-#[derive(Clone, Debug)]
-#[cfg_attr(target_family = "wasm", allow(dead_code))]
-enum SuggestImageState {
-    Idle,
-    Loading {
-        key: String,
-    },
-    Success {
-        key: String,
-        needs_custom_image: bool,
-        reason: String,
-    },
-    AuthRequired {
-        key: String,
-        auth_url: String,
-    },
-    Error {
-        key: String,
-        message: String,
-    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -296,21 +249,7 @@ pub struct UpdateEnvironmentForm {
     configure_access_link_mouse_state: MouseStateHandle,
     refresh_repos_button_mouse_state: MouseStateHandle,
 
-    // Suggest image state
-    suggest_image_state: SuggestImageState,
-    #[cfg(not(target_family = "wasm"))]
-    suggest_image_cache: HashMap<String, CachedSuggestImageResult>,
-    suggest_image_last_attempt_key: Option<String>,
-    suggest_image_request_seq: u64,
-    suggest_image_button_mouse_state: MouseStateHandle,
-    suggest_image_auth_button_mouse_state: MouseStateHandle,
-    suggest_image_launch_agent_button_mouse_state: MouseStateHandle,
     image_link_button_mouse_state: MouseStateHandle,
-
-    /// On the edit page, we keep the suggest-image button disabled until repos have been modified
-    /// at least once during the current edit session. Once enabled, it stays enabled even if the
-    /// user reverts the repo selection.
-    edit_repos_modified: bool,
 
     /// When true (default), renders the header with back button, title, and submit button.
     /// When false, skips the header and renders the submit button at the bottom-right of the form.
@@ -547,9 +486,6 @@ impl UpdateEnvironmentForm {
                     if last_index < me.remove_repo_mouse_states.len() {
                         me.remove_repo_mouse_states.pop();
                     }
-                    if me.is_edit_mode() {
-                        me.edit_repos_modified = true;
-                    }
                     ctx.notify();
                 }
             }
@@ -611,16 +547,7 @@ impl UpdateEnvironmentForm {
             #[cfg(not(target_family = "wasm"))]
             configure_access_link_mouse_state: MouseStateHandle::default(),
             refresh_repos_button_mouse_state: MouseStateHandle::default(),
-            suggest_image_state: SuggestImageState::Idle,
-            #[cfg(not(target_family = "wasm"))]
-            suggest_image_cache: HashMap::new(),
-            suggest_image_last_attempt_key: None,
-            suggest_image_request_seq: 0,
-            suggest_image_button_mouse_state: MouseStateHandle::default(),
-            suggest_image_auth_button_mouse_state: MouseStateHandle::default(),
-            suggest_image_launch_agent_button_mouse_state: MouseStateHandle::default(),
             image_link_button_mouse_state: MouseStateHandle::default(),
-            edit_repos_modified: false,
             show_header: true,
             show_footer_cancel_button: false,
             should_handle_escape_from_editor: false,
@@ -871,19 +798,6 @@ impl UpdateEnvironmentForm {
         }
 
         self.update_submit_button_label(ctx);
-
-        // Reset suggest image state for this session.
-        //
-        // Note: We intentionally do not set `suggest_image_last_attempt_key` here.
-        // That field tracks the last *attempted* suggest-image key, and is used to enforce
-        // “repos must change to retry”. Edit-mode gating is handled via `edit_repos_modified`.
-        self.suggest_image_state = SuggestImageState::Idle;
-        self.suggest_image_last_attempt_key = None;
-        self.suggest_image_request_seq = 0;
-
-        // Track that repos haven't been modified yet in this edit session.
-        // The suggest button will be disabled until the user modifies repos.
-        self.edit_repos_modified = false;
     }
 
     fn update_button_state(&mut self, ctx: &mut ViewContext<Self>) {
@@ -909,14 +823,6 @@ impl UpdateEnvironmentForm {
         self.repos_input_editor.update(ctx, |editor, ctx| {
             editor.set_placeholder_text(placeholder, ctx);
         });
-    }
-
-    fn selected_repos_as_remote_repo_args(&self) -> Vec<String> {
-        self.form_state
-            .selected_repos
-            .iter()
-            .map(|repo| format!("{}/{}", repo.owner.trim(), repo.repo.trim()))
-            .collect()
     }
 
     fn create_single_line_editor(
@@ -1180,9 +1086,6 @@ impl UpdateEnvironmentForm {
             self.clear_repos_input(ctx);
         }
 
-        if self.is_edit_mode() {
-            self.edit_repos_modified = true;
-        }
         ctx.notify();
     }
 
@@ -1233,347 +1136,20 @@ impl UpdateEnvironmentForm {
         self.auth_url_with_next(&base_url)
     }
 
-    fn extract_tx_id(auth_url: &str) -> Option<String> {
-        let parsed = Url::parse(auth_url).ok()?;
-        parsed
-            .query_pairs()
-            .find_map(|(key, value)| (key == "txId").then(|| value.to_string()))
-    }
-
     fn fetch_github_repos_for_auth(&mut self, ctx: &mut ViewContext<Self>) {
-        self.fetch_github_repos_internal(ctx, true);
+        self.fetch_github_repos(ctx);
     }
 
     /// Fetch GitHub repos for the dropdown.
     pub fn fetch_github_repos(&mut self, ctx: &mut ViewContext<Self>) {
-        self.fetch_github_repos_internal(ctx, false);
-    }
-
-    fn fetch_github_repos_internal(
-        &mut self,
-        ctx: &mut ViewContext<Self>,
-        open_auth_after_fetch: bool,
-    ) {
-        self.github_dropdown_state.is_loading = true;
-        self.github_dropdown_state.load_error_message = None;
+        self.github_dropdown_state.is_loading = false;
+        self.github_dropdown_state.load_error_message = Some(
+            warp_i18n::t!("settings-environments-update-form-error-load-github-repos").to_string(),
+        );
         self.github_dropdown_state.auth_url = None;
         self.github_dropdown_state.auth_fetched_at = None;
+        self.update_repos_input_placeholder(ctx);
         ctx.notify();
-
-        let integrations_client = ServerApiProvider::handle(ctx)
-            .as_ref(ctx)
-            .get_integrations_client();
-
-        ctx.spawn(
-            async move { integrations_client.get_user_github_info().await },
-            move |me, result, ctx| {
-                me.github_dropdown_state.is_loading = false;
-                let mut should_open_auth = open_auth_after_fetch;
-
-                match result {
-                    Ok(UserGithubInfoResult::GithubConnectedOutput(info)) => {
-                        me.github_dropdown_state.available_repos = info
-                            .installed_repos
-                            .into_iter()
-                            .map(|r| GithubRepo::new(r.owner, r.repo))
-                            .collect();
-                        me.github_dropdown_state.repo_row_mouse_states = me
-                            .github_dropdown_state
-                            .available_repos
-                            .iter()
-                            .map(|_| MouseStateHandle::default())
-                            .collect();
-                        me.github_dropdown_state.scroll_state = ClippedScrollStateHandle::default();
-                        me.github_dropdown_state.selected_index = None;
-                        me.ensure_repo_dropdown_selection();
-                        me.scroll_repo_dropdown_selection_into_view();
-                        // Store appInstallLink even when authenticated - it's used for "Configure access" link
-                        me.github_dropdown_state.app_install_link = Some(info.app_install_link);
-                        me.github_dropdown_state.auth_url = None;
-                        me.github_dropdown_state.auth_fetched_at = None;
-                        should_open_auth = false;
-                        me.update_repos_input_placeholder(ctx);
-                    }
-                    Ok(UserGithubInfoResult::GithubAuthRequiredOutput(auth_info)) => {
-                        me.github_dropdown_state.auth_url = Some(auth_info.auth_url);
-                        me.github_dropdown_state.auth_fetched_at = Some(Instant::now());
-                        me.github_dropdown_state.app_install_link =
-                            Some(auth_info.app_install_link);
-                        if open_auth_after_fetch
-                            && let Some(auth_url) = me.github_dropdown_state.auth_url.as_deref()
-                        {
-                            if let Some(tx_id) = Self::extract_tx_id(auth_url) {
-                                debug!("Refetched GitHub auth URL with tx_id={tx_id}");
-                            } else {
-                                debug!("Refetched GitHub auth URL (tx_id missing)");
-                            }
-                        }
-                        me.update_repos_input_placeholder(ctx);
-                    }
-                    Ok(UserGithubInfoResult::Unknown) => {
-                        me.github_dropdown_state.load_error_message = Some(
-                            warp_i18n::t!(
-                                "settings-environments-update-form-error-load-github-repos"
-                            )
-                            .to_string(),
-                        );
-                        me.update_repos_input_placeholder(ctx);
-                    }
-                    Err(e) => {
-                        debug!("Failed to load GitHub repos: {e}");
-                        me.github_dropdown_state.load_error_message = Some(
-                            warp_i18n::t!(
-                                "settings-environments-update-form-error-load-github-repos"
-                            )
-                            .to_string(),
-                        );
-                        me.update_repos_input_placeholder(ctx);
-                    }
-                }
-
-                if should_open_auth {
-                    if let Some(auth_url) = me.github_dropdown_state.auth_url.as_deref() {
-                        let auth_url = me.auth_url_with_next(auth_url);
-                        ctx.open_url(&auth_url);
-                    } else if me.github_dropdown_state.available_repos.is_empty() {
-                        let fallback_url = me.github_connect_fallback_url();
-                        ctx.open_url(&fallback_url);
-                    }
-                }
-                ctx.notify();
-            },
-        );
-    }
-
-    /// Generate a cache key from selected repos for suggest image.
-    fn selected_repos_key(&self) -> Option<String> {
-        if self.form_state.selected_repos.is_empty() {
-            return None;
-        }
-
-        let mut repos = self
-            .form_state
-            .selected_repos
-            .iter()
-            .map(|r| {
-                format!(
-                    "{}/{}",
-                    r.owner.trim().to_lowercase(),
-                    r.repo.trim().to_lowercase()
-                )
-            })
-            .collect::<Vec<_>>();
-        repos.sort();
-        Some(repos.join("\n"))
-    }
-
-    #[cfg(not(target_family = "wasm"))]
-    fn apply_cached_suggest_image_result(
-        &mut self,
-        key: &str,
-        cached: CachedSuggestImageResult,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        match cached {
-            CachedSuggestImageResult::Success {
-                image,
-                needs_custom_image,
-                reason,
-            } => {
-                self.apply_suggest_image_success(
-                    key.to_string(),
-                    image,
-                    needs_custom_image,
-                    reason,
-                    ctx,
-                );
-            }
-            CachedSuggestImageResult::AuthRequired { auth_url } => {
-                self.suggest_image_state = SuggestImageState::AuthRequired {
-                    key: key.to_string(),
-                    auth_url,
-                };
-            }
-        }
-    }
-
-    #[cfg(not(target_family = "wasm"))]
-    fn apply_suggest_image_success(
-        &mut self,
-        key: String,
-        image: String,
-        needs_custom_image: bool,
-        reason: String,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        // Cache for later
-        self.suggest_image_cache.insert(
-            key.clone(),
-            CachedSuggestImageResult::Success {
-                image: image.clone(),
-                needs_custom_image,
-                reason: reason.clone(),
-            },
-        );
-
-        // Only update the input if the request key still matches the current repo selection
-        if self.selected_repos_key().as_deref() == Some(&key) {
-            self.form_state.docker_image = image.clone();
-            self.docker_image_editor.update(ctx, |editor, ctx| {
-                editor.set_buffer_text(&image, ctx);
-            });
-            self.update_button_state(ctx);
-        }
-
-        self.suggest_image_state = SuggestImageState::Success {
-            key,
-            needs_custom_image,
-            reason,
-        };
-
-        send_telemetry_from_ctx!(
-            CloudAgentTelemetryEvent::ImageSuggested {
-                image,
-                needs_custom_image,
-            },
-            ctx
-        );
-    }
-
-    #[cfg(not(target_family = "wasm"))]
-    fn suggest_image(&mut self, ctx: &mut ViewContext<Self>) {
-        let Some(key) = self.selected_repos_key() else {
-            return;
-        };
-
-        // Don't start a new request if we're already loading for this key
-        let is_generating = matches!(&self.suggest_image_state, SuggestImageState::Loading { key: loading_key } if loading_key == &key);
-        if is_generating {
-            return;
-        }
-
-        if self.suggest_image_last_attempt_key.as_deref() == Some(&key) {
-            return;
-        }
-
-        // Record the attempt immediately to enforce the "repos must change to retry" rule
-        self.suggest_image_last_attempt_key = Some(key.clone());
-
-        // If we have a cached result, apply it immediately
-        if let Some(cached) = self.suggest_image_cache.get(&key).cloned() {
-            self.apply_cached_suggest_image_result(&key, cached, ctx);
-            ctx.notify();
-            return;
-        }
-
-        self.suggest_image_request_seq = self.suggest_image_request_seq.saturating_add(1);
-        let request_seq = self.suggest_image_request_seq;
-        self.suggest_image_state = SuggestImageState::Loading { key: key.clone() };
-        ctx.notify();
-
-        let repos = self
-            .form_state
-            .selected_repos
-            .iter()
-            .map(|r| (r.owner.clone(), r.repo.clone()))
-            .collect::<Vec<_>>();
-
-        let integrations_client = ServerApiProvider::handle(ctx)
-            .as_ref(ctx)
-            .get_integrations_client();
-
-        ctx.spawn(
-            async move { integrations_client.suggest_cloud_environment_image(repos).await },
-            move |me, result, ctx| {
-                if me.suggest_image_request_seq != request_seq {
-                    return;
-                }
-
-                match result {
-                    Ok(result) => match result {
-                        warp_graphql::queries::suggest_cloud_environment_image::SuggestCloudEnvironmentImageResult::SuggestCloudEnvironmentImageOutput(output) => {
-                            let image = output.image;
-                            let needs_custom_image = output.needs_custom_image;
-                            let reason = output.reason;
-                            me.apply_suggest_image_success(
-                                key.clone(),
-                                image,
-                                needs_custom_image,
-                                reason,
-                                ctx,
-                            );
-                        }
-                        warp_graphql::queries::suggest_cloud_environment_image::SuggestCloudEnvironmentImageResult::SuggestCloudEnvironmentImageAuthRequiredOutput(output) => {
-                            me.suggest_image_cache.insert(
-                                key.clone(),
-                                CachedSuggestImageResult::AuthRequired {
-                                    auth_url: output.auth_url.clone(),
-                                },
-                            );
-                            me.suggest_image_state = SuggestImageState::AuthRequired {
-                                key: key.clone(),
-                                auth_url: output.auth_url,
-                            };
-                        }
-                        warp_graphql::queries::suggest_cloud_environment_image::SuggestCloudEnvironmentImageResult::UserFacingError(_) => {
-                            let error_message = warp_i18n::t!(
-                                "settings-environments-update-form-error-suggest-docker-image"
-                            )
-                            .to_string();
-                            send_telemetry_from_ctx!(
-                                CloudAgentTelemetryEvent::ImageSuggestionFailed {
-                                    error: error_message.clone(),
-                                },
-                                ctx
-                            );
-                            me.suggest_image_state = SuggestImageState::Error {
-                                key: key.clone(),
-                                message: error_message,
-                            };
-                        }
-                        warp_graphql::queries::suggest_cloud_environment_image::SuggestCloudEnvironmentImageResult::Unknown => {
-                            let error_message = warp_i18n::t!(
-                                "settings-environments-update-form-error-suggest-unknown-response"
-                            )
-                            .to_string();
-                            send_telemetry_from_ctx!(
-                                CloudAgentTelemetryEvent::ImageSuggestionFailed {
-                                    error: error_message.clone(),
-                                },
-                                ctx
-                            );
-                            me.suggest_image_state = SuggestImageState::Error {
-                                key: key.clone(),
-                                message: error_message,
-                            };
-                        }
-                    },
-                    Err(e) => {
-                        let error_message = warp_i18n::t!(
-                            "settings-environments-update-form-error-suggest-docker-image-with-error",
-                            error = e.to_string()
-                        )
-                        .to_string();
-                        send_telemetry_from_ctx!(
-                            CloudAgentTelemetryEvent::ImageSuggestionFailed {
-                                error: error_message.clone(),
-                            },
-                            ctx
-                        );
-                        me.suggest_image_state = SuggestImageState::Error {
-                            key: key.clone(),
-                            message: error_message,
-                        };
-                    }
-                }
-                ctx.notify();
-            },
-        );
-    }
-
-    #[cfg(target_family = "wasm")]
-    fn suggest_image(&mut self, _ctx: &mut ViewContext<Self>) {
-        // Not supported on WASM
     }
 
     fn render_submit_actions(&self, button_handle: &ViewHandle<ActionButton>) -> Box<dyn Element> {
@@ -2942,8 +2518,6 @@ impl UpdateEnvironmentForm {
             row.add_child(link_button);
         }
 
-        row.add_child(self.render_docker_image_suggest_button(appearance));
-
         let row = row.finish();
 
         field.add_child(
@@ -2952,227 +2526,7 @@ impl UpdateEnvironmentForm {
                 .finish(),
         );
 
-        // Suggest image callout (if applicable) - shown below the input
-        if let Some(callout) = self.render_suggest_image_callout(appearance) {
-            field.add_child(callout);
-        }
-
         field.finish()
-    }
-
-    fn can_suggest_image_for_current_repos(&self) -> bool {
-        if self.form_state.selected_repos.is_empty() {
-            return false;
-        }
-
-        if matches!(&self.suggest_image_state, SuggestImageState::Loading { .. }) {
-            return false;
-        }
-
-        // In Edit mode, disable suggest-image until repos have been modified at least once.
-        if self.is_edit_mode() && !self.edit_repos_modified {
-            return false;
-        }
-
-        // Enforce “repos must change to retry” after a suggest-image attempt.
-        let repos_unchanged = self
-            .selected_repos_key()
-            .and_then(|key| {
-                self.suggest_image_last_attempt_key
-                    .as_ref()
-                    .map(|last_key| key == *last_key)
-            })
-            .unwrap_or(false);
-        if repos_unchanged {
-            return false;
-        }
-
-        true
-    }
-
-    fn render_docker_image_suggest_button(&self, appearance: &Appearance) -> Box<dyn Element> {
-        let theme = appearance.theme();
-
-        let is_loading = matches!(&self.suggest_image_state, SuggestImageState::Loading { .. });
-        let is_disabled = !self.can_suggest_image_for_current_repos();
-
-        let button_text: String = if is_loading {
-            warp_i18n::t!("settings-environments-update-form-suggest-image-generating").to_string()
-        } else {
-            warp_i18n::t!("settings-environments-update-form-suggest-image-button").to_string()
-        };
-
-        let tooltip_text =
-            warp_i18n::t!("settings-environments-update-form-suggest-image-tooltip").to_string();
-
-        let button = Hoverable::new(
-            self.suggest_image_button_mouse_state.clone(),
-            move |state| {
-                let bg = if !is_disabled {
-                    if state.is_mouse_over_element() {
-                        theme.surface_3()
-                    } else {
-                        theme.surface_2()
-                    }
-                } else {
-                    theme.surface_2()
-                };
-
-                let text_fill = if is_disabled {
-                    theme.disabled_ui_text_color()
-                } else {
-                    theme.active_ui_text_color()
-                };
-
-                let icon_size = appearance.ui_font_size();
-                let icon = ConstrainedBox::new(Icon::Lightbulb.to_warpui_icon(text_fill).finish())
-                    .with_width(icon_size)
-                    .with_height(icon_size)
-                    .finish();
-
-                let text = Text::new(
-                    button_text,
-                    appearance.ui_font_family(),
-                    appearance.ui_font_size(),
-                )
-                .with_color(text_fill.into())
-                .finish();
-
-                let button_content = Container::new(
-                    Flex::row()
-                        .with_cross_axis_alignment(CrossAxisAlignment::Center)
-                        .with_main_axis_size(MainAxisSize::Min)
-                        .with_main_axis_alignment(MainAxisAlignment::Center)
-                        .with_spacing(6.)
-                        .with_child(icon)
-                        .with_child(text)
-                        .finish(),
-                )
-                .with_horizontal_padding(12.)
-                .with_vertical_padding(8.)
-                .with_corner_radius(CornerRadius::with_all(Radius::Pixels(6.)))
-                .with_border(Border::all(CARD_BORDER_WIDTH).with_border_fill(theme.outline()))
-                .with_background(bg)
-                .finish();
-
-                let button = ConstrainedBox::new(button_content)
-                    .with_height(FORM_INPUT_HEIGHT)
-                    .finish();
-
-                let mut stack = Stack::new().with_child(button);
-
-                if state.is_hovered() {
-                    let tooltip = ConstrainedBox::new(
-                        appearance
-                            .ui_builder()
-                            .tool_tip(tooltip_text.to_string())
-                            .build()
-                            .finish(),
-                    )
-                    .with_max_width(420.)
-                    .finish();
-
-                    stack.add_positioned_overlay_child(
-                        tooltip,
-                        OffsetPositioning::offset_from_parent(
-                            vec2f(0., 6.),
-                            ParentOffsetBounds::WindowByPosition,
-                            ParentAnchor::BottomLeft,
-                            ChildAnchor::TopLeft,
-                        ),
-                    );
-                }
-
-                stack.finish()
-            },
-        );
-
-        if is_disabled {
-            return button.finish();
-        }
-
-        button
-            .with_cursor(Cursor::PointingHand)
-            .on_click(|ctx, _, _| {
-                ctx.dispatch_typed_action(UpdateEnvironmentFormAction::SuggestImage);
-            })
-            .finish()
-    }
-
-    fn render_suggest_image_callout(&self, appearance: &Appearance) -> Option<Box<dyn Element>> {
-        let current_key = self.selected_repos_key();
-
-        // Only show callouts if they match the current repo selection
-        match (&self.suggest_image_state, current_key.as_ref()) {
-            (SuggestImageState::Idle, _) => None,
-            (SuggestImageState::Loading { .. }, _) => None,
-            (
-                SuggestImageState::Success {
-                    key,
-                    needs_custom_image: true,
-                    reason,
-                },
-                Some(current_key),
-            ) if key == current_key => {
-                Some(self.render_suggest_image_callout_with_action(reason, appearance))
-            }
-            (SuggestImageState::AuthRequired { key, auth_url }, Some(current_key))
-                if key == current_key =>
-            {
-                let auth_url_with_next = self.auth_url_with_next(auth_url);
-                let action = UpdateEnvironmentFormAction::OpenUrl(auth_url_with_next);
-                let button = WarningBoxButtonConfig::new(
-                    warp_i18n::t!("settings-environments-update-form-button-authenticate"),
-                    self.suggest_image_auth_button_mouse_state.clone(),
-                    move |ctx| {
-                        ctx.dispatch_typed_action(action.clone());
-                    },
-                );
-                Some(render_warning_box(
-                    WarningBoxConfig::new(warp_i18n::t!(
-                        "settings-environments-update-form-grant-github-access"
-                    ))
-                    .with_width(self.field_max_width)
-                    .with_button(button),
-                    appearance,
-                ))
-            }
-            (SuggestImageState::Error { key, message }, Some(current_key))
-                if key == current_key =>
-            {
-                Some(render_warning_box(
-                    WarningBoxConfig::new(message).with_width(self.field_max_width),
-                    appearance,
-                ))
-            }
-            _ => None,
-        }
-    }
-
-    fn render_suggest_image_callout_with_action(
-        &self,
-        reason: &str,
-        appearance: &Appearance,
-    ) -> Box<dyn Element> {
-        let action = UpdateEnvironmentFormAction::LaunchAgentForSelectedRepos;
-        let button = WarningBoxButtonConfig::new(
-            warp_i18n::t!("settings-environments-update-form-button-launch-agent"),
-            self.suggest_image_launch_agent_button_mouse_state.clone(),
-            move |ctx| {
-                ctx.dispatch_typed_action(action.clone());
-            },
-        );
-
-        render_warning_box(
-            WarningBoxConfig::new(warp_i18n::t!(
-                "settings-environments-update-form-no-good-match"
-            ))
-            .with_description(reason)
-            .with_icon(Icon::AlertTriangle)
-            .with_width(self.field_max_width)
-            .with_button(button),
-            appearance,
-        )
     }
 }
 
@@ -3258,11 +2612,6 @@ impl TypedActionView for UpdateEnvironmentForm {
                     }
                 }
 
-                // Mark repos as modified in Edit mode to enable suggest button
-                if self.is_edit_mode() {
-                    self.edit_repos_modified = true;
-                }
-
                 // Clear the input
                 self.clear_repos_input(ctx);
                 ctx.notify();
@@ -3272,10 +2621,6 @@ impl TypedActionView for UpdateEnvironmentForm {
                     self.form_state.selected_repos.remove(*index);
                     self.remove_repo_mouse_states.remove(*index);
 
-                    // Mark repos as modified in Edit mode to enable suggest button
-                    if self.is_edit_mode() {
-                        self.edit_repos_modified = true;
-                    }
                     ctx.notify();
                 }
             }
@@ -3308,41 +2653,6 @@ impl TypedActionView for UpdateEnvironmentForm {
                 if *index < self.remove_setup_command_mouse_states.len() {
                     self.remove_setup_command_mouse_states.remove(*index);
                 }
-                ctx.notify();
-            }
-            UpdateEnvironmentFormAction::SuggestImage => {
-                self.suggest_image(ctx);
-            }
-            UpdateEnvironmentFormAction::LaunchAgentForSelectedRepos => {
-                send_telemetry_from_ctx!(
-                    CloudAgentTelemetryEvent::LaunchedAgentFromEnvironmentForm,
-                    ctx
-                );
-
-                let repos = self.selected_repos_as_remote_repo_args();
-                if repos.is_empty() {
-                    return;
-                }
-
-                let arg = CreateEnvironmentArg { repos };
-
-                let window_id = ctx.window_id();
-                let primary_window_and_view = ctx
-                    .root_view_id(window_id)
-                    .map(|view_id| (window_id, view_id));
-
-                if let Some((primary_window_id, root_view_id)) = primary_window_and_view {
-                    ctx.dispatch_action(
-                        primary_window_id,
-                        &[root_view_id],
-                        "root_view:create_environment_in_existing_window_and_run",
-                        &arg,
-                        log::Level::Info,
-                    );
-                } else {
-                    ctx.dispatch_global_action("root_view:create_environment_and_run", arg);
-                }
-
                 ctx.notify();
             }
             UpdateEnvironmentFormAction::RetryFetchGithubRepos => {

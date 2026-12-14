@@ -104,7 +104,7 @@ pub async fn generate_multi_agent_output(
                 && FeatureFlag::CloudAgentRunners.is_enabled(),
             supports_background_computer_use: FeatureFlag::BackgroundComputerUse.is_enabled()
                 && computer_use::background_supported(),
-            supports_stored_screenshots: FeatureFlag::StoredScreenshots.is_enabled(),
+            supports_stored_screenshots: false,
             // Unconditional: echoed agent messages are always confirmed delivered, so injection
             // cannot produce a duplicate turn.
             supports_server_side_agent_message_injection: true,

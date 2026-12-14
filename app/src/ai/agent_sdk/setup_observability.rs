@@ -6,37 +6,18 @@ use futures::FutureExt as _;
 use tracing::Instrument as _;
 use warpui::r#async::executor::Background;
 
-use crate::ai::ambient_agents::AmbientAgentTaskId;
-use crate::server::server_api::ai::{AIClient, AgentRunClientEventRequest};
-
 #[derive(Clone)]
 pub(crate) struct SetupClientEventReporter {
-    run_id: Option<AmbientAgentTaskId>,
-    ai_client: Arc<dyn AIClient>,
     background: Arc<Background>,
 }
 
 impl SetupClientEventReporter {
-    /// Constructs a reporter for setup events associated with an existing Oz run.
-    pub(crate) fn new(
-        run_id: AmbientAgentTaskId,
-        ai_client: Arc<dyn AIClient>,
-        background: Arc<Background>,
-    ) -> Self {
-        Self {
-            run_id: Some(run_id),
-            ai_client,
-            background,
-        }
+    pub(crate) fn new(background: Arc<Background>) -> Self {
+        Self { background }
     }
 
-    /// Constructs a reporter for setup paths that are intentionally not backed by an Oz run.
-    pub(crate) fn noop(ai_client: Arc<dyn AIClient>, background: Arc<Background>) -> Self {
-        Self {
-            run_id: None,
-            ai_client,
-            background,
-        }
+    pub(crate) fn noop(background: Arc<Background>) -> Self {
+        Self { background }
     }
 
     pub(crate) async fn record_result<T, E: std::error::Error>(
@@ -111,13 +92,7 @@ impl SetupClientEventReporter {
     }
 
     pub(crate) async fn post_timeline_event(&self, event: OzRunTimelineEvent) {
-        let Some(run_id) = self.run_id else {
-            return;
-        };
-        let timestamp = Utc::now();
-        let event_name = event.as_event_name();
-        let request = AgentRunClientEventRequest::timeline_event(event_name, timestamp);
-        Self::post_client_event(run_id, self.ai_client.clone(), event_name, request).await;
+        tracing::info!(event = event.as_event_name(), tags.cloud_agent = true);
     }
 
     fn post_setup_metric_event_best_effort(
@@ -127,38 +102,13 @@ impl SetupClientEventReporter {
         finish_timestamp: DateTime<Utc>,
         is_error: bool,
     ) {
-        let Some(run_id) = self.run_id else {
-            return;
-        };
-
-        let ai_client = self.ai_client.clone();
-        self.background
-            .spawn(async move {
-                let request = AgentRunClientEventRequest::setup_metric_event(
-                    event_name,
-                    start_timestamp,
-                    finish_timestamp,
-                    is_error,
-                );
-                Self::post_client_event(run_id, ai_client, event_name, request).await;
-            })
-            .detach();
-    }
-
-    async fn post_client_event(
-        run_id: AmbientAgentTaskId,
-        ai_client: Arc<dyn AIClient>,
-        event_name: &'static str,
-        request: AgentRunClientEventRequest,
-    ) {
-        tracing::info!(event_name, tags.cloud_agent = true);
-
-        if let Err(err) = ai_client
-            .post_agent_run_client_event(&run_id, request)
-            .await
-        {
-            log::warn!("Failed to post setup client event {event_name} for run {run_id}: {err:#}");
-        }
+        tracing::info!(
+            event = event_name,
+            start_timestamp = %start_timestamp,
+            finish_timestamp = %finish_timestamp,
+            is_error,
+            tags.cloud_agent = true,
+        );
     }
 }
 

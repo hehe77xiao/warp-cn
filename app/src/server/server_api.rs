@@ -5,7 +5,6 @@ pub(crate) mod download;
 pub mod factory;
 pub mod generated_command_metadata;
 pub mod harness_support;
-pub mod integrations;
 pub mod managed_mcp;
 #[cfg(feature = "tui")]
 pub mod tui_onboarding;
@@ -1316,10 +1315,6 @@ impl ServerApiProvider {
     }
 
     pub fn get_ai_client(&self) -> Arc<dyn AIClient> {
-        self.server_api.clone()
-    }
-
-    pub fn get_integrations_client(&self) -> Arc<dyn integrations::IntegrationsClient> {
         self.server_api.clone()
     }
 

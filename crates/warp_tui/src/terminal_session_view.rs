@@ -86,7 +86,7 @@ use crate::cli_agent_osc_event_publisher::{
 };
 use crate::clipboard::copy_to_clipboard;
 use crate::completion_menu::TuiCompletionMenuModel;
-use crate::conversation_menu::{TuiConversationMenuEvent, TuiConversationMenuModel};
+use crate::conversation_menu::TuiConversationMenuModel;
 use crate::conversation_selection::TuiConversationSelection;
 use crate::editor_interaction::TuiEditorCommand;
 use crate::exit_confirmation::{CTRL_C_EXIT_WINDOW, ExitConfirmation};
@@ -1641,7 +1641,6 @@ impl TuiTerminalSessionView {
             )
         });
         ctx.subscribe_to_model(&slash_commands, |_, _, _, ctx| ctx.notify());
-        let window_id = ctx.window_id();
         let api_keys_menu = ctx.add_model(|ctx| {
             TuiApiKeysMenuModel::new(input_editor_model.clone(), suggestions_mode.clone(), ctx)
         });
@@ -1653,20 +1652,10 @@ impl TuiTerminalSessionView {
                 input_editor_model.clone(),
                 suggestions_mode.clone(),
                 conversation_selection.clone(),
-                window_id,
                 ctx,
             )
         });
-        ctx.subscribe_to_model(&conversation_menu, |view, _, event, ctx| match event {
-            TuiConversationMenuEvent::Updated => ctx.notify(),
-            TuiConversationMenuEvent::CloudMetadataUnavailable => {
-                view.show_transient_hint(
-                    "Could not load cloud conversations. Showing local conversations only."
-                        .to_owned(),
-                    ctx,
-                );
-            }
-        });
+        ctx.subscribe_to_model(&conversation_menu, |_, _, _, ctx| ctx.notify());
         let model_menu = ctx.add_model(|ctx| {
             TuiModelMenuModel::new(
                 input_editor_model.clone(),
@@ -2922,7 +2911,9 @@ impl TuiTerminalSessionView {
                     history.load_conversation_data(*conversation_id, ctx)
                 }
                 TuiConversationRestoreTarget::Server(server_token) => {
-                    history.load_conversation_by_server_token(server_token, ctx)
+                    let conversation_id =
+                        history.get_or_set_canonical_conversation_id_for_server_token(server_token);
+                    history.load_conversation_data(conversation_id, ctx)
                 }
             });
 

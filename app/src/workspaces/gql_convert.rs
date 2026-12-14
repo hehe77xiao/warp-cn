@@ -27,7 +27,6 @@ use warp_graphql::billing::{
     UsageVisibilityPolicy as GqlUsageVisibilityPolicy, WarpAiPolicy as GqlWarpAiPolicy,
 };
 use warp_graphql::queries::get_conversation_usage as gql_usage;
-use warp_graphql::queries::get_feature_model_choices::LlmProvider as GqlFeatureModelLlmProvider;
 use warp_graphql::queries::get_workspaces_metadata_for_user::User as GqlUser;
 use warp_graphql::workspace::{
     AddonCreditsSettings as GqlAddonCreditsSettings,
@@ -112,26 +111,6 @@ pub(crate) fn llm_provider_from_gql(provider: GqlLlmProvider) -> LLMProvider {
         GqlLlmProvider::Xai => LLMProvider::Xai,
         GqlLlmProvider::Unknown => LLMProvider::Unknown,
         GqlLlmProvider::Other(value) => {
-            report_error!(
-                "Invalid LlmProvider; update client GraphQL types",
-                extra: { "provider" => %value },
-                warp_errors::ReportErrorLogMode::OncePerRun
-            );
-            LLMProvider::Unknown
-        }
-    }
-}
-
-pub(crate) fn llm_provider_from_feature_model_choice(
-    provider: GqlFeatureModelLlmProvider,
-) -> LLMProvider {
-    match provider {
-        GqlFeatureModelLlmProvider::Openai => LLMProvider::OpenAI,
-        GqlFeatureModelLlmProvider::Anthropic => LLMProvider::Anthropic,
-        GqlFeatureModelLlmProvider::Google => LLMProvider::Google,
-        GqlFeatureModelLlmProvider::Xai => LLMProvider::Xai,
-        GqlFeatureModelLlmProvider::Unknown => LLMProvider::Unknown,
-        GqlFeatureModelLlmProvider::Other(value) => {
             report_error!(
                 "Invalid LlmProvider; update client GraphQL types",
                 extra: { "provider" => %value },

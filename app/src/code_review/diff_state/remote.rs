@@ -779,8 +779,8 @@ impl RemoteDiffStateModel {
     }
 
     /// Creates a PR via the remote server manager. When `autogenerate_content`
-    /// is set, the daemon AI-generates the PR title/body (falling back to
-    /// `gh pr create --fill`); `branch` is passed as context for that generation.
+    /// is set, the daemon runs `gh pr create --fill`; `branch` is passed as
+    /// context.
     #[allow(clippy::too_many_arguments)]
     pub fn create_pr(
         &self,

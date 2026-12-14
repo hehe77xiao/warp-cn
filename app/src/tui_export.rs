@@ -20,7 +20,6 @@ pub use warp_cli::agent::Harness;
 use warp_completer::completer::{CompletionContext as _, TopLevelCommandCaseSensitivity};
 use warp_completer::signatures::CommandRegistry;
 pub use warp_core::SessionId;
-use warpui::SingletonEntity as _;
 
 pub use self::history::{TuiUpArrowHistoryItem, TuiUpArrowHistoryItemKind, tui_up_arrow_history};
 pub use crate::ai::agent::api::ServerConversationToken;
@@ -165,9 +164,6 @@ pub use crate::server::ids::{ServerId, SyncId};
 pub use crate::server::server_api::ServerApiProvider;
 #[cfg(feature = "voice_input")]
 pub use crate::server::server_api::TranscribeError;
-pub use crate::server::server_api::ai::{
-    AIClient, AgentConfigSnapshot, AttachmentInput, SpawnAgentRequest, SpawnAgentResponse,
-};
 pub use crate::server::telemetry::{SlashMenuSource, TelemetryEvent};
 pub use crate::settings::{AISettingsChangedEvent, InputSettings};
 pub use crate::terminal::alt_screen::{should_intercept_mouse, should_intercept_scroll};
@@ -304,12 +300,6 @@ pub fn tui_completion_context_has_exact_command(
         .command_registry()
         .signature_from_line(command, case_sensitivity)
         .is_some()
-}
-
-/// Returns whether cloud conversation metadata failed to load.
-pub fn agent_conversations_cloud_metadata_load_failed(app: &warpui::AppContext) -> bool {
-    crate::ai::agent_conversations_model::AgentConversationsModel::as_ref(app)
-        .cloud_conversation_metadata_load_failed()
 }
 
 /// Resolves the user-facing name for an MCP server from its installation/template

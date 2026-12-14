@@ -2,12 +2,10 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use chrono::{DateTime, Duration, Utc};
-use instant::Instant;
 use parking_lot::Mutex;
 use persistence::model::{AgentConversationData, ChargedUsageTotals, ConversationUsageMetadata};
 use warp_cli::agent::Harness;
 use warp_core::features::FeatureFlag;
-use warp_server_client::HttpStatusError;
 use warpui::{App, EntityId, ModelHandle, SingletonEntity};
 
 use super::entry::{
@@ -17,8 +15,8 @@ use super::query::{DEFAULT_RESULT_COUNT, MAX_SEARCH_RESULTS};
 use super::{
     AgentConversationsModel, AgentConversationsModelEvent, AgentManagementFilters,
     AgentRunDisplayStatus, ConversationMetadata, ConversationUpdateKind, EnvironmentFilter,
-    HarnessFilter, InitialConversationLoadState, MAX_PERSONAL_TASKS, MAX_TEAM_TASKS, OwnerFilter,
-    StatusFilter, TaskFetchError, TaskFetchState, query_conversation_entries,
+    HarnessFilter, InitialConversationLoadState, OwnerFilter, StatusFilter,
+    query_conversation_entries,
 };
 use crate::ai::active_agent_views_model::ActiveAgentViewsModel;
 use crate::ai::agent::api::ServerConversationToken;
@@ -26,9 +24,7 @@ use crate::ai::agent::conversation::{
     AIAgentHarness, AIConversation, AIConversationId, ConversationStatus,
     ServerAIConversationMetadata,
 };
-use crate::ai::ambient_agents::task::{
-    HarnessConfig, TaskPrincipalInfo, TaskScope, TaskStatusMessage,
-};
+use crate::ai::ambient_agents::task::{HarnessConfig, TaskPrincipalInfo, TaskStatusMessage};
 use crate::ai::ambient_agents::{
     AgentConfigSnapshot, AmbientAgentTask, AmbientAgentTaskId, AmbientAgentTaskState,
     ExecutionLocation,
@@ -38,7 +34,6 @@ use crate::ai::blocklist::history_model::{
 };
 use crate::ai::conversation_navigation::ConversationNavigationData;
 use crate::auth::AuthStateProvider;
-use crate::server::ids::ServerId;
 use crate::test_util::ai_agent_tasks::{create_api_task, create_message};
 use crate::test_util::settings::initialize_history_persistence_for_tests;
 use crate::workspace::{WorkspaceAction, WorkspaceRegistry};
@@ -675,11 +670,7 @@ fn create_test_model() -> AgentConversationsModel {
     AgentConversationsModel {
         tasks: HashMap::new(),
         conversations: HashMap::new(),
-        in_flight_poll_abort_handle: None,
-        next_poll_abort_handle: None,
-        active_data_consumers_per_window: HashMap::new(),
         initial_load_state: InitialConversationLoadState::LoadingLocal,
-        task_fetch_state: Default::default(),
     }
 }
 
@@ -697,19 +688,10 @@ fn local_conversation_sync_finishes_initial_load_without_starting_cloud_load() {
             assert!(!model.is_loading());
             assert_eq!(
                 model.initial_load_state,
-                InitialConversationLoadState::WaitingForCloud
+                InitialConversationLoadState::Loaded
             );
         });
     });
-}
-
-#[test]
-fn cloud_conversation_metadata_reports_failed_load() {
-    let mut model = create_test_model();
-    assert!(!model.cloud_conversation_metadata_load_failed());
-
-    model.initial_load_state = InitialConversationLoadState::CloudFailed;
-    assert!(model.cloud_conversation_metadata_load_failed());
 }
 
 #[test]
@@ -1685,205 +1667,6 @@ fn test_resolve_open_action_opens_metadata_only_cloud_conversation_by_server_tok
 }
 
 #[test]
-fn test_eviction_protects_personal_from_team_overflow() {
-    // Add 50 old personal tasks + 600 new team tasks
-    // After eviction: all 50 personal remain, only 300 team remain
-    let current_user = "user-personal";
-    let team_user = "user-team";
-    let now = Utc::now();
-
-    let mut model = create_test_model();
-
-    // Add 50 old personal tasks
-    for i in 0..50 {
-        let task = create_test_task(&make_uuid(i), current_user, now - Duration::days(30));
-        model.tasks.insert(task.task_id, task);
-    }
-
-    // Add 600 new team tasks
-    for i in 50..650 {
-        let task = create_test_task(&make_uuid(i), team_user, now - Duration::hours(i as i64));
-        model.tasks.insert(task.task_id, task);
-    }
-
-    model.enforce_task_cap(current_user);
-
-    // Count personal vs team
-    let personal_count = model
-        .tasks
-        .values()
-        .filter(|t| t.creator.as_ref().is_some_and(|c| c.uid == current_user))
-        .count();
-    let team_count = model.tasks.len() - personal_count;
-
-    // All 50 personal tasks should remain
-    assert_eq!(personal_count, 50, "all personal tasks should remain");
-    // Team tasks should be capped at MAX_TEAM_TASKS
-    assert_eq!(team_count, MAX_TEAM_TASKS, "team tasks should be capped");
-}
-
-#[test]
-fn test_eviction_caps_each_group_independently() {
-    // Add 250 personal + 350 team
-    // After eviction: 200 personal + 300 team
-    let current_user = "user-personal";
-    let team_user = "user-team";
-    let now = Utc::now();
-
-    let mut model = create_test_model();
-
-    // Add 250 personal tasks
-    for i in 0..250 {
-        let task = create_test_task(&make_uuid(i), current_user, now - Duration::hours(i as i64));
-        model.tasks.insert(task.task_id, task);
-    }
-
-    // Add 350 team tasks
-    for i in 250..600 {
-        let task = create_test_task(&make_uuid(i), team_user, now - Duration::hours(i as i64));
-        model.tasks.insert(task.task_id, task);
-    }
-
-    model.enforce_task_cap(current_user);
-
-    // Count personal vs team
-    let personal_count = model
-        .tasks
-        .values()
-        .filter(|t| t.creator.as_ref().is_some_and(|c| c.uid == current_user))
-        .count();
-    let team_count = model.tasks.len() - personal_count;
-
-    // Personal capped at MAX_PERSONAL_TASKS
-    assert_eq!(
-        personal_count, MAX_PERSONAL_TASKS,
-        "personal tasks should be capped"
-    );
-    // Team capped at MAX_TEAM_TASKS
-    assert_eq!(team_count, MAX_TEAM_TASKS, "team tasks should be capped");
-}
-
-#[test]
-fn test_eviction_removes_oldest_within_group() {
-    let current_user = "user-personal";
-    let now = Utc::now();
-
-    let mut model = create_test_model();
-
-    // Add 250 personal tasks with different timestamps
-    // Newer tasks have lower index (i.e., index 0 is newest)
-    for i in 0..250 {
-        let task = create_test_task(&make_uuid(i), current_user, now - Duration::hours(i as i64));
-        model.tasks.insert(task.task_id, task);
-    }
-
-    // Add 350 team tasks (to trigger eviction)
-    let team_user = "user-team";
-    for i in 250..600 {
-        let task = create_test_task(&make_uuid(i), team_user, now - Duration::hours(i as i64));
-        model.tasks.insert(task.task_id, task);
-    }
-
-    model.enforce_task_cap(current_user);
-
-    // The 200 newest personal tasks should remain (indices 0-199)
-    for i in 0..MAX_PERSONAL_TASKS {
-        let task_id: AmbientAgentTaskId = make_uuid(i).parse().unwrap();
-        assert!(
-            model.tasks.contains_key(&task_id),
-            "newest personal task {i} should remain"
-        );
-    }
-
-    // The oldest personal tasks should be evicted (indices 200-249)
-    for i in MAX_PERSONAL_TASKS..250 {
-        let task_id: AmbientAgentTaskId = make_uuid(i).parse().unwrap();
-        assert!(
-            !model.tasks.contains_key(&task_id),
-            "oldest personal task {i} should be evicted"
-        );
-    }
-}
-
-#[test]
-fn test_eviction_noop_when_under_cap() {
-    let current_user = "user-personal";
-    let team_user = "user-team";
-    let now = Utc::now();
-
-    let mut model = create_test_model();
-
-    // Add 100 personal + 100 team (well under cap)
-    for i in 0..100 {
-        let task = create_test_task(&make_uuid(i), current_user, now - Duration::hours(i as i64));
-        model.tasks.insert(task.task_id, task);
-    }
-    for i in 100..200 {
-        let task = create_test_task(&make_uuid(i), team_user, now - Duration::hours(i as i64));
-        model.tasks.insert(task.task_id, task);
-    }
-
-    let original_count = model.tasks.len();
-    model.enforce_task_cap(current_user);
-
-    // No tasks should be evicted
-    assert_eq!(
-        model.tasks.len(),
-        original_count,
-        "no tasks should be evicted when under cap"
-    );
-}
-
-#[test]
-fn test_eviction_caps_explicit_teams_independently() {
-    let now = Utc::now();
-    let team_a = ServerId::from(10);
-    let team_b = ServerId::from(20);
-    let mut model = create_test_model();
-
-    for i in 0..350 {
-        let mut task = create_test_task(
-            &make_uuid(10_000 + i),
-            "team-a-user",
-            now - Duration::hours(i as i64),
-        );
-        task.scope = Some(TaskScope {
-            scope_type: "team".to_string(),
-            uid: team_a.to_string(),
-        });
-        model.tasks.insert(task.task_id, task);
-    }
-    for i in 0..350 {
-        let mut task = create_test_task(
-            &make_uuid(20_000 + i),
-            "team-b-user",
-            now - Duration::hours(i as i64),
-        );
-        task.scope = Some(TaskScope {
-            scope_type: "team".to_string(),
-            uid: team_b.to_string(),
-        });
-        model.tasks.insert(task.task_id, task);
-    }
-
-    model.enforce_task_cap("current-user");
-
-    let count_for_team = |team_uid: ServerId| {
-        model
-            .tasks
-            .values()
-            .filter(|task| {
-                task.scope
-                    .as_ref()
-                    .is_some_and(|scope| scope.is_team() && scope.uid == team_uid.to_string())
-            })
-            .count()
-    };
-    assert_eq!(count_for_team(team_a), MAX_TEAM_TASKS);
-    assert_eq!(count_for_team(team_b), MAX_TEAM_TASKS);
-}
-
-#[test]
 fn test_environment_none_filter_includes_conversations() {
     App::test((), |mut app| async move {
         add_entry_projection_test_models(&mut app);
@@ -2219,175 +2002,6 @@ fn test_harness_filter_is_filtering_and_reset() {
     filters.reset_all_but_owner();
     assert_eq!(filters.harness, HarnessFilter::default());
     assert!(!filters.is_filtering());
-}
-
-#[test]
-fn test_task_fetch_error_extracts_access_denied_http_status() {
-    for status in [401, 403] {
-        let error = anyhow::Error::new(HttpStatusError::new(status, String::new()))
-            .context("run metadata unavailable");
-        let fetch_error = TaskFetchError::from_error(&error);
-
-        assert_eq!(fetch_error.message(), "run metadata unavailable");
-        assert!(
-            fetch_error.is_access_denied(),
-            "expected status {status} to be access denied"
-        );
-    }
-
-    for error in [
-        anyhow::Error::new(HttpStatusError::new(404, String::new()))
-            .context("permission denied text alone should not decide the UI"),
-        anyhow::anyhow!("API error 403: forbidden"),
-    ] {
-        assert!(!TaskFetchError::from_error(&error).is_access_denied());
-    }
-}
-
-#[test]
-fn test_get_or_async_fetch_task_data_returns_cached_task_without_fetching() {
-    // If the task is already in `tasks`, return it directly and don't touch the fetch-state
-    // map — even if a stale `PermanentlyFailedAt` entry exists (which shouldn't normally happen,
-    // but proves the success path takes precedence).
-    App::test((), |mut app| async move {
-        let now = Utc::now();
-        let task = create_test_task(&make_uuid(7000), "user-a", now);
-        let task_id = task.task_id;
-
-        let model_handle = app.add_singleton_model(|_| {
-            let mut model = create_test_model();
-            model.tasks.insert(task_id, task.clone());
-            // Sentinel: even if a permanent-failure entry is present, the cached task wins.
-            model.task_fetch_state.insert(
-                task_id,
-                TaskFetchState::PermanentlyFailed {
-                    at: Instant::now(),
-                    error: TaskFetchError {
-                        message: "test".to_string(),
-                        status: None,
-                    },
-                },
-            );
-            model
-        });
-
-        let result = model_handle.update(&mut app, |model, ctx| {
-            model.get_or_async_fetch_task_data(&task_id, ctx)
-        });
-
-        assert!(result.is_some(), "cached task should be returned");
-        model_handle.update(&mut app, |model, _| {
-            // The cached-hit fast path doesn't touch `task_fetch_state`, so the sentinel
-            // entry is left as-is and (importantly) no `InFlight` entry was added.
-            assert!(matches!(
-                model.task_fetch_state.get(&task_id),
-                Some(TaskFetchState::PermanentlyFailed { .. })
-            ));
-        });
-    });
-}
-
-#[test]
-fn test_get_or_async_fetch_task_data_skips_when_permanently_failed() {
-    // A task id marked as `PermanentlyFailed` within its cooldown (e.g. very recent 403) must
-    // not spawn a new fetch.
-    App::test((), |mut app| async move {
-        let task_id: AmbientAgentTaskId = make_uuid(7001).parse().unwrap();
-
-        let model_handle = app.add_singleton_model(|_| {
-            let mut model = create_test_model();
-            model.task_fetch_state.insert(
-                task_id,
-                TaskFetchState::PermanentlyFailed {
-                    at: Instant::now(),
-                    error: TaskFetchError {
-                        message: "403 Forbidden".to_string(),
-                        status: Some(403),
-                    },
-                },
-            );
-            model
-        });
-
-        let result = model_handle.update(&mut app, |model, ctx| {
-            model.get_or_async_fetch_task_data(&task_id, ctx)
-        });
-
-        assert!(result.is_none());
-        model_handle.update(&mut app, |model, _| {
-            // The state is unchanged -- still permanently failed, no in-flight upgrade.
-            assert!(matches!(
-                model.task_fetch_state.get(&task_id),
-                Some(TaskFetchState::PermanentlyFailed { .. })
-            ));
-        });
-    });
-}
-
-#[test]
-fn test_get_or_async_fetch_task_data_skips_when_in_flight() {
-    // A task id already marked as `InFlight` must not spawn a duplicate fetch.
-    App::test((), |mut app| async move {
-        let task_id: AmbientAgentTaskId = make_uuid(7002).parse().unwrap();
-
-        let model_handle = app.add_singleton_model(|_| {
-            let mut model = create_test_model();
-            model
-                .task_fetch_state
-                .insert(task_id, TaskFetchState::InFlight);
-            model
-        });
-
-        let result = model_handle.update(&mut app, |model, ctx| {
-            model.get_or_async_fetch_task_data(&task_id, ctx)
-        });
-
-        assert!(result.is_none());
-        model_handle.update(&mut app, |model, _| {
-            // Still exactly the one in-flight entry we pre-seeded.
-            assert_eq!(model.task_fetch_state.len(), 1);
-            assert!(matches!(
-                model.task_fetch_state.get(&task_id),
-                Some(TaskFetchState::InFlight)
-            ));
-        });
-    });
-}
-
-#[test]
-fn test_get_or_async_fetch_task_data_skips_within_transient_cooldown() {
-    // A recent transient failure (timestamp younger than the cooldown) must short-circuit.
-    App::test((), |mut app| async move {
-        let task_id: AmbientAgentTaskId = make_uuid(7003).parse().unwrap();
-
-        let model_handle = app.add_singleton_model(|_| {
-            let mut model = create_test_model();
-            model.task_fetch_state.insert(
-                task_id,
-                TaskFetchState::TransientlyFailed {
-                    at: Instant::now(),
-                    error: TaskFetchError {
-                        message: "500 Internal Server Error".to_string(),
-                        status: Some(500),
-                    },
-                },
-            );
-            model
-        });
-
-        let result = model_handle.update(&mut app, |model, ctx| {
-            model.get_or_async_fetch_task_data(&task_id, ctx)
-        });
-
-        assert!(result.is_none());
-        model_handle.update(&mut app, |model, _| {
-            // The transient entry is preserved (no upgrade to in-flight).
-            assert!(matches!(
-                model.task_fetch_state.get(&task_id),
-                Some(TaskFetchState::TransientlyFailed { .. })
-            ));
-        });
-    });
 }
 
 #[test]

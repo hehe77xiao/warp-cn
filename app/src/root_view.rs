@@ -70,9 +70,7 @@ use crate::util::traffic_lights::{TrafficLightData, TrafficLightMouseStates, tra
 use crate::window_settings::WindowSettings;
 use crate::workspace::hoa_onboarding::mark_hoa_onboarding_completed;
 use crate::workspace::view::OnboardingTutorial;
-use crate::workspace::{
-    OneTimeModalModel, PaneViewLocator, Workspace, WorkspaceAction, WorkspaceRegistry,
-};
+use crate::workspace::{PaneViewLocator, Workspace, WorkspaceAction, WorkspaceRegistry};
 use crate::workspaces::update_manager::WorkspaceUpdateManager;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::{
@@ -91,15 +89,6 @@ lazy_static! {
 /// what decides whether onboarding offers the user an autonomy choice at all.
 fn workspace_enforces_autonomy(_ctx: &ViewContext<RootView>) -> bool {
     policy::ai_autonomy_settings().has_any_overrides()
-}
-
-/// Lets app-level models react to this window's workspace becoming visible, e.g. to surface
-/// one-time modals that were deferred while auth or onboarding covered it.
-fn notify_workspace_shown(ctx: &mut ViewContext<RootView>) {
-    let window_id = ctx.window_id();
-    OneTimeModalModel::handle(ctx).update(ctx, |model, ctx| {
-        model.on_workspace_shown(window_id, ctx);
-    });
 }
 
 /// Re-reads the account state onboarding decides on once the user has been out
@@ -1751,7 +1740,6 @@ impl RootView {
                 self.pending_tutorial = Some(tutorial);
                 self.auth_onboarding_state = AuthOnboardingState::Terminal(workspace);
                 ctx.emit(RootViewEvent::AuthOnboardingStateChanged);
-                notify_workspace_shown(ctx);
                 self.start_pending_tutorial(ctx);
                 self.start_autoupdate_polling(ctx);
                 ctx.notify();
@@ -1775,7 +1763,6 @@ impl RootView {
                 let workspace = target.to_workspace(ctx);
                 self.auth_onboarding_state = AuthOnboardingState::Terminal(workspace);
                 ctx.emit(RootViewEvent::AuthOnboardingStateChanged);
-                notify_workspace_shown(ctx);
                 self.start_autoupdate_polling(ctx);
                 ctx.notify();
             }

@@ -1,34 +1,27 @@
-//! This module contains functions for loading, fetching, and merging conversation data
-//! from local database and server sources.
+//! This module contains functions for loading and merging conversation data
+//! from the local database.
 
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
-use std::sync::Arc;
 
 use futures::FutureExt;
 use itertools::Itertools as _;
 use persistence::model::AgentConversationRecord;
-use warp_core::features::FeatureFlag;
-use warpui::{AppContext, SingletonEntity};
+use warpui::AppContext;
 
 use super::{
     AIConversationMetadata, BlocklistAIHistoryModel, MAX_HISTORICAL_CONVERSATIONS,
     agent_id_key_from_persisted_data,
 };
 use crate::ai::agent::api::ServerConversationToken;
-use crate::ai::agent::api::convert_conversation::{
-    RestorationMode, convert_conversation_data_to_ai_conversation,
-};
 use crate::ai::agent::conversation::{
-    AIAgentHarness, AIConversation, AIConversationId, ServerAIConversationMetadata,
+    AIConversation, AIConversationId, ServerAIConversationMetadata,
 };
 #[cfg(feature = "local_fs")]
 use crate::persistence::agent::read_agent_conversation_by_id;
 use crate::persistence::model::{
     AgentConversation, AgentConversationData, AgentConversationSummary,
 };
-use crate::server::server_api::ServerApiProvider;
-use crate::server::server_api::ai::AIClient;
 use crate::terminal::model::block::SerializedBlock;
 
 /// A conversation transcript from a CLI agent harness (e.g. Claude Code).
@@ -97,92 +90,6 @@ pub fn convert_persisted_conversation_to_ai_conversation_with_metadata(
         Ok(conversation) => Some(conversation),
         Err(e) => {
             log::warn!("Failed to convert persisted conversation to AIConversation: {e:?}");
-            None
-        }
-    }
-}
-
-/// Loads a conversation from the server asynchronously.
-/// This is a free-floating function that can be called without a model reference.
-pub async fn load_conversation_from_server(
-    conversation_id: AIConversationId,
-    server_conversation_token: ServerConversationToken,
-    server_api: Arc<dyn AIClient>,
-) -> Option<CloudConversationData> {
-    if !FeatureFlag::CloudConversations.is_enabled() {
-        return None;
-    }
-
-    log::info!(
-        "Loading full conversation data for {conversation_id} from server using token {}",
-        server_conversation_token.as_str()
-    );
-
-    match server_api
-        .get_ai_conversation(server_conversation_token.clone())
-        .await
-    {
-        Ok((conversation_data, server_metadata)) => {
-            match server_metadata.harness {
-                AIAgentHarness::Oz => {
-                    // Convert Oz conversations to an AIConversation.
-                    match convert_conversation_data_to_ai_conversation(
-                        conversation_id,
-                        &conversation_data,
-                        server_metadata,
-                        RestorationMode::Continue,
-                    ) {
-                        Some(conversation) => {
-                            log::info!("Loaded Oz conversation {conversation_id} from server");
-                            Some(CloudConversationData::Oz(Box::new(conversation)))
-                        }
-                        None => {
-                            log::warn!(
-                                "Failed to convert Oz server conversation data for {conversation_id}"
-                            );
-                            None
-                        }
-                    }
-                }
-                AIAgentHarness::ClaudeCode | AIAgentHarness::Gemini | AIAgentHarness::Codex => {
-                    if !FeatureFlag::AgentHarness.is_enabled() {
-                        log::warn!(
-                            "Ignoring non-Oz conversation {conversation_id}: AgentHarness flag is disabled"
-                        );
-                        return None;
-                    }
-                    // Fetch snapshot data for third-party harness conversations.
-                    match server_api
-                        .get_block_snapshot(server_conversation_token)
-                        .await
-                    {
-                        Ok(block) => {
-                            log::info!("Loaded CLI agent block snapshot for {conversation_id}");
-                            Some(CloudConversationData::CLIAgent(Box::new(
-                                CLIAgentConversation {
-                                    metadata: server_metadata,
-                                    block,
-                                },
-                            )))
-                        }
-                        Err(e) => {
-                            log::warn!(
-                                "Failed to fetch block snapshot for {conversation_id}: {e:#}"
-                            );
-                            None
-                        }
-                    }
-                }
-                AIAgentHarness::Unknown => {
-                    log::warn!(
-                        "Ignoring conversation {conversation_id}: server reported an unknown harness; this client may be out of date"
-                    );
-                    None
-                }
-            }
-        }
-        Err(e) => {
-            log::warn!("Failed to load conversation {conversation_id} from server: {e:#}");
             None
         }
     }
@@ -267,62 +174,11 @@ impl BlocklistAIHistoryModel {
                 .map(|c| CloudConversationData::Oz(Box::new(c)));
             box_future(futures::future::ready(result))
         } else {
-            // Load from server asynchronously
-            if let Some(server_token) = metadata.server_conversation_token {
-                // Extract the server API before creating the async future
-                let server_api = ServerApiProvider::as_ref(ctx).get_ai_client();
-                box_future(load_conversation_from_server(
-                    conversation_id,
-                    server_token,
-                    server_api,
-                ))
-            } else {
-                log::warn!(
-                    "Cannot load conversation {conversation_id}: no local data and no server token"
-                );
-                box_future(futures::future::ready(None))
-            }
+            log::warn!(
+                "Cannot load conversation {conversation_id}: no local data (cloud storage is unavailable)"
+            );
+            box_future(futures::future::ready(None))
         }
-    }
-
-    /// Loads a conversation by its server token, with a server fallback.
-    ///
-    /// First attempts to find the conversation in local metadata and load it
-    /// via `load_conversation_data`. If the token is not present locally
-    /// (e.g. cloud metadata hasn't been merged yet), falls back to loading
-    /// the conversation directly from the server.
-    ///
-    /// Note: This does NOT insert the conversation into memory. Callers are responsible
-    /// for inserting the loaded conversation if needed.
-    pub fn load_conversation_by_server_token(
-        &mut self,
-        server_token: &ServerConversationToken,
-        ctx: &AppContext,
-    ) -> warpui::r#async::BoxFuture<'static, Option<CloudConversationData>> {
-        let conversation_id =
-            self.get_or_set_canonical_conversation_id_for_server_token(server_token);
-        if self.conversations_by_id.contains_key(&conversation_id)
-            || self
-                .all_conversations_metadata
-                .contains_key(&conversation_id)
-        {
-            return self.load_conversation_data(conversation_id, ctx);
-        }
-
-        // Fallback: load directly from the server. This handles cases where
-        // cloud metadata hasn't been merged into the local history model yet
-        // (e.g. timing on startup, or conversations only surfaced via
-        // AgentConversationsModel).
-        log::warn!(
-            "No local metadata for server token {}, falling back to server fetch",
-            server_token.as_str()
-        );
-        let server_api = ServerApiProvider::as_ref(ctx).get_ai_client();
-        box_future(load_conversation_from_server(
-            conversation_id,
-            server_token.clone(),
-            server_api,
-        ))
     }
 
     /// Loads a conversation from local DB and returns it.

@@ -348,8 +348,7 @@ message GitCommitChainRequest {
   // Branch to push / open the PR against. Ignored for COMMIT_ONLY.
   string branch = 4;
   GitCommitChainMode mode = 5;
-  // When mode is COMMIT_AND_CREATE_PR, generate the PR title/body via AI on the
-  // daemon (get_diff_for_pr + generate_code_review_content), falling back to
+  // When mode is COMMIT_AND_CREATE_PR, the daemon creates the PR with
   // `gh pr create --fill`. Ignored for the other modes.
   bool autogenerate_pr_content = 6;
 }
@@ -389,15 +388,13 @@ message GitPushResponse {
 }
 
 // Client → server: create a PR for the current branch (must be pushed).
-// Absent title/body => `gh pr create --fill`, unless autogenerate_content is
-// set (then the daemon generates the title/body via AI first).
+// Absent title/body => `gh pr create --fill`.
 message GitCreatePrRequest {
   string repo_path = 1;
-  // Current branch name, passed as context to daemon-side AI generation.
+  // Current branch name, passed as context to the daemon.
   string branch = 2;
-  // When true and title/body are both absent, the daemon generates the PR
-  // title + body via AI (get_diff_for_pr + generate_code_review_content)
-  // before running `gh pr create`, falling back to `--fill` on failure.
+  // When true and title/body are both absent, the daemon runs
+  // `gh pr create --fill` to fill in the title and body.
   bool autogenerate_content = 3;
 }
 
@@ -428,10 +425,10 @@ message GitGetCommittedBranchFilesSuccess {
   repeated FileChangeEntry files = 1;
 }
 
-// Client → server: generate a commit message via AI on the remote host.
-// The daemon computes the working-tree diff locally and calls the Warp
-// server's code-review content endpoint, returning the message string. Sent
-// at commit-dialog open time, mirroring the local open-time autogen.
+// Client → server: request a generated commit message from the remote host.
+// Generation is unavailable in this build, so the daemon always responds with
+// an error. Sent at commit-dialog open time, mirroring the local open-time
+// autogen.
 message GitGenerateCommitMessageRequest {
   string repo_path = 1;
   // Whether to include unstaged changes in the diff sent to AI (mirrors the

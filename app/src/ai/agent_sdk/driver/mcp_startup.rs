@@ -37,7 +37,6 @@ use crate::ai::mcp::{
 use crate::auth::AuthStateProvider;
 use crate::auth::credentials::Credentials;
 use crate::server::server_api::ServerApiProvider;
-use crate::server::server_api::ai::TaskStatusUpdate;
 use crate::server::server_api::managed_mcp::ManagedMcpClient;
 
 pub(super) const MCP_SERVER_STARTUP_TIMEOUT: Duration = Duration::from_secs(20);
@@ -820,36 +819,6 @@ impl AgentDriver {
             "MCP startup degraded ({details}); continuing without the unavailable MCP servers"
         );
 
-        // Surface the degradation on the run itself. The server currently only
-        // persists status messages on terminal state transitions, so this is
-        // best-effort until message-only updates are supported.
-        let (task_id, ai_client) = foreground
-            .spawn(|me, ctx| {
-                (
-                    me.task_id,
-                    ServerApiProvider::as_ref(ctx).get_ai_client().clone(),
-                )
-            })
-            .await?;
-        if let Some(task_id) = task_id {
-            let message = format!(
-                "Warning: some MCP servers were unavailable during startup ({details}); continuing without their tools."
-            );
-            if let Err(err) = ai_client
-                .update_agent_task(
-                    task_id,
-                    None,
-                    None,
-                    None,
-                    Some(TaskStatusUpdate::message(message)),
-                    None,
-                    None,
-                )
-                .await
-            {
-                log::warn!("Failed to report MCP startup warning for task {task_id}: {err:#}");
-            }
-        }
         Ok(())
     }
 

@@ -72,28 +72,6 @@ use crate::terminal::model::block::{
 use crate::ui_components::icons::Icon;
 use crate::{BlocklistAIHistoryModel, GlobalResourceHandlesProvider};
 
-/// How a conversation's status should synchronize to the server `ai_tasks` row via
-/// `LocalAgentTaskSyncModel` (REMOTE-2661).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum TaskSyncMode {
-    /// Ordinary conversation: its status drives the task's state and status message.
-    #[default]
-    Normal,
-    /// A debug conversation bootstrapped into a retained setup-failure session. Its
-    /// conversation ID is still reported, but its status must never construct a new task
-    /// status message — the original failure record is preserved. Defense in depth: the
-    /// server independently guards this by comparing the active execution ID.
-    PreserveTerminalSetupFailure,
-}
-
-impl TaskSyncMode {
-    /// Whether conversation status updates should be suppressed from constructing a new task
-    /// state or status message for this conversation.
-    pub fn suppresses_task_lifecycle_updates(self) -> bool {
-        matches!(self, TaskSyncMode::PreserveTerminalSetupFailure)
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TodoStatus {
     Pending,
@@ -326,8 +304,7 @@ pub struct AIConversation {
     /// conversation, used for v2 orchestration.
     ///
     /// For local conversations, parsed from `StreamInit.run_id` on the first
-    /// response. For remote child agents spawned via `POST /agent/run`, set
-    /// from `SpawnAgentResponse.task_id`.
+    /// response. For child agents, set from the child's task id when spawned.
     ///
     /// Used for messaging API, events API, poller self-filtering, lifecycle
     /// reports, parent↔child agent identity, and task status reporting.
@@ -411,11 +388,6 @@ pub struct AIConversation {
     /// orchestration pill bar. Persisted via `AgentConversationData.pinned`.
     pinned: bool,
 
-    /// How this conversation's status synchronizes to the server task row. Not persisted: it
-    /// only matters for the live process that bootstrapped the conversation, and a restored
-    /// conversation resumes ordinary synchronization.
-    task_sync_mode: TaskSyncMode,
-
     /// Whether the user chose Warp-funded inference for this conversation after a ChatGPT
     /// token-sharing failure. Sticky for the rest of the conversation and inherited by forks.
     use_warp_credits_instead_of_chatgpt: bool,
@@ -487,7 +459,6 @@ impl AIConversation {
             last_event_sequence: None,
             orchestration_configs: HashMap::new(),
             pinned: false,
-            task_sync_mode: TaskSyncMode::default(),
             use_warp_credits_instead_of_chatgpt: false,
             agent_session_lost: false,
         }
@@ -749,7 +720,6 @@ impl AIConversation {
             last_event_sequence,
             orchestration_configs: HashMap::new(),
             pinned,
-            task_sync_mode: TaskSyncMode::default(),
             use_warp_credits_instead_of_chatgpt,
             agent_session_lost,
         })
@@ -1207,7 +1177,7 @@ impl AIConversation {
         self.task_id
     }
 
-    /// Sets the task ID directly (used for child agents spawned via `SpawnAgentResponse`).
+    /// Sets the task ID directly (used for child agents spawned with a known task id).
     pub fn set_task_id(&mut self, id: AmbientAgentTaskId) {
         self.task_id = Some(id);
     }
@@ -1389,17 +1359,6 @@ impl AIConversation {
     /// Switches the driver to [`ConversationDriver::RemoteChild`]. Prefer [`Self::set_driver`].
     pub fn mark_as_remote_child(&mut self) {
         self.driver = ConversationDriver::RemoteChild;
-    }
-
-    /// Returns how this conversation's status synchronizes to the server task row.
-    pub fn task_sync_mode(&self) -> TaskSyncMode {
-        self.task_sync_mode
-    }
-
-    /// Sets how this conversation's status synchronizes to the server task row. Called once,
-    /// right after creating a debug-turn bootstrap conversation with no prior token.
-    pub fn set_task_sync_mode(&mut self, mode: TaskSyncMode) {
-        self.task_sync_mode = mode;
     }
 
     /// Returns the orchestration config and status for a specific plan,
@@ -1806,23 +1765,6 @@ impl AIConversation {
             .modify_root_task(|root_task| root_task.update_description(title));
         if let Some(metadata) = self.server_metadata.as_mut() {
             metadata.title = title_for_metadata;
-        }
-        self.write_updated_conversation_state(ctx);
-    }
-
-    /// Restores a previous title snapshot and persists the conversation.
-    pub(crate) fn restore_conversation_title(
-        &mut self,
-        root_task_description: String,
-        server_metadata_title: Option<String>,
-        ctx: &mut ModelContext<BlocklistAIHistoryModel>,
-    ) {
-        self.task_store
-            .modify_root_task(|root_task| root_task.update_description(root_task_description));
-        if let (Some(metadata), Some(title)) =
-            (self.server_metadata.as_mut(), server_metadata_title)
-        {
-            metadata.title = title;
         }
         self.write_updated_conversation_state(ctx);
     }

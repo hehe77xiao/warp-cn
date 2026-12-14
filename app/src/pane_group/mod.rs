@@ -5,7 +5,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::SyncSender;
 
-use instant::Instant;
 use itertools::Itertools;
 use lazy_static::lazy_static;
 use markdown_parser::FormattedTextFragment;
@@ -26,7 +25,6 @@ use warp_terminal::shell::{ShellName, ShellType};
 use warp_util::path::LineAndColumnArg;
 use warp_util::path::convert_wsl_to_windows_host_path;
 use warp_util::remote_path::RemotePath;
-use warpui::r#async::SpawnedFutureHandle;
 use warpui::elements::{
     ChildView, CrossAxisAlignment, DispatchEventResult, Element, EventHandler, Flex, MainAxisSize,
     ParentElement, Shrinkable, Stack,
@@ -781,20 +779,8 @@ pub struct PaneGroup {
     /// These remain passive and re-drive through the shared construction path.
     pending_child_hydrations: HashMap<AmbientAgentTaskId, AIConversationId>,
 
-    /// Restored cloud agent parents whose `task.children` have not yet been
-    /// fully materialized as local child conversations, keyed by the parent's
-    /// run id. Re-driven from the shared `TasksUpdated` subscription until
-    /// every child in the server-reported list has a local conversation.
-    pending_parent_child_seeds: HashMap<AmbientAgentTaskId, PendingParentChildSeed>,
-
-    /// Test-only: counts `spawn_ancestor_list_fetch_if_needed` dispatches, so
-    /// tests can assert that a burst of `TasksUpdated` re-drives coalesces
-    /// into a single ancestor-list fetch instead of one per event.
-    #[cfg(test)]
-    parent_child_seed_fetch_dispatch_count: usize,
-
     /// Whether `ensure_pending_ambient_restoration_subscription` has been
-    /// called; the subscription is shared by both pending maps.
+    /// called.
     pending_ambient_restoration_subscription_installed: bool,
 
     /// Maps child agent conversation IDs to their hidden pane IDs, so they can
@@ -807,26 +793,6 @@ pub struct PaneGroup {
 
     /// Tab-level custom title set via the rename-tab flow.
     custom_title: Option<String>,
-}
-
-/// A cloud orchestration parent whose direct children (per the server's
-/// `?ancestor_run_id=` listing) have not yet all materialized as local child
-/// conversations.
-struct PendingParentChildSeed {
-    parent_conversation_id: AIConversationId,
-    /// True while an ancestor-list fetch for this parent is outstanding, so
-    /// a second, overlapping request for the same parent is never dispatched.
-    fetch_in_flight: bool,
-    /// When the currently in-flight fetch (if any) was dispatched. Compared
-    /// against the value captured at dispatch time before a completion is
-    /// applied, so a completion for a seed that was removed and recreated
-    /// for the same `parent_task_id` while the old fetch was still in
-    /// flight can't clobber the new seed's state or feed it stale results.
-    in_flight_fetch_started_at: Option<Instant>,
-    /// Handle for a scheduled one-shot retry after a transient fetch
-    /// failure, so a transient error can't silently strand the parent
-    /// pending forever without ever linking its children.
-    retry_handle: Option<SpawnedFutureHandle>,
 }
 
 /// Origin metadata for a split-off child agent tab; used to re-adopt the
@@ -2071,9 +2037,6 @@ impl PaneGroup {
             left_panel_open: false,
             is_right_panel_maximized: false,
             pending_child_hydrations: HashMap::new(),
-            pending_parent_child_seeds: HashMap::new(),
-            #[cfg(test)]
-            parent_child_seed_fetch_dispatch_count: 0,
             pending_ambient_restoration_subscription_installed: false,
             child_agent_panes: HashMap::new(),
             child_agent_origin: None,
@@ -2167,8 +2130,8 @@ impl PaneGroup {
         });
     }
 
-    /// Subscription handler that processes pending child hydrations and parent
-    /// child seeds whenever task data is updated or conversations finish loading.
+    /// Subscription handler that processes pending child hydrations whenever
+    /// task data is updated or conversations finish loading.
     fn handle_pending_ambient_restoration_event(
         &mut self,
         event: &AgentConversationsModelEvent,
@@ -2183,7 +2146,6 @@ impl PaneGroup {
         }
 
         self.process_pending_child_hydrations(ctx);
-        self.process_pending_parent_child_seeds(ctx);
     }
 
     /// Initial layout for a [`PaneGroup`] with a single terminal pane.
@@ -3091,21 +3053,6 @@ impl PaneGroup {
                 .retain(|_, child_id| *child_id != conv_id);
             self.panes.remove_hidden_pane(child_pane_id);
             self.discard_pane(child_pane_id, ctx);
-        }
-        // Drop any pending parent seed for the view being removed, aborting
-        // its retry timer so it can't fire after the pane is gone.
-        let parent_task_ids_to_remove: Vec<AmbientAgentTaskId> = self
-            .pending_parent_child_seeds
-            .iter()
-            .filter(|(_, seed)| {
-                BlocklistAIHistoryModel::as_ref(ctx)
-                    .terminal_surface_id_for_conversation(&seed.parent_conversation_id)
-                    .is_some_and(|tv_id| tv_id == parent_terminal_view_id)
-            })
-            .map(|(parent_task_id, _)| *parent_task_id)
-            .collect();
-        for parent_task_id in parent_task_ids_to_remove {
-            self.remove_pending_parent_child_seed(parent_task_id);
         }
     }
 

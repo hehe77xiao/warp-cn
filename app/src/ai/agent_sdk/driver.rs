@@ -14,7 +14,6 @@ use ai::skills::{
     parse_bundled_skill, parse_skills_dirs_env, read_skills_for_skills_dirs, resolve_skills_dirs,
 };
 use anyhow::{Context as _, anyhow};
-use chrono::{DateTime, Utc};
 use futures::FutureExt as _;
 use futures::channel::oneshot;
 use futures::future::{self, Either, FusedFuture, join_all};
@@ -47,13 +46,10 @@ use crate::ai::agent_sdk::driver::harness::{
     HarnessCleanupDisposition, HarnessKind, HarnessRunner, ThirdPartyHarness,
     ThirdPartyHarnessTelemetryEvent, harness_model_env_vars, renders_natively, task_env_vars,
 };
-use crate::ai::agent_sdk::environment_snapshot::{
-    EnvironmentSnapshot, EnvironmentSnapshotReporter,
-};
 use crate::ai::agent_sdk::setup_observability::{
     OzRunTimelineEvent, SetupClientEventReporter, SetupStep,
 };
-use crate::ai::agent_task::{AgentTaskState, PlatformErrorCode};
+use crate::ai::agent_task::AgentTaskState;
 use crate::ai::agent_types::{GithubRepo, SourceRepo};
 use crate::ai::ambient_agents::task::HarnessModelConfig;
 use crate::ai::ambient_agents::{
@@ -61,7 +57,6 @@ use crate::ai::ambient_agents::{
 };
 use crate::ai::blocklist::agent_view::AgentViewEntryOrigin;
 use crate::ai::blocklist::block::FinishReason;
-use crate::ai::blocklist::local_agent_task_sync_model::LocalAgentTaskSyncModel;
 use crate::ai::blocklist::{
     BlocklistAIHistoryEvent, BlocklistAIHistoryModel, ConversationStatusUpdate, QueuedQueryEvent,
     QueuedQueryModel,
@@ -74,7 +69,6 @@ use crate::ai::skills::{
 use crate::auth::AuthStateProvider;
 use crate::send_telemetry_from_app_ctx;
 use crate::server::server_api::ServerApiProvider;
-use crate::server::server_api::ai::{AIClient, TaskStatusUpdate};
 use crate::server::server_api::harness_support::{
     HarnessSupportClient, ResolvePromptAttachedSkill, ResolvePromptRequest,
 };
@@ -91,7 +85,6 @@ use crate::terminal::view::ConversationRestorationInNewPaneType;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::workspaces::workspace::BillingMetadata;
 
-pub(crate) mod attachments;
 #[cfg(feature = "local_fs")]
 pub(crate) mod cache_setup;
 pub(crate) mod environment;
@@ -122,9 +115,6 @@ const HARNESS_EXIT_FOLLOWUP_DELAY: Duration = Duration::from_secs(1);
 /// ~15s from the initial exit request — independent of, and much shorter
 /// than, `WARP_SANDBOX_DEADLINE`.
 const HARNESS_EXIT_FORCE_KILL_DELAY: Duration = Duration::from_secs(14);
-/// Bound on the end-of-run wait for `LocalAgentTaskSyncModel` to finish
-/// delivering queued task status updates before the process may exit.
-const TASK_STATUS_FLUSH_TIMEOUT: Duration = Duration::from_secs(5);
 /// Timeout for individual harness auth preflight commands.
 const PREFLIGHT_CHECK_TIMEOUT: Duration = Duration::from_secs(30);
 pub(crate) const WARP_DRIVE_SYNC_TIMEOUT: Duration = Duration::from_secs(60);
@@ -354,40 +344,6 @@ impl<T: Clone + Send + 'static> DebugWindowController<T> {
     }
 }
 
-/// The status update reported for a run that failed during environment preparation.
-///
-/// The code must stay `EnvironmentSetupFailed`: `TaskStatusMessage::is_environment_setup_failure`
-/// matches that variant alone, and the cloud-continuation resolver keys its no-CTA tombstone off
-/// that check.
-fn setup_failure_status_update(error: &AgentDriverError) -> TaskStatusUpdate {
-    match error {
-        AgentDriverError::SetupCommandFailed {
-            command, output, ..
-        } => error_classification::setup_command_status_update(error, command, output.as_deref()),
-        _ => TaskStatusUpdate::with_error_code(
-            error.to_string(),
-            PlatformErrorCode::EnvironmentSetupFailed,
-        ),
-    }
-}
-
-/// The post-failure debug window's deadline, `window` from now. Shared by
-/// `report_failure_before_lingering` and `publish_debug_window_deadline` so both agree.
-fn debug_window_deadline(window: Duration) -> DateTime<Utc> {
-    Utc::now() + chrono::Duration::from_std(window).unwrap_or_default()
-}
-
-fn debug_turn_task_state(status: &ConversationStatus) -> Option<AgentTaskState> {
-    match status {
-        ConversationStatus::InProgress => Some(AgentTaskState::InProgress),
-        ConversationStatus::Success => Some(AgentTaskState::Succeeded),
-        ConversationStatus::Error => Some(AgentTaskState::Error),
-        ConversationStatus::Cancelled => Some(AgentTaskState::Cancelled),
-        ConversationStatus::Blocked { .. } => Some(AgentTaskState::Blocked),
-        ConversationStatus::TransientError | ConversationStatus::WaitingForEvents => None,
-    }
-}
-
 /// How long the driver should stay alive after the conversation reaches `status`. `None` exits
 /// immediately.
 ///
@@ -574,14 +530,6 @@ pub struct AgentDriver {
     // session it is sharing) stays alive after the conversation fails, so a human can attach to
     // the failed run and keep working in its environment.
     idle_on_fail: Option<Duration>,
-
-    // Whether a viewer-input subscription is already refreshing an open debug window. Guards
-    // against stacking a second subscription when a run fails, is resumed, and fails again.
-    debug_window_refresh_installed: bool,
-
-    // When the debug window's deadline was last published to the server, used to throttle
-    // republishing on high-frequency viewer input.
-    last_published_debug_deadline: Option<SystemTime>,
 
     // The conversation ID to continue (if provided).
     restored_conversation_id: Option<AIConversationId>,
@@ -1067,8 +1015,6 @@ impl AgentDriver {
             harness: None,
             idle_on_complete,
             idle_on_fail,
-            debug_window_refresh_installed: false,
-            last_published_debug_deadline: None,
             restored_conversation_id,
             workspace: Some(workspace),
             skill_dirs,
@@ -1111,8 +1057,6 @@ impl AgentDriver {
             harness: None,
             idle_on_complete: None,
             idle_on_fail: None,
-            debug_window_refresh_installed: false,
-            last_published_debug_deadline: None,
             restored_conversation_id: None,
             workspace: Some(environment::WorkspaceConfiguration::default()),
             skill_dirs: parse_skills_dirs_env(),
@@ -1267,19 +1211,7 @@ impl AgentDriver {
         Ok((finished, cause, interrupt_watch))
     }
 
-    /// Runs `task` to completion and reports its terminal state to the server.
-    ///
-    /// Exit guarantee: before the returned future resolves (after which the
-    /// caller may terminate the process), the driver waits for queued
-    /// `LocalAgentTaskSyncModel` status updates to finish delivering, reports
-    /// driver-level errors itself, and — for error-free runs where no terminal
-    /// state was confirmed delivered — reports `SUCCEEDED` directly (see
-    /// `flush_task_status_before_exit`), so a graceful exit never leaves the
-    /// server task `IN_PROGRESS`. Abrupt exits (SIGKILL, panics, Unix SIGINT/
-    /// SIGTERM after a best-effort recording finalization and re-raise — which
-    /// terminate the process without resolving this future — and aborts before
-    /// the task id is known) are NOT covered and rely on server-side stale-task
-    /// cleanup.
+    /// Runs `task` to completion.
     pub fn run(
         &mut self,
         task: Task,
@@ -1287,31 +1219,11 @@ impl AgentDriver {
     ) -> impl Future<Output = Result<(), AgentDriverError>> + use<> {
         let (tx, rx) = oneshot::channel();
         let foreground = ctx.spawner();
-        let server_api = ServerApiProvider::as_ref(ctx).get_ai_client();
         let task_id = self.task_id;
         let background = ctx.background_executor();
 
         ctx.spawn(
             async move {
-                // Mark the task as IN_PROGRESS before starting work. This covers
-                // the gap during environment setup, MCP startup, etc. — before any
-                // conversation exists and LocalAgentTaskSyncModel can fire.
-                if let Some(task_id) = task_id
-                    && let Err(e) = server_api
-                        .update_agent_task(
-                            task_id,
-                            Some(AgentTaskState::InProgress),
-                            None,
-                            None,
-                            None,
-                            None,
-                            None,
-                        )
-                        .await
-                        .context("Failed to update agent task state to InProgress")
-                {
-                    report_error!(e);
-                }
                 let (finished, cause, interrupt_watch) =
                     match Self::run_until_end(task, &foreground, &background).await {
                         Ok(outcome) => outcome,
@@ -1363,15 +1275,6 @@ impl AgentDriver {
                     RunEndCause::Completed | RunEndCause::SandboxDeadline => {
                         interrupt_watch.disarm();
                         Self::unregister_end_of_run_consumers(&foreground).await;
-                        if let Some(task_id) = task_id {
-                            Self::flush_task_status_before_exit(
-                                task_id,
-                                matches!(&finished, Some(Ok(()))),
-                                &server_api,
-                                &foreground,
-                            )
-                            .await;
-                        }
                         let result = finished.unwrap_or(Err(AgentDriverError::InvalidRuntimeState));
                         let result = driver_result_after_harness_run(result);
                         if tx.send(result).is_err() {
@@ -1382,8 +1285,6 @@ impl AgentDriver {
             },
             |_, _, _| {},
         );
-
-        let server_api_for_error = ServerApiProvider::as_ref(ctx).get_ai_client();
 
         async move {
             if let Some(ref task_id) = task_id {
@@ -1402,93 +1303,7 @@ impl AgentDriver {
                 report_error!(err);
             }
 
-            // Report driver-level errors directly to the server. These errors
-            // occur before or outside a conversation (e.g. bootstrap, MCP startup,
-            // environment setup) so LocalAgentTaskSyncModel never fires for them.
-            // Success/blocked/cancelled are handled by LocalAgentTaskSyncModel.
-            if let (Some(task_id), Err(err)) = (task_id, &result) {
-                report_driver_error(task_id, err, &server_api_for_error).await;
-            }
-
             result
-        }
-    }
-
-    /// Flushes task-status reporting before the process may exit: waits
-    /// (bounded by [`TASK_STATUS_FLUSH_TIMEOUT`]) for `LocalAgentTaskSyncModel`
-    /// to finish delivering queued `update_agent_task` calls, then — for
-    /// error-free runs where no terminal state was confirmed delivered (e.g. a
-    /// `--skip-initial-turn` run with no follow-up, or a third-party harness
-    /// whose plugin never reported a terminal status) — reports `SUCCEEDED`
-    /// directly so the task cannot be left `IN_PROGRESS`.
-    ///
-    /// Contract: an error-free driver exit is reported as `SUCCEEDED` whenever
-    /// nothing more specific was delivered. A bounded harness-exit timeout is
-    /// not error-free in this sense: the CLI session may already have reported
-    /// Failed/Blocked/Cancelled, so that path drains queued updates and skips
-    /// this fallback. Other shutdown paths choose their classification by
-    /// resolving the run with `Ok` or a specific `AgentDriverError`.
-    ///
-    /// Failed runs only get the drain: the caller reports the error itself via
-    /// `report_driver_error` after receiving the result.
-    async fn flush_task_status_before_exit(
-        task_id: AmbientAgentTaskId,
-        run_succeeded: bool,
-        server_api: &Arc<dyn AIClient>,
-        foreground: &ModelSpawner<Self>,
-    ) {
-        match foreground
-            .spawn(move |_, ctx| {
-                LocalAgentTaskSyncModel::handle(ctx)
-                    .update(ctx, |model, _| model.wait_for_idle(task_id))
-            })
-            .await
-        {
-            Ok(wait) => {
-                if wait.with_timeout(TASK_STATUS_FLUSH_TIMEOUT).await.is_err() {
-                    log::warn!(
-                        "Timed out waiting for queued task status updates to flush for task {task_id}"
-                    );
-                }
-            }
-            Err(err) => log::warn!("Could not wait for the task status flush: {err}"),
-        }
-
-        if !run_succeeded {
-            return;
-        }
-
-        let confirmed_terminal_state = foreground
-            .spawn(move |_, ctx| {
-                LocalAgentTaskSyncModel::as_ref(ctx).confirmed_terminal_state(&task_id)
-            })
-            .await
-            .ok()
-            .flatten();
-        if let Some(state) = confirmed_terminal_state {
-            log::debug!("Task {task_id} already reported terminal state {state:?} before exit");
-            return;
-        }
-
-        log::warn!(
-            "No terminal task state was confirmed delivered for task {task_id}; \
-             reporting SUCCEEDED as a fallback before exit"
-        );
-        if let Err(err) = server_api
-            .update_agent_task(
-                task_id,
-                Some(AgentTaskState::Succeeded),
-                None,
-                None,
-                None,
-                None,
-                None,
-            )
-            .await
-        {
-            report_error!(anyhow!(err).context(format!(
-                "Failed to report the fallback SUCCEEDED state for task {task_id}"
-            )));
         }
     }
 
@@ -1854,33 +1669,8 @@ impl AgentDriver {
 
         let setup_span = tracing::info_span!("agent_run_setup", tags.cloud_agent = true);
         let setup_events = async {
-            let (setup_events, environment_snapshot_reporter) = foreground
-                .spawn(|me, ctx| {
-                    let ai_client = ServerApiProvider::as_ref(ctx).get_ai_client().clone();
-                    let background = ctx.background_executor();
-                    match me.task_id {
-                        Some(task_id) => (
-                            SetupClientEventReporter::new(
-                                task_id,
-                                ai_client.clone(),
-                                background.clone(),
-                            ),
-                            EnvironmentSnapshotReporter::new(task_id, ai_client, background),
-                        ),
-                        None => {
-                            report_error!(
-                                "No task ID found for driver - cannot report client events"
-                            );
-                            (
-                                SetupClientEventReporter::noop(
-                                    ai_client.clone(),
-                                    background.clone(),
-                                ),
-                                EnvironmentSnapshotReporter::noop(ai_client, background),
-                            )
-                        }
-                    }
-                })
+            let setup_events = foreground
+                .spawn(|_, ctx| SetupClientEventReporter::new(ctx.background_executor()))
                 .await?;
 
             foreground
@@ -2016,7 +1806,6 @@ impl AgentDriver {
                                 harness,
                                 workspace,
                                 setup_events_for_environment,
-                                environment_snapshot_reporter.clone(),
                                 ctx,
                             )
                         })
@@ -2048,8 +1837,6 @@ impl AgentDriver {
                     )
                     .await?;
                 }
-            } else {
-                environment_snapshot_reporter.report(EnvironmentSnapshot::empty());
             }
             if matches!(&task.harness, HarnessKind::Oz) {
                 let managed_mcp_client = foreground
@@ -2229,8 +2016,6 @@ impl AgentDriver {
             return;
         };
 
-        Self::report_failure_before_lingering(foreground, stage, error, window).await;
-
         let (tx, rx) = oneshot::channel::<()>();
         let controller = DebugWindowController::new(IdleTimeoutSender::new(tx));
         let armed = foreground.spawn(move |me, ctx| {
@@ -2264,17 +2049,6 @@ impl AgentDriver {
     ) {
         // Recorded on the timer rather than captured below, so re-arming supersedes it.
         idle_timeout.arm_refreshable(window, value);
-
-        // A newly armed window always publishes. The throttle exists for keystroke-level
-        // refreshes; letting it suppress this would leave the previous window's deadline on the
-        // run, which reads as already-expired and hides that the session is reachable.
-        self.last_published_debug_deadline = None;
-        self.publish_debug_window_deadline(window, None, None, ctx);
-
-        if self.debug_window_refresh_installed {
-            return;
-        }
-        self.debug_window_refresh_installed = true;
     }
 
     /// Arms the post-failure debug window for a retained environment-setup failure and installs
@@ -2289,9 +2063,6 @@ impl AgentDriver {
         ctx: &mut ModelContext<Self>,
     ) {
         controller.refresh_idle((), window);
-        // The first deadline already went out with the setup-failure state; record it so the
-        // throttle counts it as published.
-        self.last_published_debug_deadline = Some(SystemTime::now());
 
         let terminal_surface_id = self.terminal_driver.as_ref(ctx).terminal_view().id();
 
@@ -2317,13 +2088,6 @@ impl AgentDriver {
                     log::info!(
                         "Ambient agent idle lifecycle: event=debug_turn_accepted conversation_id={conversation_id:?}"
                     );
-                    me.last_published_debug_deadline = None;
-                    me.publish_debug_window_deadline(
-                        window,
-                        Some(true),
-                        Some(AgentTaskState::InProgress),
-                        ctx,
-                    );
                 }
             } else if (new_status.is_done() || new_status.is_blocked())
                 && controller.finish_turn(*conversation_id, (), window)
@@ -2331,114 +2095,10 @@ impl AgentDriver {
                 log::info!(
                     "Ambient agent idle lifecycle: event=debug_turn_finished conversation_id={conversation_id:?}"
                 );
-                me.last_published_debug_deadline = None;
-                me.publish_debug_window_deadline(
-                    window,
-                    Some(controller.is_pinned()),
-                    debug_turn_task_state(new_status),
-                    ctx,
-                );
             }
             // WaitingForEvents / TransientError are quiescent-but-not-terminal: the turn stays
             // pinned without a fresh accept or finish transition.
         });
-    }
-
-    /// Publishes the debug window's current deadline for display, and optionally the
-    /// REMOTE-2661 `debug_agent_active` pin flag alongside it.
-    ///
-    /// The deadline is throttled and advisory, since the agent process owns the real timer.
-    /// `debug_agent_active`, when `Some`, is never throttled: a pin/unpin is a discrete change.
-    fn publish_debug_window_deadline(
-        &mut self,
-        window: Duration,
-        debug_agent_active: Option<bool>,
-        task_state: Option<AgentTaskState>,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        const MIN_PUBLISH_INTERVAL: Duration = Duration::from_secs(30);
-
-        let Some(task_id) = self.task_id else {
-            return;
-        };
-        let now = SystemTime::now();
-        let deadline_throttled = self.last_published_debug_deadline.is_some_and(|last| {
-            now.duration_since(last)
-                .is_ok_and(|elapsed| elapsed < MIN_PUBLISH_INTERVAL)
-        });
-        if deadline_throttled && debug_agent_active.is_none() && task_state.is_none() {
-            return;
-        }
-        self.last_published_debug_deadline = Some(now);
-
-        // A throttled republish still needs a deadline value, so a debug_agent_active-only
-        // update doesn't omit `session_debug_until` entirely.
-        let deadline = debug_window_deadline(window);
-        let ai_client = ServerApiProvider::as_ref(ctx).get_ai_client();
-        ctx.spawn(
-            async move {
-                ai_client
-                    .update_agent_task(
-                        task_id,
-                        task_state,
-                        None,
-                        None,
-                        None,
-                        Some(deadline),
-                        debug_agent_active,
-                    )
-                    .await
-            },
-            move |_me, result, _ctx| {
-                if let Err(error) = result {
-                    log::warn!(
-                        "Failed to publish debug window deadline for run {task_id}: {error:#}"
-                    );
-                }
-            },
-        );
-    }
-
-    /// Reports the run's terminal failure state, its status message, and the debug window's
-    /// first deadline in one update, so the server never sees a terminal setup failure without
-    /// also knowing a debug window is opening.
-    ///
-    /// A setup failure never creates a conversation, so `LocalAgentTaskSyncModel` never derives
-    /// task state for it, and the run would otherwise read as in-progress for the whole window.
-    async fn report_failure_before_lingering(
-        foreground: &ModelSpawner<Self>,
-        stage: &str,
-        error: &AgentDriverError,
-        window: Duration,
-    ) {
-        let resolved = foreground
-            .spawn(|me, ctx| {
-                me.task_id
-                    .map(|task_id| (task_id, ServerApiProvider::as_ref(ctx).get_ai_client()))
-            })
-            .await;
-        let Ok(Some((task_id, ai_client))) = resolved else {
-            return;
-        };
-
-        let status = setup_failure_status_update(error);
-        let deadline = debug_window_deadline(window);
-        if let Err(error) = ai_client
-            .update_agent_task(
-                task_id,
-                Some(AgentTaskState::Failed),
-                None,
-                None,
-                Some(status),
-                Some(deadline),
-                None,
-            )
-            .await
-        {
-            log::warn!(
-                "Failed to report {stage} failure for run {task_id} before lingering: {error:#}"
-            );
-        }
     }
 
     /// Run the authentication preflight check for a third-party harness.
@@ -3689,22 +3349,15 @@ impl AgentDriver {
 
     /// Subscribe to the singleton `CLIAgentSessionsModel` so that idle-on-complete
     /// timers are driven by CLI agent session status changes.
-    ///
-    /// Task state reporting is handled centrally by `LocalAgentTaskSyncModel`;
-    /// the driver only registers the `terminal_view_id → task_id` mapping
-    /// so that the sync model can look up the task for each session.
     fn subscribe_to_cli_agent_session_events(
         &self,
         harness_exit: IdleTimeoutSender<()>,
         ctx: &mut ModelContext<Self>,
     ) {
         let terminal_view_id = self.terminal_driver.as_ref(ctx).terminal_view().id();
-
-        // Register this session with LocalAgentTaskSyncModel so CLI agent
-        // status changes are reported to the server.
         if let Some(task_id) = self.task_id {
-            LocalAgentTaskSyncModel::handle(ctx).update(ctx, |model, ctx| {
-                model.register_cli_session(terminal_view_id, task_id, ctx);
+            CLIAgentSessionsModel::handle(ctx).update(ctx, |model, _| {
+                model.register_task_id(terminal_view_id, task_id);
             });
         }
 
@@ -3856,14 +3509,6 @@ impl AgentDriver {
         });
     }
 
-    /// Removes the task mapping registered for CLI agent session status updates.
-    fn unregister_cli_agent_task_sync(&self, ctx: &mut ModelContext<Self>) {
-        let terminal_view_id = self.terminal_driver.as_ref(ctx).terminal_view().id();
-        LocalAgentTaskSyncModel::handle(ctx).update(ctx, |model, _| {
-            model.unregister_cli_session(terminal_view_id);
-        });
-    }
-
     /// Handle events re-emitted by the `TerminalDriver`.
     fn handle_terminal_driver_event(
         &mut self,
@@ -3887,9 +3532,10 @@ impl AgentDriver {
     async fn unregister_end_of_run_consumers(foreground: &ModelSpawner<Self>) {
         let _ = foreground
             .spawn(|me, ctx| {
-                // Stop accepting CLI session status updates now that the run is done.
-                // Already accepted task updates remain queued until delivery finishes.
-                me.unregister_cli_agent_task_sync(ctx);
+                let terminal_view_id = me.terminal_driver.as_ref(ctx).terminal_view().id();
+                CLIAgentSessionsModel::handle(ctx).update(ctx, |model, _| {
+                    model.unregister_task_id(terminal_view_id);
+                });
                 me.clear_run_scoped_state(ctx);
             })
             .await;
@@ -3913,35 +3559,6 @@ pub(super) fn write_run_started(run_id: &str, output_format: OutputFormat) {
         })
         .context("Failed to write run ID")
     );
-}
-
-/// Report a driver-level error to the server for the given task.
-///
-/// Used for errors that occur before or outside a conversation. Errors
-/// that occur while the agent is running should be reported through
-/// the `LocalAgentTaskSyncModel`.
-pub(super) async fn report_driver_error(
-    task_id: AmbientAgentTaskId,
-    err: &AgentDriverError,
-    server_api: &Arc<dyn AIClient>,
-) {
-    let (state, status_update) = error_classification::classify_driver_error(err);
-    if let Err(e) = server_api
-        .update_agent_task(
-            task_id,
-            Some(state),
-            None,
-            None,
-            Some(status_update),
-            None,
-            None,
-        )
-        .await
-    {
-        report_error!(
-            anyhow!(e).context(format!("Failed to report driver error for task {task_id}"))
-        );
-    }
 }
 
 /// Stamps `parent_agent_id` (= parent's `run_id` under v2) onto the

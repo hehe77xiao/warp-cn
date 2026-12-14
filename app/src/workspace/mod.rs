@@ -110,7 +110,6 @@ pub fn init(app: &mut AppContext) {
     view::orchestration_launch_modal::init(app);
     view::agent_cli_launch_modal::init(app);
     view::feature_intro_modal::init(app);
-    view::chatgpt_plan_modal::init(app);
     view::codex_modal::init(app);
     view::free_ai_removal_modal::init(app);
     view::global_search::view::GlobalSearchView::init(app);
@@ -250,18 +249,6 @@ pub fn init(app: &mut AppContext) {
                     "workspace:reset_feature_intro_modal_state",
                     "[Debug] Reset Feature Intro Modal State",
                     WorkspaceAction::ResetFeatureIntroModalState,
-                )
-                .with_context_predicate(id!("Workspace")),
-                EditableBinding::new(
-                    "workspace:open_chatgpt_plan_modal",
-                    "[Debug] Open ChatGPT Plan Modal",
-                    WorkspaceAction::OpenChatGPTPlanModal,
-                )
-                .with_context_predicate(id!("Workspace")),
-                EditableBinding::new(
-                    "workspace:reset_chatgpt_plan_modal_state",
-                    "[Debug] Reset ChatGPT Plan Modal State",
-                    WorkspaceAction::ResetChatGPTPlanModalState,
                 )
                 .with_context_predicate(id!("Workspace")),
                 EditableBinding::new(

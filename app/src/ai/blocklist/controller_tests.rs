@@ -13,15 +13,12 @@ use crate::ai::agent::{
     AIAgentAttachment, AIAgentContext, AIAgentInput, BaseUserQuery, CancellationReason,
     ImageContext, PassiveSuggestionTrigger, UserQueryMode,
 };
-use crate::ai::agent_task::{AgentTaskState, PlatformErrorCode};
 use crate::ai::ambient_agents::AmbientAgentTaskId;
-use crate::ai::blocklist::local_agent_task_sync_model::map_conversation_status_for_test;
 use crate::ai::blocklist::{
     BlocklistAIHistoryEvent, BlocklistAIHistoryModel, PendingAttachment, PendingFile, RequestInput,
     ResponseStream, ResponseStreamId,
 };
 use crate::ai::llms::LLMId;
-use crate::server::server_api::AIApiError;
 use crate::terminal::TerminalView;
 use crate::test_util::terminal::{add_window_with_terminal, initialize_app_for_terminal_view};
 
@@ -110,65 +107,6 @@ fn stream_client_actions_event() -> warp_multi_agent_api::ResponseEvent {
             response_event::ClientActions { actions: vec![] },
         )),
     }
-}
-
-fn assert_terminal_stream_task_update(
-    app: &App,
-    conversation_id: AIConversationId,
-    expected_state: AgentTaskState,
-    expected_code: PlatformErrorCode,
-) {
-    BlocklistAIHistoryModel::handle(app).read(app, |history, _| {
-        let conversation = history
-            .conversation(&conversation_id)
-            .expect("test conversation must exist");
-        let (state, update) = map_conversation_status_for_test(conversation);
-        assert_eq!(state, expected_state);
-
-        let update = update.expect("terminal stream error must include a task status update");
-        assert_eq!(update.error_code, Some(expected_code));
-        let platform_error = update
-            .platform_error
-            .expect("terminal stream error must include structured platform error data");
-        assert_eq!(platform_error.code, expected_code);
-        assert!(!platform_error.retryable);
-    });
-}
-
-#[test]
-fn transport_failure_classification_is_independent_of_stream_start() {
-    App::test((), |mut app| async move {
-        initialize_app_for_terminal_view(&mut app);
-        let terminal = add_window_with_terminal(&mut app, None);
-
-        let (started_conversation_id, started_stream) =
-            register_mock_response_stream(&terminal, &mut app);
-        started_stream.update(&mut app, |stream, ctx| {
-            stream.exhaust_recovery_budget_for_test(ctx);
-            stream.emit_response_event_for_test(stream_client_actions_event(), ctx);
-            stream.emit_error_event_for_test(Arc::new(AIApiError::UnexpectedEof), ctx);
-        });
-        assert_terminal_stream_task_update(
-            &app,
-            started_conversation_id,
-            AgentTaskState::Error,
-            PlatformErrorCode::AgentStreamNetworkError,
-        );
-
-        let (retried_conversation_id, retried_stream) =
-            register_mock_response_stream(&terminal, &mut app);
-        retried_stream.update(&mut app, |stream, ctx| {
-            stream.emit_response_event_for_test(stream_init_event("previous-attempt"), ctx);
-            stream.exhaust_recovery_budget_for_test(ctx);
-            stream.emit_error_event_for_test(Arc::new(AIApiError::UnexpectedEof), ctx);
-        });
-        assert_terminal_stream_task_update(
-            &app,
-            retried_conversation_id,
-            AgentTaskState::Error,
-            PlatformErrorCode::AgentStreamNetworkError,
-        );
-    });
 }
 
 #[test]
@@ -473,73 +411,6 @@ fn mock_response_stream_updates_history_through_controller() {
                 ..
             } if *id == conversation_id
         )));
-    });
-}
-
-#[test]
-fn explicit_stream_finished_failures_are_classified_without_init() {
-    App::test((), |mut app| async move {
-        initialize_app_for_terminal_view(&mut app);
-        let terminal = add_window_with_terminal(&mut app, None);
-
-        let cases = [
-            (
-                response_event::stream_finished::Reason::Other(Default::default()),
-                AgentTaskState::Error,
-                PlatformErrorCode::AgentStreamFailure,
-            ),
-            (
-                response_event::stream_finished::Reason::LlmUnavailable(Default::default()),
-                AgentTaskState::Error,
-                PlatformErrorCode::AgentStreamFailure,
-            ),
-            (
-                response_event::stream_finished::Reason::ChatgptSubscriptionError(
-                    response_event::stream_finished::ChatGptSubscriptionError {
-                        message: "subscription limit reached".to_owned(),
-                        ..Default::default()
-                    },
-                ),
-                AgentTaskState::Failed,
-                PlatformErrorCode::InvalidRequest,
-            ),
-            (
-                response_event::stream_finished::Reason::InternalError(
-                    response_event::stream_finished::InternalError {
-                        message: "server stream failure".to_owned(),
-                    },
-                ),
-                AgentTaskState::Error,
-                PlatformErrorCode::AgentStreamFailure,
-            ),
-        ];
-        for (reason, expected_state, expected_code) in cases {
-            let (conversation_id, stream) = register_mock_response_stream(&terminal, &mut app);
-            stream.update(&mut app, |stream, ctx| {
-                stream.emit_response_event_for_test(
-                    warp_multi_agent_api::ResponseEvent {
-                        r#type: Some(response_event::Type::Finished(
-                            response_event::StreamFinished {
-                                reason: Some(reason),
-                                conversation_usage_metadata: None,
-                                token_usage: vec![],
-                                should_refresh_model_config: false,
-                                #[allow(deprecated)]
-                                request_cost: None,
-                                request_charges: None,
-                            },
-                        )),
-                    },
-                    ctx,
-                );
-            });
-            assert_terminal_stream_task_update(
-                &app,
-                conversation_id,
-                expected_state,
-                expected_code,
-            );
-        }
     });
 }
 

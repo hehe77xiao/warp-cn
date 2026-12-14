@@ -24,11 +24,10 @@ use super::{
     AgentDriver, AgentDriverError, AgentRunPrompt, CLIAgentSessionStatus, DebugWindowController,
     HarnessIdleAction, IdleTimeoutSender, LEGACY_OZ_PARENT_LISTENER_MANAGED_EXTERNALLY_ENV,
     LEGACY_OZ_PARENT_STATE_ROOT_ENV, OZ_MESSAGE_LISTENER_MANAGED_EXTERNALLY_ENV,
-    OZ_MESSAGE_LISTENER_STATE_ROOT_ENV, PlatformErrorCode, PluginInstallError,
-    SDKConversationOutputStatus, WARP_MESSAGE_LISTENER_STATE_ROOT_ENV, debug_turn_task_state,
-    harness_idle_action_for_conversation_status, idle_window_for_cli_session_status,
-    idle_window_for_terminal_status, inject_deferred_repos_instruction,
-    setup_failure_status_update, terminal_status_log_outcome,
+    OZ_MESSAGE_LISTENER_STATE_ROOT_ENV, PluginInstallError, SDKConversationOutputStatus,
+    WARP_MESSAGE_LISTENER_STATE_ROOT_ENV, harness_idle_action_for_conversation_status,
+    idle_window_for_cli_session_status, idle_window_for_terminal_status,
+    inject_deferred_repos_instruction, terminal_status_log_outcome,
 };
 use crate::ai::agent::conversation::{AIConversationId, ConversationStatus};
 use crate::ai::agent::task::TaskId;
@@ -37,10 +36,8 @@ use crate::ai::agent::{
     AIAgentOutputMessage, ArtifactCreatedData, CancellationReason, MessageId, RenderableAIError,
     UploadArtifactResult,
 };
-use crate::ai::agent_sdk::driver::environment::PrepareEnvironmentError;
 use crate::ai::agent_sdk::driver::harness::{HarnessKind, harness_kind};
 use crate::ai::agent_sdk::task_env_vars;
-use crate::ai::agent_task::{AgentTaskState, PlatformErrorMessageFormat};
 use crate::ai::agent_types::{CodeForge, GithubRepo, SourceRepo};
 use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::ai::skills::SkillManager;
@@ -73,10 +70,6 @@ fn setup_timeout_does_not_retain_a_potentially_running_command() {
             &error,
         ));
         assert!(poll!(linger.as_mut()).is_ready());
-        assert_eq!(
-            setup_failure_status_update(&error).error_code,
-            Some(PlatformErrorCode::EnvironmentSetupFailed)
-        );
     });
 }
 
@@ -289,31 +282,6 @@ fn debug_window_controller_overlapping_turns_stay_pinned_until_the_last_turn_fin
 }
 
 #[test]
-fn debug_turn_task_state_maps_timeline_states() {
-    let blocked = ConversationStatus::Blocked {
-        blocked_action: "approval".to_string(),
-    };
-    let cases = [
-        (
-            ConversationStatus::InProgress,
-            Some(AgentTaskState::InProgress),
-        ),
-        (ConversationStatus::Success, Some(AgentTaskState::Succeeded)),
-        (ConversationStatus::Error, Some(AgentTaskState::Error)),
-        (
-            ConversationStatus::Cancelled,
-            Some(AgentTaskState::Cancelled),
-        ),
-        (blocked, Some(AgentTaskState::Blocked)),
-        (ConversationStatus::TransientError, None),
-        (ConversationStatus::WaitingForEvents, None),
-    ];
-
-    for (status, expected) in cases {
-        assert_eq!(debug_turn_task_state(&status), expected);
-    }
-}
-#[test]
 fn debug_window_controller_duplicate_finish_is_idempotent() {
     let (tx, mut rx) = oneshot::channel::<()>();
     let controller = DebugWindowController::new(IdleTimeoutSender::new(tx));
@@ -423,45 +391,6 @@ fn non_error_completion_defers_by_idle_on_complete() {
             "unexpected window for {label}"
         );
     }
-}
-
-#[test]
-fn setup_failure_is_reported_as_an_environment_setup_failure() {
-    // Not just a label: `TaskStatusMessage::is_environment_setup_failure` matches this variant
-    // alone, and the cloud-continuation resolver uses it to decide that a setup failure with no
-    // conversation gets a tombstone with no continue CTA. A generic code silently reroutes those
-    // runs into continuation handling that has nothing to continue.
-    let status = setup_failure_status_update(&AgentDriverError::EnvironmentSetupFailed(
-        "bad command".to_string(),
-    ));
-
-    assert_eq!(
-        status.error_code,
-        Some(PlatformErrorCode::EnvironmentSetupFailed)
-    );
-}
-
-#[test]
-fn retained_setup_failure_includes_markdown_output_and_recovery_hint() {
-    let error = AgentDriverError::from(PrepareEnvironmentError::SetupCommand {
-        command: "./setup.sh".to_string(),
-        output: Some("permission denied".to_string()),
-    });
-    let status = setup_failure_status_update(&error);
-    let messages = &status.platform_error.as_ref().unwrap().user_facing_messages;
-
-    assert_eq!(
-        status.message,
-        "Environment setup failed: Failed to run setup command: ./setup.sh\nCommand output:\npermission denied. Check your repository URLs and setup commands."
-    );
-    assert_eq!(
-        messages[&PlatformErrorMessageFormat::PlainText],
-        status.message
-    );
-    assert_eq!(
-        messages[&PlatformErrorMessageFormat::Markdown],
-        "Failed to run setup command `./setup.sh`:\n\n    permission denied\n\nCheck your repository URLs and setup commands."
-    );
 }
 
 #[test]

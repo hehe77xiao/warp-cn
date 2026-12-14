@@ -11,6 +11,7 @@ use warpui::{Entity, EntityId, ModelContext, ModelHandle, SingletonEntity};
 
 use self::listener::CLIAgentSessionListener;
 use super::CLIAgent;
+use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::ai::blocklist::InputConfig;
 
 const NEEDS_INPUT_STATUS_MESSAGE: &str = "Agent requires user input";
@@ -360,6 +361,7 @@ impl CLIAgentSessionsModelEvent {
 /// Singleton model that tracks pane-scoped CLI agent state and plugin-enriched session context.
 pub struct CLIAgentSessionsModel {
     sessions: HashMap<EntityId, CLIAgentSession>,
+    task_ids: HashMap<EntityId, AmbientAgentTaskId>,
     /// Tracks (agent, remote_host) pairs where an auto plugin operation (install or update) has failed.
     /// Shared across all views so failure in one tab is reflected everywhere.
     plugin_auto_failures: HashSet<(CLIAgent, Option<String>)>,
@@ -375,12 +377,28 @@ impl CLIAgentSessionsModel {
     pub fn new() -> Self {
         Self {
             sessions: HashMap::new(),
+            task_ids: HashMap::new(),
             plugin_auto_failures: HashSet::new(),
         }
     }
 
     pub fn session(&self, terminal_view_id: EntityId) -> Option<&CLIAgentSession> {
         self.sessions.get(&terminal_view_id)
+    }
+
+    pub fn register_task_id(&mut self, terminal_view_id: EntityId, task_id: AmbientAgentTaskId) {
+        self.task_ids.insert(terminal_view_id, task_id);
+    }
+
+    pub fn unregister_task_id(&mut self, terminal_view_id: EntityId) {
+        self.task_ids.remove(&terminal_view_id);
+    }
+
+    pub fn task_id_for_terminal_view(
+        &self,
+        terminal_view_id: EntityId,
+    ) -> Option<AmbientAgentTaskId> {
+        self.task_ids.get(&terminal_view_id).copied()
     }
 
     /// Returns `true` if the rich input editor is currently open for this terminal.

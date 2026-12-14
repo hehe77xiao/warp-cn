@@ -71,7 +71,6 @@ use super::{
 use crate::ai::agent_sdk::setup_observability::SetupClientEventReporter;
 use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::ai::ambient_agents::task::HarnessModelConfig;
-use crate::ai::attachment_utils::attachments_download_dir;
 use crate::ai::blocklist::{
     BlocklistAIController, ExternalHarnessPrompt, ExternalHarnessTurn, ResponseStreamId,
 };
@@ -246,12 +245,7 @@ impl ThirdPartyHarness for AcpHarness {
         .filter(|part| !part.trim().is_empty())
         .collect::<Vec<_>>()
         .join("\n\n");
-        let attachments = AttachmentResolver::new(
-            server_api.clone(),
-            server_api.owned_http_client(),
-            task_id,
-            attachments_download_dir(harness_working_dir),
-        );
+        let attachments = AttachmentResolver::new();
         Ok(Box::new(AcpHarnessRunner {
             harness: self.harness,
             launch: self.launch.clone(),

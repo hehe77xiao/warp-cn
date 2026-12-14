@@ -8,21 +8,18 @@ use chrono::{DateTime, Duration, Local};
 use instant::Instant;
 use parking_lot::RwLock;
 use pathfinder_color::ColorU;
-use pathfinder_geometry::vector::vec2f;
 use warp_cli::agent::Harness;
 use warp_cli::skill::SkillSpec;
-use warp_core::channel::ChannelState;
 use warp_core::ui::color::coloru_with_opacity;
 use warp_graphql::queries::get_runners::Runner;
 use warp_i18n::t;
 use warpui::clipboard::ClipboardContent;
 use warpui::elements::new_scrollable::{NewScrollable, SingleAxisConfig};
 use warpui::elements::{
-    Border, ChildAnchor, ChildView, ClippedScrollStateHandle, ConstrainedBox, Container,
-    CornerRadius, CrossAxisAlignment, DragBarSide, Empty, Expanded, Flex, Hoverable,
-    MainAxisAlignment, MainAxisSize, MouseStateHandle, OffsetPositioning, ParentAnchor,
-    ParentElement, ParentOffsetBounds, Radius, Resizable, ResizableStateHandle, SelectableArea,
-    SelectionHandle, Shrinkable, Stack, Text, Wrap, resizable_state_handle,
+    Border, ChildView, ClippedScrollStateHandle, ConstrainedBox, Container, CornerRadius,
+    CrossAxisAlignment, DragBarSide, Empty, Expanded, Flex, MainAxisAlignment, MainAxisSize,
+    MouseStateHandle, ParentElement, Radius, Resizable, ResizableStateHandle, SelectableArea,
+    SelectionHandle, Shrinkable, Text, Wrap, resizable_state_handle,
 };
 use warpui::fonts::{Properties, Weight};
 use warpui::keymap::FixedBinding;
@@ -33,19 +30,17 @@ use warpui::{
 };
 
 use crate::ai::agent::api::ServerConversationToken;
-#[cfg(not(target_family = "wasm"))]
-use crate::ai::agent::conversation::AIAgentHarness;
 use crate::ai::agent::conversation::{
     AIConversation, AIConversationId, ConversationStatus, StatusColorStyle,
 };
+use crate::ai::agent_conversations_model::AgentRunDisplayStatus;
 use crate::ai::agent_conversations_model::entry::PrincipalType;
-use crate::ai::agent_conversations_model::{AgentRunDisplayStatus, TaskFetchError};
 use crate::ai::agent_management::details_action_buttons::{
     ActionButtonsConfig, AgentDetailsButtonEvent, ConversationActionButtonsRow,
 };
 use crate::ai::agent_management::telemetry::{AgentManagementTelemetryEvent, OpenedFrom};
+use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::ai::ambient_agents::task::TaskPrincipalInfo;
-use crate::ai::ambient_agents::{AmbientAgentTaskId, cancel_task_with_toast};
 use crate::ai::artifacts::{Artifact, ArtifactButtonsRow, ArtifactButtonsRowEvent};
 use crate::ai::blocklist::BlocklistAIHistoryModel;
 use crate::ai::blocklist::view_util::{UsageLabelKind, format_credits, usage_label};
@@ -64,7 +59,7 @@ use crate::util::time_format::{format_approx_duration_from_now, human_readable_p
 use crate::view_components::DismissibleToast;
 #[cfg(not(target_family = "wasm"))]
 use crate::view_components::action_button::PrimaryTheme;
-use crate::view_components::action_button::{ActionButton, ButtonSize, SecondaryTheme};
+use crate::view_components::action_button::{ActionButton, ButtonSize};
 use crate::view_components::copyable_text_field::{
     COPY_FEEDBACK_DURATION, CopyableTextFieldConfig, render_copyable_text_field,
 };
@@ -76,8 +71,6 @@ const STATUS_ICON_SIZE: f32 = 12.0;
 const PLATFORM_ICON_SIZE: f32 = 14.0;
 const LABEL_VALUE_GAP: f32 = 4.0;
 const SECTION_HEADER_GAP: f32 = 8.0;
-const RUN_METADATA_ACCESS_DENIED_TITLE: &str = "Run metadata is not available";
-const RUN_METADATA_ACCESS_DENIED_DESCRIPTION: &str = "You can view this shared session, but run metadata is only visible to users with access to this run.";
 
 /// Panel rendering mode.
 #[derive(Debug, Clone, PartialEq)]
@@ -130,14 +123,10 @@ struct PanelMouseStates {
     copy_conversation_id: MouseStateHandle,
     copy_run_id: MouseStateHandle,
     copy_environment_id: MouseStateHandle,
-    copy_fetch_error: MouseStateHandle,
     copy_error: MouseStateHandle,
     copy_setup_commands: MouseStateHandle,
     copy_initial_query: MouseStateHandle,
-    skill_link: MouseStateHandle,
     skill_source_link: MouseStateHandle,
-    executor_agent_link: MouseStateHandle,
-    status_chip: MouseStateHandle,
 }
 
 /// Tracks which copy button action was last triggered (for checkmark feedback).
@@ -147,7 +136,6 @@ enum CopyButtonKind {
     ConversationId,
     RunId,
     EnvironmentId,
-    FetchError,
     Error,
     SetupCommands,
     InitialQuery,
@@ -205,8 +193,6 @@ pub struct ConversationDetailsData {
     skill_spec: Option<SkillSpec>,
     /// Execution harness for this conversation/task.
     harness: Option<Harness>,
-    /// Error details displayed when the API call to fetch run data failed.
-    fetch_error: Option<TaskFetchError>,
 }
 
 impl ConversationDetailsData {
@@ -295,7 +281,6 @@ impl ConversationDetailsData {
             source_prompt: conversation.initial_query(),
             skill_spec: None,
             harness,
-            fetch_error: None,
         }
     }
 
@@ -363,38 +348,6 @@ impl ConversationDetailsData {
             source_prompt: Some(task.prompt.clone()),
             skill_spec,
             harness,
-            fetch_error: None,
-        }
-    }
-
-    /// Minimal details data for when we only know the task id (e.g. shared sessions)
-    /// but have not loaded the full `AmbientAgentTask` yet.
-    pub(crate) fn from_task_id(
-        task_id: AmbientAgentTaskId,
-        fetch_error: Option<TaskFetchError>,
-    ) -> Self {
-        ConversationDetailsData {
-            mode: PanelMode::Task {
-                task_id: Some(task_id),
-                directory: None,
-                display_status: None,
-                error_message: None,
-                environment_id: None,
-                runner_id: None,
-                conversation_id: None,
-            },
-            title: "Cloud agent run".to_string(),
-            creator: None,
-            executor: None,
-            created_at: None,
-            credits: None,
-            run_time: None,
-            artifacts: vec![],
-            open_action: None,
-            source_prompt: None,
-            skill_spec: None,
-            harness: None,
-            fetch_error,
         }
     }
 }
@@ -414,7 +367,6 @@ pub enum ConversationDetailsPanelAction {
     CopyConversationId,
     CopyRunId,
     CopyEnvironmentId,
-    CopyFetchError,
     CopyError,
     CopySetupCommands(String),
     CopyInitialQuery,
@@ -422,17 +374,6 @@ pub enum ConversationDetailsPanelAction {
     CopySelectedText,
     #[cfg(not(target_family = "wasm"))]
     ContinueLocally,
-    OpenInOz,
-}
-
-#[cfg(not(target_family = "wasm"))]
-#[derive(Debug)]
-enum DetailsPanelLocalContinuationInfo {
-    Conversation(AIConversationId),
-    ThirdPartyTask {
-        task_id: AmbientAgentTaskId,
-        harness: AIAgentHarness,
-    },
 }
 
 pub fn init(app: &mut AppContext) {
@@ -459,8 +400,6 @@ pub struct ConversationDetailsPanel {
     show_open_button: bool,
     #[cfg(not(target_family = "wasm"))]
     continue_locally_button: ViewHandle<ActionButton>,
-    /// Text button "View in Oz" shown next to "Continue locally".
-    open_in_oz_button: ViewHandle<ActionButton>,
     /// Tracks when each copy button was last clicked (for checkmark feedback).
     copy_feedback_times: HashMap<CopyButtonKind, Instant>,
     /// Selection state for cmd+C copy.
@@ -500,14 +439,6 @@ impl ConversationDetailsPanel {
                     ctx.dispatch_typed_action(ConversationDetailsPanelAction::ContinueLocally);
                 })
         });
-        let open_in_oz_button = ctx.add_typed_action_view(|_| {
-            ActionButton::new("View in Oz", SecondaryTheme)
-                .with_tooltip("View this run in the Oz web app")
-                .with_size(ButtonSize::Small)
-                .on_click(|ctx| {
-                    ctx.dispatch_typed_action(ConversationDetailsPanelAction::OpenInOz);
-                })
-        });
         ctx.subscribe_to_model(&AISettings::handle(ctx), |_, _, event, ctx| {
             if matches!(event, AISettingsChangedEvent::IsAnyAIEnabled { .. }) {
                 ctx.notify();
@@ -522,7 +453,6 @@ impl ConversationDetailsPanel {
             show_open_button,
             #[cfg(not(target_family = "wasm"))]
             continue_locally_button,
-            open_in_oz_button,
             resizable_state_handle: resizable_state_handle(initial_width),
             scroll_state: ClippedScrollStateHandle::default(),
             copy_feedback_times: HashMap::new(),
@@ -590,10 +520,7 @@ impl ConversationDetailsPanel {
     }
 
     #[cfg(not(target_family = "wasm"))]
-    fn local_continuation_info(
-        &self,
-        app: &AppContext,
-    ) -> Option<DetailsPanelLocalContinuationInfo> {
+    fn local_continuation_conversation_id(&self, app: &AppContext) -> Option<AIConversationId> {
         if !AISettings::as_ref(app).is_any_ai_enabled(app) {
             return None;
         }
@@ -608,12 +535,9 @@ impl ConversationDetailsPanel {
                 if status.is_in_progress() {
                     return None;
                 }
-                Some(DetailsPanelLocalContinuationInfo::Conversation(
-                    *ai_conversation_id.as_ref()?,
-                ))
+                ai_conversation_id.as_ref().copied()
             }
             PanelMode::Task {
-                task_id,
                 display_status,
                 conversation_id,
                 ..
@@ -622,29 +546,11 @@ impl ConversationDetailsPanel {
                 if status.is_working() {
                     return None;
                 }
-
-                match self.data.harness {
-                    Some(Harness::Claude) => {
-                        Some(DetailsPanelLocalContinuationInfo::ThirdPartyTask {
-                            task_id: *task_id.as_ref()?,
-                            harness: AIAgentHarness::ClaudeCode,
-                        })
-                    }
-                    Some(Harness::Codex) => {
-                        Some(DetailsPanelLocalContinuationInfo::ThirdPartyTask {
-                            task_id: *task_id.as_ref()?,
-                            harness: AIAgentHarness::Codex,
-                        })
-                    }
-                    Some(Harness::Oz) | None => {
-                        let server_token =
-                            ServerConversationToken::new(conversation_id.as_ref()?.clone());
-                        BlocklistAIHistoryModel::as_ref(app)
-                            .find_conversation_id_by_server_token(&server_token)
-                            .map(DetailsPanelLocalContinuationInfo::Conversation)
-                    }
-                    Some(Harness::Gemini | Harness::OpenCode | Harness::Unknown) => None,
-                }
+                // Third-party harnesses keep their transcripts in their own CLI;
+                // only locally-restored conversations can be continued here.
+                let server_token = ServerConversationToken::new(conversation_id.as_ref()?.clone());
+                BlocklistAIHistoryModel::as_ref(app)
+                    .find_conversation_id_by_server_token(&server_token)
             }
         }
     }
@@ -682,20 +588,6 @@ impl ConversationDetailsPanel {
         }
     }
 
-    /// Builds the Oz web UI URL for a task, if a task_id is available.
-    fn oz_run_url(data: &ConversationDetailsData) -> Option<String> {
-        if let PanelMode::Task {
-            task_id: Some(task_id),
-            ..
-        } = &data.mode
-        {
-            let oz_root_url = ChannelState::oz_root_url();
-            Some(format!("{oz_root_url}/runs/{task_id}"))
-        } else {
-            None
-        }
-    }
-
     fn action_buttons_config_from_data(
         &self,
         data: &ConversationDetailsData,
@@ -705,19 +597,7 @@ impl ConversationDetailsPanel {
             .then(|| data.open_action.clone())
             .flatten();
         match &data.mode {
-            PanelMode::Task {
-                task_id,
-                display_status,
-                ..
-            } => {
-                let task_id = *task_id.as_ref()?;
-                let display_status = display_status.as_ref()?;
-                Some(ActionButtonsConfig::for_task(
-                    task_id,
-                    display_status,
-                    open_action,
-                ))
-            }
+            PanelMode::Task { .. } => Some(ActionButtonsConfig::for_task(open_action)),
             PanelMode::Conversation {
                 ai_conversation_id, ..
             } => {
@@ -778,16 +658,6 @@ impl ConversationDetailsPanel {
                 if let Some(action) = &self.data.open_action {
                     ctx.dispatch_typed_action(action);
                 }
-            }
-            AgentDetailsButtonEvent::CancelTask { task_id } => {
-                send_telemetry_from_ctx!(
-                    AgentManagementTelemetryEvent::CloudRunCancelled {
-                        task_id: task_id.to_string(),
-                    },
-                    ctx
-                );
-
-                cancel_task_with_toast(*task_id, ctx);
             }
             AgentDetailsButtonEvent::ForkConversation { conversation_id } => {
                 send_telemetry_from_ctx!(
@@ -899,29 +769,14 @@ impl ConversationDetailsPanel {
         .with_color(blended_colors::text_sub(theme, theme.surface_1()))
         .finish();
 
-        let agent_name_element = if let Some(uid) = &executor.uid {
-            let oz_root_url = ChannelState::oz_root_url();
-            let agent_url = format!("{oz_root_url}/agents/{}", urlencoding::encode(uid));
-            appearance
-                .ui_builder()
-                .link(
-                    executor.display_name.clone(),
-                    Some(agent_url),
-                    None,
-                    self.mouse_states.executor_agent_link.clone(),
-                )
-                .build()
-                .finish()
-        } else {
-            Text::new(
-                executor.display_name.clone(),
-                appearance.ui_font_family(),
-                ui_font_size,
-            )
-            .with_color(theme.foreground().into())
-            .with_selectable(true)
-            .finish()
-        };
+        let agent_name_element = Text::new(
+            executor.display_name.clone(),
+            appearance.ui_font_family(),
+            ui_font_size,
+        )
+        .with_color(theme.foreground().into())
+        .with_selectable(true)
+        .finish();
 
         Some(
             Flex::column()
@@ -983,97 +838,6 @@ impl ConversationDetailsPanel {
         )
     }
 
-    fn render_fetch_error_notice(
-        &self,
-        fetch_error: &TaskFetchError,
-        appearance: &Appearance,
-        app: &AppContext,
-    ) -> Box<dyn Element> {
-        let theme = appearance.theme();
-        let ui_font_size = appearance.ui_font_size();
-        if fetch_error.is_access_denied() {
-            let icon_color = blended_colors::text_sub(theme, theme.surface_1());
-            let notice_icon =
-                ConstrainedBox::new(Icon::Info.to_warpui_icon(icon_color.into()).finish())
-                    .with_width(STATUS_ICON_SIZE)
-                    .with_height(STATUS_ICON_SIZE)
-                    .finish();
-
-            let title = Text::new(
-                RUN_METADATA_ACCESS_DENIED_TITLE,
-                appearance.ui_font_family(),
-                ui_font_size,
-            )
-            .with_color(blended_colors::text_main(theme, theme.surface_1()))
-            .with_style(Properties::default().weight(Weight::Semibold))
-            .with_selectable(true)
-            .finish();
-            let description = Text::new(
-                RUN_METADATA_ACCESS_DENIED_DESCRIPTION,
-                appearance.ui_font_family(),
-                ui_font_size - 1.,
-            )
-            .with_color(icon_color)
-            .with_selectable(true)
-            .soft_wrap(true)
-            .finish();
-
-            let notice_text = Flex::column()
-                .with_cross_axis_alignment(CrossAxisAlignment::Start)
-                .with_child(title)
-                .with_child(
-                    Container::new(description)
-                        .with_margin_top(LABEL_VALUE_GAP)
-                        .finish(),
-                )
-                .finish();
-            let notice_row = Flex::row()
-                .with_cross_axis_alignment(CrossAxisAlignment::Start)
-                .with_child(Container::new(notice_icon).with_margin_right(8.).finish())
-                .with_child(Expanded::new(1., notice_text).finish())
-                .finish();
-
-            return Container::new(notice_row)
-                .with_uniform_padding(10.)
-                .with_background(coloru_with_opacity(blended_colors::neutral_2(theme), 70))
-                .with_corner_radius(CornerRadius::with_all(Radius::Pixels(4.)))
-                .finish();
-        }
-
-        let error_icon = ConstrainedBox::new(
-            Icon::Triangle
-                .to_warpui_icon(theme.ansi_fg_red().into())
-                .finish(),
-        )
-        .with_width(STATUS_ICON_SIZE)
-        .with_height(STATUS_ICON_SIZE)
-        .finish();
-        let error_text = render_copyable_text_field(
-            CopyableTextFieldConfig::new(fetch_error.message().to_string())
-                .with_font_size(ui_font_size)
-                .with_text_color(theme.ansi_fg_red())
-                .with_wrap_text(true)
-                .with_icon_size(16.)
-                .with_mouse_state(self.mouse_state_for_copy_button(CopyButtonKind::FetchError))
-                .with_last_copied_at(self.copy_feedback_times.get(&CopyButtonKind::FetchError))
-                .with_cross_axis_alignment(CrossAxisAlignment::Start),
-            |ctx| {
-                ctx.dispatch_typed_action(ConversationDetailsPanelAction::CopyFetchError);
-            },
-            app,
-        );
-        let error_row = Flex::row()
-            .with_cross_axis_alignment(CrossAxisAlignment::Start)
-            .with_child(Container::new(error_icon).with_margin_right(4.).finish())
-            .with_child(Expanded::new(1., error_text).finish())
-            .finish();
-        Container::new(error_row)
-            .with_uniform_padding(8.)
-            .with_background(coloru_with_opacity(theme.ansi_fg_red(), 10))
-            .with_corner_radius(CornerRadius::with_all(Radius::Pixels(4.)))
-            .finish()
-    }
-
     fn render_status_section(&self, appearance: &Appearance) -> Option<Box<dyn Element>> {
         let theme = appearance.theme();
         let ui_font_size = appearance.ui_font_size();
@@ -1106,15 +870,9 @@ impl ConversationDetailsPanel {
             .with_height(STATUS_ICON_SIZE)
             .finish();
 
-        // When we have an Oz run URL, the whole chip becomes a clickable
-        // target that opens the run in the Oz web app. In that case the label
-        // is not selectable so a click navigates rather than starting a text
-        // selection.
-        let is_clickable = Self::oz_run_url(&self.data).is_some();
-
         let status_text = Text::new(display_text, appearance.ui_font_family(), ui_font_size)
             .with_color(color)
-            .with_selectable(!is_clickable)
+            .with_selectable(true)
             .finish();
 
         let status_badge = Container::new(
@@ -1129,38 +887,6 @@ impl ConversationDetailsPanel {
         .with_corner_radius(CornerRadius::with_all(Radius::Pixels(4.)))
         .finish();
 
-        // Make the chip clickable (with a tooltip and pointer cursor) only when
-        // a run view exists to navigate to.
-        let status_element: Box<dyn Element> = if is_clickable {
-            let ui_builder = appearance.ui_builder();
-            Hoverable::new(self.mouse_states.status_chip.clone(), move |state| {
-                let mut stack = Stack::new().with_child(status_badge);
-                if state.is_hovered() {
-                    let tooltip = ui_builder
-                        .tool_tip("View run in Oz web".to_string())
-                        .build()
-                        .finish();
-                    stack.add_positioned_overlay_child(
-                        tooltip,
-                        OffsetPositioning::offset_from_parent(
-                            vec2f(0., -4.),
-                            ParentOffsetBounds::WindowByPosition,
-                            ParentAnchor::TopMiddle,
-                            ChildAnchor::BottomMiddle,
-                        ),
-                    );
-                }
-                stack.finish()
-            })
-            .with_cursor(Cursor::PointingHand)
-            .on_click(|ctx, _, _| {
-                ctx.dispatch_typed_action(ConversationDetailsPanelAction::OpenInOz);
-            })
-            .finish()
-        } else {
-            status_badge
-        };
-
         Some(
             Flex::column()
                 .with_cross_axis_alignment(CrossAxisAlignment::Start)
@@ -1169,7 +895,7 @@ impl ConversationDetailsPanel {
                         .with_margin_bottom(SECTION_HEADER_GAP)
                         .finish(),
                 )
-                .with_child(status_element)
+                .with_child(status_badge)
                 .finish(),
         )
     }
@@ -1196,21 +922,6 @@ impl ConversationDetailsPanel {
         .with_selectable(true)
         .finish();
 
-        let oz_root_url = ChannelState::oz_root_url();
-        let encoded_skill_name = urlencoding::encode(&skill_name);
-        let skill_url = format!("{oz_root_url}/skills/{encoded_skill_name}");
-
-        let oz_link = appearance
-            .ui_builder()
-            .link(
-                "Open in Oz".to_string(),
-                Some(skill_url),
-                None,
-                self.mouse_states.skill_link.clone(),
-            )
-            .build()
-            .finish();
-
         let separator = || {
             Container::new(
                 Text::new("•".to_string(), appearance.ui_font_family(), ui_font_size)
@@ -1225,9 +936,7 @@ impl ConversationDetailsPanel {
         let mut row = Flex::row()
             .with_cross_axis_alignment(CrossAxisAlignment::Center)
             .with_child(Container::new(icon).with_margin_right(4.).finish())
-            .with_child(Shrinkable::new(1., skill_name_text).finish())
-            .with_child(separator())
-            .with_child(Shrinkable::new(1., oz_link).finish());
+            .with_child(Shrinkable::new(1., skill_name_text).finish());
 
         // Add GitHub source link if we have enough info to construct it.
         if let (Some(org), Some(repo)) = (&skill_spec.org, &skill_spec.repo)
@@ -1403,7 +1112,6 @@ impl ConversationDetailsPanel {
             CopyButtonKind::ConversationId => self.mouse_states.copy_conversation_id.clone(),
             CopyButtonKind::RunId => self.mouse_states.copy_run_id.clone(),
             CopyButtonKind::EnvironmentId => self.mouse_states.copy_environment_id.clone(),
-            CopyButtonKind::FetchError => self.mouse_states.copy_fetch_error.clone(),
             CopyButtonKind::Error => self.mouse_states.copy_error.clone(),
             CopyButtonKind::SetupCommands => self.mouse_states.copy_setup_commands.clone(),
             CopyButtonKind::InitialQuery => self.mouse_states.copy_initial_query.clone(),
@@ -1463,20 +1171,16 @@ impl View for ConversationDetailsPanel {
         let has_action_buttons = !self.action_buttons.as_ref(app).is_empty();
 
         #[cfg(not(target_family = "wasm"))]
-        let has_local_continuation_info = self.local_continuation_info(app).is_some();
+        let has_local_continuation_info = self.local_continuation_conversation_id(app).is_some();
         #[cfg(target_family = "wasm")]
         let has_local_continuation_info = false;
-        let has_oz_url = Self::oz_run_url(&self.data).is_some();
 
-        if has_local_continuation_info || has_oz_url {
+        if has_local_continuation_info {
             let mut buttons_wrap = Wrap::row().with_spacing(8.).with_run_spacing(8.);
 
             #[cfg(not(target_family = "wasm"))]
             if has_local_continuation_info {
                 buttons_wrap.add_child(ChildView::new(&self.continue_locally_button).finish());
-            }
-            if has_oz_url {
-                buttons_wrap.add_child(ChildView::new(&self.open_in_oz_button).finish());
             }
 
             header_row.add_child(
@@ -1567,15 +1271,6 @@ impl View for ConversationDetailsPanel {
             .with_margin_bottom(FIELD_SPACING)
             .finish(),
         );
-
-        // Fetch error banner (shown when the API call to load run data failed)
-        if let Some(fetch_error) = &self.data.fetch_error {
-            content.add_child(
-                Container::new(self.render_fetch_error_notice(fetch_error, appearance, app))
-                    .with_margin_bottom(FIELD_SPACING)
-                    .finish(),
-            );
-        }
 
         // Status section
         if let Some(status_section) = self.render_status_section(appearance) {
@@ -1838,13 +1533,6 @@ impl TypedActionView for ConversationDetailsPanel {
                     self.record_copy(CopyButtonKind::EnvironmentId, ctx);
                 }
             }
-            ConversationDetailsPanelAction::CopyFetchError => {
-                if let Some(error) = &self.data.fetch_error {
-                    ctx.clipboard()
-                        .write(ClipboardContent::plain_text(error.message().to_string()));
-                    self.record_copy(CopyButtonKind::FetchError, ctx);
-                }
-            }
             ConversationDetailsPanelAction::CopyError => {
                 if let PanelMode::Task {
                     error_message: Some(error),
@@ -1880,31 +1568,14 @@ impl TypedActionView for ConversationDetailsPanel {
             }
             #[cfg(not(target_family = "wasm"))]
             ConversationDetailsPanelAction::ContinueLocally => {
-                if let Some(continuation_info) = self.local_continuation_info(ctx) {
+                if let Some(conversation_id) = self.local_continuation_conversation_id(ctx) {
                     send_telemetry_from_ctx!(
                         AgentManagementTelemetryEvent::DetailsPanelContinueLocally,
                         ctx
                     );
-                    match continuation_info {
-                        DetailsPanelLocalContinuationInfo::Conversation(conversation_id) => {
-                            ctx.dispatch_typed_action(
-                                &WorkspaceAction::ContinueConversationLocally { conversation_id },
-                            );
-                        }
-                        DetailsPanelLocalContinuationInfo::ThirdPartyTask { task_id, harness } => {
-                            ctx.dispatch_typed_action(
-                                &WorkspaceAction::ContinueThirdPartyConversationLocally {
-                                    task_id,
-                                    harness,
-                                },
-                            );
-                        }
-                    }
-                }
-            }
-            ConversationDetailsPanelAction::OpenInOz => {
-                if let Some(url) = Self::oz_run_url(&self.data) {
-                    ctx.open_url(&url);
+                    ctx.dispatch_typed_action(&WorkspaceAction::ContinueConversationLocally {
+                        conversation_id,
+                    });
                 }
             }
         }

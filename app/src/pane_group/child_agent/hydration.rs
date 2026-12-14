@@ -41,26 +41,8 @@ impl PaneGroup {
             log::warn!("Cannot restore remote child conversation {child_id:?} without a task ID");
             return;
         };
-        let task = AgentConversationsModel::handle(ctx).update(ctx, |model, ctx| {
-            model.get_or_async_fetch_task_data(&task_id, ctx)
-        });
-
-        let Some(task) = task else {
-            // Show the child loading presentation rather than the generic
-            // cloud-agent composing zero state, and register for a re-drive
-            // once the task fetch lands.
-            if self
-                .create_child_loading_placeholder(
-                    child_conversation,
-                    AgentViewEntryOrigin::CloudAgent,
-                    ctx,
-                )
-                .is_none()
-            {
-                return;
-            }
-            self.pending_child_hydrations.insert(task_id, child_id);
-            self.ensure_pending_ambient_restoration_subscription(ctx);
+        let Some(task) = AgentConversationsModel::as_ref(ctx).get_task_data(&task_id) else {
+            log::warn!("Child task {task_id} is not cached for conversation {child_id:?}");
             return;
         };
 
@@ -131,7 +113,9 @@ impl PaneGroup {
     ) {
         let history_handle = BlocklistAIHistoryModel::handle(ctx);
         let future = history_handle.update(ctx, |history_model, ctx| {
-            history_model.load_conversation_by_server_token(&server_token, ctx)
+            let conversation_id =
+                history_model.get_or_set_canonical_conversation_id_for_server_token(&server_token);
+            history_model.load_conversation_data(conversation_id, ctx)
         });
         ctx.spawn(future, move |group, conversation, ctx| {
             let still_canonical = group

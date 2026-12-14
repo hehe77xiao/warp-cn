@@ -40,7 +40,9 @@ impl FetchConversationExecutor {
         let server_token = ServerConversationToken::new(conversation_id.clone());
 
         let load_future = BlocklistAIHistoryModel::handle(ctx).update(ctx, |history, ctx| {
-            history.load_conversation_by_server_token(&server_token, ctx)
+            let conversation_id =
+                history.get_or_set_canonical_conversation_id_for_server_token(&server_token);
+            history.load_conversation_data(conversation_id, ctx)
         });
 
         ActionExecution::new_async(load_future, move |cloud_conversation, _ctx| {

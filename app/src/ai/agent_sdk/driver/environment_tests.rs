@@ -12,16 +12,14 @@ use warp_cli::agent::{
 use warp_core::command::ExitCode;
 
 use super::super::environment_checkout_protocol::{
-    CheckoutBatch, CheckoutRequest, ResolvedHeads, is_valid_git_object_id,
+    CheckoutBatch, CheckoutRequest, is_valid_git_object_id,
 };
 use super::{
-    CloneFailureIdentityDiagnostics, PrepareEnvironmentError, RepositoryCloneRequest,
-    ResolvedRepository, SETUP_COMMAND_OUTPUT_TRUNCATION_MARKER, SetupCommandPhase,
-    WorkspaceConfiguration, await_setup_phase, build_checkout_helper_command,
-    build_deferred_repos_instruction, environment_snapshot, merge_repos_deduped,
-    parse_resolved_head_sha, read_checkout_report, reported_resolved_heads,
-    repository_clone_requests, setup_command_failure, single_repo_name,
-    validate_repository_preparation_overrides,
+    CloneFailureIdentityDiagnostics, PrepareEnvironmentError, ResolvedRepository,
+    SETUP_COMMAND_OUTPUT_TRUNCATION_MARKER, SetupCommandPhase, WorkspaceConfiguration,
+    await_setup_phase, build_checkout_helper_command, build_deferred_repos_instruction,
+    merge_repos_deduped, parse_resolved_head_sha, read_checkout_report, repository_clone_requests,
+    setup_command_failure, single_repo_name, validate_repository_preparation_overrides,
 };
 use crate::ai::agent_sdk::driver::AgentDriverError;
 use crate::ai::agent_types::{CodeForge, SourceRepo};
@@ -114,33 +112,9 @@ fn setup_timeout_covers_command_start_and_exit_without_resetting_deadline() {
         });
     }
 }
-#[test]
-fn reported_heads_are_keyed_by_checkout_name_and_omit_unresolved_heads() {
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("report.json");
-    let sha = "0123456789abcdef0123456789abcdef01234567";
-    std::fs::write(
-        &path,
-        format!(
-            r#"{{"outcomes":[
-                {{"request_index":0,"failure":null,"diagnostics":"","duration_ms":12,"resolved_head":"{sha}"}},
-                {{"request_index":1,"failure":null,"diagnostics":"","duration_ms":34,"resolved_head":"not-a-sha"}}
-            ]}}"#
-        ),
-    )
-    .unwrap();
-    let report = read_checkout_report(&path, 2).unwrap();
-    assert!(!path.exists());
-    assert_eq!(report.outcomes[0].duration_ms, 12);
-    assert_eq!(
-        reported_resolved_heads(&report, &checkout_batch(["warp", "invalid"])),
-        ResolvedHeads::from([("warp".to_owned(), sha.to_owned())])
-    );
-}
-
 #[cfg(unix)]
 #[test]
-fn head_probe_timeout_preserves_later_snapshot_repositories() {
+fn head_probe_timeout_preserves_later_resolved_heads() {
     use std::io::Write as _;
 
     use nix::sys::stat::Mode;
@@ -226,36 +200,8 @@ fn head_probe_timeout_preserves_later_snapshot_repositories() {
             (5, Some(later.as_str()))
         ]
     );
-    let requests = repository_clone_requests(
-        &[
-            repo(CodeForge::GitHub, "warpdotdev", "before"),
-            repo(CodeForge::GitHub, "warpdotdev", "slow-1"),
-            repo(CodeForge::GitHub, "warpdotdev", "slow-2"),
-            repo(CodeForge::GitHub, "warpdotdev", "slow-3"),
-            repo(CodeForge::GitHub, "warpdotdev", "slow-4"),
-            repo(CodeForge::GitHub, "warpdotdev", "later"),
-        ],
-        &[],
-        false,
-    )
-    .unwrap();
-    let snapshot = environment_snapshot(
-        &requests,
-        directory.path(),
-        &reported_resolved_heads(&report, &batch),
-    );
-    assert_eq!(
-        snapshot
-            .repositories
-            .iter()
-            .map(|revision| (
-                revision.checkout_path.as_str(),
-                revision.resolved_head_sha.as_str()
-            ))
-            .collect::<Vec<_>>(),
-        vec![("before", before.as_str()), ("later", later.as_str())]
-    );
 }
+
 fn checkout_batch<const COUNT: usize>(checkout_names: [&str; COUNT]) -> CheckoutBatch {
     CheckoutBatch {
         working_dir: PathBuf::from("/workspace"),
@@ -508,64 +454,6 @@ fn parse_resolved_head_sha_accepts_trimmed_valid_object_ids() {
     assert_eq!(parse_resolved_head_sha(""), None);
 }
 
-#[test]
-fn environment_snapshot_matches_resolved_heads_to_requests_by_checkout_name() {
-    let requests = vec![
-        clone_request(
-            repo(CodeForge::GitHub, "warpdotdev", "warp"),
-            Some(RepositoryHeadRef::Branch("main".to_string())),
-        ),
-        clone_request(
-            repo(CodeForge::GitLab, "platform/backend", "api"),
-            Some(RepositoryHeadRef::CommitSha(
-                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string(),
-            )),
-        ),
-    ];
-    let first_sha = "0123456789abcdef0123456789abcdef01234567";
-    let second_sha = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789";
-
-    let snapshot = environment_snapshot(
-        &requests,
-        Path::new("/workspace"),
-        &ResolvedHeads::from([
-            ("api".to_owned(), second_sha.to_owned()),
-            ("warp".to_owned(), first_sha.to_owned()),
-        ]),
-    );
-
-    assert_eq!(snapshot.repositories.len(), 2);
-    assert_eq!(snapshot.repositories[0].repo_owner, "warpdotdev");
-    assert_eq!(snapshot.repositories[0].checkout_path, "warp");
-    assert_eq!(
-        snapshot.repositories[0].requested_checkout_ref.as_deref(),
-        Some("main")
-    );
-    assert_eq!(snapshot.repositories[0].resolved_head_sha, first_sha);
-    assert_eq!(snapshot.repositories[1].code_forge, CodeForge::GitLab);
-    assert_eq!(snapshot.repositories[1].resolved_head_sha, second_sha);
-}
-
-#[test]
-fn environment_snapshot_omits_unresolved_heads() {
-    let requests = vec![
-        clone_request(repo(CodeForge::GitHub, "one", "first"), None),
-        clone_request(repo(CodeForge::GitHub, "two", "second"), None),
-    ];
-
-    let snapshot = environment_snapshot(
-        &requests,
-        Path::new("/workspace"),
-        &ResolvedHeads::from([(
-            "second".to_owned(),
-            "0123456789abcdef0123456789abcdef01234567".to_owned(),
-        )]),
-    );
-
-    assert_eq!(snapshot.repositories.len(), 1);
-    assert_eq!(snapshot.repositories[0].repo_name, "second");
-}
-
 fn substitution_override(
     owner: &str,
     repo: &str,
@@ -584,17 +472,6 @@ fn substitution_override(
             repo_name: target_repo.to_string(),
         }),
         preserve_origin: true,
-    }
-}
-
-fn clone_request(repo: SourceRepo, checkout: Option<RepositoryHeadRef>) -> RepositoryCloneRequest {
-    let checkout_name = repo.repo.clone();
-    RepositoryCloneRequest {
-        remote: repo,
-        checkout_name,
-        checkout,
-        remove_origin: false,
-        fetch_branch_only: false,
     }
 }
 
@@ -1044,13 +921,6 @@ fn substituted_request_uses_target_identity_and_source_checkout_path() {
     let requests = repository_clone_requests(&repos, &overrides, true).unwrap();
 
     assert_eq!(requests[0].checkout_name, "warp");
-    let snapshot = environment_snapshot(
-        &requests,
-        Path::new("/workspace"),
-        &ResolvedHeads::from([("warp".to_owned(), source_sha.to_owned())]),
-    );
-    assert_eq!(snapshot.repositories[0].repo_name, "warp-for-benchmarks");
-    assert_eq!(snapshot.repositories[0].checkout_path, "warp");
 }
 
 #[test]

@@ -3,10 +3,8 @@
 
 use std::fmt::Write;
 use std::future::Future;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::pin::Pin;
-use std::sync::Arc;
-use std::time::Duration;
 
 use anyhow::Context;
 pub use driver::AgentDriver;
@@ -15,37 +13,27 @@ pub(crate) use driver::harness::{task_env_vars, validate_cli_installed};
 use telemetry::CliTelemetryEvent;
 use tracing::Instrument as _;
 use warp_cli::agent::{
-    AgentCommand, AgentProfileCommand, Harness, HarnessTransport, OutputFormat, Prompt,
-    RunAgentArgs,
+    AgentCommand, AgentProfileCommand, Harness, OutputFormat, Prompt, RunAgentArgs,
 };
 use warp_cli::mcp::MCPCommand;
 use warp_cli::model::ModelCommand;
-use warp_cli::skill::SkillSpec;
 use warp_cli::{CliCommand, GlobalOptions};
 use warp_core::features::FeatureFlag;
 use warp_errors::report_error;
-use warp_graphql::queries::execution_config::ExecutionConfiguration;
 #[cfg(not(target_family = "wasm"))]
 use warp_logging::log_file_path;
 use warp_server_client::iap::{IapManager, IapManagerEvent};
 use warpui::platform::TerminationMode;
 use warpui::{AppContext, ModelSpawner, SingletonEntity};
 
-use crate::ai::agent::api::ServerConversationToken;
-use crate::ai::agent::api::convert_conversation::{
-    RestorationMode, convert_conversation_data_to_ai_conversation,
-};
-use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent_sdk::driver::harness::{HarnessKind, harness_kind};
 use crate::ai::agent_sdk::driver::{AgentDriverOptions, AgentRunPrompt, Task};
 use crate::ai::agent_sdk::mcp_config::build_mcp_servers_from_specs;
 use crate::ai::agent_sdk::setup_observability::{
     OzRunTimelineEvent, SetupClientEventReporter, SetupStep,
 };
-use crate::ai::agent_types::SourceRepo;
 use crate::ai::ambient_agents::AmbientAgentTaskId;
-use crate::ai::ambient_agents::task::{HarnessConfig, TaskAttachment};
-use crate::ai::attachment_utils::attachments_download_dir;
+use crate::ai::ambient_agents::task::HarnessConfig;
 use crate::ai::llms::LLMId;
 use crate::ai::skills::{
     ResolveSkillError, ResolvedSkill, clone_repo_for_skill, resolve_skill_spec,
@@ -53,23 +41,18 @@ use crate::ai::skills::{
 use crate::auth::AuthStateProvider;
 use crate::auth::auth_manager::{AuthManager, AuthManagerEvent};
 use crate::send_telemetry_sync_from_app_ctx;
-use crate::server::retry_strategies::with_retry;
-use crate::server::server_api::ai::{AIClient, AgentConfigSnapshot};
-use crate::server::server_api::{ServerApi, ServerApiProvider};
-use crate::terminal::view::ConversationRestorationInNewPaneType;
+use crate::server::server_api::ServerApiProvider;
+use crate::server::server_api::ai::AgentConfigSnapshot;
 
 mod agent_config;
 mod common;
 mod config_file;
 pub(crate) mod driver;
-pub(crate) mod environment_snapshot;
-mod execution_config;
 #[cfg(not(target_family = "wasm"))]
 #[cfg(not(target_family = "wasm"))]
 mod mcp;
 mod mcp_config;
 mod model;
-mod oauth_flow;
 pub mod output;
 pub(crate) mod retry;
 pub(crate) mod setup_observability;
@@ -160,9 +143,9 @@ fn run_agent(
 ) -> anyhow::Result<()> {
     match command {
         AgentCommand::Run(args) => {
-            if args.conversation.is_some() && !FeatureFlag::CloudConversations.is_enabled() {
+            if args.task_id.is_some() || args.conversation.is_some() {
                 return Err(anyhow::anyhow!(
-                    "unexpected argument '--conversation' found"
+                    "cloud agent task and conversation arguments are unavailable in this build"
                 ));
             }
             if args.skill.is_some() && !FeatureFlag::OzPlatformSkills.is_enabled() {
@@ -182,8 +165,6 @@ fn run_agent(
                 ));
             }
 
-            let server_api = ServerApiProvider::handle(ctx).as_ref(ctx).get_ai_client();
-
             // Start the agent driver runner, which will handle the rest of the setup steps
             // (managing both sync and async steps) as well as triggering the driver.
             let runner = ctx.add_singleton_model(|_| AgentDriverRunner);
@@ -193,7 +174,6 @@ fn run_agent(
                     AgentDriverRunner::setup_and_run_driver(
                         spawner,
                         args,
-                        server_api,
                         global_options.output_format,
                     ),
                     |_, result, _ctx| {
@@ -209,7 +189,7 @@ fn run_agent(
         AgentCommand::Profile(_) => Err(anyhow::anyhow!(
             "execution profiles are not available in this build"
         )),
-        AgentCommand::Skills(args) => agent_config::list_skills(ctx, args),
+        AgentCommand::Skills(_) => agent_config::list_skills(),
     }
 }
 
@@ -406,153 +386,6 @@ fn build_server_side_task(
     Ok((config, task))
 }
 
-fn build_execution_task_and_options(
-    args: &RunAgentArgs,
-    config: ExecutionConfiguration,
-    use_factory_repositories: bool,
-    working_dir: PathBuf,
-    first_skill: Option<ResolvedSkill>,
-    skill_discovery_dirs: Vec<PathBuf>,
-    ctx: &mut AppContext,
-) -> anyhow::Result<(AgentDriverOptions, Task, Option<String>)> {
-    let task_id = args
-        .task_id
-        .as_deref()
-        .context("Execution configuration requires a task ID")?
-        .parse::<AmbientAgentTaskId>()
-        .context("Invalid execution task ID")?;
-    let selected_harness = execution_config::harness(&config.harness)?;
-    let model = if selected_harness == Harness::Oz {
-        config
-            .model_id
-            .as_deref()
-            .map(|id| common::validate_agent_mode_base_model_id(id, ctx))
-            .transpose()?
-    } else {
-        None
-    };
-    let third_party_harness_model_config = (selected_harness != Harness::Oz)
-        .then_some(HarnessConfig {
-            harness_type: selected_harness,
-            model_id: config.model_id,
-            reasoning_level: config.reasoning_level,
-        })
-        .and_then(|config| config.model_config());
-    let mcp_specs = execution_config::mcp_specs(&config.mcp_servers_json)?;
-    let repositories = execution_config::repositories(config.repositories)?;
-    let deferred_repositories = if use_factory_repositories {
-        execution_config::deferred_repositories(config.deferred_repositories)?
-    } else {
-        Vec::new()
-    };
-    let idle_on_complete = execution_config::idle_duration(config.idle_on_complete_seconds)?;
-    let idle_on_fail = execution_config::idle_duration(config.idle_on_fail_seconds)?;
-    if config.skip_initial_turn && idle_on_complete.is_none() {
-        anyhow::bail!("An execution that skips its initial turn requires an idle window");
-    }
-    let mut factory_skill_dirs = execution_config::factory_skill_dirs(config.factory_skill_dirs)?;
-    for dir in skill_discovery_dirs {
-        if !factory_skill_dirs.contains(&dir) {
-            factory_skill_dirs.push(dir);
-        }
-    }
-    let task = Task {
-        prompt: AgentRunPrompt::ServerSide {
-            skill: first_skill.map(|skill| skill.parsed_skill),
-            attachments_dir: None,
-        },
-        model,
-        profile: config.profile_id.map(|id| id.into_inner()),
-        mcp_specs,
-        harness: harness_kind(selected_harness, args.harness_transport.unwrap_or_default())?,
-    };
-    let options = AgentDriverOptions {
-        working_dir,
-        task_id: Some(task_id),
-        use_factory_repositories,
-        experimental: None,
-        parent_run_id: config.parent_run_id.map(|id| id.into_inner()),
-        idle_on_complete,
-        idle_on_fail,
-        resume: None,
-        workspace: {
-            let mut workspace = driver::environment::WorkspaceConfiguration::from_resolved(
-                repositories,
-                deferred_repositories,
-                config.setup_commands,
-            )?;
-            workspace.factory_skill_dirs = Some(factory_skill_dirs);
-            workspace
-        },
-        computer_use_config: (selected_harness == Harness::Oz).then(|| {
-            (
-                config.computer_use_enabled,
-                config.computer_use_model_id.map(Into::into),
-            )
-        }),
-        selected_harness,
-        harness_transport: args.harness_transport.unwrap_or_default(),
-        third_party_harness_model_config,
-        skip_initial_turn: config.skip_initial_turn,
-        strict_mcp_startup: args.strict_mcp_startup,
-        mcp_startup_timeout: args.mcp_startup_timeout.map(Into::into),
-    };
-    Ok((
-        options,
-        task,
-        config.conversation_id.map(|id| id.into_inner()),
-    ))
-}
-fn selected_execution_skills(
-    skills: Vec<ResolvedSkill>,
-) -> Result<(Option<ResolvedSkill>, Vec<PathBuf>), AgentDriverError> {
-    let mut first = None;
-    let mut discovery_dirs = Vec::new();
-    for skill in skills {
-        let skills_dir = skill
-            .skill_path
-            .parent()
-            .and_then(Path::parent)
-            .ok_or_else(|| {
-                AgentDriverError::SkillResolutionFailed(
-                    "Resolved skill has no parent skill directory".to_owned(),
-                )
-            })?
-            .to_path_buf();
-        if skills_dir.to_string_lossy().contains(',') {
-            return Err(AgentDriverError::SkillResolutionFailed(
-                "Resolved skill directory contains a comma".to_owned(),
-            ));
-        }
-        if !discovery_dirs.contains(&skills_dir) {
-            discovery_dirs.push(skills_dir);
-        }
-        if first.is_none() {
-            first = Some(skill);
-        }
-    }
-    Ok((first, discovery_dirs))
-}
-
-fn reconcile_task_harness(
-    task_id: &str,
-    selected_harness: &mut Harness,
-    task_harness: Harness,
-    transport: HarnessTransport,
-) -> Result<HarnessKind, AgentDriverError> {
-    if *selected_harness == Harness::Oz {
-        *selected_harness = task_harness;
-    } else if task_harness != *selected_harness {
-        return Err(AgentDriverError::TaskHarnessMismatch {
-            task_id: task_id.to_string(),
-            expected: task_harness.to_string(),
-            got: selected_harness.to_string(),
-        });
-    }
-
-    harness_kind(*selected_harness, transport)
-}
-
 /// Resolve a `Prompt` to a plain string.
 fn resolve_prompt(prompt: &Prompt, _ctx: &AppContext) -> Result<String, AgentDriverError> {
     match prompt {
@@ -564,16 +397,8 @@ fn resolve_prompt(prompt: &Prompt, _ctx: &AppContext) -> Result<String, AgentDri
 }
 
 /// Singleton model that provides a ModelContext for spawning async operations
-/// when starting the agent driver. This is needed because conversation fetching
-/// requires spawning an async task, which requires a ModelContext.
+/// when starting the agent driver.
 struct AgentDriverRunner;
-struct ExecutionTaskData {
-    server_api: Arc<ServerApi>,
-    config: ExecutionConfiguration,
-    use_factory_repositories: bool,
-    attachments: anyhow::Result<Vec<TaskAttachment>>,
-}
-
 impl warpui::Entity for AgentDriverRunner {
     type Event = ();
 }
@@ -590,79 +415,30 @@ impl AgentDriverRunner {
     async fn setup_and_run_driver(
         foreground: ModelSpawner<Self>,
         args: RunAgentArgs,
-        server_api: Arc<dyn AIClient>,
         output_format: OutputFormat,
     ) -> Result<(), AgentDriverError> {
-        // Extract the task ID as early as possible for best-effort setup observability.
-        // Local CLI-created runs may not have a task yet, so those setup events explicitly no-op.
-        let mut task_id: Option<AmbientAgentTaskId> =
-            args.task_id.as_deref().and_then(|s| s.parse().ok());
-        // Set up and run the driver, reporting any errors back to the server.
         let result: Result<(), AgentDriverError> = async {
-            Self::set_ambient_agent_task_id(&foreground, task_id).await?;
-            let background = foreground.spawn(|_, ctx| ctx.background_executor()).await?;
-            let setup_events = match task_id {
-                Some(task_id) => SetupClientEventReporter::new(task_id, server_api.clone(), background),
-                None => SetupClientEventReporter::noop(server_api.clone(), background),
-            };
+            Self::set_ambient_agent_task_id(&foreground, None).await?;
+            let setup_events = foreground
+                .spawn(|_, ctx| SetupClientEventReporter::new(ctx.background_executor()))
+                .await?;
             setup_events
                 .post_timeline_event(OzRunTimelineEvent::WorkerContainerReady)
                 .await;
-            let execution_data = if FeatureFlag::CloudAgentExecutionConfig.is_enabled()
-                && let (Some(task_id), Some(execution_id)) =
-                    (args.task_id.as_deref(), args.execution_id.as_deref())
-            {
-                Some(Self::fetch_execution_task_data(&foreground, task_id, execution_id).await?)
-            } else {
-                None
-            };
-            let execution_config = execution_data.as_ref().map(|data| &data.config);
-            let has_execution_config = execution_config.is_some();
 
-            // Ensure we've synced team state before starting the driver.
             setup_events
                 .record_result(
                     SetupStep::TeamMetadataRefresh,
                     Self::refresh_team_metadata(&foreground),
                 )
                 .await?;
-            // Pull relevant variables out of args before moving it into the closure.
-            let has_task_id = args.task_id.is_some();
-            let resume_conversation_id = if has_execution_config {
-                None
-            } else {
-                args.conversation.clone()
-            };
 
-            // Build driver options and task, handling task creation or existing task setup.
-            // For the `--task-id` path, `task_conversation_id` is the `conversation_id` read off
-            // the fetched `AmbientAgentTask` (set by the server when linking the task to an
-            // existing conversation, e.g. via `run-cloud --conversation`).
-            let (mut driver_options, task, task_conversation_id) =
-                Self::build_driver_options_and_task(
-                    &foreground,
-                    args,
-                    &server_api,
-                    &setup_events,
-                    execution_data,
-                )
-                .await?;
-
-            // Update the effective task ID so errors are reported correctly.
-            // This only matters if we created a task ID locally.
-            task_id = driver_options.task_id.or(task_id);
-
-            let resume_conversation_id = resume_conversation_id.or(task_conversation_id);
-            if (has_execution_config || !has_task_id)
-                && let Some(conversation_id) = resume_conversation_id.as_deref()
-            {
-                common::fetch_and_validate_conversation_harness(
-                    server_api.clone(),
-                    conversation_id,
-                    task.harness.harness(),
-                )
-                .await?;
-            }
+            let (mut driver_options, task) = Self::build_driver_options_and_task(
+                &foreground,
+                args,
+                &setup_events,
+            )
+            .await?;
 
             match &task.harness {
                 HarnessKind::Unsupported(harness) => {
@@ -676,7 +452,6 @@ impl AgentDriverRunner {
                 HarnessKind::Oz | HarnessKind::ThirdParty(_) => {}
             }
 
-            // Validate that the third-party harness is installed and authed.
             if let HarnessKind::ThirdParty(harness) = &task.harness {
                 harness.validate()?;
             }
@@ -685,21 +460,6 @@ impl AgentDriverRunner {
                 driver::write_run_started(&task_id.to_string(), output_format);
             }
 
-            // Pull conversation information, if we have it
-            if let Some(conversation_id) = resume_conversation_id {
-                driver_options.resume = setup_events
-                    .record_result(
-                        SetupStep::ConversationResumeLoading,
-                        Self::load_conversation_information(
-                            &foreground,
-                            conversation_id,
-                            &task.harness,
-                        ),
-                    )
-                    .await?;
-            }
-
-            // Run the driver
             foreground
                 .spawn(move |_, ctx| {
                     Self::create_and_run_driver(
@@ -715,10 +475,8 @@ impl AgentDriverRunner {
         }
         .await;
 
-        if let Err(ref err) = result
-            && let Some(task_id) = task_id
-        {
-            driver::report_driver_error(task_id, err, &server_api).await;
+        if let Err(err) = &result {
+            report_error!(err);
         }
         result
     }
@@ -753,65 +511,6 @@ impl AgentDriverRunner {
                     .set_ambient_agent_task_id(task_id);
             })
             .await?;
-        Ok(())
-    }
-
-    async fn fetch_execution_task_data(
-        foreground: &ModelSpawner<Self>,
-        task_id: &str,
-        execution_id: &str,
-    ) -> Result<ExecutionTaskData, AgentDriverError> {
-        let use_factory_repositories = FeatureFlag::FactoryDeferredRepositories.is_enabled();
-        let api = foreground
-            .spawn(|_, ctx| ServerApiProvider::as_ref(ctx).get())
-            .await?;
-        let data = with_retry(
-            "Execution bootstrap",
-            || api.get_execution_bootstrap(task_id, execution_id, use_factory_repositories),
-            retry::is_transient_graphql_or_http_error,
-            |delay| async move {
-                warpui::r#async::Timer::after(delay).await;
-            },
-            |attempts_made| match attempts_made {
-                0 => Some(Duration::from_millis(250)),
-                1 => Some(Duration::from_secs(1)),
-                _ => None,
-            },
-        )
-        .await
-        .map_err(AgentDriverError::ConfigBuildFailed)?;
-        Ok(ExecutionTaskData {
-            server_api: api,
-            config: data.config,
-            use_factory_repositories,
-            attachments: data.attachments,
-        })
-    }
-
-    async fn bootstrap_git_credentials_for_task(
-        foreground: &ModelSpawner<Self>,
-        args: &RunAgentArgs,
-    ) -> Result<(), AgentDriverError> {
-        // The gh CLI only covers github.com; other forges (GitLab, Azure
-        // DevOps) have no credential source — the server-fetch leg was
-        // removed with the de-clouding campaign.
-        let git_credentials_configured_with_gh = warp_isolation_platform::detect().is_none()
-            && args.configure_git_credentials_with_github;
-        if git_credentials_configured_with_gh {
-            foreground
-                .spawn(|_, _| {
-                    command::blocking::Command::new("gh")
-                        .args(["auth", "setup-git"])
-                        .spawn()
-                        .map_err(|err| {
-                            AgentDriverError::ConfigBuildFailed(anyhow::anyhow!(
-                                "gh auth setup-git failed: {err:?}"
-                            ))
-                        })
-                })
-                .await?
-                .map(|_| ())?;
-        }
         Ok(())
     }
 
@@ -867,47 +566,12 @@ impl AgentDriverRunner {
         Ok(Some(skill))
     }
 
-    async fn resolve_execution_skills(
-        foreground: &ModelSpawner<Self>,
-        args: &RunAgentArgs,
-        config: &ExecutionConfiguration,
-        working_dir: &Path,
-        setup_events: &SetupClientEventReporter,
-    ) -> Result<(Option<ResolvedSkill>, Vec<PathBuf>), AgentDriverError> {
-        if !config.skills.is_empty() && !FeatureFlag::OzPlatformSkills.is_enabled() {
-            return Err(AgentDriverError::SkillResolutionFailed(
-                "Skills are not supported in this client build".to_owned(),
-            ));
-        }
-        let mut resolved = Vec::with_capacity(config.skills.len());
-        for entry in &config.skills {
-            let spec: SkillSpec = entry
-                .spec
-                .parse()
-                .map_err(|error: String| AgentDriverError::SkillResolutionFailed(error))?;
-            let mut skill_args = args.clone();
-            skill_args.skill = Some(spec);
-            let skill = Self::resolve_skill(foreground, &skill_args, working_dir, setup_events)
-                .await?
-                .ok_or(AgentDriverError::InvalidRuntimeState)?;
-            resolved.push(skill);
-        }
-        selected_execution_skills(resolved)
-    }
-
-    /// Build the AgentDriverOptions and Task, handling task creation or existing task setup.
-    ///
-    /// The third tuple element is the conversation id read off the server-side task metadata
-    /// on the `--task-id` branch. It's `None` when no task id was passed or when the task is
-    /// not linked to a conversation; callers use it to drive `--task-id`-implied resume
-    /// without requiring the caller to also pass `--conversation`.
+    /// Builds the AgentDriverOptions and Task for a local agent run.
     async fn build_driver_options_and_task(
         foreground: &ModelSpawner<Self>,
         args: RunAgentArgs,
-        server_api: &Arc<dyn AIClient>,
         setup_events: &SetupClientEventReporter,
-        execution_data: Option<ExecutionTaskData>,
-    ) -> Result<(AgentDriverOptions, Task, Option<String>), AgentDriverError> {
+    ) -> Result<(AgentDriverOptions, Task), AgentDriverError> {
         // Get the working directory
         let working_dir = match args.cwd.as_ref() {
             Some(dir) => dunce::canonicalize(dir)
@@ -916,83 +580,31 @@ impl AgentDriverRunner {
         }
         .map_err(AgentDriverError::ConfigBuildFailed)?;
 
-        if args.task_id.is_some() {
-            Self::bootstrap_git_credentials_for_task(foreground, &args).await?;
-        }
-        if let Some(ExecutionTaskData {
-            server_api: execution_server_api,
-            config,
-            use_factory_repositories,
-            attachments,
-        }) = execution_data
-        {
-            let (first_skill, skill_discovery_dirs) = Self::resolve_execution_skills(
-                foreground,
-                &args,
-                &config,
-                &working_dir,
-                setup_events,
-            )
-            .await?;
-            let (mut options, mut task, conversation_id) = foreground
-                .spawn(move |_, ctx| {
-                    build_execution_task_and_options(
-                        &args,
-                        config,
-                        use_factory_repositories,
-                        working_dir,
-                        first_skill,
-                        skill_discovery_dirs,
-                        ctx,
-                    )
-                })
-                .await?
-                .map_err(AgentDriverError::ConfigBuildFailed)?;
-            if options.task_id.is_none() {
-                return Err(AgentDriverError::InvalidRuntimeState);
-            }
-            setup_events
-                .record_result(
-                    SetupStep::TaskDataFetch,
-                    Self::prepare_execution_task_data(
-                        execution_server_api,
-                        attachments,
-                        &mut options,
-                        &mut task,
-                    ),
-                )
-                .await?;
-            return Ok((options, task, conversation_id));
-        }
         // Resolve the skill, if we have one
         let resolved_skill =
             Self::resolve_skill(foreground, &args, &working_dir, setup_events).await?;
 
-        // Extract variables we want to use later before moving args into the closure
-        let task_id_str = args.task_id.clone();
         let prompt = args.prompt_arg.to_prompt();
 
         // Build the AgentConfigSnapshot, Task, and AgentDriverOptions
-        let prompt_clone = prompt.clone();
         let (
             _,
-            mut task,
+            task,
             mut driver_options,
             repository_preparation_overrides,
             remove_repository_origins,
         ) = foreground
             .spawn(move |_, ctx| -> anyhow::Result<_> {
                 let (merged_config, task) =
-                    build_merged_config_and_task(&args, &resolved_skill, &prompt_clone, ctx)?;
+                    build_merged_config_and_task(&args, &resolved_skill, &prompt, ctx)?;
 
-                let task_id = args.task_id.as_ref().and_then(|s| s.parse().ok());
                 let third_party_harness_model_config = merged_config
                     .harness
                     .as_ref()
                     .and_then(|h| h.model_config());
                 let driver_options = driver::AgentDriverOptions {
                     working_dir: working_dir.clone(),
-                    task_id,
+                    task_id: None,
                     use_factory_repositories: false,
                     experimental: None,
                     parent_run_id: None,
@@ -1020,289 +632,14 @@ impl AgentDriverRunner {
             .await?
             .map_err(AgentDriverError::ConfigBuildFailed)?;
 
-        // Handle task metadata/attachments fetch (existing task) or task creation (new run).
-        // The existing-task branch also surfaces the task's `conversation_id` (if any) so
-        // the caller can wire up resume without a separate `--conversation` arg.
-        let (task_conversation_id, additional_source_repos) = if let Some(task_id_str) = task_id_str
-        {
-            setup_events
-                .record_result(
-                    SetupStep::TaskDataFetch,
-                    Self::fetch_task_metadata_and_attachments(
-                        foreground,
-                        server_api,
-                        task_id_str,
-                        &mut driver_options,
-                        &mut task,
-                    ),
-                )
-                .await?
-        } else {
-            Self::initialize_new_task(foreground, &mut driver_options).await?;
-            (None, Vec::new())
-        };
         driver_options.workspace = driver::environment::WorkspaceConfiguration::from_legacy(
             Vec::new(),
-            additional_source_repos,
+            Vec::new(),
             repository_preparation_overrides,
             remove_repository_origins,
         )?;
 
-        Ok((driver_options, task, task_conversation_id))
-    }
-
-    /// Creates a new task on the server for this agent run, sets the task ID on the driver
-    /// options, and updates the Server API provider so that all subsequent requests to warp-server
-    /// contain this new task ID.
-    async fn initialize_new_task(
-        foreground: &ModelSpawner<Self>,
-        driver_options: &mut AgentDriverOptions,
-    ) -> Result<(), AgentDriverError> {
-        // Server-side task records are removed; local runs carry no task id.
-        Self::set_ambient_agent_task_id(foreground, None).await?;
-        driver_options.task_id = None;
-
-        Ok(())
-    }
-
-    /// Downloads the execution's task attachments before the run begins.
-    async fn prepare_execution_task_data(
-        server_api: Arc<ServerApi>,
-        attachments: anyhow::Result<Vec<TaskAttachment>>,
-        driver_options: &mut AgentDriverOptions,
-        task: &mut Task,
-    ) -> Result<(), AgentDriverError> {
-        let attachments_dir = attachments_download_dir(&driver_options.working_dir);
-        let regular = async {
-            match attachments {
-                Ok(attachments) => {
-                    driver::attachments::download_attachments(
-                        attachments,
-                        server_api.clone(),
-                        attachments_dir.clone(),
-                    )
-                    .await
-                }
-                Err(error) => Err(error),
-            }
-        };
-        let regular_result = regular.await;
-        let attachments_dir = match regular_result {
-            Ok(dir) => dir,
-            Err(error) => {
-                log::warn!("Failed to fetch and download attachments: {error:#}");
-                None
-            }
-        };
-        if let AgentRunPrompt::ServerSide {
-            attachments_dir: ref mut dir,
-            ..
-        } = task.prompt
-        {
-            *dir = attachments_dir;
-        }
-        Ok(())
-    }
-
-    /// For task-only launches, fetch task metadata and task attachments (images and
-    /// files) from the server and update the driver options.
-    ///
-    /// Returns the task's `conversation_id` when the server has linked the task to an existing
-    /// AI conversation (e.g. a `run-cloud --conversation` spawn). The caller uses this to drive
-    /// transcript rehydration without a separate `--conversation` CLI arg.
-    async fn fetch_task_metadata_and_attachments(
-        foreground: &ModelSpawner<Self>,
-        ai_client: &Arc<dyn AIClient>,
-        task_id_str: String,
-        driver_options: &mut AgentDriverOptions,
-        task: &mut Task,
-    ) -> Result<(Option<String>, Vec<SourceRepo>), AgentDriverError> {
-        let server_api = foreground
-            .spawn(|_, ctx| ServerApiProvider::handle(ctx).as_ref(ctx).get())
-            .await?;
-
-        let parsed_task_id = match task_id_str.parse().context("Failed to parse task ID") {
-            Ok(id) => Some(id),
-            Err(e) => {
-                report_error!(e);
-                None
-            }
-        };
-        // Set the task ID on the ServerApi before any task-scoped server calls below, so failures
-        // during setup can still be reported with cloud-agent context.
-        Self::set_ambient_agent_task_id(foreground, parsed_task_id).await?;
-
-        // Fetch task metadata and regular attachments in parallel.
-        let attachments_download_dir = attachments_download_dir(&driver_options.working_dir);
-        let task_ai_client = ai_client.clone();
-        let task_metadata = async {
-            match parsed_task_id {
-                Some(task_id) => task_ai_client
-                    .get_ambient_agent_task(&task_id)
-                    .await
-                    .map(Some),
-                None => Ok(None),
-            }
-        };
-
-        let (attachments_result, task_metadata_result) = futures::join!(
-            driver::attachments::fetch_and_download_attachments(
-                ai_client.clone(),
-                server_api.clone(),
-                task_id_str.clone(),
-                attachments_download_dir.clone(),
-            ),
-            task_metadata,
-        );
-
-        // Extract attachments_dir from successful result, log errors
-        let attachments_dir = match attachments_result {
-            Ok(dir) => dir,
-            Err(e) => {
-                log::warn!("Failed to fetch and download attachments: {e:#}");
-                None
-            }
-        };
-
-        let (
-            parent_run_id,
-            task_conversation_id,
-            task_harness,
-            task_harness_model_config,
-            additional_source_repos,
-            experimental,
-        ) = match task_metadata_result {
-            Ok(Some(task_metadata)) => {
-                // The task's harness is stored on the snapshot; if absent, it's the default Oz.
-                let agent_config_snapshot = task_metadata.agent_config_snapshot;
-                let task_harness_config = agent_config_snapshot
-                    .as_ref()
-                    .and_then(|c| c.harness.as_ref());
-                let task_harness = task_harness_config
-                    .map(|h| h.harness_type)
-                    .unwrap_or(Harness::Oz);
-                let task_harness_model_config = task_harness_config.and_then(|h| h.model_config());
-                let experimental = agent_config_snapshot
-                    .as_ref()
-                    .and_then(|config| config.experimental.clone());
-                let additional_source_repos = agent_config_snapshot
-                    .and_then(|config| config.additional_source_repos)
-                    .unwrap_or_default();
-                (
-                    task_metadata.parent_run_id,
-                    task_metadata.conversation_id,
-                    Some(task_harness),
-                    task_harness_model_config,
-                    additional_source_repos,
-                    experimental,
-                )
-            }
-            Ok(None) => (None, None, None, None, Vec::new(), None),
-            Err(err) => return Err(AgentDriverError::TaskMetadataFetchFailed(err)),
-        };
-        match experimental.as_ref() {
-            Some(values) => warp_core::safe_info!(
-                safe: ("factory_experimental_config state=read_uninterpreted key_count={}", values.len()),
-                full: ("factory_experimental_config state=read_uninterpreted key_count={}", values.len())
-            ),
-            None => warp_core::safe_info!(
-                safe: ("factory_experimental_config state=absent key_count=0"),
-                full: ("factory_experimental_config state=absent key_count=0")
-            ),
-        }
-
-        // Validate the requested `--harness` against the task's harness setting. This avoids the
-        // extra conversation-metadata roundtrip that would otherwise be needed downstream when the
-        // task is linked to an existing conversation, since task harness and conversation harness
-        // always match (the task spawned the conversation).
-        if let Some(task_harness) = task_harness {
-            task.harness = reconcile_task_harness(
-                &task_id_str,
-                &mut driver_options.selected_harness,
-                task_harness,
-                driver_options.harness_transport,
-            )?;
-        }
-
-        driver_options.task_id = parsed_task_id;
-        driver_options.parent_run_id = parent_run_id;
-        driver_options.experimental = experimental;
-        // CLI flags continue to take precedence so users can still override per-invocation.
-        if driver_options.third_party_harness_model_config.is_none() {
-            driver_options.third_party_harness_model_config = task_harness_model_config;
-        }
-
-        // Update the task prompt to include the downloaded attachments dir
-        if let AgentRunPrompt::ServerSide {
-            attachments_dir: ref mut dir,
-            ..
-        } = task.prompt
-        {
-            *dir = attachments_dir;
-        }
-
-        Ok((task_conversation_id, additional_source_repos))
-    }
-
-    /// If we are starting this agent run from an existing conversation, load the conversation
-    /// data from the server and return the harness-specific [`ResumeOptions`] payload that the
-    /// caller plugs onto [`AgentDriverOptions::resume`].
-    ///
-    /// `harness` is the resolved harness from the task config (already validated against the
-    /// conversation's metadata up-front by [`common::fetch_and_validate_conversation_harness`]).
-    ///
-    /// For the Oz harness, fetches the full conversation and returns a [`driver::ResumeOptions::Oz`].
-    /// Third-party harnesses return `None`: their resumable state lives in the CLI's own session.
-    #[tracing::instrument(skip_all, err, fields(tags.cloud_agent = true, conversation_id = conversation_id))]
-    async fn load_conversation_information(
-        foreground: &ModelSpawner<Self>,
-        conversation_id: String,
-        harness: &HarnessKind,
-    ) -> Result<Option<driver::ResumeOptions>, AgentDriverError> {
-        match harness {
-            HarnessKind::Oz => {
-                let server_api = foreground
-                    .spawn(|_, ctx| {
-                        ServerApiProvider::handle(ctx)
-                            .as_ref(ctx)
-                            .get_ai_client()
-                            .clone()
-                    })
-                    .await?;
-                let token = ServerConversationToken::new(conversation_id.clone());
-                let (conversation_data, metadata) = server_api
-                    .get_ai_conversation(token)
-                    .await
-                    .map_err(|err| AgentDriverError::ConversationLoadFailed(format!("{err}")))?;
-                let conversation = convert_conversation_data_to_ai_conversation(
-                    AIConversationId::default(),
-                    &conversation_data,
-                    metadata,
-                    RestorationMode::Continue,
-                )
-                .ok_or_else(|| {
-                    AgentDriverError::ConversationLoadFailed(
-                        "Failed to convert conversation data to AIConversation".into(),
-                    )
-                })?;
-                Ok(Some(driver::ResumeOptions::Oz(Box::new(
-                    ConversationRestorationInNewPaneType::Historical {
-                        conversation,
-                        should_use_live_appearance: false,
-                        ambient_agent_task_id: None,
-                    },
-                ))))
-            }
-            // A third-party harness keeps its own session state in its CLI; there is no
-            // server-side transcript to hydrate a new run from.
-            HarnessKind::ThirdParty(_) => Ok(None),
-            HarnessKind::Unsupported(harness) => Err(AgentDriverError::HarnessSetupFailed {
-                harness: harness.to_string(),
-                reason: format!(
-                    "The {harness} harness is only supported for local child agent launches."
-                ),
-            }),
-        }
+        Ok((driver_options, task))
     }
 
     /// Create the AgentDriver and start running the task.

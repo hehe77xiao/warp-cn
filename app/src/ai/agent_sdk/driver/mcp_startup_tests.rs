@@ -42,7 +42,6 @@ use crate::ai::mcp::{
 use crate::auth::AuthStateProvider;
 use crate::auth::credentials::Credentials;
 use crate::server::graphql::GraphQLError;
-use crate::server::server_api::ServerApiProvider;
 use crate::server::server_api::managed_mcp::MockManagedMcpClient;
 use crate::terminal::History;
 use crate::terminal::model::block::BlockMetadata;
@@ -1220,10 +1219,7 @@ fn setup_agent_driver(app: &mut App) -> ModelHandle<AgentDriver> {
 }
 
 fn noop_setup_events(ctx: &ModelContext<AgentDriver>) -> SetupClientEventReporter {
-    SetupClientEventReporter::noop(
-        ServerApiProvider::as_ref(ctx).get_ai_client(),
-        ctx.background_executor(),
-    )
+    SetupClientEventReporter::noop(ctx.background_executor())
 }
 
 #[test]

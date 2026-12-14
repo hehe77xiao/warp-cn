@@ -10,7 +10,7 @@ pub mod telemetry;
 pub use ai_types::AmbientAgentTaskId;
 pub use task::{
     AgentConfigSnapshot, AgentSource, AmbientAgentLiveSessionState, AmbientAgentTask,
-    AmbientAgentTaskState, ExecutionLocation, cancel_task_silently, cancel_task_with_toast,
+    AmbientAgentTaskState, ExecutionLocation,
 };
 
 /// High-level outcome of an ambient agent conversation.

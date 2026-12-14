@@ -812,10 +812,9 @@ impl DiffStateModel {
         }
     }
 
-    /// Creates a PR for the current branch.
-    ///
-    /// When `autogenerate_content` is set, the PR title/body are AI-generated,
-    /// otherwise fallback to `gh pr create --fill`.
+    /// Creates a PR for the current branch with `gh pr create --fill`.
+    /// `autogenerate_content` is retained for protocol symmetry with the remote
+    /// backend; AI PR content generation is unavailable in this build.
     pub(crate) fn create_pr(
         &self,
         branch: String,

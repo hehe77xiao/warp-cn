@@ -5,8 +5,6 @@ use warpui::elements::{ChildView, CrossAxisAlignment, Empty, Flex, ParentElement
 use warpui::{AppContext, Element, Entity, TypedActionView, View, ViewContext, ViewHandle};
 
 use crate::ai::agent::conversation::AIConversationId;
-use crate::ai::agent_conversations_model::AgentRunDisplayStatus;
-use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::ui_components::icons::Icon;
 use crate::view_components::action_button::{ActionButton, ButtonSize, SecondaryTheme};
 use crate::workspace::WorkspaceAction;
@@ -18,33 +16,19 @@ const BUTTON_SPACING: f32 = 4.;
 #[derive(Debug, Clone, Default)]
 pub struct ActionButtonsConfig {
     pub open_action: Option<WorkspaceAction>,
-    pub cancel_task_id: Option<AmbientAgentTaskId>,
     pub fork_conversation_id: Option<AIConversationId>,
 }
 
 impl ActionButtonsConfig {
     /// Returns true if no buttons will be rendered.
     pub fn is_empty(&self) -> bool {
-        self.open_action.is_none()
-            && self.cancel_task_id.is_none()
-            && self.fork_conversation_id.is_none()
+        self.open_action.is_none() && self.fork_conversation_id.is_none()
     }
 
     /// Create config for a task.
-    /// - `display_status`: used to determine if cancel button should show.
-    /// - `open_action`: pass `Some(action)` to show open button, `None` to hide
-    pub fn for_task(
-        task_id: AmbientAgentTaskId,
-        display_status: &AgentRunDisplayStatus,
-        open_action: Option<WorkspaceAction>,
-    ) -> Self {
+    pub fn for_task(open_action: Option<WorkspaceAction>) -> Self {
         Self {
             open_action,
-            cancel_task_id: if display_status.is_cancellable() {
-                Some(task_id)
-            } else {
-                None
-            },
             fork_conversation_id: None,
         }
     }
@@ -57,7 +41,6 @@ impl ActionButtonsConfig {
     ) -> Self {
         Self {
             open_action,
-            cancel_task_id: None,
             fork_conversation_id: Some(conversation_id),
         }
     }
@@ -67,7 +50,6 @@ impl ActionButtonsConfig {
 #[derive(Debug, Clone)]
 pub enum AgentDetailsButtonEvent {
     Open,
-    CancelTask { task_id: AmbientAgentTaskId },
     ForkConversation { conversation_id: AIConversationId },
 }
 
@@ -75,7 +57,6 @@ pub enum AgentDetailsButtonEvent {
 #[derive(Debug, Clone)]
 pub enum AgentDetailsAction {
     Open,
-    CancelTask,
     ForkConversation,
 }
 
@@ -83,7 +64,6 @@ pub enum AgentDetailsAction {
 pub struct ConversationActionButtonsRow {
     config: ActionButtonsConfig,
     open_button: ViewHandle<ActionButton>,
-    cancel_task_button: ViewHandle<ActionButton>,
     fork_conversation_button: ViewHandle<ActionButton>,
 }
 
@@ -95,15 +75,6 @@ impl ConversationActionButtonsRow {
                 "Open conversation",
                 None,
                 AgentDetailsAction::Open,
-            )
-        });
-
-        let cancel_task_button = ctx.add_typed_action_view(|_| {
-            Self::make_action_button(
-                Icon::StopFilled,
-                "Cancel task",
-                Some(AnsiColorIdentifier::Red),
-                AgentDetailsAction::CancelTask,
             )
         });
 
@@ -119,7 +90,6 @@ impl ConversationActionButtonsRow {
         Self {
             config: ActionButtonsConfig::default(),
             open_button,
-            cancel_task_button,
             fork_conversation_button,
         }
     }
@@ -176,9 +146,6 @@ impl View for ConversationActionButtonsRow {
         if self.config.open_action.is_some() {
             row.add_child(ChildView::new(&self.open_button).finish());
         }
-        if self.config.cancel_task_id.is_some() {
-            row.add_child(ChildView::new(&self.cancel_task_button).finish());
-        }
         if self.config.fork_conversation_id.is_some() && !cfg!(target_family = "wasm") {
             row.add_child(ChildView::new(&self.fork_conversation_button).finish());
         }
@@ -195,11 +162,6 @@ impl TypedActionView for ConversationActionButtonsRow {
             AgentDetailsAction::Open => {
                 if self.config.open_action.is_some() {
                     ctx.emit(AgentDetailsButtonEvent::Open);
-                }
-            }
-            AgentDetailsAction::CancelTask => {
-                if let Some(task_id) = self.config.cancel_task_id {
-                    ctx.emit(AgentDetailsButtonEvent::CancelTask { task_id });
                 }
             }
             AgentDetailsAction::ForkConversation => {

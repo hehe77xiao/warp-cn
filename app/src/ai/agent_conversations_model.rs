@@ -3,17 +3,13 @@ pub mod entry;
 mod query;
 
 use std::collections::{HashMap, HashSet};
-use std::time::Duration;
 
-use chrono::Utc;
 use clap::ValueEnum;
 pub use entry::{
     AgentConversationEntry, AgentConversationEntryId, AgentConversationNavigationSubject,
     AgentConversationProvenance,
 };
-use futures::stream::AbortHandle;
 use fuzzy_match::FuzzyMatchResult;
-use instant::Instant;
 use itertools::Itertools;
 pub use query::query_conversation_entries;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -22,15 +18,8 @@ use warp_core::execution_mode::AppExecutionMode;
 use warp_core::features::FeatureFlag;
 use warp_core::ui::theme::WarpTheme;
 use warp_core::ui::theme::color::internal_colors;
-use warp_errors::report_error;
-use warp_server_client::HttpStatusError;
-use warpui::r#async::Timer;
 use warpui::color::ColorU;
-use warpui::windowing::{StateEvent, WindowManager};
-use warpui::{
-    AppContext, Entity, EntityId, ModelContext, ModelHandle, RequestState, SingletonEntity,
-    WindowId, duration_with_jitter,
-};
+use warpui::{AppContext, Entity, ModelContext, SingletonEntity};
 
 use crate::ai::active_agent_views_model::ActiveAgentViewsModel;
 use crate::ai::agent::api::ServerConversationToken;
@@ -46,129 +35,20 @@ use crate::ai::blocklist::{
 };
 use crate::ai::conversation_navigation::ConversationNavigationData;
 use crate::auth::AuthStateProvider;
-use crate::auth::auth_manager::{AuthManager, AuthManagerEvent};
-use crate::network::{NetworkStatus, NetworkStatusEvent, NetworkStatusKind};
-use crate::server::retry_strategies::{
-    OUT_OF_BAND_REQUEST_RETRY_STRATEGY, PERIODIC_POLL_RETRY_STRATEGY, is_transient_http_error,
-};
-use crate::server::server_api::ServerApiProvider;
-use crate::server::server_api::ai::TaskListFilter;
-use crate::settings::AISettings;
 use crate::ui_components::icons::Icon;
 use crate::workspace::{RestoreConversationLayout, WorkspaceAction};
-
-const POLLING_INTERVAL: Duration = Duration::from_secs(30);
-const INITIAL_TASK_AMOUNT: i32 = 100;
-
-/// How long to skip refetching a task that just failed with a transient error
-/// (5xx / 408 / 429 / network). Short cooldown — `spawn_with_retry_on_error_when` already
-/// runs fast exponential retries before bubbling up the failure, so this is just enough to
-/// absorb streaming-driven re-entries from `update_transcript_details_panel_data`.
-const TRANSIENT_FETCH_FAILURE_COOLDOWN: Duration = Duration::from_secs(2);
-
-/// How long to skip refetching a task that just failed with a permanent (non-transient) HTTP
-/// error such as 401/403/404. We don't refuse forever — permissions can change mid-session
-/// (e.g. an ACL grant) — but we wait long enough that streaming bursts and rapid re-entries
-/// can't cause a flood.
-const PERMANENT_FETCH_FAILURE_COOLDOWN: Duration = Duration::from_secs(60);
-
-/// Error details for a failed ambient-agent task metadata fetch.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct TaskFetchError {
-    message: String,
-    status: Option<u16>,
-}
-
-impl TaskFetchError {
-    fn from_error(e: &anyhow::Error) -> Self {
-        let status = e.chain().find_map(|cause| {
-            cause
-                .downcast_ref::<HttpStatusError>()
-                .map(|http_err| http_err.status)
-        });
-        Self {
-            message: format!("{e}"),
-            status,
-        }
-    }
-
-    pub(crate) fn message(&self) -> &str {
-        &self.message
-    }
-
-    pub(crate) fn is_access_denied(&self) -> bool {
-        matches!(self.status, Some(401 | 403))
-    }
-}
-
-/// Per-task fetch state for `get_or_async_fetch_task_data`. The three variants are mutually
-/// exclusive: a task id is either being fetched right now, in a short cooldown after a
-/// transient failure, or in a longer cooldown after a permanent (non-transient) failure.
-#[derive(Debug)]
-enum TaskFetchState {
-    /// A retry chain is currently outstanding for this task id. Used to dedupe re-entries
-    /// (e.g. from streaming-driven panel refreshes) so we don't spawn overlapping retry
-    /// chains for the same task id.
-    InFlight,
-    /// The fetch returned a permanent (non-transient) HTTP error such as 401/403/404; remember
-    /// when it failed so we can back off for [`PERMANENT_FETCH_FAILURE_COOLDOWN`] before
-    /// retrying. We don't refuse forever in case permissions change mid-session.
-    /// The `TaskFetchError` carries structured failure details for display in the UI.
-    PermanentlyFailed { at: Instant, error: TaskFetchError },
-    /// The retry chain just exhausted on a transient error; remember when it failed so we
-    /// can back off for [`TRANSIENT_FETCH_FAILURE_COOLDOWN`] before retrying.
-    /// The `TaskFetchError` carries structured failure details for display in the UI.
-    TransientlyFailed { at: Instant, error: TaskFetchError },
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum InitialConversationLoadState {
     LoadingLocal,
-    WaitingForCloud,
-    LoadingCloud,
     Loaded,
-    CloudFailed,
 }
 
 impl InitialConversationLoadState {
     fn is_loading_local(self) -> bool {
-        match self {
-            InitialConversationLoadState::LoadingLocal => true,
-            InitialConversationLoadState::WaitingForCloud
-            | InitialConversationLoadState::LoadingCloud
-            | InitialConversationLoadState::Loaded
-            | InitialConversationLoadState::CloudFailed => false,
-        }
-    }
-
-    fn can_start_cloud_load(self) -> bool {
-        match self {
-            InitialConversationLoadState::WaitingForCloud => true,
-            InitialConversationLoadState::LoadingLocal
-            | InitialConversationLoadState::LoadingCloud
-            | InitialConversationLoadState::Loaded
-            | InitialConversationLoadState::CloudFailed => false,
-        }
-    }
-
-    fn can_poll(self) -> bool {
-        match self {
-            InitialConversationLoadState::Loaded | InitialConversationLoadState::CloudFailed => {
-                true
-            }
-            InitialConversationLoadState::LoadingLocal
-            | InitialConversationLoadState::WaitingForCloud
-            | InitialConversationLoadState::LoadingCloud => false,
-        }
+        matches!(self, InitialConversationLoadState::LoadingLocal)
     }
 }
-
-/// Protected eviction: we'll always keep at least 200 personal tasks in the model.
-/// This is so that whenever we evict stale tasks, we do not evict relevant, recent personal tasks
-/// (e.g. if I load in 500 team Slack tasks from today, we should _not_ evict my personal conversation
-/// from yesterday).
-const MAX_PERSONAL_TASKS: usize = 200;
-const MAX_TEAM_TASKS: usize = 300;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum SessionStatus {
@@ -570,18 +450,7 @@ pub struct AgentConversationsModel {
     tasks: HashMap<AmbientAgentTaskId, AmbientAgentTask>,
     /// A map of conversation IDs to local conversations.
     conversations: HashMap<AIConversationId, ConversationMetadata>,
-    /// Handle to abort the in-flight polling request.
-    in_flight_poll_abort_handle: Option<AbortHandle>,
-    /// Handle to abort the timer for initiating the next poll.
-    next_poll_abort_handle: Option<AbortHandle>,
-    /// Team resolvers for views actively consuming this model's data per window.
-    /// When a window has at least one consumer, we poll for new tasks while that window is active.
-    active_data_consumers_per_window: HashMap<WindowId, HashSet<EntityId>>,
     initial_load_state: InitialConversationLoadState,
-    /// Per-task fetch state for `get_or_async_fetch_task_data`. See [`TaskFetchState`] for
-    /// the meaning of each variant. Tasks that have been successfully fetched live in `tasks`
-    /// and are absent from this map.
-    task_fetch_state: HashMap<AmbientAgentTaskId, TaskFetchState>,
 }
 
 pub enum AgentConversationsModelEvent {
@@ -620,28 +489,13 @@ impl SingletonEntity for AgentConversationsModel {}
 
 impl AgentConversationsModel {
     pub fn new(ctx: &mut ModelContext<Self>) -> Self {
-        // If FF not enabled, return an empty model and don't sync any tasks.
         if !FeatureFlag::AgentManagementView.is_enabled() {
             return Self {
                 tasks: HashMap::new(),
                 conversations: HashMap::new(),
-                in_flight_poll_abort_handle: None,
-                next_poll_abort_handle: None,
-                active_data_consumers_per_window: HashMap::new(),
                 initial_load_state: InitialConversationLoadState::Loaded,
-                task_fetch_state: HashMap::new(),
             };
         }
-
-        // Subscribe to network status and window manager to inform whether we should poll for new task data
-        let network_status = NetworkStatus::handle(ctx);
-        ctx.subscribe_to_model(&network_status, Self::handle_network_status_changed);
-        let window_manager = WindowManager::handle(ctx);
-        ctx.subscribe_to_model(&window_manager, Self::handle_window_state_changed);
-
-        // Subscribe to auth events to retry initial sync when user becomes available
-        let auth_manager = AuthManager::handle(ctx);
-        ctx.subscribe_to_model(&auth_manager, Self::handle_auth_manager_event);
 
         let history_model = BlocklistAIHistoryModel::handle(ctx);
         ctx.subscribe_to_model(&history_model, move |me, _, event, ctx| {
@@ -656,16 +510,9 @@ impl AgentConversationsModel {
         let mut model = Self {
             tasks: HashMap::new(),
             conversations: HashMap::new(),
-            in_flight_poll_abort_handle: None,
-            next_poll_abort_handle: None,
-            active_data_consumers_per_window: HashMap::new(),
             initial_load_state: InitialConversationLoadState::LoadingLocal,
-            task_fetch_state: HashMap::new(),
         };
 
-        // Only sync local conversations if we're not in CLI mode. Server-side data
-        // (tasks and cloud conversation metadata) is fetched on AuthComplete instead of
-        // here to avoid duplicate requests at startup.
         if AppExecutionMode::as_ref(ctx).can_fetch_agent_runs_for_management() {
             model.sync_conversations(ctx);
         } else {
@@ -676,63 +523,6 @@ impl AgentConversationsModel {
 
     pub fn is_loading(&self) -> bool {
         self.initial_load_state.is_loading_local()
-    }
-
-    /// Returns whether cloud conversation metadata failed to load.
-    #[cfg_attr(not(feature = "tui"), allow(dead_code))]
-    pub(crate) fn cloud_conversation_metadata_load_failed(&self) -> bool {
-        self.initial_load_state == InitialConversationLoadState::CloudFailed
-    }
-
-    fn handle_network_status_changed(
-        &mut self,
-        _: ModelHandle<NetworkStatus>,
-        event: &NetworkStatusEvent,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        match event {
-            NetworkStatusEvent::NetworkStatusChanged { new_status } => match new_status {
-                NetworkStatusKind::Online => {
-                    self.update_polling_state(ctx);
-                }
-                NetworkStatusKind::Offline => {
-                    self.abort_existing_poll();
-                }
-            },
-        }
-    }
-
-    fn handle_window_state_changed(
-        &mut self,
-        _: ModelHandle<WindowManager>,
-        event: &StateEvent,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        match event {
-            StateEvent::ValueChanged { current, previous } => {
-                // If the active window changed, check if we need to start/stop polling
-                if current.active_window != previous.active_window {
-                    self.abort_existing_poll();
-                    self.update_polling_state(ctx);
-                }
-            }
-        }
-    }
-
-    fn handle_auth_manager_event(
-        &mut self,
-        _: ModelHandle<AuthManager>,
-        event: &AuthManagerEvent,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        // When auth completes, start the initial cloud sync if it has not started yet.
-        // Only sync if we're not in CLI mode
-        if matches!(event, AuthManagerEvent::AuthComplete)
-            && self.initial_load_state.can_start_cloud_load()
-            && AppExecutionMode::as_ref(ctx).can_fetch_agent_runs_for_management()
-        {
-            self.fetch_ambient_agent_tasks_and_cloud_convo_metadata(ctx);
-        }
     }
 
     /// Sync all conversations to the AgentConversationsModel.
@@ -753,319 +543,10 @@ impl AgentConversationsModel {
             self.conversations.insert(conversation_id, metadata);
         }
         if self.initial_load_state == InitialConversationLoadState::LoadingLocal {
-            self.initial_load_state = InitialConversationLoadState::WaitingForCloud;
+            self.initial_load_state = InitialConversationLoadState::Loaded;
         }
 
         ctx.emit(AgentConversationsModelEvent::ConversationsLoaded);
-    }
-
-    /// Fetches tasks and cloud conversation metadata async. Cloud conversation metadata is merged with
-    /// metadata stored in local db in the BlocklistAIHistoryModel
-    fn fetch_ambient_agent_tasks_and_cloud_convo_metadata(&mut self, ctx: &mut ModelContext<Self>) {
-        let auth_state = AuthStateProvider::as_ref(ctx).get();
-        let Some(creator_uid) = auth_state.user_id().map(|uid| uid.as_string()) else {
-            // If we don't have a user ID, don't pull tasks
-            return;
-        };
-        // A service account has no personal runs to seed the view with, and its `user_id` is the
-        // `serviceAccount:`-prefixed telemetry ID rather than a principal UID the runs API's
-        // `creator` filter can resolve.
-        let personal_creator_uid = (!auth_state.is_service_account()).then_some(creator_uid);
-
-        let ai_settings = AISettings::as_ref(ctx);
-        if !ai_settings.is_any_ai_enabled(ctx) {
-            // If we don't have AI enabled, don't pull tasks
-            return;
-        }
-        self.initial_load_state = InitialConversationLoadState::LoadingCloud;
-
-        let ai_client = ServerApiProvider::as_ref(ctx).get_ai_client();
-
-        ctx.spawn_with_retry_on_error(
-            move || {
-                let ai_client = ai_client.clone();
-                let personal_creator_uid = personal_creator_uid.clone();
-                async move {
-                    // Fetch personal tasks only on initialization; team tasks fetched by the view model when filters applied
-                    let personal_future = async {
-                        let Some(creator_uid) = personal_creator_uid else {
-                            return Ok(Vec::new());
-                        };
-                        ai_client
-                            .list_ambient_agent_tasks(
-                                INITIAL_TASK_AMOUNT,
-                                TaskListFilter {
-                                    creator_uid: Some(creator_uid),
-                                    ..Default::default()
-                                },
-                            )
-                            .await
-                    };
-                    let conversation_metadata_future =
-                        ai_client.list_ai_conversation_metadata(None);
-
-                    let (personal_result, conversation_metadata_result) =
-                        futures::future::join(personal_future, conversation_metadata_future).await;
-
-                    // Handle tasks result
-                    let tasks = match personal_result {
-                        Ok(tasks) => tasks,
-                        Err(e) => {
-                            log::warn!("Failed to fetch ambient agent tasks: {e:?}");
-                            vec![]
-                        }
-                    };
-
-                    // Handle conversation metadata result
-                    let (mut conversation_metadata, cloud_metadata_loaded) =
-                        match conversation_metadata_result {
-                            Ok(metadata) => (metadata, true),
-                            Err(e) => {
-                                log::warn!("Failed to fetch conversation metadata: {e:?}");
-                                (vec![], false)
-                            }
-                        };
-
-                    // Collect all conversation IDs from tasks
-                    let task_conversation_ids: HashSet<String> = tasks
-                        .iter()
-                        .filter_map(|task| task.conversation_id().map(str::to_string))
-                        .collect();
-
-                    // Build a set of conversation IDs we already have
-                    let fetched_conversation_ids: HashSet<String> = conversation_metadata
-                        .iter()
-                        .map(|meta| meta.server_conversation_token.as_str().to_string())
-                        .collect();
-
-                    // Find conversation IDs that are in tasks but not in the initial metadata fetch
-                    let missing_conversation_ids: Vec<String> = task_conversation_ids
-                        .difference(&fetched_conversation_ids)
-                        .cloned()
-                        .collect();
-
-                    // If there are missing conversation IDs, fetch their metadata
-                    if !missing_conversation_ids.is_empty() {
-                        log::info!(
-                            "Fetching {} missing conversation metadata entries for ambient agent tasks",
-                            missing_conversation_ids.len()
-                        );
-                        match ai_client
-                            .list_ai_conversation_metadata(Some(missing_conversation_ids))
-                            .await
-                        {
-                            Ok(additional_metadata) => {
-                                log::info!(
-                                    "Fetched {} additional conversation metadata entries",
-                                    additional_metadata.len()
-                                );
-                                conversation_metadata.extend(additional_metadata);
-                            }
-                            Err(e) => {
-                                log::warn!("Failed to fetch additional conversation metadata: {e:?}");
-                            }
-                        }
-                    }
-
-                    // Always return success - we handle failures individually above
-                    Ok((tasks, conversation_metadata, cloud_metadata_loaded))
-                }
-            },
-            OUT_OF_BAND_REQUEST_RETRY_STRATEGY,
-            |model, result, ctx| {
-                if let RequestState::RequestSucceeded((
-                    tasks,
-                    conversation_metadata,
-                    cloud_metadata_loaded,
-                )) = result
-                {
-                    model.initial_load_state = if cloud_metadata_loaded {
-                        InitialConversationLoadState::Loaded
-                    } else {
-                        InitialConversationLoadState::CloudFailed
-                    };
-
-                    // Update tasks if we got any
-                    if !tasks.is_empty() {
-                        log::info!("Updating model with {} tasks", tasks.len());
-                        for task in tasks {
-                            model.tasks.insert(task.task_id, task);
-                        }
-                    }
-
-                    // Update BlocklistAIHistoryModel with cloud conversation metadata if we got any
-                    if !conversation_metadata.is_empty() {
-                        log::info!(
-                            "Fetched {} cloud conversation metadata entries total",
-                            conversation_metadata.len()
-                        );
-                        BlocklistAIHistoryModel::handle(ctx).update(ctx, |history_model, _| {
-                            history_model.merge_cloud_conversation_metadata(conversation_metadata);
-                        });
-                    }
-
-                    // Sync conversations to refresh local cache
-                    model.sync_conversations(ctx);
-
-                    model.update_polling_state(ctx);
-                    ctx.emit(AgentConversationsModelEvent::ConversationsLoaded);
-                } else if let RequestState::RequestFailed(e) = result {
-                    model.initial_load_state = InitialConversationLoadState::CloudFailed;
-                    model.update_polling_state(ctx);
-                    report_error!(e);
-                }
-            },
-        );
-    }
-
-    /// Called when a view that consumes this model's data becomes visible.
-    /// Uses view_id to make registration idempotent.
-    pub fn register_view_open(
-        &mut self,
-        window_id: WindowId,
-        view_id: EntityId,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        self.active_data_consumers_per_window
-            .entry(window_id)
-            .or_default()
-            .insert(view_id);
-        self.update_polling_state(ctx);
-    }
-
-    /// Called when a view that consumes this model's data becomes hidden.
-    /// Uses view_id to make unregistration idempotent.
-    pub fn register_view_closed(
-        &mut self,
-        window_id: WindowId,
-        view_id: EntityId,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        if let Some(views) = self.active_data_consumers_per_window.get_mut(&window_id) {
-            views.remove(&view_id);
-            if views.is_empty() {
-                self.active_data_consumers_per_window.remove(&window_id);
-            }
-        }
-        self.abort_existing_poll();
-        self.update_polling_state(ctx);
-    }
-
-    /// Updates the polling state based on whether the active window has the view open.
-    fn update_polling_state(&mut self, ctx: &mut ModelContext<Self>) {
-        if self.can_poll_active_window(ctx) {
-            if self.next_poll_abort_handle.is_none() {
-                self.poll_for_tasks(ctx);
-            }
-        } else {
-            self.abort_existing_poll();
-        }
-    }
-
-    fn can_poll_active_window(&self, ctx: &ModelContext<Self>) -> bool {
-        if !self.initial_load_state.can_poll() {
-            return false;
-        }
-
-        // Don't poll if we're using RTC
-        if FeatureFlag::AmbientAgentsRTC.is_enabled() {
-            return false;
-        }
-
-        if !NetworkStatus::as_ref(ctx).is_online() {
-            return false;
-        }
-
-        let Some(active_window) = WindowManager::as_ref(ctx).active_window() else {
-            return false;
-        };
-        self.active_data_consumers_per_window
-            .get(&active_window)
-            .is_some_and(|views| !views.is_empty())
-    }
-
-    /// Abort the current in-flight poll (does NOT abort initial sync)
-    fn abort_existing_poll(&mut self) {
-        if let Some(handle) = self.next_poll_abort_handle.take() {
-            handle.abort();
-        }
-        if let Some(handle) = self.in_flight_poll_abort_handle.take() {
-            handle.abort();
-        }
-    }
-
-    fn schedule_next_poll(&mut self, ctx: &mut ModelContext<Self>) {
-        let future_handle = ctx.spawn(
-            async move {
-                Timer::after(duration_with_jitter(POLLING_INTERVAL, 0.2)).await;
-            },
-            move |model, _, ctx| {
-                model.poll_for_tasks(ctx);
-            },
-        );
-        self.next_poll_abort_handle = Some(future_handle.abort_handle());
-    }
-    fn poll_for_tasks(&mut self, ctx: &mut ModelContext<Self>) {
-        self.abort_existing_poll();
-        if !self.can_poll_active_window(ctx) {
-            return;
-        }
-
-        let ai_client = ServerApiProvider::as_ref(ctx).get_ai_client();
-
-        let future = ctx.spawn_with_retry_on_error(
-            move || {
-                let ai_client = ai_client.clone();
-                async move {
-                    ai_client
-                        .list_ambient_agent_tasks(100, TaskListFilter::default())
-                        .await
-                }
-            },
-            PERIODIC_POLL_RETRY_STRATEGY,
-            move |model, result, ctx| {
-                let should_poll_again = !result.has_pending_retries();
-
-                if let RequestState::RequestSucceeded(tasks) = result {
-                    model.update_model_with_new_tasks(tasks, ctx);
-                }
-
-                if should_poll_again {
-                    model.schedule_next_poll(ctx);
-                }
-            },
-        );
-
-        self.in_flight_poll_abort_handle = Some(future.abort_handle());
-    }
-
-    // Update the model with new tasks retrieved from the server.
-    fn update_model_with_new_tasks(
-        &mut self,
-        tasks: Vec<AmbientAgentTask>,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        let mut has_new_tasks = false;
-        let mut has_updated_tasks = false;
-
-        for task in tasks {
-            let task_id = task.task_id;
-            match self.tasks.get(&task_id) {
-                Some(existing_task) => {
-                    if existing_task != &task {
-                        has_updated_tasks = true
-                    }
-                }
-                None => has_new_tasks = true,
-            };
-            self.tasks.insert(task_id, task);
-        }
-
-        if has_new_tasks {
-            ctx.emit(AgentConversationsModelEvent::NewTasksReceived);
-        } else if has_updated_tasks {
-            ctx.emit(AgentConversationsModelEvent::TasksUpdated);
-        }
     }
 
     /// Returns an iterator over all ambient agent tasks.
@@ -1469,175 +950,6 @@ impl AgentConversationsModel {
         self.tasks.get(task_id).cloned()
     }
 
-    /// Returns the error details when the most recent fetch for `task_id` ended in a
-    /// permanent or transient failure and the cooldown has not yet elapsed. The caller
-    /// can use this to display an error state in the details panel.
-    pub(crate) fn task_fetch_error(&self, task_id: &AmbientAgentTaskId) -> Option<&TaskFetchError> {
-        match self.task_fetch_state.get(task_id) {
-            Some(
-                TaskFetchState::PermanentlyFailed { error, .. }
-                | TaskFetchState::TransientlyFailed { error, .. },
-            ) => Some(error),
-            _ => None,
-        }
-    }
-
-    /// Updates a cached task to reflect that execution has started and its
-    /// session is now known (from a `run_session_linked` wire event). If the
-    /// task is not yet cached, starts a fetch to retrieve it.
-    ///
-    /// Mutating the cache entry directly avoids a full round-trip while still
-    /// giving `decide_child_pane_materialization` the `InProgress` +
-    /// `is_sandbox_running=true` + `session_id` it needs to return `AttachLive`
-    /// on the next pill click. `TasksUpdated` is emitted so any pending
-    /// re-drives fire immediately.
-    pub fn update_task_as_running_with_session(
-        &mut self,
-        task_id: &AmbientAgentTaskId,
-        session_id_str: String,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        use crate::ai::ambient_agents::AmbientAgentTaskState;
-        if let Some(task) = self.tasks.get_mut(task_id) {
-            task.session_id = Some(session_id_str);
-            task.is_sandbox_running = true;
-            // Only promote to InProgress if still in a queued/pending state;
-            // never downgrade a terminal state that may have arrived concurrently.
-            match task.state {
-                AmbientAgentTaskState::Queued
-                | AmbientAgentTaskState::Pending
-                | AmbientAgentTaskState::Claimed => {
-                    task.state = AmbientAgentTaskState::InProgress;
-                }
-                _ => {}
-            }
-            ctx.emit(AgentConversationsModelEvent::TasksUpdated);
-        } else {
-            // Task not cached yet; start a fetch.
-            self.async_fetch_task(task_id, ctx);
-        }
-    }
-
-    /// Evicts a task from the cache and immediately starts a fresh
-    /// `GET /agent/runs/{id}` fetch. Used by the family drain when a terminal
-    /// lifecycle event arrives for a child whose cached state is stale (e.g.
-    /// still shows `Queued` from the initial discovery fetch). The refreshed
-    /// data — including the server conversation token and terminal state —
-    /// enables `decide_child_pane_materialization` to return `LoadTranscript`
-    /// so subsequent pill clicks load the cloud transcript.
-    pub fn evict_and_refetch_task(
-        &mut self,
-        task_id: &AmbientAgentTaskId,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        self.tasks.remove(task_id);
-        self.task_fetch_state.remove(task_id);
-        self.async_fetch_task(task_id, ctx);
-    }
-
-    /// Get raw task data by task ID, fetching from server if not in memory.
-    /// If the task is already in memory, returns it immediately.
-    /// If not, spawns an async task to fetch it from the server, stores it in memory,
-    /// and emits a TasksUpdated event when ready.
-    ///
-    /// Multiple unrelated callers (the WASM transcript details panel, the cloud-mode details
-    /// panel, and pane-group restoration) can all hit this method, sometimes many times per
-    /// second while an agent is streaming. To avoid spamming `GET /api/v1/agent/runs/{id}` we:
-    /// * dedupe in-flight fetches per task id,
-    /// * back off for [`TRANSIENT_FETCH_FAILURE_COOLDOWN`] after a transient retry chain
-    ///   exhausts (5xx/408/429/network), and
-    /// * back off for [`PERMANENT_FETCH_FAILURE_COOLDOWN`] after a non-transient failure
-    ///   (e.g. 401/403/404). Permanent failures still get retried periodically so we recover
-    ///   if permissions change mid-session.
-    pub fn get_or_async_fetch_task_data(
-        &mut self,
-        task_id: &AmbientAgentTaskId,
-        ctx: &mut ModelContext<Self>,
-    ) -> Option<AmbientAgentTask> {
-        // If we already have it, return it
-        if let Some(task) = self.tasks.get(task_id) {
-            return Some(task.clone());
-        }
-
-        self.async_fetch_task(task_id, ctx);
-        None
-    }
-
-    /// Consult fetch-state guards and spawn a fetch if allowed.
-    fn async_fetch_task(&mut self, task_id: &AmbientAgentTaskId, ctx: &mut ModelContext<Self>) {
-        match self.task_fetch_state.get(task_id) {
-            Some(TaskFetchState::InFlight) => return,
-            Some(TaskFetchState::PermanentlyFailed { at, .. }) => {
-                if at.elapsed() < PERMANENT_FETCH_FAILURE_COOLDOWN {
-                    return;
-                }
-                // Cooldown has elapsed; clear the entry and fall through to fetch again.
-                self.task_fetch_state.remove(task_id);
-            }
-            Some(TaskFetchState::TransientlyFailed { at, .. }) => {
-                if at.elapsed() < TRANSIENT_FETCH_FAILURE_COOLDOWN {
-                    return;
-                }
-                self.task_fetch_state.remove(task_id);
-            }
-            None => {}
-        }
-
-        // Opportunistically purge other expired entries so the map doesn't grow unbounded.
-        self.task_fetch_state.retain(|_, state| match state {
-            TaskFetchState::TransientlyFailed { at, .. } => {
-                at.elapsed() < TRANSIENT_FETCH_FAILURE_COOLDOWN
-            }
-            TaskFetchState::PermanentlyFailed { at, .. } => {
-                at.elapsed() < PERMANENT_FETCH_FAILURE_COOLDOWN
-            }
-            TaskFetchState::InFlight => true,
-        });
-
-        // Otherwise, spawn a task to fetch it. Use the `_when` variant so non-transient errors
-        // (e.g. 401/403/404) bail after the first attempt instead of issuing all 4 requests in
-        // the retry chain before being cached.
-        let ai_client = ServerApiProvider::as_ref(ctx).get_ai_client();
-        let task_id_clone = *task_id;
-
-        self.task_fetch_state
-            .insert(task_id_clone, TaskFetchState::InFlight);
-
-        ctx.spawn_with_retry_on_error_when(
-            move || {
-                let ai_client = ai_client.clone();
-                async move { ai_client.get_ambient_agent_task(&task_id_clone).await }
-            },
-            OUT_OF_BAND_REQUEST_RETRY_STRATEGY,
-            is_transient_http_error,
-            move |model, result, ctx| match result {
-                RequestState::RequestSucceeded(task) => {
-                    let fetched_id = task.task_id;
-                    model.tasks.insert(fetched_id, task);
-                    model.task_fetch_state.remove(&fetched_id);
-                    ctx.emit(AgentConversationsModelEvent::TasksUpdated);
-                }
-                RequestState::RequestFailed(e) => {
-                    let now = Instant::now();
-                    let error = TaskFetchError::from_error(&e);
-                    let new_state = if is_transient_http_error(&e) {
-                        TaskFetchState::TransientlyFailed { at: now, error }
-                    } else {
-                        TaskFetchState::PermanentlyFailed { at: now, error }
-                    };
-                    model.task_fetch_state.insert(task_id_clone, new_state);
-                    report_error!(e);
-
-                    // On failure, this still emits an update event so that the details panel can re-render with the error message.
-                    ctx.emit(AgentConversationsModelEvent::TasksUpdated);
-                }
-                RequestState::RequestFailedRetryPending(_) => {
-                    // Wait for a terminal outcome before updating dedup/backoff state.
-                }
-            },
-        );
-    }
-
     /// Returns all (name, uid) pairs for creators of tasks in the model.
     ///
     /// We use this function to populate the available creator filter list
@@ -1666,193 +978,12 @@ impl AgentConversationsModel {
         creators
     }
 
-    /// Converts AgentManagementFilters to TaskListFilter for server API calls.
-    pub fn build_task_list_filter(
-        &self,
-        filters: &AgentManagementFilters,
-        current_user_uid: &str,
-    ) -> TaskListFilter {
-        let states = match filters.status {
-            StatusFilter::All => None,
-            StatusFilter::Working => Some(vec![
-                AmbientAgentTaskState::Queued,
-                AmbientAgentTaskState::Pending,
-                AmbientAgentTaskState::Claimed,
-                AmbientAgentTaskState::InProgress,
-            ]),
-            StatusFilter::Done => Some(vec![
-                AmbientAgentTaskState::Succeeded,
-                AmbientAgentTaskState::InProgress,
-            ]),
-            StatusFilter::Failed => Some(vec![
-                AmbientAgentTaskState::InProgress,
-                AmbientAgentTaskState::Failed,
-                AmbientAgentTaskState::Error,
-                AmbientAgentTaskState::Blocked,
-                AmbientAgentTaskState::Cancelled,
-                AmbientAgentTaskState::Unknown,
-            ]),
-        };
-
-        let source = match &filters.source {
-            SourceFilter::All => None,
-            SourceFilter::Specific(s) => Some(s.clone()),
-        };
-
-        let now = Utc::now();
-        let created_after = match filters.created_on {
-            CreatedOnFilter::All => None,
-            CreatedOnFilter::Last24Hours => Some(now - chrono::Duration::hours(24)),
-            CreatedOnFilter::Past3Days => Some(now - chrono::Duration::days(3)),
-            CreatedOnFilter::LastWeek => Some(now - chrono::Duration::days(7)),
-        };
-
-        let creator_uid = match filters.owners {
-            OwnerFilter::PersonalOnly => Some(current_user_uid.to_string()),
-            OwnerFilter::All => match &filters.creator {
-                CreatorFilter::All => None,
-                CreatorFilter::Specific { uid, .. } => Some(uid.clone()),
-            },
-        };
-
-        let environment_id = match &filters.environment {
-            EnvironmentFilter::All | EnvironmentFilter::NoEnvironment => None,
-            EnvironmentFilter::Specific(id) => Some(id.clone()),
-        };
-
-        TaskListFilter {
-            creator_uid,
-            states,
-            source,
-            created_after,
-            environment_id,
-            ..TaskListFilter::default()
-        }
-    }
-
-    /// Fetches tasks matching the given filters from the server, merges them into the model,
-    /// and enforces the task cap. Called when user changes filters in AgentManagementView.
-    pub fn fetch_tasks_for_filters(
-        &mut self,
-        filters: &AgentManagementFilters,
-        current_user_uid: &str,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        let ai_client = ServerApiProvider::handle(ctx).as_ref(ctx).get_ai_client();
-        let task_filter = self.build_task_list_filter(filters, current_user_uid);
-        let current_user_uid = current_user_uid.to_string();
-
-        ctx.spawn_with_retry_on_error(
-            move || {
-                let ai_client = ai_client.clone();
-                let task_filter = task_filter.clone();
-                async move {
-                    ai_client
-                        .list_ambient_agent_tasks(INITIAL_TASK_AMOUNT, task_filter)
-                        .await
-                }
-            },
-            OUT_OF_BAND_REQUEST_RETRY_STRATEGY,
-            move |model, result, ctx| {
-                if let RequestState::RequestSucceeded(tasks) = result {
-                    // Merge results into model
-                    let mut has_new_tasks = false;
-                    let mut has_updated_tasks = false;
-
-                    for task in tasks {
-                        let task_id = task.task_id;
-                        match model.tasks.get(&task_id) {
-                            Some(existing_task) => {
-                                if existing_task != &task {
-                                    has_updated_tasks = true;
-                                }
-                            }
-                            None => has_new_tasks = true,
-                        };
-                        model.tasks.insert(task_id, task);
-                    }
-
-                    // Enforce task cap
-                    model.enforce_task_cap(&current_user_uid);
-
-                    // Emit appropriate event
-                    if has_new_tasks {
-                        ctx.emit(AgentConversationsModelEvent::NewTasksReceived);
-                    } else if has_updated_tasks {
-                        ctx.emit(AgentConversationsModelEvent::TasksUpdated);
-                    }
-                } else if let RequestState::RequestFailed(e) = result {
-                    report_error!(e);
-                }
-            },
-        );
-    }
-
-    /// Enforces cap on tasks stored in the model so it doesn't grow without bound.
-    /// We always keep at least 200 personal tasks around so an influx of team tasks
-    /// doesn't result in evicting personal task data.
-    fn enforce_task_cap(&mut self, current_user_uid: &str) {
-        let total_cap = MAX_PERSONAL_TASKS + MAX_TEAM_TASKS;
-        if self.tasks.len() <= total_cap {
-            return;
-        }
-        let mut retained_task_ids = HashSet::new();
-        let mut personal_tasks = self
-            .tasks
-            .values()
-            .filter(|task| {
-                task.creator
-                    .as_ref()
-                    .is_some_and(|creator| creator.uid == current_user_uid)
-            })
-            .collect::<Vec<_>>();
-        personal_tasks.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
-        retained_task_ids.extend(
-            personal_tasks
-                .into_iter()
-                .take(MAX_PERSONAL_TASKS)
-                .map(|task| task.task_id),
-        );
-
-        let mut team_tasks = HashMap::<String, Vec<&AmbientAgentTask>>::new();
-        let mut unscoped_shared_tasks = Vec::new();
-        for task in self.tasks.values() {
-            if let Some(scope) = task.scope.as_ref().filter(|scope| scope.is_team()) {
-                team_tasks.entry(scope.uid.clone()).or_default().push(task);
-            } else if task
-                .creator
-                .as_ref()
-                .is_none_or(|creator| creator.uid != current_user_uid)
-            {
-                unscoped_shared_tasks.push(task);
-            }
-        }
-
-        for tasks in team_tasks.values_mut() {
-            tasks.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
-            retained_task_ids.extend(tasks.iter().take(MAX_TEAM_TASKS).map(|task| task.task_id));
-        }
-        unscoped_shared_tasks.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
-        retained_task_ids.extend(
-            unscoped_shared_tasks
-                .into_iter()
-                .take(MAX_TEAM_TASKS)
-                .map(|task| task.task_id),
-        );
-
-        self.tasks
-            .retain(|task_id, _| retained_task_ids.contains(task_id));
-    }
-
     /// Clears all stored conversation and task data in memory.
     /// This is used when logging out to ensure no conversation history persists across users.
     pub(crate) fn reset(&mut self) {
         self.tasks.clear();
         self.conversations.clear();
-        self.abort_existing_poll();
-        self.active_data_consumers_per_window.clear();
-        self.task_fetch_state.clear();
-        self.initial_load_state = InitialConversationLoadState::WaitingForCloud;
+        self.initial_load_state = InitialConversationLoadState::LoadingLocal;
     }
 }
 

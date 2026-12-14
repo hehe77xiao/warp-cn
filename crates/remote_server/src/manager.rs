@@ -979,8 +979,7 @@ impl HostRequestHandle {
     }
 
     /// Creates a PR for the current branch on the remote host. When
-    /// `autogenerate_content` is set, the daemon AI-generates the title/body
-    /// (with a `gh pr create --fill` fallback) before running `gh pr create`.
+    /// `autogenerate_content` is set, the daemon runs `gh pr create --fill`.
     pub async fn git_create_pr(
         &self,
         repo_path: &StandardizedPath,
@@ -1052,8 +1051,8 @@ impl HostRequestHandle {
         }
     }
 
-    /// Generates a commit message via AI on the remote host (the daemon
-    /// computes the diff locally and calls the Warp content endpoint).
+    /// Requests a commit message from the remote host. Generation is
+    /// unavailable in this build, so the request always fails.
     pub async fn git_generate_commit_message(
         &self,
         repo_path: &StandardizedPath,
@@ -2871,8 +2870,7 @@ impl RemoteServerManager {
 
     /// Creates a PR on the remote host and emits `CreatePrResponse`.
     ///
-    /// When `autogenerate_content` is set, the daemon AI-generates the PR
-    /// title/body (with a `gh pr create --fill` fallback) before creating the PR.
+    /// When `autogenerate_content` is set, the daemon runs `gh pr create --fill`.
     #[allow(clippy::too_many_arguments)]
     pub fn git_create_pr(
         &mut self,
@@ -2906,8 +2904,8 @@ impl RemoteServerManager {
             .detach();
     }
 
-    /// Generates a commit message via AI on the remote host and emits
-    /// `GenerateCommitMessageResponse` with the result.
+    /// Requests a commit message from the remote host and emits
+    /// `GenerateCommitMessageResponse`.
     pub fn git_generate_commit_message(
         &mut self,
         host_id: HostId,

@@ -1,9 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, OnceLock};
 
-use ai::api_keys::{
-    ApiKeyManager, ApiKeyManagerEvent, ChatGPTConnectionStatus, CustomEndpoint, CustomEndpointModel,
-};
+use ai::api_keys::{ApiKeyManager, ApiKeyManagerEvent, CustomEndpoint, CustomEndpointModel};
 pub use ai::{LLMId, LLMProvider};
 use parking_lot::FairMutex;
 use serde::{Deserialize, Serialize, de};
@@ -15,10 +13,7 @@ use warpui::{AppContext, Entity, EntityId, ModelContext, SingletonEntity};
 
 use super::agent::conversation::AIConversation;
 use super::custom_model_routers::{self, CustomModelRouter, ModelConfigError};
-use crate::auth::AuthStateProvider;
-use crate::server::server_api::ServerApiProvider;
 use crate::user_config::{WarpConfig, WarpConfigUpdateEvent};
-use crate::workspaces::update_manager::WorkspaceUpdateManager;
 use crate::workspaces::user_workspaces::{UserWorkspaces, UserWorkspacesEvent};
 
 /// Checks if a user's' API key is being used for the given provider.
@@ -760,9 +755,6 @@ pub struct LLMPreferences {
     custom_llms: Vec<LLMInfo>,
     /// All custom model routers, including both local and cloud-backed.
     custom_model_routers: Vec<CustomModelRouter>,
-    /// Whether the server held delegated ChatGPT credentials as of the last observed
-    /// connection update. `None` until the server has reported a status at least once.
-    last_seen_chatgpt_subscription_connected: Option<bool>,
     /// The model catalog the app serves, per feature. Fork: teams and workspaces do not exist,
     /// so this is one local store rather than a per-team resolution; it is filled by the
     /// catalog fetch in `on_server_update` and falls back to the type default until then.
@@ -786,9 +778,6 @@ impl LLMPreferences {
             |me, _, event: &ApiKeyManagerEvent, ctx| {
                 me.rebuild_custom_llms(ctx);
                 ctx.emit(LLMPreferencesEvent::UpdatedAvailableLLMs);
-                if matches!(event, ApiKeyManagerEvent::ChatGPTConnectionUpdated) {
-                    me.refresh_models_if_chatgpt_subscription_changed(ctx);
-                }
             },
         );
 
@@ -813,7 +802,6 @@ impl LLMPreferences {
             computer_use_llm_for_terminal_view: HashMap::new(),
             custom_llms,
             custom_model_routers: Vec::new(),
-            last_seen_chatgpt_subscription_connected: None,
             models_by_feature: ModelsByFeature::default(),
         };
 
@@ -1502,129 +1490,33 @@ impl LLMPreferences {
         *last_update.popup_visibility_state.lock() = UpdatePopupVisibilityState::Hidden;
     }
 
-    fn refresh_authed_models(&self, ctx: &mut ModelContext<Self>) {
-        // Don't try to fetch auth'd models if the user is not logged in yet.
-        if !AuthStateProvider::as_ref(ctx).get().is_logged_in() {
-            return;
-        }
-
-        let ai_api_client = ServerApiProvider::as_ref(ctx).get_ai_client();
-        ctx.spawn(
-            async move { ai_api_client.get_feature_model_choices().await },
-            move |me, result, ctx| match result {
-                Ok(update) => {
-                    if update != me.models_by_feature {
-                        me.on_server_update(update, ctx);
-                    }
-                    // Clear the flag; on_server_update also clears it but may be skipped
-                    // when the list is unchanged.
-                    me.set_agent_mode_models_unavailable(false);
-                }
-                Err(e) => {
-                    report_error!(e.context("Failed to fetch LLMs from server"));
-                    // Mark the model list unavailable so validators surface a server error
-                    // instead of blaming the user's model id.
-                    me.set_agent_mode_models_unavailable(true);
-                }
-            },
-        );
-    }
-
-    /// No auth required (i.e. to populate the pre-login onboarding picker).
-    fn refresh_public_models(&self, ctx: &mut ModelContext<Self>) {
-        let ai_api_client = ServerApiProvider::as_ref(ctx).get_ai_client();
-        ctx.spawn(
-            async move { ai_api_client.get_free_available_models(None).await },
-            |me, result, ctx| match result {
-                Ok(update) => {
-                    if update != me.models_by_feature {
-                        me.on_server_update(update, ctx);
-                    }
-                }
-                Err(e) => {
-                    report_error!(e.context("Failed to fetch free-tier LLMs from server"));
-                }
-            },
-        );
-    }
-
     pub fn refresh_available_models(&self, ctx: &mut ModelContext<Self>) {
-        // warp-cn fork: if a Direct LLM provider is configured, fetch its
-        // model list directly from the provider's `/v1/models` (or equivalent)
-        // endpoint and bypass the upstream Warp catalog entirely. Falls back
-        // to the original auth/public path on configuration miss or fetch error.
+        // warp-cn fork: the model catalog comes from the configured Direct LLM
+        // provider only; there is no upstream Warp catalog fallback.
         #[cfg(feature = "direct_llm_backend")]
         {
             ctx.spawn(
-                async move { crate::server::direct_backend::model_catalog::fetch_dynamic_catalog().await },
+                async move {
+                    crate::server::direct_backend::model_catalog::fetch_dynamic_catalog().await
+                },
                 move |me, opt, ctx| match opt {
                     Some(Ok(update)) => {
                         let current = me.models_by_feature.clone();
                         if update != current {
-                            me.on_server_update( update, ctx);
+                            me.on_server_update(update, ctx);
                         }
                     }
                     Some(Err(e)) => {
-                        log::warn!(
-                            "DirectBackend: dynamic catalog fetch failed, falling back to upstream: {e:#}"
-                        );
-                        if AuthStateProvider::as_ref(ctx).get().is_logged_in() {
-                            me.refresh_authed_models( ctx);
-                        } else {
-                            me.refresh_public_models(ctx);
-                        }
+                        log::warn!("DirectBackend: dynamic catalog fetch failed: {e:#}");
                     }
-                    None => {
-                        // No direct provider configured — fall through to upstream.
-                        if AuthStateProvider::as_ref(ctx).get().is_logged_in() {
-                            me.refresh_authed_models( ctx);
-                        } else {
-                            me.refresh_public_models(ctx);
-                        }
-                    }
+                    None => {}
                 },
             );
-            return;
         }
         #[cfg(not(feature = "direct_llm_backend"))]
         {
-            if AuthStateProvider::as_ref(ctx).get().is_logged_in() {
-                self.refresh_authed_models(ctx);
-            } else {
-                self.refresh_public_models(ctx);
-            }
+            let _ = ctx;
         }
-    }
-
-    /// Refetches the server's model catalogs when the connected ChatGPT subscription starts or
-    /// stops funding OpenAI requests, since the server derives the agent-mode default and the
-    /// tier gating of OpenAI models from that state. The first status the server reports after
-    /// login is only recorded: the login user fetch already delivered a catalog computed from it.
-    /// A connect attempt that starts before any status was reported is the exception: the
-    /// catalog predates whatever the attempt produces, so it is treated as a not-connected
-    /// baseline.
-    fn refresh_models_if_chatgpt_subscription_changed(&mut self, ctx: &mut ModelContext<Self>) {
-        let manager = ApiKeyManager::as_ref(ctx);
-        if matches!(
-            manager.chatgpt_connection_status(),
-            ChatGPTConnectionStatus::Unknown
-        ) {
-            self.last_seen_chatgpt_subscription_connected =
-                manager.chatgpt_oauth_pending().then_some(false);
-            return;
-        }
-        let connected = manager.has_chatgpt_subscription();
-        let previous = self
-            .last_seen_chatgpt_subscription_connected
-            .replace(connected);
-        if previous.is_none_or(|previous| previous == connected) {
-            return;
-        }
-        // Team-scoped catalogs live on the workspace metadata, so refresh both.
-        self.refresh_authed_models(ctx);
-        WorkspaceUpdateManager::handle(ctx).update(ctx, |manager, ctx| {
-            drop(manager.refresh_workspace_metadata(ctx));
-        });
     }
 
     pub fn update_feature_model_choices(
@@ -1719,7 +1611,6 @@ impl LLMPreferences {
             computer_use_llm_for_terminal_view: HashMap::new(),
             custom_llms,
             custom_model_routers: Vec::new(),
-            last_seen_chatgpt_subscription_connected: None,
             models_by_feature: ModelsByFeature::default(),
         }
     }

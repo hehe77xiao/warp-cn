@@ -7,19 +7,14 @@ use session_sharing_protocol::common::SessionId;
 use url::Url;
 use warp_cli::agent::Harness;
 use warp_core::ui::theme::WarpTheme;
-use warp_errors::report_error;
 use warpui::color::ColorU;
-use warpui::{SingletonEntity, View, ViewContext};
 
 use super::AmbientAgentTaskId;
 #[cfg(not(target_family = "wasm"))]
 pub use crate::ai::agent_types::HarnessModelConfig;
 pub use crate::ai::agent_types::{AgentConfigSnapshot, HarnessConfig};
 use crate::ai::artifacts::{Artifact, deserialize_artifacts};
-use crate::server::server_api::ServerApiProvider;
 use crate::ui_components::icons::Icon;
-use crate::view_components::DismissibleToast;
-use crate::workspace::ToastStack;
 
 fn parse_session_id_from_link(session_link: &str) -> Option<SessionId> {
     Url::parse(session_link).ok().and_then(|url| {
@@ -304,23 +299,6 @@ impl RunExecution<'_> {
     pub fn is_active(&self) -> bool {
         self.is_sandbox_running && self.has_joinable_session()
     }
-}
-
-/// Represents a single attachment input from the client (e.g., file upload)
-#[derive(Clone, Debug, Serialize)]
-pub struct AttachmentInput {
-    pub file_name: String,
-    pub mime_type: String,
-    pub data: String, // base64-encoded data
-}
-
-/// Information about a task attachment retrieved from the server
-#[derive(Clone, Debug)]
-pub struct TaskAttachment {
-    pub file_id: String,
-    pub filename: String,
-    pub download_url: String,
-    pub mime_type: String,
 }
 
 /// Returns the trimmed orchestrator agent name, or `None` when empty / whitespace-only.
@@ -682,39 +660,4 @@ pub struct RequestUsage {
     pub inference_cost_usd: Option<f64>,
     pub compute_cost_usd: Option<f64>,
     pub platform_cost_usd: Option<f64>,
-}
-
-/// Cancel an ambient agent task and show a toast with the result.
-pub fn cancel_task_with_toast<V: View>(task_id: AmbientAgentTaskId, ctx: &mut ViewContext<V>) {
-    let ai_client = ServerApiProvider::handle(ctx).as_ref(ctx).get_ai_client();
-    let window_id = ctx.window_id();
-    ctx.spawn(
-        async move { ai_client.cancel_ambient_agent_task(&task_id).await },
-        move |_view, result, ctx| {
-            let message = match result {
-                Ok(()) => "Task cancelled".to_string(),
-                Err(e) => {
-                    report_error!(&e);
-                    format!("Failed to cancel task: {e}")
-                }
-            };
-            ToastStack::handle(ctx).update(ctx, |toast_stack, ctx| {
-                let toast = DismissibleToast::default(message);
-                toast_stack.add_ephemeral_toast(toast, window_id, ctx);
-            });
-        },
-    );
-}
-
-/// Cancel an ambient agent task without surfacing a toast to the user.
-pub fn cancel_task_silently<V: View>(task_id: AmbientAgentTaskId, ctx: &mut ViewContext<V>) {
-    let ai_client = ServerApiProvider::handle(ctx).as_ref(ctx).get_ai_client();
-    ctx.spawn(
-        async move { ai_client.cancel_ambient_agent_task(&task_id).await },
-        move |_view, result, _| {
-            if let Err(e) = result {
-                report_error!(e.context("Failed to cancel task"));
-            }
-        },
-    );
 }

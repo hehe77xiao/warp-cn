@@ -25,4 +25,3 @@ pub use filterable_dropdown::{
     FilterableDropdown, FilterableDropdownEvent, FilterableDropdownOrientation,
 };
 pub use submittable_text_input::*;
-pub use warning_box::*;

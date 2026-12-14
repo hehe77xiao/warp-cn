@@ -17,14 +17,13 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use warp::tui_export::{
-    AIConversation, AIConversationId, AmbientAgentTaskId, BlocklistAIHistoryEvent,
-    BlocklistAIHistoryModel, CloudConversationData, ConversationStatus, Harness,
-    LoadedSubtreeRollup, RenderableAIError, ServerApiProvider, StartAgentExecutionMode,
-    StartAgentRequest, aggregated_orchestrator_status, apply_child_agent_model_override,
-    child_conversations_in_pill_order, descendant_conversation_ids_in_spawn_order,
-    descendant_conversations_in_pill_order, finish_local_oz_child_conversation,
-    inherit_child_agent_settings, loaded_subtree_rollup, orchestration_root_conversation_id,
-    prepare_local_oz_child_launch,
+    AIConversation, AIConversationId, BlocklistAIHistoryEvent, BlocklistAIHistoryModel,
+    CloudConversationData, ConversationStatus, Harness, LoadedSubtreeRollup, RenderableAIError,
+    StartAgentExecutionMode, StartAgentRequest, aggregated_orchestrator_status,
+    apply_child_agent_model_override, child_conversations_in_pill_order,
+    descendant_conversation_ids_in_spawn_order, descendant_conversations_in_pill_order,
+    finish_local_oz_child_conversation, inherit_child_agent_settings, loaded_subtree_rollup,
+    orchestration_root_conversation_id, prepare_local_oz_child_launch,
 };
 use warp_core::features::FeatureFlag;
 use warpui::SingletonEntity;
@@ -730,48 +729,25 @@ impl TuiOrchestrationModel {
         ctx.notify();
     }
 
-    /// Kills a child agent: cancels any in-flight execution (cloud task or local
-    /// controller), deletes the conversation from history, and removes the retained
-    /// TUI session. Equivalent to the GUI's `KillAgentConversation` path.
+    /// Kills a child agent: cancels any in-flight local execution, deletes the
+    /// conversation from history, and removes the retained TUI session.
+    /// Equivalent to the GUI's `KillAgentConversation` path.
     pub(crate) fn kill_child_agent(
         &mut self,
         conversation_id: AIConversationId,
         ctx: &mut ModelContext<Self>,
     ) {
         // 2. Cancel in-flight execution BEFORE deletion (AC 6).
-        //    Read what we need up front to avoid borrow-checker issues with the
-        //    subsequent mutable operations.
         let is_in_progress = BlocklistAIHistoryModel::as_ref(ctx)
             .conversation(&conversation_id)
             .is_some_and(|c| c.status().is_in_progress() || c.status().is_blocked());
-        let is_remote = BlocklistAIHistoryModel::as_ref(ctx)
-            .conversation(&conversation_id)
-            .is_some_and(|c| c.is_remote_child());
-        let task_id: Option<AmbientAgentTaskId> = BlocklistAIHistoryModel::as_ref(ctx)
-            .conversation(&conversation_id)
-            .and_then(|c| c.task_id());
         let child_session_id = self
             .child_session_by_conversation
             .get(&conversation_id)
             .copied();
 
         if is_in_progress {
-            if is_remote {
-                // Remote (cloud) child: best-effort cancel the server-side task.
-                // This is async and fire-and-forget; the tombstone above ensures
-                // late events cannot resurrect the child regardless.
-                if let Some(task_id) = task_id {
-                    let ai_client = ServerApiProvider::as_ref(ctx).get_ai_client();
-                    ctx.spawn(
-                        async move { ai_client.cancel_ambient_agent_task(&task_id).await },
-                        |_, result, _| {
-                            if let Err(e) = result {
-                                log::warn!("kill_child_agent: failed to cancel cloud task: {e:#}");
-                            }
-                        },
-                    );
-                }
-            } else if let Some(session_id) = child_session_id {
+            if let Some(session_id) = child_session_id {
                 // Cancelling through the session is deferred until the current
                 // view update completes, then cleanup resumes from the event
                 // handler while the conversation is still available.

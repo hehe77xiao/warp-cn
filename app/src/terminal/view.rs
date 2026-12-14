@@ -215,7 +215,6 @@ use crate::ai::blocklist::codebase_index_speedbump_banner::{
 use crate::ai::blocklist::diff_storage::DiffStorageHelper;
 use crate::ai::blocklist::diff_types::FileDiff;
 use crate::ai::blocklist::inline_action::code_diff_view::CodeDiffView;
-use crate::ai::blocklist::local_agent_task_sync_model::LocalAgentTaskSyncModel;
 use crate::ai::blocklist::model::{
     AIBlockModel, AIBlockModelHelper, AIBlockModelImpl, AIBlockOutputStatus,
 };
@@ -2954,12 +2953,7 @@ impl TerminalView {
                     // Delete the conversation if it's unmodified, new, has no init steps,
                     // and isn't a child agent in an orchestration tree.
                     if !was_modified && was_new && !has_init_steps && !is_child_agent {
-                        conversation_utils::remove_conversation(
-                            *conversation_id,
-                            me.view_id,
-                            false, // Empty new conversations were never synced to the cloud.
-                            ctx,
-                        );
+                        conversation_utils::remove_conversation(*conversation_id, me.view_id, ctx);
                     }
 
                     // This handles the case where the user has taken over control but the command is still in progress.
@@ -7462,46 +7456,29 @@ impl TerminalView {
         self.can_show_conversation_details_ui_from_model(&model, app)
     }
 
-    /// Fetches task data and updates the conversation details panel.
-    ///
-    /// Prefers cloud `AmbientAgentTask` data when this terminal view has an
-    /// associated task ID. Otherwise falls back to populating the panel from
-    /// the active local `AIConversation`, so the same panel can surface
-    /// conversation metadata for non-cloud Warp Agent runs (APP-3595).
+    /// Updates the conversation details panel from cached task data or the
+    /// active local conversation.
     pub(in crate::terminal::view) fn fetch_and_update_conversation_details_panel(
         &mut self,
         ctx: &mut ViewContext<Self>,
     ) {
-        if let Some(task_id) = self.ambient_agent_task_id_for_details_panel(ctx) {
+        let data = if let Some(task_id) = self.ambient_agent_task_id_for_details_panel(ctx) {
             let conversations_handle =
                 crate::ai::agent_conversations_model::AgentConversationsModel::handle(ctx);
-            let task = conversations_handle.update(ctx, |model, ctx| {
-                model.get_or_async_fetch_task_data(&task_id, ctx)
-            });
-
-            let data = task
+            conversations_handle
+                .as_ref(ctx)
+                .get_task_data(&task_id)
                 .as_ref()
                 .map(|task| ConversationDetailsData::from_task(task, None, ctx))
-                .unwrap_or_else(|| {
-                    let fetch_error = conversations_handle
-                        .as_ref(ctx)
-                        .task_fetch_error(&task_id)
-                        .cloned();
-                    ConversationDetailsData::from_task_id(task_id, fetch_error)
-                });
-            self.conversation_details_panel.update(ctx, |panel, ctx| {
-                panel.set_conversation_details(data, ctx);
-            });
-            return;
-        }
-
-        // No backing cloud task — populate from the active local conversation, if any.
-        let view_id = self.id();
-        let history_model = BlocklistAIHistoryModel::handle(ctx);
-        let data = history_model
-            .as_ref(ctx)
-            .active_conversation(view_id)
-            .map(|conversation| ConversationDetailsData::from_conversation(conversation, ctx));
+        } else {
+            None
+        };
+        let data = data.or_else(|| {
+            let view_id = self.id();
+            BlocklistAIHistoryModel::as_ref(ctx)
+                .active_conversation(view_id)
+                .map(|conversation| ConversationDetailsData::from_conversation(conversation, ctx))
+        });
 
         if let Some(data) = data {
             self.conversation_details_panel.update(ctx, |panel, ctx| {
@@ -10236,7 +10213,7 @@ impl TerminalView {
             ai_block.cleanup_block(ctx);
         });
         let conversation_id = passive_block.as_ref(ctx).conversation_id();
-        conversation_utils::remove_conversation(conversation_id, self.view_id, true, ctx);
+        conversation_utils::remove_conversation(conversation_id, self.view_id, ctx);
         self.rich_content_views.remove(rich_content_idx);
         self.model
             .lock()
@@ -12180,8 +12157,7 @@ impl TerminalView {
 
     /// Resolves the conversation this pane's CLI agent status updates should
     /// be written to: the conversation whose `task_id` matches the ambient
-    /// task this pane's CLI-harness session is registered under (see
-    /// `LocalAgentTaskSyncModel::register_cli_session`). Prefers the pane's
+    /// task this pane's CLI-harness session is registered under. Prefers the pane's
     /// active conversation; otherwise falls back to this terminal surface's
     /// sole live conversation with a matching task_id, if unambiguous.
     ///
@@ -12202,8 +12178,7 @@ impl TerminalView {
         &self,
         ctx: &AppContext,
     ) -> Option<AIConversationId> {
-        let task_id = LocalAgentTaskSyncModel::as_ref(ctx)
-            .cli_harness_task_id_for_terminal_view(self.view_id)?;
+        let task_id = CLIAgentSessionsModel::as_ref(ctx).task_id_for_terminal_view(self.view_id)?;
         let matches_task = |conversation: &&AIConversation| conversation.task_id() == Some(task_id);
 
         let history_model = BlocklistAIHistoryModel::as_ref(ctx);
@@ -18884,18 +18859,8 @@ impl TerminalView {
                 AIAgentCitation::WebPage { url } => {
                     ctx.open_url(url);
                 }
-                AIAgentCitation::AgentMemory {
-                    memory_store_id,
-                    memory_id,
-                    ..
-                } => {
-                    let oz_root_url = ChannelState::oz_root_url();
-                    let url = format!(
-                        "{oz_root_url}/memory/{}/memories/{}",
-                        urlencoding::encode(memory_store_id),
-                        urlencoding::encode(memory_id)
-                    );
-                    ctx.open_url(&url);
+                AIAgentCitation::AgentMemory { .. } => {
+                    log::warn!("Agent memory citations are no longer available in this build");
                 }
             },
             AIBlockEvent::FocusTerminal => {

@@ -167,17 +167,14 @@ impl Requests {
 
     /// Starts a Warp AI request against the server with the given request prompt.
     pub fn issue_request(&mut self, request: String, ctx: &mut ModelContext<Self>) {
-        let server_api = self.server_api.clone();
-        // warp-cn fork: try the user-configured Direct LLM backend first; fall
-        // back to the Warp-cloud GraphQL path if Direct mode is off or no
-        // provider key is configured.
+        // warp-cn fork: use the user-configured Direct LLM backend; there is no
+        // cloud fallback.
         #[cfg(feature = "direct_llm_backend")]
         let direct = crate::server::direct_backend::active_backend(ctx);
         let raw_request = request.trim();
         let request_for_api = raw_request.to_string();
         let transcript = self.current_transcript.clone();
         let transcript_part_index = transcript.len();
-        let ai_execution_context = self.ai_execution_context.clone();
 
         let request_in_markdown = markdown_segments_from_text(
             transcript_part_index,
@@ -195,9 +192,12 @@ impl Requests {
                         .await;
                     return (start_time, response);
                 }
-                (start_time, server_api
-                    .generate_dialogue_answer(transcript, request_for_api, ai_execution_context)
-                    .await)
+                (
+                    start_time,
+                    Err(anyhow::anyhow!(
+                        "No AI backend is configured. Add a provider API key to use Warp AI."
+                    )),
+                )
             },
             move |model, (start_time, response), ctx| {
                 let succeeded = response.is_ok();

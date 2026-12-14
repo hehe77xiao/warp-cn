@@ -8,7 +8,6 @@ use std::time::Duration;
 use ai::index::full_source_code_embedding::manager::{
     CodebaseIndexManager, CodebaseIndexManagerEvent,
 };
-use chrono::Utc;
 use futures::channel::oneshot;
 use futures::future::{Either, join_all, select};
 use instant::Instant;
@@ -26,14 +25,11 @@ use warpui::{ModelContext, ModelSpawner, SingletonEntity};
 use super::cache_setup;
 use super::environment_checkout_protocol::{
     CheckoutBatch, CheckoutFailureKind, CheckoutReport, CheckoutRequest,
-    CloneFailureIdentityDiagnostics, ResolvedHeads, parse_resolved_head_sha,
-    sanitize_git_author_name, sanitize_git_credential_username,
+    CloneFailureIdentityDiagnostics, parse_resolved_head_sha, sanitize_git_author_name,
+    sanitize_git_credential_username,
 };
 use super::terminal::TerminalDriver;
 use super::{AgentDriverError, Harness, failure_output};
-use crate::ai::agent_sdk::environment_snapshot::{
-    EnvironmentSnapshot, EnvironmentSnapshotReporter, RepositoryRevision,
-};
 use crate::ai::agent_sdk::setup_observability::{SetupClientEventReporter, SetupStep};
 use crate::ai::agent_types::{CodeForge, SourceRepo};
 use crate::server::telemetry::secret_redaction::redact_secrets_in_string;
@@ -192,50 +188,6 @@ fn clone_failure_output_suffix(output: Option<&str>) -> String {
         .unwrap_or_default()
 }
 
-fn checkout_path(working_dir: &Path, repo_name: &str) -> String {
-    working_dir
-        .join(repo_name)
-        .strip_prefix(working_dir)
-        .unwrap_or_else(|_| Path::new(repo_name))
-        .to_string_lossy()
-        .into_owned()
-}
-
-fn environment_snapshot(
-    repos: &[RepositoryCloneRequest],
-    working_dir: &Path,
-    resolved_heads: &ResolvedHeads,
-) -> EnvironmentSnapshot {
-    let repositories = repos
-        .iter()
-        .filter_map(|request| {
-            Some(RepositoryRevision {
-                code_forge: request.remote.code_forge?,
-                repo_owner: request.remote.owner.clone(),
-                repo_name: request.remote.repo.clone(),
-                checkout_path: checkout_path(working_dir, &request.checkout_name),
-                requested_checkout_ref: request
-                    .checkout
-                    .as_ref()
-                    .map(RepositoryHeadRef::value)
-                    .map(str::to_string),
-                resolved_head_sha: resolved_heads.get(&request.checkout_name)?.clone(),
-            })
-        })
-        .collect::<Vec<_>>();
-    if repositories.len() < repos.len() {
-        log::warn!(
-            "Could not capture resolved HEAD for {}/{} structured repositories",
-            repos.len() - repositories.len(),
-            repos.len()
-        );
-    }
-    EnvironmentSnapshot {
-        captured_at: Utc::now(),
-        repositories,
-    }
-}
-
 /// Workspace inputs used to prepare a run's repositories, commands, and skills.
 #[derive(Default)]
 pub(crate) struct WorkspaceConfiguration {
@@ -364,7 +316,6 @@ pub(crate) fn prepare_environment(
     harness: Harness,
     workspace: WorkspaceConfiguration,
     setup_events: SetupClientEventReporter,
-    environment_snapshot_reporter: EnvironmentSnapshotReporter,
     ctx: &mut ModelContext<TerminalDriver>,
 ) -> impl Future<Output = Result<PathBuf, PrepareEnvironmentError>> + use<> {
     let spawner = ctx.spawner();
@@ -397,7 +348,6 @@ pub(crate) fn prepare_environment(
             should_index_codebase,
             Arc::clone(&repo_channels),
             setup_events,
-            environment_snapshot_reporter,
         )
         .await;
 
@@ -641,7 +591,6 @@ async fn prepare_environment_impl(
     should_index_codebase: bool,
     repo_channels: Arc<Mutex<HashMap<PathBuf, oneshot::Sender<()>>>>,
     setup_events: SetupClientEventReporter,
-    environment_snapshot_reporter: EnvironmentSnapshotReporter,
 ) -> Result<PathBuf, PrepareEnvironmentError> {
     let working_dir_string = working_dir.to_string_lossy().to_string();
 
@@ -657,16 +606,13 @@ async fn prepare_environment_impl(
     }
     let mut codebase_context_receivers = Vec::new();
 
-    let environment_snapshot = if repository_clone_requests.is_empty() {
-        EnvironmentSnapshot::empty()
-    } else {
+    if !repository_clone_requests.is_empty() {
         setup_events
             .record_result(SetupStep::EnvironmentRepoClone, async {
                 clone_checkout_requests(&repository_clone_requests, working_dir, spawner).await
             })
-            .await?
-    };
-    environment_snapshot_reporter.report(environment_snapshot);
+            .await?;
+    }
     if !repository_clone_requests.is_empty() {
         for request in &repository_clone_requests {
             register_cloned_repo(&request.checkout_name, working_dir, is_sandbox, spawner).await?;
@@ -1054,7 +1000,6 @@ pub(super) async fn clone_repos(
         spawner,
     )
     .await
-    .map(|_| ())
 }
 
 /// Construct a command line for the Git checkout helper, executable in the driver's terminal session.
@@ -1126,22 +1071,6 @@ fn read_checkout_report(path: &Path, request_count: usize) -> Option<CheckoutRep
         }
     }
     Some(report)
-}
-
-/// The HEAD commits the report resolved, keyed by checkout name. Checkouts whose HEAD the helper
-/// could not resolve are absent.
-fn reported_resolved_heads(report: &CheckoutReport, batch: &CheckoutBatch) -> ResolvedHeads {
-    report
-        .outcomes
-        .iter()
-        .filter_map(|outcome| {
-            let request = batch.repositories.get(outcome.request_index)?;
-            Some((
-                request.checkout_name.clone(),
-                outcome.resolved_head.clone()?,
-            ))
-        })
-        .collect()
 }
 
 /// Logs how each checkout in the batch went, and how long it took.
@@ -1271,9 +1200,9 @@ async fn clone_checkout_requests(
     repos: &[RepositoryCloneRequest],
     working_dir: &Path,
     spawner: &ModelSpawner<TerminalDriver>,
-) -> Result<EnvironmentSnapshot, PrepareEnvironmentError> {
+) -> Result<(), PrepareEnvironmentError> {
     if repos.is_empty() {
-        return Ok(EnvironmentSnapshot::empty());
+        return Ok(());
     }
     let batch = checkout_requests_batch(repos, working_dir)?;
     let CheckoutHelperResult {
@@ -1334,11 +1263,7 @@ async fn clone_checkout_requests(
             identity_diagnostics,
         });
     }
-    let resolved_heads = report
-        .as_ref()
-        .map(|report| reported_resolved_heads(report, &batch))
-        .unwrap_or_default();
-    Ok(environment_snapshot(repos, working_dir, &resolved_heads))
+    Ok(())
 }
 
 /// Register a cloned source repository with `DetectedRepositories` so that the

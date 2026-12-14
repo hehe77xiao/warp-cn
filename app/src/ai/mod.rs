@@ -17,7 +17,6 @@ pub mod auth_secret_types;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod block_context;
 pub(crate) mod blocklist;
-pub mod chatgpt_subscription;
 #[cfg(any(feature = "local_fs", not(target_family = "wasm")))]
 pub(crate) mod codebase_auto_indexing;
 pub mod control_code_parser;
@@ -49,7 +48,6 @@ pub mod request_usage_model;
 pub(crate) mod restored_conversations;
 pub(crate) mod runner_display;
 pub(crate) mod skills;
-pub(crate) mod stored_screenshots;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod tui_api_keys;
 pub(crate) mod voice;
@@ -67,7 +65,6 @@ pub(crate) mod auggie_store_client;
 pub mod cloud_agent_settings;
 pub(crate) mod codebase_index_backend;
 pub mod connected_self_hosted_workers;
-pub(crate) mod generate_code_review_content;
 pub(crate) mod loading;
 pub mod mcp;
 pub mod outline;

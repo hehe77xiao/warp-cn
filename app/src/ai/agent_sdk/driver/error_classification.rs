@@ -1,12 +1,12 @@
 use super::AgentDriverError;
+use crate::ai::agent::RenderableAIError;
 use crate::ai::agent_task::{
     AgentTaskState, PlatformErrorCode, PlatformErrorInfo, PlatformErrorMessageFormat,
 };
-use crate::ai::blocklist::local_agent_task_sync_model::classify_renderable_error;
 use crate::server::server_api::ai::TaskStatusUpdate;
 
 /// Classify an `AgentDriverError` into a task state and a `TaskStatusUpdate`
-/// suitable for reporting via `update_agent_task`.
+/// describing the failure.
 pub fn classify_driver_error(error: &AgentDriverError) -> (AgentTaskState, TaskStatusUpdate) {
     match error {
         // --- Warp-side errors (task → ERROR) ---
@@ -153,10 +153,7 @@ pub fn classify_driver_error(error: &AgentDriverError) -> (AgentTaskState, TaskS
         ),
 
         // --- Conversation errors ---
-        // Delegate to classify_renderable_error for proper ERROR vs FAILED
-        // distinction and PlatformErrorCode. This is a belt-and-suspenders
-        // fallback — LocalAgentTaskSyncModel handles most conversation errors,
-        // but the driver catches them too if the conversation ends with an error.
+        // Delegate to classify_renderable_error for the ERROR vs FAILED distinction.
         AgentDriverError::ConversationError { error } => {
             let (state, update) = classify_renderable_error(error);
             (
@@ -379,6 +376,110 @@ fn markdown_code_span(text: &str) -> String {
         ""
     };
     format!("{fence}{padding}{text}{padding}{fence}")
+}
+
+pub(crate) fn classify_renderable_error(
+    error: &RenderableAIError,
+) -> (AgentTaskState, Option<TaskStatusUpdate>) {
+    match error {
+        RenderableAIError::QuotaLimit {
+            user_display_message,
+        } => (
+            AgentTaskState::Failed,
+            Some(TaskStatusUpdate::with_error_code(
+                user_display_message.as_deref().unwrap_or(
+                    "Your team has run out of credits. Purchase more credits to continue.",
+                ),
+                PlatformErrorCode::InsufficientCredits,
+            )),
+        ),
+        RenderableAIError::ServerOverloaded => (
+            AgentTaskState::Error,
+            Some(TaskStatusUpdate::with_error_code(
+                "Warp is temporarily overloaded. Please try again shortly.",
+                PlatformErrorCode::ResourceUnavailable,
+            )),
+        ),
+        RenderableAIError::InternalWarpError => (
+            AgentTaskState::Error,
+            Some(TaskStatusUpdate::with_error_code(
+                "An internal error occurred during the conversation. Please try again.",
+                PlatformErrorCode::InternalError,
+            )),
+        ),
+        RenderableAIError::ContextWindowExceeded(msg) => (
+            AgentTaskState::Failed,
+            Some(TaskStatusUpdate::with_error_code(
+                format!("Context window exceeded: {msg}"),
+                PlatformErrorCode::InternalError,
+            )),
+        ),
+        RenderableAIError::InvalidApiKey { provider, .. } => (
+            AgentTaskState::Failed,
+            Some(TaskStatusUpdate::with_error_code(
+                format!("Invalid API key for {provider}. Update your API key in settings."),
+                PlatformErrorCode::AuthenticationRequired,
+            )),
+        ),
+        RenderableAIError::TransientNetworkError { .. } => (
+            AgentTaskState::Error,
+            Some(TaskStatusUpdate::with_error_code(
+                error.to_string(),
+                PlatformErrorCode::AgentStreamNetworkError,
+            )),
+        ),
+        RenderableAIError::AgentStreamFailure { error_message } => (
+            AgentTaskState::Error,
+            Some(TaskStatusUpdate::with_error_code(
+                error_message,
+                PlatformErrorCode::AgentStreamFailure,
+            )),
+        ),
+        RenderableAIError::Other {
+            error_message,
+            is_user_error,
+            ..
+        } => {
+            if *is_user_error {
+                (
+                    AgentTaskState::Failed,
+                    Some(TaskStatusUpdate::with_error_code(
+                        error_message,
+                        PlatformErrorCode::InvalidRequest,
+                    )),
+                )
+            } else {
+                (
+                    AgentTaskState::Error,
+                    Some(TaskStatusUpdate::with_error_code(
+                        error_message,
+                        PlatformErrorCode::InternalError,
+                    )),
+                )
+            }
+        }
+        RenderableAIError::AgentExitedShell { .. } | RenderableAIError::TerminalSessionLost => (
+            AgentTaskState::Failed,
+            Some(TaskStatusUpdate::with_error_code(
+                error.to_string(),
+                PlatformErrorCode::InvalidRequest,
+            )),
+        ),
+        RenderableAIError::CloudStartupFailed(msg) => (
+            AgentTaskState::Error,
+            Some(TaskStatusUpdate::with_error_code(
+                msg,
+                PlatformErrorCode::InternalError,
+            )),
+        ),
+        RenderableAIError::ChatGPTSubscriptionError { .. } => (
+            AgentTaskState::Failed,
+            Some(TaskStatusUpdate::with_error_code(
+                error.to_string(),
+                PlatformErrorCode::InvalidRequest,
+            )),
+        ),
+    }
 }
 
 #[cfg(test)]
