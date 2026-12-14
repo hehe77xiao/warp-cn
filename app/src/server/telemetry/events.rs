@@ -33,7 +33,6 @@ use crate::ai::predict::generate_ai_input_suggestions::{
     GenerateAIInputSuggestionsRequest, GenerateAIInputSuggestionsResponseV2,
 };
 use crate::ai::predict::next_command_model::HistoryBasedAutosuggestionState;
-use crate::auth::auth_manager::LoginGatedFeature;
 use crate::channel::Channel;
 use crate::cloud_object::model::generic_string_model::GenericStringObjectId;
 use crate::cloud_object::workflow_content::{WorkflowSelectionSource, WorkflowSource};
@@ -378,7 +377,6 @@ pub enum PaletteSource {
     CtrlTab { shift_pressed_initially: bool },
     WarpDrive,
     QuitModal,
-    LogOutModal,
     IntegrationTest,
     ConversationManager,
     ContextChip,
@@ -557,17 +555,6 @@ pub enum AICommandSearchEntrypoint {
 pub enum SecretInteraction {
     RevealSecret,
     HideSecret,
-}
-
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
-pub enum AnonymousUserSignupEntrypoint {
-    HitDriveObjectLimit,
-    LoginGatedFeature,
-    SignUpButton,
-    RenotificationBlock,
-    SignUpAIPrompt,
-    NextCommandSuggestionsUpgradeBanner,
-    Unknown,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -1064,13 +1051,6 @@ pub enum SlashMenuSource {
     UserTyped,
 }
 
-#[derive(Clone, Copy, Debug, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum LoginEventSource {
-    OnboardingSlide,
-    AuthModal,
-}
-
 /// Origin of a queued prompt, mirrored for telemetry so we don't pull serde derives onto the
 /// canonical `QueuedQueryOrigin` enum (which doesn't otherwise need them).
 #[derive(Clone, Copy, Debug, Serialize)]
@@ -1298,16 +1278,6 @@ pub enum TelemetryEvent {
         option: FindOption,
         enabled: bool,
     },
-    SignUpButtonClicked,
-    LoginButtonClicked {
-        source: LoginEventSource,
-    },
-    LoginLaterButtonClicked {
-        source: LoginEventSource,
-    },
-    LoginLaterConfirmationButtonClicked {
-        source: LoginEventSource,
-    },
     OpenNewSessionFromFilePath,
     ShowedSuggestedAgentModeWorkflowChip {
         logging_id: SuggestedLoggingId,
@@ -1335,9 +1305,6 @@ pub enum TelemetryEvent {
     },
     AuthToggleFAQ {
         open: bool,
-    },
-    OpenAuthPrivacySettings {
-        source: LoginEventSource,
     },
     TabRenamed(TabRenameEvent),
     MoveActiveTab {
@@ -1451,11 +1418,6 @@ pub enum TelemetryEvent {
         modal_for: CloseTarget,
     },
     QuitModalDisabled,
-    UserInitiatedLogOut,
-    LogOutModalShown,
-    LogOutModalCancel {
-        nav_palette: bool,
-    },
     SetOpacity {
         // Represented in percentages from 1-100.
         opacity: u8,
@@ -1569,17 +1531,6 @@ pub enum TelemetryEvent {
     ShowVimKeybindingsBanner,
     EnableVimKeybindingsFromBanner,
     DismissVimKeybindingsBanner,
-    InitiateReauth,
-    InitiateAnonymousUserSignup {
-        entrypoint: AnonymousUserSignupEntrypoint,
-    },
-    AnonymousUserExpirationLockout,
-    AnonymousUserLinkedFromBrowser,
-    AnonymousUserAttemptLoginGatedFeature {
-        feature: LoginGatedFeature,
-    },
-    AnonymousUserHitCloudObjectLimit,
-    NeedsReauth,
     WarpDriveOpened {
         source: WarpDriveSource,
         is_code_mode_v2: bool,
@@ -1625,7 +1576,6 @@ pub enum TelemetryEvent {
     UnsupportedShell {
         shell: String,
     },
-    LogOut,
     SettingsImportInitiated,
     CopyObjectToClipboard(TelemetryCloudObjectType),
     OpenAndWarpifyDockerSubshell {
@@ -2997,9 +2947,6 @@ impl TelemetryEvent {
                 nav_palette,
                 modal_for,
             } => Some(json!({ "nav_palette": nav_palette, "modal_for": modal_for })),
-            TelemetryEvent::LogOutModalCancel { nav_palette } => {
-                Some(json!({ "nav_palette": nav_palette }))
-            }
             TelemetryEvent::SetBlurRadius { blur_radius } => {
                 Some(json!({ "blur_radius": blur_radius }))
             }
@@ -3485,12 +3432,6 @@ impl TelemetryEvent {
             TelemetryEvent::SettingsImportConfigFocused(terminal_type_and_profile) => {
                 Some(json!({"terminal_and_type_profile": terminal_type_and_profile}))
             }
-            TelemetryEvent::InitiateAnonymousUserSignup { entrypoint } => {
-                Some(json!({"entrypoint": entrypoint}))
-            }
-            TelemetryEvent::AnonymousUserAttemptLoginGatedFeature { feature } => {
-                Some(json!({"feature": feature}))
-            }
             TelemetryEvent::ToggleWorkspaceDecorationVisibility {
                 previous_value,
                 new_value,
@@ -3785,7 +3726,6 @@ impl TelemetryEvent {
             | TelemetryEvent::ShowNotificationsDiscoveryBanner
             | TelemetryEvent::ShowNotificationsErrorBanner
             | TelemetryEvent::NotificationClicked
-            | TelemetryEvent::SignUpButtonClicked
             | TelemetryEvent::OpenNewSessionFromFilePath
             | TelemetryEvent::SelectNavigationPaletteItem
             | TelemetryEvent::DragAndDropTab
@@ -3807,8 +3747,6 @@ impl TelemetryEvent {
             | TelemetryEvent::KeybindingsPageOpened
             | TelemetryEvent::OpenedAltScreenFind
             | TelemetryEvent::QuitModalDisabled
-            | TelemetryEvent::UserInitiatedLogOut
-            | TelemetryEvent::LogOutModalShown
             | TelemetryEvent::WarpAICharacterLimitExceeded
             | TelemetryEvent::OpenInputContextMenu
             | TelemetryEvent::InputCutSelectedText
@@ -3832,16 +3770,10 @@ impl TelemetryEvent {
             | TelemetryEvent::ShowVimKeybindingsBanner
             | TelemetryEvent::EnableVimKeybindingsFromBanner
             | TelemetryEvent::DismissVimKeybindingsBanner
-            | TelemetryEvent::InitiateReauth
-            | TelemetryEvent::NeedsReauth
-            | TelemetryEvent::AnonymousUserExpirationLockout
-            | TelemetryEvent::AnonymousUserLinkedFromBrowser
-            | TelemetryEvent::AnonymousUserHitCloudObjectLimit
             | TelemetryEvent::CustomSecretRegexAdded
             | TelemetryEvent::CopySecret
             | TelemetryEvent::AutoGenerateMetadataSuccess
             | TelemetryEvent::CommandFileRun
-            | TelemetryEvent::LogOut
             | TelemetryEvent::UpdateBlockFilterQuery
             | TelemetryEvent::BlockFilterToolbeltButtonClicked
             | TelemetryEvent::PaneDragInitiated
@@ -4357,12 +4289,6 @@ impl TelemetryEvent {
                 "sandboxed": sandboxed,
                 "os": std::env::consts::OS,
             })),
-            TelemetryEvent::LoginButtonClicked { source }
-            | TelemetryEvent::LoginLaterButtonClicked { source }
-            | TelemetryEvent::LoginLaterConfirmationButtonClicked { source }
-            | TelemetryEvent::OpenAuthPrivacySettings { source } => Some(json!({
-                "source": source,
-            })),
             TelemetryEvent::QueuedPromptEdited { origin } => Some(json!({
                 "origin": origin,
             })),
@@ -4487,10 +4413,6 @@ impl TelemetryEvent {
             | TelemetryEvent::NotificationFailedToSend { .. }
             | TelemetryEvent::NotificationClicked
             | TelemetryEvent::ToggleFindOption { .. }
-            | TelemetryEvent::SignUpButtonClicked
-            | TelemetryEvent::LoginButtonClicked { .. }
-            | TelemetryEvent::LoginLaterButtonClicked { .. }
-            | TelemetryEvent::LoginLaterConfirmationButtonClicked { .. }
             | TelemetryEvent::OpenNewSessionFromFilePath
             | TelemetryEvent::SelectNavigationPaletteItem
             | TelemetryEvent::SelectCommandPaletteOption(_)
@@ -4499,7 +4421,6 @@ impl TelemetryEvent {
             | TelemetryEvent::PaletteSearchExited { .. }
             | TelemetryEvent::AuthCommonQuestionClicked { .. }
             | TelemetryEvent::AuthToggleFAQ { .. }
-            | TelemetryEvent::OpenAuthPrivacySettings { .. }
             | TelemetryEvent::TabRenamed(_)
             | TelemetryEvent::MoveActiveTab { .. }
             | TelemetryEvent::MoveTab { .. }
@@ -4546,9 +4467,6 @@ impl TelemetryEvent {
             | TelemetryEvent::QuitModalShown { .. }
             | TelemetryEvent::QuitModalCancel { .. }
             | TelemetryEvent::QuitModalDisabled
-            | TelemetryEvent::UserInitiatedLogOut
-            | TelemetryEvent::LogOutModalShown
-            | TelemetryEvent::LogOutModalCancel { .. }
             | TelemetryEvent::SetOpacity { .. }
             | TelemetryEvent::SetBlurRadius { .. }
             | TelemetryEvent::ToggleDimInactivePanes { .. }
@@ -4596,13 +4514,6 @@ impl TelemetryEvent {
             | TelemetryEvent::ShowVimKeybindingsBanner
             | TelemetryEvent::EnableVimKeybindingsFromBanner
             | TelemetryEvent::DismissVimKeybindingsBanner
-            | TelemetryEvent::InitiateReauth
-            | TelemetryEvent::InitiateAnonymousUserSignup { .. }
-            | TelemetryEvent::AnonymousUserExpirationLockout
-            | TelemetryEvent::AnonymousUserLinkedFromBrowser
-            | TelemetryEvent::AnonymousUserAttemptLoginGatedFeature { .. }
-            | TelemetryEvent::AnonymousUserHitCloudObjectLimit
-            | TelemetryEvent::NeedsReauth
             | TelemetryEvent::WarpDriveOpened { .. }
             | TelemetryEvent::ToggleWarpAI { .. }
             | TelemetryEvent::ToggleSecretRedaction { .. }
@@ -4620,7 +4531,6 @@ impl TelemetryEvent {
             | TelemetryEvent::PageUpDownInEditorPressed { .. }
             | TelemetryEvent::WebCloudObjectOpenedOnDesktop { .. }
             | TelemetryEvent::UnsupportedShell { .. }
-            | TelemetryEvent::LogOut
             | TelemetryEvent::CopyObjectToClipboard(_)
             | TelemetryEvent::OpenAndWarpifyDockerSubshell { .. }
             | TelemetryEvent::UpdateBlockFilterQuery
@@ -4917,13 +4827,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
                 EnablementState::Flag(FeatureFlag::SuggestedRules)
             }
             Self::ToggleFocusPaneOnHover { .. } => EnablementState::Always,
-            Self::InitiateAnonymousUserSignup { .. }
-            | Self::LoginLaterButtonClicked
-            | Self::LoginLaterConfirmationButtonClicked
-            | Self::AnonymousUserExpirationLockout
-            | Self::AnonymousUserLinkedFromBrowser
-            | Self::AnonymousUserAttemptLoginGatedFeature
-            | Self::AnonymousUserHitCloudObjectLimit => EnablementState::Always,
 
             Self::AgentModeChangedInputType => EnablementState::Always,
             Self::OpenNotebook | Self::EditNotebook | Self::NotebookAction => {
@@ -4994,8 +4897,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::NotificationFailedToSend => EnablementState::Always,
             Self::NotificationClicked => EnablementState::Always,
             Self::ToggleFindOption => EnablementState::Always,
-            Self::SignUpButtonClicked => EnablementState::Always,
-            Self::LoginButtonClicked => EnablementState::Always,
             Self::OpenNewSessionFromFilePath => EnablementState::Always,
             Self::SelectCommandPaletteOption => EnablementState::Always,
             Self::PaletteSearchOpened => EnablementState::Always,
@@ -5004,7 +4905,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::SelectNavigationPaletteItem => EnablementState::Always,
             Self::AuthCommonQuestionClicked => EnablementState::Always,
             Self::AuthToggleFAQ => EnablementState::Always,
-            Self::OpenAuthPrivacySettings => EnablementState::Always,
             Self::TabRenamed => EnablementState::Always,
             Self::MoveActiveTab => EnablementState::Always,
             Self::MoveTab => EnablementState::Always,
@@ -5046,9 +4946,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::QuitModalShown => EnablementState::Always,
             Self::QuitModalCancel => EnablementState::Always,
             Self::QuitModalDisabled => EnablementState::Always,
-            Self::UserInitiatedLogOut => EnablementState::Always,
-            Self::LogOutModalShown => EnablementState::Always,
-            Self::LogOutModalCancel => EnablementState::Always,
             Self::SetOpacity => EnablementState::Always,
             Self::SetBlurRadius => EnablementState::Always,
             Self::ToggleDimInactivePanes => EnablementState::Always,
@@ -5098,8 +4995,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::ShowVimKeybindingsBanner => EnablementState::Always,
             Self::EnableVimKeybindingsFromBanner => EnablementState::Always,
             Self::DismissVimKeybindingsBanner => EnablementState::Always,
-            Self::InitiateReauth => EnablementState::Always,
-            Self::NeedsReauth => EnablementState::Always,
             Self::WarpDriveOpened => EnablementState::Always,
             Self::ToggleWarpAI => EnablementState::Always,
             Self::ToggleSecretRedaction => EnablementState::Always,
@@ -5114,7 +5009,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::CommandFileRun => EnablementState::Always,
             Self::PageUpDownInEditorPressed => EnablementState::Always,
             Self::UnsupportedShell => EnablementState::Always,
-            Self::LogOut => EnablementState::Always,
             Self::SettingsImportInitiated => EnablementState::Always,
             Self::CopyObjectToClipboard => EnablementState::Always,
             Self::OpenAndWarpifyDockerSubshell => EnablementState::Always,
@@ -5347,8 +5241,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::ReinputCommands => "Context Menu: Reinput Commands",
             Self::ToggleSettingsSync => "Toggle Settings Sync",
             Self::ToggleFocusPaneOnHover => "Toggle Focus Pane On Hover",
-            Self::LoginLaterButtonClicked => "Login Later Button Clicked",
-            Self::LoginLaterConfirmationButtonClicked => "Login Later Confirmation Button Clicked",
             Self::JumpToPreviousCommand => "Jumped to Previous Command",
             Self::ContextMenuFindWithinBlocks => "Context Menu: Find Within Blocks",
             Self::ContextMenuCopy => "Context Menu Copy",
@@ -5375,12 +5267,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::CreateProjectPromptSubmittedContent => "Create Project Prompt Submitted Content",
             Self::CloneRepoPromptSubmitted => "Clone Repo Prompt Submitted",
             Self::GetStartedSkipToTerminal => "Get Started Skip to Terminal",
-            Self::InitiateAnonymousUserSignup => "Anonymous User Initiated Signup",
-            Self::AnonymousUserExpirationLockout => "Anonymous User Expiration Lockout",
-            Self::AnonymousUserLinkedFromBrowser => "Anonymous User Linked from Browser",
-            Self::AnonymousUserAttemptLoginGatedFeature => {
-                "Anonymous User Attempted Login-Gated Feature"
-            }
             Self::MCPServerCollectionPaneOpened { .. } => "MCP Server Collection Pane Opened",
             Self::MCPServerAdded { .. } => "MCP Server Added",
             Self::MCPTemplateCreated { .. } => "MCP Template Created",
@@ -5398,7 +5284,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::AISuggestedRuleAdded { .. } => "AI Suggested Rule Added",
             Self::AISuggestedRuleEdited { .. } => "AI Suggested Rule Edited",
             Self::AISuggestedRuleContentChanged { .. } => "AI Suggested Rule Content Changed",
-            Self::AnonymousUserHitCloudObjectLimit => "Anonymous User Hit Cloud Object Limit",
             Self::BootstrappingSucceeded => "Bootstrapping Succeeded",
             Self::SessionAbandonedBeforeBootstrap => "Session Abandoned Before Bootstrap",
             Self::ConfirmSuggestion => "Confirm Suggestion",
@@ -5452,8 +5337,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
                 "Notification Request Permissions Outcome"
             }
             Self::ToggleFindOption => "Find Option Toggled",
-            Self::SignUpButtonClicked => "Sign Up Button Clicked in App",
-            Self::LoginButtonClicked => "Log In Button Clicked in App",
             Self::OpenNewSessionFromFilePath => "New Session From Directory",
             Self::SelectCommandPaletteOption => "Select Command Palette Option",
             Self::PaletteSearchOpened => "Open Palette",
@@ -5461,7 +5344,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::PaletteSearchExited => "Command Palette Search Exited",
             Self::AuthCommonQuestionClicked => "Auth Common Question Clicked in App",
             Self::AuthToggleFAQ => "Auth: Toggle Common Questions",
-            Self::OpenAuthPrivacySettings => "Auth: Open Privacy Settings Overlay",
             Self::TabRenamed => "Tab Renamed",
             Self::MoveActiveTab => "Move Active Tab",
             Self::MoveTab => "Move Tab",
@@ -5480,7 +5362,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::SaveLaunchConfig => "Save Launch Config",
             Self::OpenLaunchConfigFile => "Open Launch Config File",
             Self::OpenLaunchConfig => "Open Launch Config",
-            Self::LogOut => "Log Out",
             Self::SelectNavigationPaletteItem => "Select Navigation Palette Item",
             Self::SetLineHeight => "Set Line Height",
             Self::SetAILineHeight => "Set Agent Line Height",
@@ -5503,9 +5384,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::QuitModalShown => "Quit Modal Shown",
             Self::QuitModalCancel => "Quit Modal Cancel Pressed",
             Self::QuitModalDisabled => "Quit Modal Disabled",
-            Self::UserInitiatedLogOut => "User Initiated Log Out",
-            Self::LogOutModalShown => "Log Out Modal Shown",
-            Self::LogOutModalCancel => "Log Out Modal Cancel Pressed",
             Self::SetBlurRadius => "Set Window Blur Radius",
             Self::SetOpacity => "Set Window Opacity",
             Self::ToggleDimInactivePanes => "Toggle Dim Inactive Panes",
@@ -5556,8 +5434,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::ShowAliasExpansionBanner => "Show Alias Expansion Banner",
             Self::DismissAliasExpansionBanner => "Dismiss Alias Expansion Banner",
             Self::EnableAliasExpansionFromBanner => "Enable Alias Expansion From Banner",
-            Self::InitiateReauth => "Initiate Reauth",
-            Self::NeedsReauth => "Needs Reauth",
             Self::WarpDriveOpened => "Warp Drive Opened",
             Self::ToggleWarpAI => "Toggle Warp AI",
             Self::ToggleSecretRedaction => "Toggle Secret Redaction",
@@ -5850,19 +5726,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::BlockCompletedOnDogfoodOnly => {
                 "Completed a block, with extra information for dogfood only"
             }
-            Self::InitiateAnonymousUserSignup => "An anonymous user initiated the sign up flow",
-            Self::AnonymousUserExpirationLockout => {
-                "An anonymous user opened Warp after their conversion deadline and was locked out"
-            }
-            Self::AnonymousUserLinkedFromBrowser => {
-                "Received an auth payload from anonymous user after linking in browser"
-            }
-            Self::AnonymousUserAttemptLoginGatedFeature => {
-                "Anonymous user attempted to access a login-gated feature"
-            }
-            Self::AnonymousUserHitCloudObjectLimit => {
-                "Anonymous user attempted to create a cloud object past their personal object limit"
-            }
             Self::BackgroundBlockStarted => {
                 "Warp created a background-output Block (whenever a processes has been backgrounded and yields some output)"
             }
@@ -5894,10 +5757,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             }
             Self::ToggleSettingsSync => "Toggle Settings Sync",
             Self::Login => "Login is successful",
-            Self::LoginLaterButtonClicked => "Clicked \"Login later\" button",
-            Self::LoginLaterConfirmationButtonClicked => {
-                "Clicked \"Yes, skip login\" confirmation button"
-            }
             Self::ConfirmSuggestion => "Accepted tab completion suggestion",
             Self::ContextMenuCopy => "Clicked \"Copy\" in context menu",
             Self::ContextMenuFindWithinBlocks => "Clicked \"find within blocks\" in context menu",
@@ -5989,8 +5848,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::NotificationClicked => "Clicked desktop notification sent from Warp",
             Self::ToggleShowAgentTips => "Toggled the Show Agent Tips setting in AI settings",
             Self::ToggleFindOption => "Changed settings in Find Toggle",
-            Self::SignUpButtonClicked => "Clicked \"Sign Up\" button",
-            Self::LoginButtonClicked => "Clicked on \"Log in\" button",
             Self::OpenNewSessionFromFilePath => {
                 "Dragged a file, folder, etc. into Warp to start a session"
             }
@@ -6003,7 +5860,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             }
             Self::AuthCommonQuestionClicked => "Clicked on \"Common Question\" when logging in",
             Self::AuthToggleFAQ => "Toggled FAQ Page when logging in",
-            Self::OpenAuthPrivacySettings => "Privacy settings are open during sign-in",
             Self::TabRenamed => "Changed tab title",
             Self::MoveActiveTab => "Move active tab left or right",
             Self::MoveTab => "Move tab left or right",
@@ -6070,11 +5926,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::QuitModalDisabled => {
                 "The quit modal dialog has been disabled and will not popup when a user closes Warp while a session is running"
             }
-            Self::UserInitiatedLogOut => {
-                "Confirms a user has explicitly logged out of the application"
-            }
-            Self::LogOutModalShown => "When the log out modal is displayed",
-            Self::LogOutModalCancel => "Escaped the log out flow by canceling the log out modal",
             Self::SetOpacity => {
                 "Changed the opacity (window transparency) from the `Settings -> Appearance` dialog"
             }
@@ -6202,8 +6053,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
             Self::DismissVimKeybindingsBanner => {
                 "Dismissed the banner to enable Vim keybindings in the Input Editor"
             }
-            Self::InitiateReauth => "Started the flow to re-authenticate the client",
-            Self::NeedsReauth => "User needs to re-authenticate",
             Self::WarpDriveOpened => "Opened Warp Drive panel",
             Self::ToggleWarpAI => {
                 "Toggled Warp AI--an AI assistant to help you debug errors, look up forgotten commands and more"
@@ -6237,7 +6086,6 @@ impl TelemetryEventDesc for TelemetryEventDiscriminants {
                 "Showed onboarding block for Warp Drive sharing"
             }
             Self::UnsupportedShell => "Booted Warp with a shell that isn't supported",
-            Self::LogOut => "Logged out of the Warp client",
             Self::SettingsImportInitiated => "Started the import settings flow for new users",
             Self::CopyObjectToClipboard => "Copied an object to the user's keyboard",
             Self::OpenAndWarpifyDockerSubshell => {

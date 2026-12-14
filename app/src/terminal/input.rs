@@ -218,7 +218,7 @@ use crate::search::slash_command_menu::static_commands::commands::{self, COMMAND
 use crate::server::server_api::ServerApi;
 use crate::server::telemetry::{
     AICommandSearchEntrypoint, AgentModeAutoDetectionFalsePositivePayload,
-    AgentModeAutoDetectionSettingOrigin, AnonymousUserSignupEntrypoint, CommandXRayTrigger,
+    AgentModeAutoDetectionSettingOrigin, CommandXRayTrigger,
     PaletteSource, QueuedPromptSendNowTrigger, SlashCommandAcceptedDetails, SlashMenuSource,
     TelemetryEvent,
 };

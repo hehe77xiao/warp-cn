@@ -65,7 +65,6 @@ use crate::server::server_api::ai::{AIClient, AgentConfigSnapshot};
 use crate::server::server_api::{ServerApi, ServerApiProvider};
 use crate::terminal::view::ConversationRestorationInNewPaneType;
 
-mod admin;
 mod agent_config;
 mod common;
 mod config_file;
@@ -125,9 +124,6 @@ fn dispatch_command(
         CliCommand::EnvironmentCheckout(args) => run_environment_checkout(&args),
         CliCommand::MCP(mcp_cmd) => mcp::run(ctx, global_options, mcp_cmd),
         CliCommand::Model(model_cmd) => model::run(ctx, global_options, model_cmd),
-        CliCommand::Login => admin::login(ctx),
-        CliCommand::Logout => admin::logout(ctx),
-        CliCommand::Whoami => admin::whoami(ctx, global_options.output_format),
     }
 }
 
@@ -1506,9 +1502,6 @@ fn command_requires_auth(command: &CliCommand) -> bool {
             ModelCommand::List(_) => true,
         },
         CliCommand::EnvironmentCheckout(_) => false,
-        CliCommand::Login => false,
-        CliCommand::Logout => false,
-        CliCommand::Whoami => true,
     }
 }
 
@@ -1609,16 +1602,6 @@ fn authenticate_and_dispatch(
                     report_fatal_error(err, ctx);
                 }
             }
-            AuthManagerEvent::NeedsReauth => {
-                dispatched = true;
-                let auth_state = AuthStateProvider::handle(ctx).as_ref(ctx).get();
-                let message = if auth_state.is_api_key_authenticated() {
-                    "Your API key is invalid. Please provide a valid key via '--api-key' or the WARP_API_KEY environment variable.".to_string()
-                } else {
-                    format!("Your credentials are invalid. Please log in again with `{cli_name} login`.")
-                };
-                report_fatal_error(anyhow::anyhow!(message), ctx);
-            }
             AuthManagerEvent::AuthFailed(err) => {
                 dispatched = true;
                 report_fatal_error(anyhow::anyhow!("Authentication failed: {err:#}"), ctx);
@@ -1677,9 +1660,6 @@ fn command_to_telemetry_event(command: &CliCommand) -> CliTelemetryEvent {
         CliCommand::MCP(MCPCommand::List) => CliTelemetryEvent::MCPList,
         CliCommand::EnvironmentCheckout(_) => CliTelemetryEvent::EnvironmentCheckout,
         CliCommand::Model(ModelCommand::List(_)) => CliTelemetryEvent::ModelList,
-        CliCommand::Login => CliTelemetryEvent::Login,
-        CliCommand::Logout => CliTelemetryEvent::Logout,
-        CliCommand::Whoami => CliTelemetryEvent::Whoami,
     }
 }
 
