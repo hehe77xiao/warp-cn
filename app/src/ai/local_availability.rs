@@ -18,11 +18,16 @@ pub fn has_local_ai_available(ctx: &AppContext) -> bool {
         return true;
     }
     let has_custom_endpoint_key = api_keys
-        .keys()
-        .custom_endpoints
+        .custom_endpoints()
         .iter()
         .any(|endpoint| !endpoint.api_key.trim().is_empty());
-    crate::plan::policy::is_byo_endpoint_enabled(ctx)
+    if crate::plan::policy::is_byo_endpoint_enabled(ctx)
         && crate::plan::policy::are_member_byo_endpoints_allowed()
         && has_custom_endpoint_key
+    {
+        return true;
+    }
+    // Direct-backend mode resolves providers through its own config/env/custom-endpoint
+    // slots, which the BYO checks above don't cover.
+    crate::server::direct_backend::has_resolvable_provider(ctx)
 }
