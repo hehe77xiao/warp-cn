@@ -351,21 +351,6 @@ impl OnboardingStateModel {
         ctx.notify();
     }
 
-    /// Reports whether the user can make an AI request. The AI-sell offer
-    /// exists to get the user AI usage, so observing that they now have it is
-    /// the whole completion condition — a plan or one-time credits, bought
-    /// through any call to action.
-    pub(crate) fn on_credit_availability_observed(
-        &mut self,
-        available: bool,
-        ctx: &mut ModelContext<Self>,
-    ) {
-        if !available || !self.is_showing_ai_sell_offer() {
-            return;
-        }
-        self.finish_ai_sell_offer(ctx);
-    }
-
     /// A web checkout reported success through the desktop hand-off. The grant
     /// can lag the redirect, so the hand-off itself is trusted rather than
     /// waiting for an availability read. Returns whether an AI-sell offer

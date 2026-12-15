@@ -2,9 +2,7 @@
 //! For now this provides a simple runner that echoes the received command.
 
 use std::fmt::Write;
-use std::future::Future;
 use std::path::Path;
-use std::pin::Pin;
 
 use anyhow::Context;
 pub use driver::AgentDriver;
@@ -426,13 +424,6 @@ impl AgentDriverRunner {
                 .post_timeline_event(OzRunTimelineEvent::WorkerContainerReady)
                 .await;
 
-            setup_events
-                .record_result(
-                    SetupStep::TeamMetadataRefresh,
-                    Self::refresh_team_metadata(&foreground),
-                )
-                .await?;
-
             let (mut driver_options, task) = Self::build_driver_options_and_task(
                 &foreground,
                 args,
@@ -479,20 +470,6 @@ impl AgentDriverRunner {
             report_error!(err);
         }
         result
-    }
-
-    async fn refresh_team_metadata(
-        foreground: &ModelSpawner<Self>,
-    ) -> Result<(), AgentDriverError> {
-        foreground
-            .spawn(
-                |_, ctx| -> Pin<Box<dyn Future<Output = anyhow::Result<()>> + Send>> {
-                    Box::pin(common::refresh_workspace_metadata(ctx))
-                },
-            )
-            .await?
-            .await
-            .map_err(AgentDriverError::TeamMetadataRefreshFailed)
     }
 
     async fn set_ambient_agent_task_id(

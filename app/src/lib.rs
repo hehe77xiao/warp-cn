@@ -228,7 +228,6 @@ use window_settings::WindowSettings;
 use workspace::sync_inputs::SyncedInputState;
 
 use self::features::FeatureFlag;
-use crate::ai::AIRequestUsageModel;
 use crate::ai::agent::conversation::AIConversationId;
 #[cfg(not(target_family = "wasm"))]
 use crate::ai::ambient_agents::AmbientAgentTaskId;
@@ -1542,7 +1541,6 @@ pub(crate) fn initialize_app(
     }
     #[cfg(not(target_family = "wasm"))]
     server_api.set_ambient_agent_task_id(ambient_agent_task_id);
-    let ai_client = server_api_provider.as_ref(ctx).get_ai_client();
 
     ctx.add_singleton_model(|_ctx| AuthStateProvider::new(auth_state.clone()));
 
@@ -1679,15 +1677,8 @@ pub(crate) fn initialize_app(
     // be initialized after it.
     ctx.add_singleton_model(|ctx| ServerExperiments::new_from_cache(experiments, ctx));
 
-    ctx.add_singleton_model(|ctx| AIRequestUsageModel::new(ai_client, ctx));
-
     ctx.add_singleton_model(|ctx| {
-        UserWorkspaces::new(
-            server_api_provider.as_ref(ctx).get_workspace_client(),
-            cached_workspaces,
-            current_workspace_uid,
-            ctx,
-        )
+        UserWorkspaces::new(cached_workspaces, current_workspace_uid, ctx)
     });
 
     // Initialize ApiKeyManager after UserWorkspaces so it can subscribe to workspace/settings changes
@@ -1718,26 +1709,6 @@ pub(crate) fn initialize_app(
         manager
     });
 
-    ctx.subscribe_to_model(&UserWorkspaces::handle(ctx), |_, event, ctx| {
-        if matches!(
-            event,
-            UserWorkspacesEvent::CurrentWorkspaceChanged | UserWorkspacesEvent::AiOveragesUpdated
-        ) {
-            AIRequestUsageModel::handle(ctx).update(ctx, |usage_model, ctx| {
-                usage_model.request_availability_refresh(ctx);
-            });
-        }
-    });
-    ctx.subscribe_to_model(
-        &::ai::api_keys::ApiKeyManager::handle(ctx),
-        |_, event, ctx| {
-            if let ::ai::api_keys::ApiKeyManagerEvent::KeysUpdated = event {
-                AIRequestUsageModel::handle(ctx).update(ctx, |usage_model, ctx| {
-                    usage_model.request_availability_refresh(ctx);
-                });
-            }
-        },
-    );
     // warp-cn fork: per-provider base_url + custom model_id overrides for the
     // Direct LLM backend. Registered alongside ApiKeyManager so settings UI
     // can read both via `as_ref(ctx)` without ordering ceremony.
@@ -2062,9 +2033,6 @@ pub(crate) fn initialize_app(
     ctx.add_singleton_model(|_| ToastStack);
     ctx.add_singleton_model(|_| GlobalCodeReviewModel);
     ctx.add_singleton_model(workspace::OneTimeModalModel::new);
-    ctx.add_singleton_model(
-        workspace::bonus_grant_notification_model::BonusGrantNotificationModel::new,
-    );
     #[cfg(feature = "local_fs")]
     ctx.add_singleton_model(FileModel::new);
     ctx.add_singleton_model(GlobalBufferModel::new);
@@ -2143,15 +2111,7 @@ pub(crate) fn initialize_app(
     ctx.add_singleton_model(|_| AudibleBell::new());
 
     // This model has to be registered after the user workspaces model because it relies on it.
-    ctx.add_singleton_model(|ctx| {
-        WorkspaceUpdateManager::new(
-            server_api_provider
-                .as_ref(ctx)
-                .get_workspace_metadata_client(),
-            persistence_writer.sender(),
-            ctx,
-        )
-    });
+    ctx.add_singleton_model(|_| WorkspaceUpdateManager::new(persistence_writer.sender()));
 
     // One-time migration of the legacy blur-texture backdrop setting.
     window_settings::migrate_legacy_background_backdrop(ctx);
@@ -2349,8 +2309,7 @@ pub(crate) fn initialize_app(
             vec![]
         };
 
-        // Fork: backend-aware limits (Auggie local defaults vs. upstream's
-        // server-driven `AIRequestUsageModel::codebase_context_limits()`).
+        // Fork: backend-aware limits (Auggie local defaults).
         let codebase_limits = codebase_context_limits_for_backend(ctx);
 
         // Invariant: indices are only built/synced once a backend is selected, and Auggie is the

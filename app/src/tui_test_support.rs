@@ -25,7 +25,6 @@ use crate::ai::cloud_agent_settings::{AuthSecretPreference, CloudAgentSettings};
 use crate::ai::connected_self_hosted_workers::ConnectedSelfHostedWorkersModel;
 use crate::ai::llms::{LLMId, LLMPreferences};
 use crate::ai::mcp::templatable_manager::TemplatableMCPServerManager;
-use crate::ai::request_usage_model::AIRequestUsageModel;
 use crate::auth::AuthStateProvider;
 use crate::auth::auth_manager::AuthManager;
 use crate::code_review::git_repo_model::GitRepoModels;
@@ -248,10 +247,7 @@ pub fn register_tui_input_mode_test_settings(ctx: &mut AppContext) {
     ctx.add_singleton_model(|_| ServerApiProvider::new_for_test());
     ctx.add_singleton_model(|_| AuthStateProvider::new_for_test());
     AISettings::register_and_subscribe_to_events(ctx);
-    ctx.add_singleton_model(|ctx| {
-        let provider = ServerApiProvider::as_ref(ctx);
-        UserWorkspaces::mock(provider.get_workspace_client(), Vec::new(), ctx)
-    });
+    ctx.add_singleton_model(|ctx| UserWorkspaces::mock(Vec::new(), ctx));
 }
 pub fn set_tui_auth_secret_preference_for_test(
     harness: Harness,
@@ -300,19 +296,13 @@ pub fn register_tui_session_view_test_singletons(app: &mut warpui::App) {
     app.add_singleton_model(AuthManager::new_for_test);
     app.add_singleton_model(|_| TuiOnboardingMarkers::new_ready_for_test(false, false));
     app.add_singleton_model(PrivacySettings::mock);
-    app.add_singleton_model(|ctx| {
-        let workspace_client = ServerApiProvider::as_ref(ctx).get_workspace_client();
-        UserWorkspaces::mock(workspace_client, vec![], ctx)
-    });
+    app.add_singleton_model(|ctx| UserWorkspaces::mock(vec![], ctx));
     app.add_singleton_model(|_| crate::appearance::Appearance::mock());
 
     app.add_singleton_model(|_| TemplatableMCPServerManager::default());
     app.add_singleton_model(LLMPreferences::new);
     app.add_singleton_model(ConnectedSelfHostedWorkersModel::new);
     app.add_singleton_model(BlocklistAIPermissions::new);
-    app.add_singleton_model(|ctx| {
-        AIRequestUsageModel::new(ServerApiProvider::as_ref(ctx).get_ai_client(), ctx)
-    });
     #[cfg(feature = "voice_input")]
     {
         app.add_singleton_model(voice_input::VoiceInput::new);

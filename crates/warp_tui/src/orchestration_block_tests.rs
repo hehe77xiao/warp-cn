@@ -217,10 +217,7 @@ fn test_block(
     app.add_singleton_model(|_| Appearance::mock());
     app.update(warp_core::telemetry::testing::MockTelemetryContextProvider::register);
     app.add_singleton_model(|_| ServerApiProvider::new_for_test());
-    app.add_singleton_model(|ctx| {
-        let provider = ServerApiProvider::as_ref(ctx);
-        UserWorkspaces::mock(provider.get_workspace_client(), Vec::new(), ctx)
-    });
+    app.add_singleton_model(|ctx| UserWorkspaces::mock(Vec::new(), ctx));
     let action = AIAgentAction {
         id: AIAgentActionId::from("run-agents-1".to_string()),
         task_id: TaskId::new("task-1".to_string()),

@@ -30,13 +30,11 @@ use warpui::{
     ViewContext, ViewHandle, WindowId, id,
 };
 
-use crate::ai::AIRequestUsageModel;
 use crate::ai::blocklist::SerializedBlockListItem;
 use crate::ai::llms::{LLMPreferences, LLMPreferencesEvent};
 use crate::ai::onboarding::{
     build_onboarding_models, current_onboarding_auth_state, onboarding_pricing_promotion_message,
 };
-use crate::ai::request_usage_model::AIRequestUsageModelEvent;
 use crate::app_state::{AppState, PaneUuid, WindowSnapshot};
 use crate::appearance::Appearance;
 use crate::auth::AuthStateProvider;
@@ -70,7 +68,6 @@ use crate::window_settings::WindowSettings;
 use crate::workspace::hoa_onboarding::mark_hoa_onboarding_completed;
 use crate::workspace::view::OnboardingTutorial;
 use crate::workspace::{PaneViewLocator, Workspace, WorkspaceAction, WorkspaceRegistry};
-use crate::workspaces::update_manager::WorkspaceUpdateManager;
 use crate::workspaces::user_workspaces::UserWorkspaces;
 use crate::{
     ChannelState, GlobalResourceHandles, GlobalResourceHandlesProvider, UpdateQuakeModeEventArg,
@@ -91,19 +88,11 @@ fn workspace_enforces_autonomy(_ctx: &ViewContext<RootView>) -> bool {
 }
 
 /// Re-reads the account state onboarding decides on once the user has been out
-/// in the browser: whether they can now use AI, which models they may pick, and
-/// their billing plan. The AI availability read is what the offer slide
-/// advances off, so every path that could follow a purchase goes through here
-/// rather than refreshing its own subset.
+/// in the browser: which models they may pick. Every path that could follow a
+/// purchase goes through here rather than refreshing its own subset.
 fn refresh_onboarding_account_state(ctx: &mut ViewContext<RootView>) {
-    AIRequestUsageModel::handle(ctx).update(ctx, |usage, ctx| {
-        usage.request_availability_refresh(ctx);
-    });
     LLMPreferences::handle(ctx).update(ctx, |prefs, ctx| {
         prefs.refresh_available_models(ctx);
-    });
-    WorkspaceUpdateManager::handle(ctx).update(ctx, |manager, ctx| {
-        drop(manager.refresh_workspace_metadata(ctx));
     });
 }
 
@@ -1599,22 +1588,6 @@ impl RootView {
             },
         );
 
-        // Browser checkout doesn't report back to the app, so the offer is only
-        // satisfied once the user can actually make an AI request.
-        let onboarding_view_for_usage = onboarding_view.clone();
-        ctx.subscribe_to_model(
-            &AIRequestUsageModel::handle(ctx),
-            move |_, _usage, event, ctx| {
-                if !matches!(event, AIRequestUsageModelEvent::CreditAvailabilityUpdated) {
-                    return;
-                }
-                let available = { AIRequestUsageModel::as_ref(ctx).has_any_ai_remaining(ctx) };
-                onboarding_view_for_usage.update(ctx, |onboarding_view, ctx| {
-                    onboarding_view.on_ai_credit_availability_observed(available, ctx);
-                });
-            },
-        );
-
         let onboarding_view_for_auth = onboarding_view.clone();
         ctx.subscribe_to_model(
             &AuthManager::handle(ctx),
@@ -1746,8 +1719,8 @@ impl RootView {
             | AgentOnboardingEvent::OfferSetUpLaterSelected { .. }
             | AgentOnboardingEvent::OfferAiSellSatisfied { .. } => {}
             AgentOnboardingEvent::AppBecameActive => {
-                // Coming back to the app is when a purchase made in the browser
-                // becomes visible, whichever call to action sent the user there.
+                // Coming back to the app is when a model-catalog refresh made
+                // outside the app becomes visible.
                 refresh_onboarding_account_state(ctx);
             }
         }

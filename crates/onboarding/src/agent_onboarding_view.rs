@@ -359,20 +359,6 @@ impl AgentOnboardingView {
         ctx.notify();
     }
 
-    /// Reports the server's AI credit availability decision, seen on a refresh.
-    /// Safe to call on every refresh: it only advances the AI-sell offer, and
-    /// only when the server says AI is available.
-    pub fn on_ai_credit_availability_observed(
-        &mut self,
-        available: bool,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        self.onboarding_state.update(ctx, |state, ctx| {
-            state.on_credit_availability_observed(available, ctx);
-        });
-        ctx.notify();
-    }
-
     /// A web checkout reported success through the desktop hand-off. Returns
     /// whether an AI-sell onboarding screen consumed it, so the caller can tell
     /// a post-checkout return apart from an unrelated deeplink.

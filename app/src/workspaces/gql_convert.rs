@@ -7,7 +7,6 @@ use warp_errors::report_error;
 use warp_graphql::billing::{
     AiAutonomyPolicy as GqlAiAutonomyPolicy, AmbientAgentsPolicy as GqlAmbientAgentsPolicy,
     BillingCycleUsageHistory as GqlBillingCycleUsageHistory, BillingMetadata as GqlBillingMetadata,
-    BonusGrant as GqlBonusGrant, BonusGrantScope as GqlBonusGrantScope,
     ByoApiKeyPolicy as GqlByoApiKeyPolicy, ByoEndpointPolicy as GqlByoEndpointPolicy,
     CodebaseContextPolicy as GqlCodebaseContextPolicy, CustomerType as GqlCustomerType,
     DelinquencyStatus as GqlDelinquencyStatus,
@@ -27,7 +26,6 @@ use warp_graphql::billing::{
     UsageVisibilityPolicy as GqlUsageVisibilityPolicy, WarpAiPolicy as GqlWarpAiPolicy,
 };
 use warp_graphql::queries::get_conversation_usage as gql_usage;
-use warp_graphql::queries::get_workspaces_metadata_for_user::User as GqlUser;
 use warp_graphql::workspace::{
     AddonCreditsSettings as GqlAddonCreditsSettings,
     AdminEnablementSetting as GqlAdminEnablementSetting, AiAutonomyValue as GqlAiAutonomyValue,
@@ -44,7 +42,6 @@ use warp_graphql::workspace::{
     WriteToPtyAutonomyValue as GqlWriteToPtyAutonomyValue,
 };
 
-use super::user_workspaces::WorkspacesMetadataResponse;
 use super::workspace::{
     AIAutonomyPolicy, AddonCreditsSettings, AdminEnablementSetting, AiAutonomySettings,
     AiPermissionsSettings, AmbientAgentsPolicy, BillingCycleUsageData, BillingCycleUsageEntry,
@@ -61,20 +58,15 @@ use super::workspace::{
 use crate::ai::blocklist::usage::conversation_usage_view::ConversationUsageInfo;
 use crate::ai::blocklist::{ActionPermission, ComputerUsePermission, WriteToPtyPermission};
 use crate::ai::llms::{LLMProvider, ModelsByFeature};
-use crate::ai::{BonusGrant, BonusGrantScope};
 use crate::auth::UserUid;
-use crate::convert_to_server_experiment;
-use crate::server::experiments::ServerExperiment;
 use crate::server::ids::ServerId;
 use crate::settings::AgentModeCommandExecutionPredicate;
 use crate::workspaces::workspace::{
-    AiOverages, BonusGrantsPurchased, ByoApiKeyPolicy, ByoEndpointPolicy, CodebaseContextPolicy,
+    BonusGrantsPurchased, ByoApiKeyPolicy, ByoEndpointPolicy, CodebaseContextPolicy,
     EnterpriseCreditsAutoReloadPolicy, EnterprisePayAsYouGoPolicy, ManagedByokByoePolicy,
     MultiAdminPolicy, NativeWorkspacesPolicy, PurchaseAddOnCreditsPolicy,
-    UsageBasedPricingSettings, UserTier, WorkspaceUid,
+    UsageBasedPricingSettings,
 };
-
-pub const PLACEHOLDER_WORKSPACE_UID: &str = "NOT_A_REAL_WORKSPACE_UID";
 
 impl From<GqlManagedByokByoePolicy> for ManagedByokByoePolicy {
     fn from(gql_managed_byok_byoe_policy: GqlManagedByokByoePolicy) -> ManagedByokByoePolicy {
@@ -671,64 +663,6 @@ impl From<GqlDelinquencyStatus> for DelinquencyStatus {
     }
 }
 
-fn bonus_grant_scope_from_gql(
-    scope: GqlBonusGrantScope,
-    workspace_uid: Option<WorkspaceUid>,
-) -> BonusGrantScope {
-    match (scope, workspace_uid) {
-        (GqlBonusGrantScope::User, _) => BonusGrantScope::User,
-        (GqlBonusGrantScope::Workspace, Some(uid)) => BonusGrantScope::Workspace(uid),
-        // A workspace-scoped grant is always fetched under a workspace, so a missing
-        // uid means an unexpected server shape; fall back to user scope.
-        (GqlBonusGrantScope::Workspace, None) => {
-            report_error!(
-                anyhow!(
-                    "Workspace-scoped bonus grant fetched without a workspace uid; treating as user scope"
-                ),
-                warp_errors::ReportErrorLogMode::OncePerRun
-            );
-            BonusGrantScope::User
-        }
-        // Unknown scope from a newer server: preserve the pre-scope behavior by
-        // attributing it to the workspace it was fetched under when available.
-        (GqlBonusGrantScope::Other, Some(uid)) => BonusGrantScope::Workspace(uid),
-        (GqlBonusGrantScope::Other, None) => BonusGrantScope::User,
-    }
-}
-
-impl BonusGrant {
-    pub fn from_gql_user_bonus_grant(bonus_grant: GqlBonusGrant) -> Self {
-        Self::from_gql_bonus_grant(bonus_grant, None)
-    }
-
-    pub fn from_gql_workspace_bonus_grant(
-        bonus_grant: GqlBonusGrant,
-        workspace_uid: WorkspaceUid,
-    ) -> Self {
-        Self::from_gql_bonus_grant(bonus_grant, Some(workspace_uid))
-    }
-
-    fn from_gql_bonus_grant(
-        bonus_grant: GqlBonusGrant,
-        workspace_uid: Option<WorkspaceUid>,
-    ) -> Self {
-        let scope = bonus_grant_scope_from_gql(bonus_grant.scope, workspace_uid);
-        Self {
-            created_at: bonus_grant.created_at.utc(),
-            cost_cents: bonus_grant.cost_cents,
-            expiration: bonus_grant.expiration.map(|exp| exp.utc()),
-            grant_type: bonus_grant.grant_type,
-            reason: bonus_grant.reason,
-            user_facing_message: bonus_grant.user_facing_message,
-            request_credits_granted: bonus_grant.request_credits_granted,
-            request_credits_remaining: bonus_grant.request_credits_remaining,
-            usage_cents_granted: bonus_grant.usage_cents_granted,
-            usage_cents_remaining: bonus_grant.usage_cents_remaining,
-            scope,
-        }
-    }
-}
-
 impl From<GqlBillingMetadata> for BillingMetadata {
     fn from(gql_billing_metadata: GqlBillingMetadata) -> BillingMetadata {
         Self {
@@ -736,11 +670,6 @@ impl From<GqlBillingMetadata> for BillingMetadata {
             customer_type: gql_billing_metadata.customer_type.into(),
             delinquency_status: gql_billing_metadata.delinquency_status.into(),
             service_agreements: gql_billing_metadata.service_agreements,
-            ai_overages: gql_billing_metadata.ai_overages.map(|overages| AiOverages {
-                current_monthly_request_cost_cents: overages.current_monthly_request_cost_cents,
-                current_monthly_requests_used: overages.current_monthly_requests_used,
-                current_period_end: overages.current_period_end.utc(),
-            }),
         }
     }
 }
@@ -1087,43 +1016,6 @@ impl From<GqlWorkspace> for Workspace {
             total_requests_used_since_last_refresh: gql_workspace
                 .total_requests_used_since_last_refresh,
         }
-    }
-}
-
-/// Converts the `GetWorkspacesMetadataForUser` response into [`WorkspacesMetadataResponse`].
-pub fn workspaces_metadata_response_from_gql(gql_user: GqlUser) -> WorkspacesMetadataResponse {
-    let workspaces: Vec<Workspace> = gql_user
-        .workspaces
-        .clone()
-        .into_iter()
-        .filter(|gql_workspace| {
-            // TODO(skambashi): REV-717: Clean up this code once every user always has
-            // a workspace, and the server no longer returns a placeholder workspace.
-            gql_workspace.uid != PLACEHOLDER_WORKSPACE_UID.into()
-        })
-        .map(Into::into)
-        .collect();
-
-    let experiments = gql_user
-        .experiments
-        .and_then(|experiments| convert_to_server_experiment!(experiments));
-
-    let user_tier = gql_user
-        .billing_metadata
-        .map(|billing_metadata| UserTier {
-            purchase_policy: billing_metadata
-                .tier
-                .purchase_add_on_credits_policy
-                .map(Into::into),
-        })
-        .unwrap_or_default();
-
-    // TODO(skambashi) refactor to return back workspaces, and not teams
-    WorkspacesMetadataResponse {
-        workspaces,
-        experiments,
-        ai_credit_availability: Some(gql_user.ai_credit_availability.into()),
-        user_tier,
     }
 }
 

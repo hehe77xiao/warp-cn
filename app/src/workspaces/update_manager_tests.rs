@@ -1,122 +1,37 @@
-use warpui::{AddSingletonModel, App};
+use warpui::App;
 
 use super::*;
-use crate::ai::credit_availability::{AICreditAvailability, AICreditDenialReason};
-use crate::auth::AuthManager;
-use crate::server::server_api::workspace::{MockWorkspaceClient, WorkspaceClient};
-use crate::server::server_api::workspace_metadata::MockWorkspaceMetadataClient;
-use crate::server::telemetry::context_provider::AppTelemetryContextProvider;
 use crate::settings::PrivacySettings;
-use crate::system::SystemStats;
-use crate::workspaces::workspace::{PurchaseAddOnCreditsPolicy, UserTier, Workspace};
-
-fn initialize_app(
-    workspace_client: Arc<dyn WorkspaceClient>,
-    workspaces: Vec<Workspace>,
-    app: &mut App,
-) {
-    app.add_singleton_model(|_| NetworkStatus::new());
-    app.add_singleton_model(|_| SystemStats::new());
-    app.add_singleton_model(|ctx| UserWorkspaces::mock(workspace_client.clone(), workspaces, ctx));
-    app.add_singleton_model(PrivacySettings::mock);
-    app.add_singleton_model(|_| ServerApiProvider::new_for_test());
-    app.add_singleton_model(|_| AuthStateProvider::new_for_test());
-    app.add_singleton_model(AppTelemetryContextProvider::new_context_provider);
-    app.add_singleton_model(AuthManager::new_for_test);
-}
 
 #[test]
-fn test_workspace_metadata_piggyback_feeds_ai_credit_availability() {
+fn test_set_current_workspace_uid_updates_user_workspaces() {
     App::test((), |mut app| async move {
-        let workspace_metadata_client = Arc::new(MockWorkspaceMetadataClient::new());
-        initialize_app(Arc::new(MockWorkspaceClient::new()), vec![], &mut app);
-        if app
-            .models_of_type::<settings::PrivatePreferences>()
-            .is_empty()
-        {
-            app.update(crate::settings::init_and_register_user_preferences);
-        }
-        app.add_singleton_model(|ctx| {
-            AIRequestUsageModel::new_for_test(ServerApiProvider::as_ref(ctx).get_ai_client(), ctx)
-        });
-        let workspace_update_manager = app.add_singleton_model(|ctx| {
-            WorkspaceUpdateManager::new(workspace_metadata_client, None, ctx)
-        });
+        app.add_singleton_model(|ctx| UserWorkspaces::mock(vec![], ctx));
+        app.add_singleton_model(PrivacySettings::mock);
+        app.add_singleton_model(|_| WorkspaceUpdateManager::new(None));
 
-        let availability = AICreditAvailability::unavailable(AICreditDenialReason::OutOfCredits);
-        workspace_update_manager.update(&mut app, |manager, ctx| {
-            manager.on_workspaces_updated(
-                Ok(WorkspacesMetadataResponse {
-                    workspaces: vec![],
-                    experiments: None,
-                    ai_credit_availability: Some(availability),
-                    user_tier: Default::default(),
-                }),
-                ctx,
-            );
-        });
-
-        AIRequestUsageModel::handle(&app).read(&app, |model, _| {
-            assert_eq!(model.server_availability(), Some(availability));
-        });
-    });
-}
-
-#[test]
-fn test_poll_path_apply_refreshes_user_tier() {
-    App::test((), |mut app| async move {
-        let workspace_metadata_client = Arc::new(MockWorkspaceMetadataClient::new());
-        let workspace_client = Arc::new(MockWorkspaceClient::new());
-        initialize_app(workspace_client, vec![], &mut app);
-
-        let workspace_update_manager = app.add_singleton_model(|ctx| {
-            WorkspaceUpdateManager::new(workspace_metadata_client, None, ctx)
-        });
-
-        // The periodic poll applies metadata through WorkspaceUpdateManager's
-        // own on_workspaces_updated; it must refresh the stored user-level
-        // tier.
-        let response_with_tier = WorkspacesMetadataResponse {
-            workspaces: vec![],
-            experiments: None,
-            ai_credit_availability: None,
-            user_tier: UserTier {
-                purchase_policy: Some(PurchaseAddOnCreditsPolicy {
-                    enabled: false,
-                    premium_enabled: true,
-                    price_premium_bps: 1000,
-                }),
-            },
-        };
-        workspace_update_manager.update(&mut app, |manager, ctx| {
-            manager.on_workspaces_updated(Ok(response_with_tier), ctx);
-        });
-        app.read(|ctx| {
-            let user_workspaces = UserWorkspaces::as_ref(ctx);
-            assert!(
+        let uid = app.update(|ctx| {
+            UserWorkspaces::handle(ctx).update(ctx, |user_workspaces, ctx| {
+                user_workspaces.setup_test_workspace(ctx);
                 user_workspaces
-                    .purchase_policy()
-                    .is_some_and(|policy| policy.allows_purchases()),
-                "a poll-path apply should store the user-level policy"
-            );
+                    .current_workspace()
+                    .map(|workspace| workspace.uid)
+                    .unwrap()
+            })
         });
 
-        // A later poll without the tier terms must clear the stored fallback
-        // so it can't go stale.
-        let response_without_tier = WorkspacesMetadataResponse {
-            workspaces: vec![],
-            experiments: None,
-            ai_credit_availability: None,
-            user_tier: Default::default(),
-        };
-        workspace_update_manager.update(&mut app, |manager, ctx| {
-            manager.on_workspaces_updated(Ok(response_without_tier), ctx);
+        app.update(|ctx| {
+            WorkspaceUpdateManager::handle(ctx).update(ctx, |manager, ctx| {
+                manager.set_current_workspace_uid(uid, ctx);
+            });
         });
+
         app.read(|ctx| {
-            let user_workspaces = UserWorkspaces::as_ref(ctx);
-            assert!(
-                user_workspaces.purchase_policy().is_none(),
-                "a poll-path apply without the policy should clear the stored fallback"
+            assert_eq!(
+                UserWorkspaces::as_ref(ctx)
+                    .current_workspace()
+                    .map(|workspace| workspace.uid),
+                Some(uid)
             );
         });
     });

@@ -1,78 +1,16 @@
-use std::sync::Arc;
-
 use ai::LLMProvider;
 use warpui::App;
 
 use super::*;
-use crate::ai::credit_availability::AICreditSource;
-use crate::auth::UserUid;
-use crate::server::ids::ServerId;
-use crate::server::server_api::ServerApiProvider;
-use crate::server::server_api::workspace::MockWorkspaceClient;
-use crate::server::telemetry::context_provider::AppTelemetryContextProvider;
-use crate::workspaces::workspace::{
-    ByoApiKeyPolicy, MembershipRole, NativeWorkspacesPolicy, Workspace, WorkspaceMember,
-    WorkspaceMemberUsageInfo, WorkspaceUid,
-};
-
-const TEST_EMAIL: &str = "member@example.com";
-
-fn workspace_with_role(role: MembershipRole) -> Workspace {
-    let mut workspace = Workspace::from_local_cache(
-        WorkspaceUid::from(ServerId::from(7_i64)),
-        "Test Workspace".to_string(),
-        None,
-    );
-    workspace.billing_metadata.tier.native_workspaces_policy =
-        Some(NativeWorkspacesPolicy { enabled: true });
-    workspace.members = vec![WorkspaceMember {
-        uid: UserUid::new("workspace-member"),
-        email: TEST_EMAIL.to_string(),
-        role,
-        is_disabled: false,
-        usage_info: WorkspaceMemberUsageInfo {
-            is_unlimited: false,
-            request_limit: 0,
-            requests_used_since_last_refresh: 0,
-            included_usage_cents: None,
-            usage_cents_used_since_last_refresh: None,
-            is_request_limit_prorated: false,
-        },
-    }];
-    workspace
-}
+use crate::settings::AISettings;
 
 fn initialize_app(app: &mut App) {
-    initialize_app_with_workspaces(app, vec![]);
-}
-
-fn initialize_app_with_workspaces(app: &mut App, workspaces: Vec<Workspace>) {
     app.add_singleton_model(|_| NetworkStatus::new());
-    app.add_singleton_model(|_| AuthStateProvider::new_for_test());
-    app.add_singleton_model(|_| ServerApiProvider::new_for_test());
-    app.add_singleton_model(AppTelemetryContextProvider::new_context_provider);
-    app.add_singleton_model(|ctx| {
-        UserWorkspaces::mock(Arc::new(MockWorkspaceClient::new()), workspaces, ctx)
-    });
-    if app
-        .models_of_type::<settings::PrivatePreferences>()
-        .is_empty()
-    {
-        app.update(crate::settings::init_and_register_user_preferences);
-    }
+    app.update(crate::settings::init_and_register_user_preferences);
+    app.add_singleton_model(AISettings::new_with_defaults);
     app.update(|ctx| {
         warpui_extras::secure_storage::register_noop("test", ctx);
         ctx.add_singleton_model(ApiKeyManager::new);
-    });
-    app.add_singleton_model(|_| crate::pricing::PricingInfoModel::new());
-    app.add_singleton_model(|ctx| {
-        AIRequestUsageModel::new_for_test(ServerApiProvider::as_ref(ctx).get_ai_client(), ctx)
-    });
-}
-
-fn apply_server_availability(app: &mut App, availability: AICreditAvailability) {
-    AIRequestUsageModel::handle(app).update(app, |model, ctx| {
-        model.apply_server_availability(Ok(availability), ctx);
     });
 }
 
@@ -81,250 +19,69 @@ fn determine_state(app: &mut App) -> PromptAlertState {
 }
 
 #[test]
-fn test_server_available_maps_to_no_alert() {
+fn test_no_credentials_online_maps_to_request_limit_reached() {
     App::test((), |mut app| async move {
         initialize_app(&mut app);
-        apply_server_availability(
-            &mut app,
-            AICreditAvailability::available_with_source(Some(AICreditSource::BaseLimit)),
-        );
-        assert_eq!(determine_state(&mut app), PromptAlertState::NoAlert);
-    });
-}
-
-#[test]
-fn test_server_delinquent_maps_to_delinquency_alert() {
-    App::test((), |mut app| async move {
-        initialize_app(&mut app);
-        apply_server_availability(
-            &mut app,
-            AICreditAvailability::unavailable(AICreditDenialReason::Delinquent),
-        );
         assert_eq!(
             determine_state(&mut app),
-            PromptAlertState::DelinquentDueToPaymentIssue
+            PromptAlertState::RequestLimitReached
         );
     });
 }
 
 #[test]
-fn test_server_spend_limit_reasons_preserve_scope() {
+fn test_provider_key_maps_to_no_alert() {
     App::test((), |mut app| async move {
         initialize_app(&mut app);
-
-        apply_server_availability(
-            &mut app,
-            AICreditAvailability::unavailable(AICreditDenialReason::EnterprisePerUserSpendLimitHit),
-        );
-        assert_eq!(
-            determine_state(&mut app),
-            PromptAlertState::EnterpriseIndividualSpendLimitReached
-        );
-        apply_server_availability(
-            &mut app,
-            AICreditAvailability::unavailable(
-                AICreditDenialReason::EnterprisePerUnassignedUserSpendLimitHit,
-            ),
-        );
-        assert_eq!(
-            determine_state(&mut app),
-            PromptAlertState::EnterpriseUnassignedUserSpendLimitReached
-        );
-
-        apply_server_availability(
-            &mut app,
-            AICreditAvailability::unavailable(
-                AICreditDenialReason::EnterpriseWorkspaceSpendLimitHit,
-            ),
-        );
-        assert_eq!(
-            determine_state(&mut app),
-            PromptAlertState::EnterpriseWorkspaceSpendLimitReached
-        );
-    });
-}
-
-#[test]
-fn test_spend_limit_presentation_identifies_scope() {
-    assert_eq!(
-        PromptAlertState::MonthlyOveragesSpendLimitReached.primary_text(),
-        "You've reached your monthly spend limit"
-    );
-    assert_eq!(
-        PromptAlertState::EnterpriseIndividualSpendLimitReached.primary_text(),
-        "You've reached the spend limit set for you"
-    );
-    assert_eq!(
-        PromptAlertState::EnterpriseUnassignedUserSpendLimitReached.primary_text(),
-        "Spend limit reached for members without a team"
-    );
-    assert_eq!(
-        PromptAlertState::EnterpriseWorkspaceSpendLimitReached.primary_text(),
-        "You've reached this workspace's spend limit"
-    );
-}
-
-#[test]
-fn test_spend_limit_tooltips_identify_scope() {
-    assert_eq!(
-        PromptAlertState::EnterpriseIndividualSpendLimitReached.tooltip_text(),
-        Some("You've reached the spend limit set for you")
-    );
-    assert_eq!(
-        PromptAlertState::EnterpriseUnassignedUserSpendLimitReached.tooltip_text(),
-        Some("Spend limit reached for members without a team")
-    );
-    assert_eq!(
-        PromptAlertState::EnterpriseWorkspaceSpendLimitReached.tooltip_text(),
-        Some("You've reached this workspace's spend limit")
-    );
-}
-
-#[test]
-fn test_workspace_spend_limit_cta_uses_workspace_authority() {
-    let workspace_member = workspace_with_role(MembershipRole::User);
-    assert_eq!(
-        enterprise_limit_cta(
-            &PromptAlertState::EnterpriseWorkspaceSpendLimitReached,
-            Some(&workspace_member),
-            Some(TEST_EMAIL),
-        ),
-        Some(vec![FormattedTextFragment::plain_text(
-            ", contact a workspace admin"
-        )])
-    );
-
-    let workspace_admin = workspace_with_role(MembershipRole::Admin);
-    assert_eq!(
-        enterprise_limit_cta(
-            &PromptAlertState::EnterpriseWorkspaceSpendLimitReached,
-            Some(&workspace_admin),
-            Some(TEST_EMAIL),
-        ),
-        Some(vec![
-            FormattedTextFragment::plain_text("  "),
-            FormattedTextFragment::hyperlink(
-                "Manage limit",
-                AdminActions::admin_panel_link_for_workspace(),
-            ),
-        ])
-    );
-}
-
-#[test]
-fn test_unassigned_user_spend_limit_cta_uses_workspace_authority() {
-    let workspace_admin = workspace_with_role(MembershipRole::Admin);
-    assert_eq!(
-        enterprise_limit_cta(
-            &PromptAlertState::EnterpriseUnassignedUserSpendLimitReached,
-            Some(&workspace_admin),
-            Some(TEST_EMAIL),
-        ),
-        Some(vec![
-            FormattedTextFragment::plain_text("  "),
-            FormattedTextFragment::hyperlink(
-                "Manage limit",
-                AdminActions::admin_panel_link_for_workspace(),
-            ),
-        ])
-    );
-}
-
-#[test]
-fn test_unassigned_user_spend_limit_cta_offers_admin_the_manage_limit_action() {
-    let workspace_admin = workspace_with_role(MembershipRole::Admin);
-
-    let cta = enterprise_limit_cta(
-        &PromptAlertState::EnterpriseUnassignedUserSpendLimitReached,
-        Some(&workspace_admin),
-        Some(TEST_EMAIL),
-    )
-    .expect("workspace admin should receive CTAs");
-    assert_eq!(cta.len(), 2);
-    assert_eq!(cta[0], FormattedTextFragment::plain_text("  "));
-    assert_eq!(
-        cta[1],
-        FormattedTextFragment::hyperlink(
-            "Manage limit",
-            AdminActions::admin_panel_link_for_workspace(),
-        )
-    );
-}
-
-#[test]
-fn test_unassigned_user_spend_limit_cta_asks_non_admin_to_increase_limit() {
-    let workspace_member = workspace_with_role(MembershipRole::User);
-    assert_eq!(
-        enterprise_limit_cta(
-            &PromptAlertState::EnterpriseUnassignedUserSpendLimitReached,
-            Some(&workspace_member),
-            Some(TEST_EMAIL),
-        ),
-        Some(vec![FormattedTextFragment::plain_text(
-            "  Ask a workspace admin to increase it"
-        )])
-    );
-}
-#[test]
-fn test_server_out_of_credits_maps_to_request_limit_reached() {
-    App::test((), |mut app| async move {
-        initialize_app(&mut app);
-        // With no workspace overage policy in play, an out-of-credits denial
-        // falls through to the generic request limit alert.
-        for reason in [
-            AICreditDenialReason::OutOfCredits,
-            AICreditDenialReason::Unknown,
-        ] {
-            apply_server_availability(&mut app, AICreditAvailability::unavailable(reason));
-            assert_eq!(
-                determine_state(&mut app),
-                PromptAlertState::RequestLimitReached,
-                "unexpected alert state for {reason:?}",
-            );
-        }
-    });
-}
-
-#[test]
-fn test_local_fallback_used_before_first_server_response() {
-    App::test((), |mut app| async move {
-        initialize_app(&mut app);
-        // No server availability applied: the default request limit info has
-        // requests remaining, so the legacy derivation reports no alert.
-        assert_eq!(determine_state(&mut app), PromptAlertState::NoAlert);
-    });
-}
-
-#[test]
-fn test_server_managed_availability_maps_to_no_alert() {
-    App::test((), |mut app| async move {
-        initialize_app(&mut app);
-        // `available` with no credit source means a server-managed BYO path
-        // is configured — definite availability, no local key required.
-        apply_server_availability(&mut app, AICreditAvailability::available_with_source(None));
-        assert_eq!(determine_state(&mut app), PromptAlertState::NoAlert);
-    });
-}
-
-#[test]
-fn test_out_of_credits_with_local_key_maps_to_no_alert() {
-    App::test((), |mut app| async move {
-        let uid = WorkspaceUid::from(crate::server::ids::ServerId::from(1_i64));
-        let mut workspace = Workspace::from_local_cache(uid, "Test Workspace".to_string(), None);
-        workspace.billing_metadata.tier.byo_api_key_policy =
-            Some(ByoApiKeyPolicy { enabled: true });
-        initialize_app_with_workspaces(&mut app, vec![workspace]);
 
         ApiKeyManager::handle(&app).update(&mut app, |manager, ctx| {
             manager.set_provider_key(LLMProvider::OpenAI, Some("test-key".to_string()), ctx);
         });
 
-        // The server cannot see the locally stored key; the client refines
-        // its OUT_OF_CREDITS answer.
-        apply_server_availability(
-            &mut app,
-            AICreditAvailability::unavailable(AICreditDenialReason::OutOfCredits),
-        );
         assert_eq!(determine_state(&mut app), PromptAlertState::NoAlert);
     });
+}
+
+#[test]
+fn test_offline_maps_to_no_connection() {
+    App::test((), |mut app| async move {
+        initialize_app(&mut app);
+
+        NetworkStatus::handle(&app).update(&mut app, |status, ctx| {
+            status.reachability_changed(false, ctx);
+        });
+
+        assert_eq!(determine_state(&mut app), PromptAlertState::NoConnection);
+    });
+}
+
+#[test]
+fn test_state_texts() {
+    assert_eq!(
+        PromptAlertState::NoConnection.primary_text(),
+        "No internet connection"
+    );
+    assert_eq!(
+        PromptAlertState::RequestLimitReached.primary_text(),
+        "Out of credits"
+    );
+    assert_eq!(PromptAlertState::NoAlert.primary_text(), "");
+
+    assert_eq!(
+        PromptAlertState::RequestLimitReached.tooltip_text(),
+        Some("Out of credits")
+    );
+    assert_eq!(PromptAlertState::NoConnection.tooltip_text(), None);
+    assert_eq!(PromptAlertState::NoAlert.tooltip_text(), None);
+}
+
+#[test]
+fn test_alert_blocking_matches_state() {
+    assert!(does_alert_block_ai_requests(
+        &PromptAlertState::NoConnection
+    ));
+    assert!(does_alert_block_ai_requests(
+        &PromptAlertState::RequestLimitReached
+    ));
+    assert!(!does_alert_block_ai_requests(&PromptAlertState::NoAlert));
 }

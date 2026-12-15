@@ -12,8 +12,6 @@ use super::{
     InlineItem, SlashCommandDataSource, SlashCommandDataSourceState, UpdatedActiveCommands,
 };
 use crate::ai::blocklist::block::cli_controller::CLISubagentController;
-#[cfg(feature = "voice_input")]
-use crate::ai::{AIRequestUsageModel, AIRequestUsageModelEvent};
 use crate::search::SyncDataSource;
 use crate::search::data_source::{Query, QueryResult};
 use crate::search::mixer::DataSourceRunErrorWrapper;
@@ -60,11 +58,6 @@ impl TuiSlashCommandDataSource {
                     me.recompute_active_commands(ctx);
                 }
             });
-            ctx.subscribe_to_model(&AIRequestUsageModel::handle(ctx), |me, _, event, ctx| {
-                if matches!(event, AIRequestUsageModelEvent::RequestUsageUpdated) {
-                    me.recompute_active_commands(ctx);
-                }
-            });
         }
 
         let mut me = Self {
@@ -101,7 +94,6 @@ impl TuiSlashCommandDataSource {
         #[cfg(feature = "voice_input")]
         let voice_command_is_available = AISettings::as_ref(ctx).is_voice_input_enabled(ctx)
             && crate::plan::policy::is_voice_enabled()
-            && AIRequestUsageModel::as_ref(ctx).can_request_voice()
             && self.local_skills_available(ctx);
         #[cfg(not(feature = "voice_input"))]
         let voice_command_is_available = false;

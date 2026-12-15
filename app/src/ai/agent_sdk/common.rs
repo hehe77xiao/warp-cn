@@ -1,16 +1,8 @@
 //! Common utilities for agent SDK commands.
 
-use std::future::Future;
-use std::time::Duration;
-
-use warpui::r#async::FutureExt;
-use warpui::{AppContext, GetSingletonModelHandle, SingletonEntity as _, UpdateModel};
+use warpui::{AppContext, SingletonEntity};
 
 use crate::ai::llms::{LLMId, LLMPreferences};
-use crate::workspaces::update_manager::WorkspaceUpdateManager;
-
-/// How long to wait for workspace metadata to refresh.
-pub const WORKSPACE_METADATA_REFRESH_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub fn validate_agent_mode_base_model_id(
     model_id: &str,
@@ -64,30 +56,6 @@ fn classify_agent_mode_base_model_id(
         Err(anyhow::anyhow!(
             "Unknown model id '{model_id}'. Try one of: {suggestions}"
         ))
-    }
-}
-
-/// Refresh workspace metadata before executing an operation.
-///
-/// This ensures that team state is up-to-date before creating cloud objects or performing
-/// other operations that depend on team membership.
-pub fn refresh_workspace_metadata<C>(
-    ctx: &mut C,
-) -> impl Future<Output = anyhow::Result<()>> + Send + 'static + use<C>
-where
-    C: GetSingletonModelHandle + UpdateModel,
-{
-    let refresh_future = WorkspaceUpdateManager::handle(ctx).update(ctx, |manager, ctx| {
-        manager
-            .refresh_workspace_metadata(ctx)
-            .with_timeout(WORKSPACE_METADATA_REFRESH_TIMEOUT)
-    });
-
-    async move {
-        refresh_future
-            .await
-            .map_err(|_| anyhow::anyhow!("Timed out refreshing team metadata"))?
-            .map_err(|_| anyhow::anyhow!("Team metadata refresh was canceled"))?
     }
 }
 

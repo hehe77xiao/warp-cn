@@ -6,7 +6,7 @@
 use settings::Setting;
 use warpui::{AppContext, SingletonEntity};
 
-use crate::ai::request_usage_model::{AIRequestUsageModel, CodebaseContextUsageLimit};
+use crate::ai::request_limit_info::CodebaseContextUsageLimit;
 use crate::features::FeatureFlag;
 use crate::settings::CodeSettings;
 
@@ -72,16 +72,13 @@ pub(crate) fn is_codebase_context_enabled_for_indexing(ctx: &AppContext) -> bool
 
 /// Returns codebase context usage limits for the active backend.
 ///
-/// - `Auggie`: local defaults (unlimited indices, 10k files/repo, batch 100).
-/// - `None`: server-driven limits from `AIRequestUsageModel`.
-pub(crate) fn codebase_context_limits_for_backend(ctx: &AppContext) -> CodebaseContextUsageLimit {
-    match codebase_index_backend() {
-        Some(CodebaseIndexBackend::Auggie) => CodebaseContextUsageLimit {
-            max_indices_allowed: None,
-            max_files_per_repo: 10_000,
-            embedding_generation_batch_size: 100,
-        },
-        None => AIRequestUsageModel::as_ref(ctx).codebase_context_limits(),
+/// Limits are local defaults (unlimited indices, 10k files/repo, batch 100);
+/// the server-driven tier limits are gone.
+pub(crate) fn codebase_context_limits_for_backend(_ctx: &AppContext) -> CodebaseContextUsageLimit {
+    CodebaseContextUsageLimit {
+        max_indices_allowed: None,
+        max_files_per_repo: 10_000,
+        embedding_generation_batch_size: 100,
     }
 }
 

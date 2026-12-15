@@ -157,49 +157,6 @@ fn completions(app: &App, observer: &ModelHandle<CompletionObserver>) -> usize {
     observer.read(app, |observer, _| observer.completions)
 }
 
-/// The availability report rides along on a generic usage refresh, so it must
-/// be inert while no AI-sell offer is on screen.
-#[test]
-fn observing_availability_outside_the_offer_does_nothing() {
-    App::test((), |mut app| async move {
-        let model = add_test_model(&mut app);
-        let observer = observe_completions(&mut app, &model);
-
-        model.update(&mut app, |model, ctx| {
-            model.on_credit_availability_observed(true, ctx)
-        });
-        assert_eq!(completions(&app, &observer), 0);
-    });
-}
-
-/// The user leaves the offer through the plan call to action and buys on the
-/// web, so nothing was ever recorded client-side. Completion has to come from
-/// the account having AI (REV-1952).
-#[test]
-fn credit_availability_advances_the_ai_sell_offer() {
-    App::test((), |mut app| async move {
-        let model = add_test_model(&mut app);
-        let observer = observe_completions(&mut app, &model);
-        model.update(&mut app, |model, ctx| {
-            model.show_post_auth_offer(OfferVariant::ChooseHowToStart, ctx);
-        });
-
-        model.update(&mut app, |model, ctx| {
-            model.on_credit_availability_observed(false, ctx)
-        });
-        assert_eq!(
-            completions(&app, &observer),
-            0,
-            "a user who still can't use AI must stay on the offer"
-        );
-
-        model.update(&mut app, |model, ctx| {
-            model.on_credit_availability_observed(true, ctx)
-        });
-        assert_eq!(completions(&app, &observer), 1);
-    });
-}
-
 /// Regression test for REV-1952: following the confirmation page's link back
 /// into the app advances onboarding, so the flow no longer stalls on the offer
 /// while the credit grant catches up.
@@ -225,7 +182,6 @@ fn the_checkout_success_handoff_advances_the_ai_sell_offer() {
 fn the_checkout_success_handoff_is_inert_outside_an_ai_sell_offer() {
     App::test((), |mut app| async move {
         let model = add_test_model(&mut app);
-        let observer = observe_completions(&mut app, &model);
 
         let advanced = model.update(&mut app, |model, ctx| model.on_checkout_succeeded(ctx));
         assert!(!advanced, "no offer is showing yet");
@@ -235,11 +191,6 @@ fn the_checkout_success_handoff_is_inert_outside_an_ai_sell_offer() {
         });
         let advanced = model.update(&mut app, |model, ctx| model.on_checkout_succeeded(ctx));
         assert!(!advanced, "the head-start offer is not selling AI usage");
-
-        model.update(&mut app, |model, ctx| {
-            model.on_credit_availability_observed(true, ctx)
-        });
-        assert_eq!(completions(&app, &observer), 0);
     });
 }
 

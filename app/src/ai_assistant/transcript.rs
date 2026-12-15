@@ -28,7 +28,7 @@ use super::utils::{
     TranscriptPartSubType, code_block_position_id, markdown_segments_from_text,
     render_prepared_response_button, render_request_limit_info,
 };
-use crate::ai::AIRequestUsageModel;
+use crate::ai::has_local_ai_available;
 use crate::appearance::Appearance;
 use crate::send_telemetry_from_ctx;
 use crate::server::telemetry::{TelemetryEvent, WarpAIActionType};
@@ -754,7 +754,7 @@ impl View for Transcript {
         let transcript = self.requests_model.as_ref(app).transcript();
         let request_status = self.requests_model.as_ref(app).request_status();
         let user_workspaces = UserWorkspaces::as_ref(app);
-        let has_ai_available = AIRequestUsageModel::as_ref(app).has_any_ai_remaining(app);
+        let has_ai_available = has_local_ai_available(app);
 
         let mut blocks = Flex::column();
         for (index, part) in transcript.iter().enumerate() {

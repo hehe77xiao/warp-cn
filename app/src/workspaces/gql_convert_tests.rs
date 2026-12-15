@@ -75,29 +75,3 @@ fn addon_credits_settings_conversion_preserves_auto_reload_usage_cents() {
     );
     assert_eq!(settings.selected_auto_reload_usage_cents, Some(1000));
 }
-
-#[test]
-fn bonus_grant_conversion_preserves_usage_cents() {
-    let gql_grant = |usage_cents: Option<(f64, f64)>| GqlBonusGrant {
-        created_at: chrono::Utc::now().into(),
-        cost_cents: 1000,
-        expiration: None,
-        grant_type: warp_graphql::billing::BonusGrantType::Any,
-        scope: GqlBonusGrantScope::User,
-        reason: "purchase".to_string(),
-        user_facing_message: None,
-        request_credits_granted: 1000,
-        request_credits_remaining: 400,
-        usage_cents_granted: usage_cents.map(|(granted, _)| granted),
-        usage_cents_remaining: usage_cents.map(|(_, remaining)| remaining),
-    };
-
-    let dollars_first = BonusGrant::from_gql_user_bonus_grant(gql_grant(Some((1800.0, 720.0))));
-    assert_eq!(dollars_first.usage_cents_granted, Some(1800.0));
-    assert_eq!(dollars_first.usage_cents_remaining, Some(720.0));
-    assert_eq!(dollars_first.request_credits_remaining, 400);
-
-    let credits_first = BonusGrant::from_gql_user_bonus_grant(gql_grant(None));
-    assert_eq!(credits_first.usage_cents_granted, None);
-    assert_eq!(credits_first.usage_cents_remaining, None);
-}

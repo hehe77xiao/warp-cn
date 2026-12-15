@@ -4,8 +4,6 @@ pub mod auth;
 pub(crate) mod download;
 pub mod generated_command_metadata;
 pub mod harness_support;
-pub mod workspace;
-pub mod workspace_metadata;
 
 use std::ops::Deref;
 use std::path::Path;
@@ -13,7 +11,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ::http::header::CONTENT_LENGTH;
-use ai::AIClient;
 use anyhow::{Context, Result, anyhow};
 use auth::AuthClient;
 use channel_versions::ChannelVersions;
@@ -36,8 +33,6 @@ use warp_server_client::iap::{IapManager, IapState};
 use warp_server_client::network_logging::NetworkLogModel;
 use warpui::r#async::BoxFuture;
 use warpui::{Entity, ModelContext, SingletonEntity};
-use workspace::WorkspaceClient;
-use workspace_metadata::WorkspaceMetadataClient;
 
 use super::experiments::{ServerExperiment, ServerExperiments};
 use crate::ChannelState;
@@ -1076,18 +1071,6 @@ impl ServerApiProvider {
 
     pub fn get_auth_client(&self) -> Arc<dyn AuthClient> {
         self.auth_client.clone()
-    }
-
-    pub fn get_workspace_client(&self) -> Arc<dyn WorkspaceClient> {
-        self.server_api.clone()
-    }
-
-    pub fn get_workspace_metadata_client(&self) -> Arc<dyn WorkspaceMetadataClient> {
-        self.server_api.clone()
-    }
-
-    pub fn get_ai_client(&self) -> Arc<dyn AIClient> {
-        self.server_api.clone()
     }
 
     /// Returns the shared HTTP client. This client is wired into network logging

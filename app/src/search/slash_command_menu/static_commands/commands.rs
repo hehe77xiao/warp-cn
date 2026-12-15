@@ -588,16 +588,6 @@ pub const FORK_FROM: StaticCommand = StaticCommand {
     argument: None,
 };
 
-pub const USAGE: StaticCommand = StaticCommand {
-    name: "/usage",
-    description_key: "command-slash-usage-desc",
-    kind: SlashCommandKind::Usage,
-    supported_surfaces: SlashCommandSurfaces::TuiOnly,
-    availability: Availability::AI_ENABLED,
-    auto_enter_ai_mode: false,
-    argument: None,
-};
-
 pub const COST: StaticCommand = StaticCommand {
     name: "/cost",
     description_key: "command-slash-cost-desc",
@@ -786,7 +776,6 @@ fn all_commands_for_all_surfaces() -> Vec<StaticCommand> {
         NATURAL_LANGUAGE_DETECTION,
         THEME,
         VIM_MODE,
-        USAGE,
         CONVERSATIONS,
         EXPORT_TO_CLIPBOARD,
         COPY_DEBUGGING_ID,

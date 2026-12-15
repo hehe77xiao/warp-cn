@@ -18,7 +18,6 @@ use warpui::{
     ViewHandle,
 };
 
-use crate::ai::AIRequestUsageModel;
 use crate::ai::agent::api::ServerConversationToken;
 use crate::ai::agent::conversation::AIConversationId;
 use crate::ai::agent::{PassiveSuggestionTrigger, StaticQueryType};
@@ -132,14 +131,7 @@ fn render_button(
     let theme = appearance.theme();
     let is_button_disabled = matches!(
         prompt_alert_state,
-        PromptAlertState::NoConnection
-            | PromptAlertState::AnonymousUserRequestLimitHardGate
-            | PromptAlertState::DelinquentDueToPaymentIssue
-            | PromptAlertState::OveragesToggleableButNotEnabled
-            | PromptAlertState::MonthlyOveragesSpendLimitReached
-            | PromptAlertState::EnterpriseIndividualSpendLimitReached
-            | PromptAlertState::EnterpriseWorkspaceSpendLimitReached
-            | PromptAlertState::RequestLimitReached
+        PromptAlertState::NoConnection | PromptAlertState::RequestLimitReached
     ) && !force_enabled;
     let opacity: f32 = if is_button_disabled { 0.5 } else { 1.0 };
     let opacity_u8 = (opacity * 255.0).round() as u8;
@@ -295,17 +287,14 @@ fn get_tooltip_text_for_alert_state(alert_state: &PromptAlertState) -> Option<St
     alert_state.tooltip_text().map(ToString::to_string)
 }
 
-/// Free-plan users who run out of Warp-provided AI credits should get a modal
-/// offering BYO/upgrade instead of a disabled button. Other disabled states
-/// (offline, payment issues, team overage gates) keep the disabled treatment.
+/// Free-plan users who hit a request limit should get a modal offering
+/// BYO/upgrade instead of a disabled button. Other disabled states (offline,
+/// payment issues, team overage gates) keep the disabled treatment.
 fn should_open_unavailable_modal(state: &PromptAlertState, app: &AppContext) -> bool {
     matches!(state, PromptAlertState::RequestLimitReached)
         && !UserWorkspaces::as_ref(app)
             .current_workspace()
             .is_some_and(|workspace| workspace.billing_metadata.is_user_on_paid_plan())
-        // ICPs who still receive base credits on the Free plan keep the disabled
-        // button; only offer the modal once the base allowance is gone.
-        && AIRequestUsageModel::as_ref(app).request_limit() == 0
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

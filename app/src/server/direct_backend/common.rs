@@ -9,7 +9,7 @@ use serde_json::Value;
 use warp_core::ServerTimestamp;
 
 use crate::ai::predict::generate_ai_input_suggestions::GenerateAIInputSuggestionsRequest;
-use crate::ai::request_usage_model::{RequestLimitInfo, RequestLimitRefreshDuration};
+use crate::ai::request_limit_info::{RequestLimitInfo, RequestLimitRefreshDuration};
 use crate::ai_assistant::{AIGeneratedCommand, AIGeneratedCommandParameter};
 use crate::server::server_api::generated_command_metadata::{
     GeneratedArgument, GeneratedCommandMetadata,

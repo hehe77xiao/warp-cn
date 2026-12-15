@@ -42,10 +42,10 @@ pub struct ResolvedProvider {
     pub model_id: String,
 }
 
-/// Trait every provider client implements. Mirrors the "simple LLM" endpoints
-/// on `AIClient` plus next-command prediction; multi-agent streaming is handled
-/// separately so providers without tool-calling support (or M2-only setups) can
-/// opt out.
+/// Trait every provider client implements. Mirrors the simple LLM endpoints
+/// used by the agent SDK plus next-command prediction; multi-agent streaming is
+/// handled separately so providers without tool-calling support (or M2-only
+/// setups) can opt out.
 #[cfg_attr(not(target_family = "wasm"), async_trait)]
 #[cfg_attr(target_family = "wasm", async_trait(?Send))]
 pub trait LlmBackend: Send + Sync + 'static {

@@ -22,7 +22,6 @@ use warpui::{AddSingletonModel, App, ModelHandle, ViewHandle};
 use watcher::HomeDirectoryWatcher;
 
 use super::*;
-use crate::ai::AIRequestUsageModel;
 use crate::ai::active_agent_views_model::ActiveAgentViewsModel;
 use crate::ai::agent_conversations_model::AgentConversationsModel;
 use crate::ai::agent_tips::AITipModel;
@@ -48,7 +47,6 @@ use crate::pane_group::{Direction, PaneConfiguration, PaneGroupAction, PaneId};
 use crate::pricing::PricingInfoModel;
 use crate::server::experiments::ServerExperiments;
 use crate::server::server_api::ServerApiProvider;
-use crate::server::server_api::workspace::MockWorkspaceClient;
 use crate::server::telemetry::context_provider::AppTelemetryContextProvider;
 use crate::settings::{AppPrivacySettings, PrivacySettings};
 use crate::settings_view::DisplayCount;
@@ -97,10 +95,8 @@ pub(crate) fn initialize_app(app: &mut App) {
     app.add_singleton_model(|_| NetworkStatus::new());
     app.add_singleton_model(|_| SystemStats::new());
     app.add_singleton_model(|_| crate::tab::TabShortcutModifierState::new());
-    app.add_singleton_model(|ctx| {
-        UserWorkspaces::mock(Arc::new(MockWorkspaceClient::new()), vec![], ctx)
-    });
-    app.add_singleton_model(WorkspaceUpdateManager::mock);
+    app.add_singleton_model(|ctx| UserWorkspaces::mock(vec![], ctx));
+    app.add_singleton_model(|_| WorkspaceUpdateManager::mock());
     app.add_singleton_model(|_| MCPGalleryManager::new());
     app.add_singleton_model(|_| Appearance::mock());
     app.add_singleton_model(AppearanceManager::new);
@@ -160,9 +156,6 @@ pub(crate) fn initialize_app(app: &mut App) {
         )
     });
     app.add_singleton_model(|_| RestoredAgentConversations::new_seeded(vec![]));
-    app.add_singleton_model(|ctx| {
-        AIRequestUsageModel::new_for_test(ServerApiProvider::as_ref(ctx).get_ai_client(), ctx)
-    });
     app.add_singleton_model(OneTimeModalModel::new);
     // Register GlobalResourceHandlesProvider before ServerExperiments which depends on it
     let global_resource_handles = GlobalResourceHandles::mock(app);
@@ -191,9 +184,6 @@ pub(crate) fn initialize_app(app: &mut App) {
 
     app.update(experiments::init);
 
-    app.add_singleton_model(
-        crate::workspace::bonus_grant_notification_model::BonusGrantNotificationModel::new,
-    );
     app.add_singleton_model(|ctx| {
         CodebaseIndexManager::new_for_test(Arc::new(MockStoreClient), ctx)
     });

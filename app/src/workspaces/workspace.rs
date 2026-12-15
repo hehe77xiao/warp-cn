@@ -120,36 +120,6 @@ impl Workspace {
         self.settings.llm_settings.enabled
     }
 
-    pub fn are_overages_toggleable(&self) -> bool {
-        self.billing_metadata
-            .tier
-            .usage_based_pricing_policy
-            .is_some_and(|policy| policy.toggleable)
-    }
-
-    pub fn are_overages_enabled(&self) -> bool {
-        self.settings.usage_based_pricing_settings.enabled
-    }
-
-    pub fn are_overages_remaining(&self) -> bool {
-        if self.settings.usage_based_pricing_settings.enabled
-            && let Some(max_spend_cents) = self
-                .settings
-                .usage_based_pricing_settings
-                .max_monthly_spend_cents
-        {
-            if let Some(ai_overages) = &self.billing_metadata.ai_overages {
-                return ai_overages.current_monthly_request_cost_cents < max_spend_cents as i32;
-            } else {
-                // If they have the setting enabled but no overages usage so far,
-                // that means they have no database entry, so they have overages remaining.
-                return true;
-            }
-        }
-
-        false
-    }
-
     /// Returns true if the workspace has reached or exceeded its monthly addon credits spend limit.
     pub fn is_at_addon_credits_monthly_limit(&self) -> bool {
         if let Some(limit) = self.settings.addon_credits_settings.max_monthly_spend_cents {
@@ -357,7 +327,7 @@ pub struct ManagedByokByoePolicy {
 }
 
 pub use crate::plan::types::{
-    AdminEnablementSetting, AiAutonomySettings, PurchaseAddOnCreditsPolicy, UserTier,
+    AdminEnablementSetting, AiAutonomySettings, PurchaseAddOnCreditsPolicy,
 };
 
 #[derive(Clone, Debug, Copy, Serialize, Deserialize)]
@@ -477,8 +447,6 @@ pub struct BillingMetadata {
     pub delinquency_status: DelinquencyStatus,
     #[serde(skip)]
     pub service_agreements: Vec<ServiceAgreement>,
-    #[serde(skip)]
-    pub ai_overages: Option<AiOverages>,
 }
 
 /// The effective account outcome used to route users after account-first signup.
@@ -505,13 +473,6 @@ impl FtueAccountClass {
 pub struct BonusGrantsPurchased {
     pub total_credits_purchased: i32,
     pub cents_spent: i32,
-}
-
-#[derive(Clone, Debug)]
-pub struct AiOverages {
-    pub current_monthly_request_cost_cents: i32,
-    pub current_monthly_requests_used: i32,
-    pub current_period_end: chrono::DateTime<chrono::Utc>,
 }
 
 /// A single redacted usage entry from `Workspace.billingCycleUsageHistory`.
@@ -718,12 +679,6 @@ impl BillingMetadata {
         self.tier
             .managed_byok_byoe_policy
             .is_some_and(|policy| policy.enabled)
-    }
-
-    pub fn has_overages_used(&self) -> bool {
-        self.ai_overages
-            .as_ref()
-            .is_some_and(|ai_overages| ai_overages.current_monthly_requests_used > 0)
     }
 
     pub fn has_failed_addon_credit_auto_reload_status(&self) -> bool {

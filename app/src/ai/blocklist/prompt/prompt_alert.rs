@@ -7,101 +7,23 @@ use warpui::elements::{
 };
 use warpui::{AppContext, Element, Entity, SingletonEntity, View, ViewContext};
 
-use crate::ai::AIRequestUsageModel;
 use crate::ai::blocklist::error_color;
-use crate::ai::credit_availability::{AICreditAvailability, AICreditDenialReason};
-use crate::auth::AuthStateProvider;
+use crate::ai::has_local_ai_available;
 use crate::network::NetworkStatus;
 use crate::plan::policy;
-use crate::settings_view::{AdminActions, SettingsSection};
+use crate::settings_view::SettingsSection;
 use crate::ui_components::icons::Icon;
 use crate::workspace::WorkspaceAction;
-use crate::workspaces::user_workspaces::UserWorkspaces;
-use crate::workspaces::workspace::Workspace;
-
-const ANONYMOUS_USER_REQUEST_LIMIT_SOFT_GATE_PERCENTAGE: f32 = 0.5;
 
 const NO_CONNECTION_PRIMARY_TEXT: &str = "No internet connection";
-const ANONYMOUS_USER_REQUEST_LIMIT_SOFT_GATE_PRIMARY_TEXT: &str = "";
-const ANONYMOUS_USER_REQUEST_LIMIT_HARD_GATE_PRIMARY_TEXT: &str = "At Limit -";
-const DELINQUENT_DUE_TO_PAYMENT_ISSUE_PRIMARY_TEXT: &str = "Restricted due to payment issue";
 const OUT_OF_REQUESTS_PRIMARY_TEXT: &str = "Out of credits";
-const MONTHLY_SPEND_LIMIT_PRIMARY_TEXT: &str = "You've reached your monthly spend limit";
-const INDIVIDUAL_SPEND_LIMIT_PRIMARY_TEXT: &str = "You've reached the spend limit set for you";
-const UNASSIGNED_USER_SPEND_LIMIT_PRIMARY_TEXT: &str =
-    "Spend limit reached for members without a team";
-const WORKSPACE_SPEND_LIMIT_PRIMARY_TEXT: &str = "You've reached this workspace's spend limit";
-
-const MANAGE_LIMIT_TEXT: &str = "Manage limit";
-const UPGRADE_TEXT: &str = "Upgrade";
-const NON_ADMIN_CONTACT_ADMIN_TEXT: &str = ", contact a team admin";
-const NON_ADMIN_CONTACT_WORKSPACE_ADMIN_TEXT: &str = ", contact a workspace admin";
-const NON_ADMIN_ASK_WORKSPACE_ADMIN_TO_INCREASE_LIMIT_TEXT: &str =
-    "  Ask a workspace admin to increase it";
-const NON_ADMIN_ASK_ADMIN_TO_ENABLE_OVERAGES_TEXT: &str = ", ask a team admin to enable overages";
-const NON_ADMIN_ASK_ADMIN_TO_INCREASE_OVERAGES_TEXT: &str =
-    ", ask a team admin to increase overages";
-
-fn enterprise_limit_cta(
-    state: &PromptAlertState,
-    workspace: Option<&Workspace>,
-    user_email: Option<&str>,
-) -> Option<Vec<FormattedTextFragment>> {
-    let user_email = user_email.unwrap_or_default();
-    let (admin_panel_link, non_admin_text) = match state {
-        PromptAlertState::EnterpriseIndividualSpendLimitReached => {
-            (None, NON_ADMIN_CONTACT_ADMIN_TEXT)
-        }
-        PromptAlertState::EnterpriseUnassignedUserSpendLimitReached => (
-            workspace
-                .filter(|workspace| workspace.is_native_workspaces_admin(user_email))
-                .map(|_| AdminActions::admin_panel_link_for_workspace()),
-            NON_ADMIN_ASK_WORKSPACE_ADMIN_TO_INCREASE_LIMIT_TEXT,
-        ),
-        PromptAlertState::EnterpriseWorkspaceSpendLimitReached => (
-            workspace
-                .filter(|workspace| workspace.is_native_workspaces_admin(user_email))
-                .map(|_| AdminActions::admin_panel_link_for_workspace()),
-            NON_ADMIN_CONTACT_WORKSPACE_ADMIN_TEXT,
-        ),
-        PromptAlertState::NoConnection
-        | PromptAlertState::AnonymousUserRequestLimitSoftGate
-        | PromptAlertState::AnonymousUserRequestLimitHardGate
-        | PromptAlertState::DelinquentDueToPaymentIssue
-        | PromptAlertState::OveragesToggleableButNotEnabled
-        | PromptAlertState::MonthlyOveragesSpendLimitReached
-        | PromptAlertState::RequestLimitReached
-        | PromptAlertState::NoAlert => return None,
-    };
-    if let Some(link) = admin_panel_link {
-        return Some(vec![
-            FormattedTextFragment::plain_text("  "),
-            FormattedTextFragment::hyperlink(MANAGE_LIMIT_TEXT, link),
-        ]);
-    }
-    Some(vec![FormattedTextFragment::plain_text(non_admin_text)])
-}
 
 /// The alert state of the chip that appears to the right of certain parts of the prompt.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PromptAlertState {
     /// The user is offline (no connection).
     NoConnection,
-    /// An anonymous user has reached a certain percentage of requests used.
-    /// This doesn't use a primary text to avoid being too in-your-face.
-    AnonymousUserRequestLimitSoftGate,
-    /// An anonymous user has reached the request limit.
-    AnonymousUserRequestLimitHardGate,
-    /// The user is delinquent due to a payment issue.
-    DelinquentDueToPaymentIssue,
-    /// Overages could be turned on, but aren't enabled.
-    OveragesToggleableButNotEnabled,
-    /// Overages are on, but the spend limit is too low.
-    MonthlyOveragesSpendLimitReached,
-    EnterpriseIndividualSpendLimitReached,
-    EnterpriseUnassignedUserSpendLimitReached,
-    EnterpriseWorkspaceSpendLimitReached,
-    /// The user has reached the request limit.
+    /// No local AI request path is usable (e.g. no BYO credentials configured).
     RequestLimitReached,
     /// No alert should be displayed.
     NoAlert,
@@ -111,37 +33,14 @@ impl PromptAlertState {
     fn primary_text(&self) -> &'static str {
         match self {
             Self::NoConnection => NO_CONNECTION_PRIMARY_TEXT,
-            Self::AnonymousUserRequestLimitSoftGate => {
-                ANONYMOUS_USER_REQUEST_LIMIT_SOFT_GATE_PRIMARY_TEXT
-            }
-            Self::AnonymousUserRequestLimitHardGate => {
-                ANONYMOUS_USER_REQUEST_LIMIT_HARD_GATE_PRIMARY_TEXT
-            }
-            Self::DelinquentDueToPaymentIssue => DELINQUENT_DUE_TO_PAYMENT_ISSUE_PRIMARY_TEXT,
-            Self::OveragesToggleableButNotEnabled | Self::RequestLimitReached => {
-                OUT_OF_REQUESTS_PRIMARY_TEXT
-            }
-            Self::MonthlyOveragesSpendLimitReached => MONTHLY_SPEND_LIMIT_PRIMARY_TEXT,
-            Self::EnterpriseIndividualSpendLimitReached => INDIVIDUAL_SPEND_LIMIT_PRIMARY_TEXT,
-            Self::EnterpriseUnassignedUserSpendLimitReached => {
-                UNASSIGNED_USER_SPEND_LIMIT_PRIMARY_TEXT
-            }
-            Self::EnterpriseWorkspaceSpendLimitReached => WORKSPACE_SPEND_LIMIT_PRIMARY_TEXT,
+            Self::RequestLimitReached => OUT_OF_REQUESTS_PRIMARY_TEXT,
             Self::NoAlert => "",
         }
     }
 
     pub(crate) fn tooltip_text(&self) -> Option<&'static str> {
         match self {
-            Self::DelinquentDueToPaymentIssue
-            | Self::AnonymousUserRequestLimitHardGate
-            | Self::AnonymousUserRequestLimitSoftGate
-            | Self::OveragesToggleableButNotEnabled
-            | Self::MonthlyOveragesSpendLimitReached
-            | Self::EnterpriseIndividualSpendLimitReached
-            | Self::EnterpriseUnassignedUserSpendLimitReached
-            | Self::EnterpriseWorkspaceSpendLimitReached
-            | Self::RequestLimitReached => Some(self.primary_text()),
+            Self::RequestLimitReached => Some(self.primary_text()),
             Self::NoConnection | Self::NoAlert => None,
         }
     }
@@ -154,20 +53,8 @@ pub struct PromptAlertView {
 
 impl PromptAlertView {
     pub fn new(ctx: &mut ViewContext<Self>) -> Self {
-        let request_usage_model = AIRequestUsageModel::handle(ctx);
-        let user_workspaces = UserWorkspaces::handle(ctx);
         let network_status = NetworkStatus::handle(ctx);
         let api_key_manager = ApiKeyManager::handle(ctx);
-
-        ctx.subscribe_to_model(&request_usage_model, |me, _, _, ctx| {
-            me.state = Self::determine_state(ctx);
-            ctx.notify();
-        });
-
-        ctx.subscribe_to_model(&user_workspaces, |me, _, _, ctx| {
-            me.state = Self::determine_state(ctx);
-            ctx.notify();
-        });
 
         ctx.subscribe_to_model(&network_status, |me, _, _, ctx| {
             me.state = Self::determine_state(ctx);
@@ -193,109 +80,13 @@ impl PromptAlertView {
             return PromptAlertState::NoConnection;
         }
 
-        let request_usage_model = AIRequestUsageModel::as_ref(app);
-        // Anonymous soft/hard gates are based on the base-plan request quota,
-        // not overall AI availability (bonus grants / BYO / etc.).
-        let has_base_plan_requests_remaining =
-            request_usage_model.has_base_plan_requests_remaining();
-        let auth_state = AuthStateProvider::as_ref(app).get();
-
-        // Next, if the user is anonymous, we check if they have reached a certain percentage of requests used.
-        if auth_state
-            .is_anonymous_user_feature_gated()
-            .unwrap_or_default()
-        {
-            let percentage_used = request_usage_model.request_percentage_used();
-
-            if percentage_used >= ANONYMOUS_USER_REQUEST_LIMIT_SOFT_GATE_PERCENTAGE {
-                if has_base_plan_requests_remaining {
-                    return PromptAlertState::AnonymousUserRequestLimitSoftGate;
-                } else {
-                    return PromptAlertState::AnonymousUserRequestLimitHardGate;
-                }
-            }
+        // Interactive AI runs on local BYO credentials; with none usable there
+        // is no request path, so surface the limit alert.
+        if !has_local_ai_available(app) {
+            return PromptAlertState::RequestLimitReached;
         }
 
-        // The server-authoritative availability decision drives the alert once
-        // it has been fetched; local data below is only a pre-fetch fallback.
-        if let Some(availability) = request_usage_model.server_availability() {
-            return Self::state_from_server_availability(availability, app);
-        }
-
-        // Legacy locally derived fallback, used only before the first
-        // successful availability fetch (e.g. right after startup or against
-        // servers that don't support the availability field yet).
-
-        // Next, make sure the user isn't delinquent in their plan.
-        let workspace = UserWorkspaces::as_ref(app).current_workspace();
-        if workspace.is_some_and(|w| w.billing_metadata.is_delinquent_due_to_payment_issue()) {
-            return PromptAlertState::DelinquentDueToPaymentIssue;
-        }
-
-        // If there is ever any ai remaining, no alert
-        if request_usage_model.has_any_ai_remaining(app) {
-            return PromptAlertState::NoAlert;
-        }
-
-        Self::out_of_credits_presentation(app)
-    }
-
-    /// Maps the server-authoritative availability decision to presentation
-    /// state. The server decides *whether* AI is available; workspace policy
-    /// only shapes the call-to-action copy.
-    fn state_from_server_availability(
-        availability: AICreditAvailability,
-        app: &AppContext,
-    ) -> PromptAlertState {
-        if availability.available {
-            return PromptAlertState::NoAlert;
-        }
-
-        match availability.denial_reason {
-            AICreditDenialReason::Delinquent => PromptAlertState::DelinquentDueToPaymentIssue,
-            AICreditDenialReason::EnterprisePerUserSpendLimitHit => {
-                PromptAlertState::EnterpriseIndividualSpendLimitReached
-            }
-            AICreditDenialReason::EnterprisePerUnassignedUserSpendLimitHit => {
-                PromptAlertState::EnterpriseUnassignedUserSpendLimitReached
-            }
-            AICreditDenialReason::EnterpriseWorkspaceSpendLimitHit => {
-                PromptAlertState::EnterpriseWorkspaceSpendLimitReached
-            }
-            AICreditDenialReason::None
-            | AICreditDenialReason::OutOfCredits
-            | AICreditDenialReason::Unknown => {
-                // An out-of-credits denial only means the server found no path
-                // it can see; a locally stored API key still permits requests,
-                // which `has_any_ai_remaining` accounts for.
-                if AIRequestUsageModel::as_ref(app).has_any_ai_remaining(app) {
-                    return PromptAlertState::NoAlert;
-                }
-                Self::out_of_credits_presentation(app)
-            }
-        }
-    }
-
-    /// Picks the most actionable presentation for an out-of-credits denial
-    /// based on the current workspace's overage policy.
-    fn out_of_credits_presentation(app: &AppContext) -> PromptAlertState {
-        // Check if overages are available.
-        if let Some(workspace) = UserWorkspaces::as_ref(app).current_workspace() {
-            let are_overages_toggleable = workspace.are_overages_toggleable();
-            let are_overages_enabled = workspace.are_overages_enabled();
-
-            if are_overages_toggleable {
-                if are_overages_enabled {
-                    return PromptAlertState::MonthlyOveragesSpendLimitReached;
-                } else {
-                    return PromptAlertState::OveragesToggleableButNotEnabled;
-                }
-            }
-        }
-
-        // If overages aren't available, and since we already checked that the user
-        // has no requests remaining, we can show the generic request limit reached alert.
-        PromptAlertState::RequestLimitReached
+        PromptAlertState::NoAlert
     }
 
     pub fn is_no_alert(&self) -> bool {
@@ -329,57 +120,11 @@ impl PromptAlertView {
         text_fragments: &mut Vec<FormattedTextFragment>,
         app: &AppContext,
     ) {
-        let auth_state = AuthStateProvider::as_ref(app).get();
-        let user_email = auth_state.user_email();
-        let current_workspace = UserWorkspaces::as_ref(app).current_workspace();
-
         match state {
-            PromptAlertState::NoConnection
-            | PromptAlertState::AnonymousUserRequestLimitSoftGate
-            | PromptAlertState::AnonymousUserRequestLimitHardGate => {}
-            PromptAlertState::DelinquentDueToPaymentIssue => {
-                text_fragments.push(FormattedTextFragment::plain_text(
-                    NON_ADMIN_CONTACT_ADMIN_TEXT,
-                ));
-            }
-            PromptAlertState::OveragesToggleableButNotEnabled => {
-                text_fragments.push(FormattedTextFragment::plain_text(
-                    NON_ADMIN_ASK_ADMIN_TO_ENABLE_OVERAGES_TEXT,
-                ));
-            }
-            PromptAlertState::MonthlyOveragesSpendLimitReached => {
-                text_fragments.push(FormattedTextFragment::plain_text(
-                    NON_ADMIN_ASK_ADMIN_TO_INCREASE_OVERAGES_TEXT,
-                ));
-            }
-            PromptAlertState::EnterpriseIndividualSpendLimitReached
-            | PromptAlertState::EnterpriseUnassignedUserSpendLimitReached
-            | PromptAlertState::EnterpriseWorkspaceSpendLimitReached => {
-                if let Some(cta) =
-                    enterprise_limit_cta(state, current_workspace, user_email.as_deref())
-                {
-                    text_fragments.extend(cta);
-                }
-            }
+            PromptAlertState::NoConnection | PromptAlertState::NoAlert => {}
             PromptAlertState::RequestLimitReached => {
-                {
-                    text_fragments.push(FormattedTextFragment::plain_text("  "));
-                    let user_id = auth_state.user_id().unwrap_or_default();
-                    let upgrade_url = UserWorkspaces::upgrade_link(user_id);
-                    let label =
-                        if let Some(workspace) = UserWorkspaces::as_ref(app).current_workspace() {
-                            if workspace.billing_metadata.can_upgrade_to_build_plan() {
-                                "Upgrade to Build"
-                            } else {
-                                UPGRADE_TEXT
-                            }
-                        } else {
-                            UPGRADE_TEXT
-                        };
-                    text_fragments.push(FormattedTextFragment::hyperlink(label, upgrade_url));
-                }
                 if policy::is_byo_api_key_enabled(app) {
-                    text_fragments.push(FormattedTextFragment::plain_text(" or "));
+                    text_fragments.push(FormattedTextFragment::plain_text("  "));
                     text_fragments.push(FormattedTextFragment::hyperlink_action(
                         "use your own API keys",
                         WorkspaceAction::ShowSettingsPageWithSearch {
@@ -389,23 +134,14 @@ impl PromptAlertView {
                     ));
                 }
             }
-            PromptAlertState::NoAlert => {}
         }
     }
 }
 
 fn does_alert_block_ai_requests(state: &PromptAlertState) -> bool {
     match state {
-        PromptAlertState::AnonymousUserRequestLimitSoftGate | PromptAlertState::NoAlert => false,
-        PromptAlertState::NoConnection
-        | PromptAlertState::AnonymousUserRequestLimitHardGate
-        | PromptAlertState::DelinquentDueToPaymentIssue
-        | PromptAlertState::OveragesToggleableButNotEnabled
-        | PromptAlertState::MonthlyOveragesSpendLimitReached
-        | PromptAlertState::EnterpriseIndividualSpendLimitReached
-        | PromptAlertState::EnterpriseUnassignedUserSpendLimitReached
-        | PromptAlertState::EnterpriseWorkspaceSpendLimitReached
-        | PromptAlertState::RequestLimitReached => true,
+        PromptAlertState::NoAlert => false,
+        PromptAlertState::NoConnection | PromptAlertState::RequestLimitReached => true,
     }
 }
 

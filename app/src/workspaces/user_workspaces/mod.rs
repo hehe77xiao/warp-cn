@@ -1,6 +1,3 @@
-use std::sync::Arc;
-
-use anyhow::Result;
 use warp_core::features::FeatureFlag;
 use warp_core::settings::Setting;
 use warpui::{AppContext, Entity, ModelContext, SingletonEntity, Tracked, WindowId};
@@ -11,23 +8,19 @@ use super::workspace::{
 };
 #[cfg(test)]
 use super::workspace::{MembershipRole, WorkspaceMemberUsageInfo};
-use crate::ai::credit_availability::AICreditAvailability;
 use crate::auth::{AuthStateProvider, UserUid};
 use crate::channel::ChannelState;
 use crate::server::experiments::{ServerExperiment, ServerExperiments, ServerExperimentsEvent};
 #[cfg(test)]
 use crate::server::ids::ServerId;
-#[cfg(test)]
-use crate::server::server_api::workspace::MockWorkspaceClient;
-use crate::server::server_api::workspace::WorkspaceClient;
 use crate::settings::{
     AISettings, AISettingsChangedEvent, CodeSettings, CodeSettingsChangedEvent, PrivacySettings,
 };
+use crate::workspaces::workspace::UsageBasedPricingSettings;
 #[cfg(test)]
 use crate::workspaces::workspace::{
-    AiAutonomySettings, BillingMetadata, CustomerType, WorkspaceMember, WorkspaceSettings,
+    AiAutonomySettings, BillingMetadata, WorkspaceMember, WorkspaceSettings,
 };
-use crate::workspaces::workspace::{AiOverages, UsageBasedPricingSettings, UserTier};
 pub(crate) mod billing_workspace_settings;
 pub(crate) mod workspace_settings;
 
@@ -35,7 +28,6 @@ const STRIPE_SUBSCRIPTION_INTERVAL_PAGE_PREFIX: &str = "/upgrade";
 
 #[derive(Debug)]
 pub enum UserWorkspacesEvent {
-    AiOveragesUpdated,
     /// Fired whenever the workspace metadata this client holds changes.
     WorkspaceMetadataChanged,
     /// Fired when the selected workspace actually changes to a different one.
@@ -50,63 +42,26 @@ pub enum UserWorkspacesEvent {
 pub struct UserWorkspaces {
     current_workspace_uid: Tracked<Option<WorkspaceUid>>,
     workspaces: Tracked<Vec<Workspace>>,
-    /// The user-level plan terms from the latest workspaces-metadata response; the fallback for
-    /// users whose only workspace is the server's placeholder filtered out of `workspaces`.
-    user_tier: UserTier,
-    /// The model catalog to fall back to when no current workspace exists: before login, or
-    /// for a logged-in user whose only workspace is the server's placeholder, which is
-    /// filtered out of `workspaces`.
-    workspace_client: Arc<dyn WorkspaceClient>,
-}
-
-/// Represents the workspaces a user potentially has access to.
-#[derive(Clone)]
-pub struct WorkspacesMetadataResponse {
-    /// The list of workspaces the user is currently on.
-    pub workspaces: Vec<Workspace>,
-    /// The list of experiments applicable to the user.
-    pub experiments: Option<Vec<ServerExperiment>>,
-    /// The server-authoritative AI credit availability decision, piggybacked
-    /// on the metadata query so every refresh keeps the shared state fresh.
-    pub ai_credit_availability: Option<AICreditAvailability>,
-    /// The user-level plan terms; the teamless fallback (see
-    /// [`UserWorkspaces::purchase_policy`] and [`UserWorkspaces::charge_unit`]).
-    pub user_tier: UserTier,
-}
-
-// A representation of all data we fetch at a single time via our 10 minute poll.
-// Prefer adding to this struct if you need relatively fresh data vs making
-// independent queries.
-pub struct WorkspacesMetadataWithPricing {
-    pub metadata: WorkspacesMetadataResponse,
-    pub pricing_info: Option<warp_graphql::billing::PricingInfo>,
 }
 
 impl UserWorkspaces {
     #[cfg(any(test, all(feature = "tui", feature = "test-util")))]
-    pub fn mock(
-        workspace_client: Arc<dyn WorkspaceClient>,
-        cached_workspaces: Vec<Workspace>,
-        _ctx: &mut ModelContext<Self>,
-    ) -> Self {
+    pub fn mock(cached_workspaces: Vec<Workspace>, _ctx: &mut ModelContext<Self>) -> Self {
         // In tests, avoid subscribing to [`ServerExperiments`] because it
         // requires us to register that singleton along with _its_ dependencies
         // for all tests that use [`UserWorkspaces`] (a lot of them do).
         Self {
             current_workspace_uid: cached_workspaces.first().map(|w| w.uid).into(),
             workspaces: cached_workspaces.into(),
-            user_tier: Default::default(),
-            workspace_client,
         }
     }
 
     #[cfg(test)]
     pub fn default_mock(ctx: &mut ModelContext<Self>) -> Self {
-        Self::mock(Arc::new(MockWorkspaceClient::new()), vec![], ctx)
+        Self::mock(vec![], ctx)
     }
 
     pub fn new(
-        workspace_client: Arc<dyn WorkspaceClient>,
         cached_workspaces: Vec<Workspace>,
         current_workspace_uid: Option<WorkspaceUid>,
         ctx: &mut ModelContext<Self>,
@@ -136,8 +91,6 @@ impl UserWorkspaces {
         let me = Self {
             current_workspace_uid: current_workspace_uid.into(),
             workspaces: cached_workspaces.into(),
-            user_tier: Default::default(),
-            workspace_client,
         };
 
         me
@@ -203,13 +156,6 @@ impl UserWorkspaces {
             .and_then(|workspace_uid| self.workspace_from_uid(workspace_uid))
     }
 
-    /// Updates the user-level plan terms captured from a workspaces-metadata response. Must be
-    /// called on every path that applies such a response so the teamless fallback can't go
-    /// stale.
-    pub fn set_user_tier(&mut self, user_tier: UserTier) {
-        self.user_tier = user_tier;
-    }
-
     pub fn current_workspace_mut(&mut self) -> Option<&mut Workspace> {
         self.current_workspace_uid
             .and_then(|workspace_uid| self.workspace_from_uid_mut(workspace_uid))
@@ -265,31 +211,6 @@ impl UserWorkspaces {
         ctx.emit(UserWorkspacesEvent::WorkspaceMetadataChanged);
         ctx.emit(UserWorkspacesEvent::CodebaseContextEnablementChanged);
         ctx.notify();
-    }
-
-    pub fn refresh_ai_overages(&mut self, ctx: &mut ModelContext<Self>) {
-        let workspace_client = self.workspace_client.clone();
-        let _ = ctx.spawn(
-            async move { workspace_client.refresh_ai_overages().await },
-            Self::on_refresh_ai_overages,
-        );
-    }
-
-    fn on_refresh_ai_overages(&mut self, result: Result<AiOverages>, ctx: &mut ModelContext<Self>) {
-        match result {
-            Ok(fresh_ai_overages) => {
-                // TODO: We really need to stop having duplicate billing metadata...
-                if let Some(workspace) = self.current_workspace_mut() {
-                    workspace.billing_metadata.ai_overages = Some(fresh_ai_overages.clone());
-                }
-
-                ctx.emit(UserWorkspacesEvent::AiOveragesUpdated);
-                ctx.notify();
-            }
-            Err(e) => {
-                log::warn!("Failed to refresh AI overages for workspace: {e:?}");
-            }
-        }
     }
 
     pub fn usage_based_pricing_settings(&self) -> UsageBasedPricingSettings {

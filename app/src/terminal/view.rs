@@ -27,6 +27,7 @@ use warp_util::remote_path::RemotePath;
 use warp_util::standardized_path::StandardizedPath;
 
 use crate::ai::block_context::BlockContext;
+use crate::ai::has_local_ai_available;
 use crate::global_resource_handles::GlobalResourceHandlesProvider;
 use crate::plan::policy;
 pub(crate) mod docker_sandbox;
@@ -479,8 +480,8 @@ use crate::workspace::{
 use crate::workspaces::user_workspaces::{UserWorkspaces, UserWorkspacesEvent};
 use crate::workspaces::workspace::CustomerType;
 use crate::{
-    AIAgentActionResultType, AIRequestUsageModel, ActiveSession as WindowActiveSession, safe_error,
-    safe_warn, send_telemetry_from_ctx, send_telemetry_sync_from_ctx,
+    AIAgentActionResultType, ActiveSession as WindowActiveSession, safe_error, safe_warn,
+    send_telemetry_from_ctx, send_telemetry_sync_from_ctx,
 };
 
 lazy_static! {
@@ -9266,7 +9267,7 @@ impl TerminalView {
         };
 
         // Return early if we've run out of AI usage.
-        let has_any_ai = { AIRequestUsageModel::as_ref(ctx).has_any_ai_remaining(ctx) };
+        let has_any_ai = { has_local_ai_available(ctx) };
         if !has_any_ai {
             return false;
         }

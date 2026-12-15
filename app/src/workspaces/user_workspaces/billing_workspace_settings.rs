@@ -19,15 +19,13 @@ impl UserWorkspaces {
     }
 
     /// The add-on credits purchase policy for the current viewer context: the
-    /// current workspace's policy when one exists, else the user-level policy
-    /// from the workspaces-metadata response (how teamless users get one).
+    /// current workspace's policy when one exists.
     ///
     /// This is workspace-level: `purchase_add_on_credits_policy` is a plan
     /// entitlement, so it does not vary by the window's selected team.
     pub fn purchase_policy(&self) -> Option<PurchaseAddOnCreditsPolicy> {
         self.current_workspace_billing_metadata()
             .and_then(|billing| billing.tier.purchase_add_on_credits_policy)
-            .or(self.user_tier.purchase_policy)
     }
 
     /// Returns `true` if active AI is allowed for the current workspace, based on billing config.

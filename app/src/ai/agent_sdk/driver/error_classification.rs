@@ -173,13 +173,6 @@ pub fn classify_driver_error(error: &AgentDriverError) -> (AgentTaskState, TaskS
         ),
 
         // --- Setup errors ---
-        AgentDriverError::TeamMetadataRefreshFailed(err) => (
-            AgentTaskState::Error,
-            TaskStatusUpdate::with_error_code(
-                format!("Failed to refresh team metadata: {err:#}"),
-                PlatformErrorCode::InternalError,
-            ),
-        ),
         AgentDriverError::SkillResolutionFailed(msg) => (
             AgentTaskState::Failed,
             TaskStatusUpdate::with_error_code(

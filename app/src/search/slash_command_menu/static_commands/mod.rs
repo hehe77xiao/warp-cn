@@ -87,7 +87,6 @@ pub enum SlashCommandKind {
     Queue,
     ForkAndCompact,
     ForkFrom,
-    Usage,
     Cost,
     Conversations,
     Rewind,

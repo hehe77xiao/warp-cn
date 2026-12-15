@@ -13,7 +13,6 @@ use super::auth_state::{AuthState, PersistAction};
 use super::credentials::{Credentials, LoginToken};
 use super::user::User;
 use super::user_properties::UserProperties;
-use crate::ai::AIRequestUsageModel;
 use crate::ai::llms::LLMPreferences;
 use crate::ai::persisted_workspace::PersistedWorkspace;
 use crate::autoupdate::AutoupdateState;
@@ -135,10 +134,6 @@ impl AuthManager {
 
                 SettingsInitializer::handle(ctx).update(ctx, |initializer, ctx| {
                     initializer.handle_user_fetched(self.auth_state.clone(), ctx);
-                });
-
-                AIRequestUsageModel::handle(ctx).update(ctx, |usage_model, ctx| {
-                    usage_model.refresh_request_usage_async(ctx);
                 });
 
                 LLMPreferences::handle(ctx).update(ctx, |prefs, ctx| {

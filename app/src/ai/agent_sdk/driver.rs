@@ -712,8 +712,6 @@ pub enum AgentDriverError {
          Check the setup commands for this environment."
     )]
     SetupCommandExitedShell { command: String },
-    #[error("Failed to refresh team metadata")]
-    TeamMetadataRefreshFailed(#[source] anyhow::Error),
     #[error("{0}")]
     SkillResolutionFailed(String),
     #[error("Failed to build agent configuration")]
@@ -1105,10 +1103,9 @@ impl AgentDriver {
         });
 
         // Resolved before waiting because everything after the timer fires competes with the
-        // shutdown window. Billing metadata is already loaded by then — cloud runs block on
-        // `SetupStep::TeamMetadataRefresh` before the driver starts — so this read does not race
-        // the initial fetch. Defaults to the non-free message if unavailable, so a paying customer
-        // is never told to upgrade.
+        // shutdown window. Billing metadata comes from the local workspace cache, so this read
+        // does not race an initial fetch. Defaults to the non-free message if unavailable, so a
+        // paying customer is never told to upgrade.
         let on_free_plan = if maybe_wait.is_some() {
             foreground
                 .spawn(|_, ctx| {

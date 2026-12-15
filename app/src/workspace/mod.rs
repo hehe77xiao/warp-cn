@@ -1,6 +1,5 @@
 mod action;
 mod active_session;
-pub mod bonus_grant_notification_model;
 #[cfg(target_os = "macos")]
 pub(crate) mod cli_install;
 pub(crate) mod cross_window_tab_drag;
@@ -43,8 +42,8 @@ use warpui::elements::DropTargetData;
 use warpui::keymap::{BindingDescription, EditableBinding, FixedBinding};
 use warpui::{AppContext, SingletonEntity};
 
-use crate::ai::AIRequestUsageModel;
 use crate::ai::blocklist::NEW_AGENT_PANE_LABEL;
+use crate::ai::has_local_ai_available;
 use crate::ai::skills::SkillManager;
 use crate::channel::{Channel, ChannelState};
 use crate::features::FeatureFlag;
@@ -71,7 +70,7 @@ pub fn panel_header_corner_radius() -> warpui::elements::CornerRadius {
 /// the command palette label and the menu item behavior never diverge.
 pub fn is_feedback_skill_available(ctx: &AppContext) -> bool {
     AISettings::as_ref(ctx).is_any_ai_enabled(ctx)
-        && AIRequestUsageModel::as_ref(ctx).has_any_ai_remaining(ctx)
+        && has_local_ai_available(ctx)
         && SkillManager::as_ref(ctx)
             .active_local_bundled_skill("feedback", ctx)
             .is_some()
