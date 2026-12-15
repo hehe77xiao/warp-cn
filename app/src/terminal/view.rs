@@ -216,9 +216,7 @@ use crate::ai::blocklist::codebase_index_speedbump_banner::{
 use crate::ai::blocklist::diff_storage::DiffStorageHelper;
 use crate::ai::blocklist::diff_types::FileDiff;
 use crate::ai::blocklist::inline_action::code_diff_view::CodeDiffView;
-use crate::ai::blocklist::model::{
-    AIBlockModel, AIBlockModelHelper, AIBlockModelImpl, AIBlockOutputStatus,
-};
+use crate::ai::blocklist::model::{AIBlockModelImpl, AIBlockOutputStatus};
 use crate::ai::blocklist::orchestration_topology::OrchestrationNavigationDirection;
 use crate::ai::blocklist::summarization_cancel_dialog::SummarizationCancelDialog;
 use crate::ai::blocklist::telemetry_banner::{TelemetryBanner, should_collect_ai_ugc_telemetry};
@@ -4860,14 +4858,6 @@ impl TerminalView {
         Some(id)
     }
 
-    pub fn enqueue_initial_cloud_mode_prompt(
-        &mut self,
-        prompt: String,
-        ctx: &mut ViewContext<Self>,
-    ) -> Option<QueuedQueryId> {
-        self.enqueue_prompt(prompt, QueuedQueryOrigin::InitialCloudMode, ctx)
-    }
-
     /// Files a follow-up prompt that will run after the next conversation finishes on
     /// `conversation_id`. Used by `/compact-and` (targets the active conversation) and
     /// `/fork-and-compact` (targets the newly forked conversation, which may differ from the
@@ -5396,29 +5386,6 @@ impl TerminalView {
         }
     }
 
-    fn remove_cloud_mode_queue_row_if_exchange_has_renderable_user_query(
-        &mut self,
-        ai_block_model: &AIBlockModelImpl<AIBlock>,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        if !FeatureFlag::QueuedPromptsV2.is_enabled() {
-            return;
-        }
-
-        let initial_conversation_query = ai_block_model
-            .conversation(ctx)
-            .and_then(|conversation| conversation.initial_user_query());
-        let has_renderable_user_query = ai_block_model.inputs_to_render(ctx).iter().any(|input| {
-            input
-                .display_user_query(initial_conversation_query.as_ref())
-                .is_some()
-        });
-        if !has_renderable_user_query {
-            return;
-        }
-        self.remove_cloud_mode_queue_row(ctx);
-    }
-
     fn ai_block_targets_for_history_event(
         &self,
         event: &BlocklistAIHistoryEvent,
@@ -5704,10 +5671,6 @@ impl TerminalView {
                         return;
                     }
                 };
-                self.remove_cloud_mode_queue_row_if_exchange_has_renderable_user_query(
-                    &ai_block_model,
-                    ctx,
-                );
                 let ai_block = ctx.add_typed_action_view(|ctx| {
                     AIBlock::new(
                         Rc::new(ai_block_model),
@@ -5868,13 +5831,9 @@ impl TerminalView {
                         return;
                     }
                 };
-                self.remove_cloud_mode_queue_row_if_exchange_has_renderable_user_query(
-                    &ai_block_model,
-                    ctx,
-                );
-                // Streaming exchanges can gain a displayable user query after mount (e.g.
-                // cloud-mode queued prompts). Keep the navigable-user-query flag in sync so
-                // Cmd-Up treats the segment as a stop once the query is renderable.
+                // Streaming exchanges can gain a displayable user query after mount. Keep the
+                // navigable-user-query flag in sync so Cmd-Up treats the segment as a stop once
+                // the query is renderable.
                 if let Some(ai_block) = self.ai_block_for_exchange(exchange_id).cloned() {
                     let is_user_query = ai_block.as_ref(ctx).has_user_input(ctx);
                     self.model

@@ -607,10 +607,7 @@ fn drain_is_isolated_per_conversation() {
 #[test]
 fn send_now_action_emits_row_kind_and_leaves_rows_for_host_to_fire() {
     // Clicking "send now" emits a SendNow event identifying the row and whether it is a command,
-    // but leaves the row in the queue so the host can dispatch it and remove it afterward. The
-    // locked initial cloud-mode row is rejected by the model (covered by
-    // `initial_cloud_mode_head_rejects_user_mutations_and_autofire`) and has its button disabled
-    // in the panel, so it needs no separate panel test.
+    // but leaves the row in the queue so the host can dispatch it and remove it afterward.
     App::test((), |mut app| async move {
         initialize_app_for_terminal_view(&mut app);
 
@@ -666,90 +663,6 @@ fn send_now_action_emits_row_kind_and_leaves_rows_for_host_to_fire() {
         // The panel leaves each row in place; the host removes it after firing.
         QueuedQueryModel::handle(&app).read(&app, |model, _| {
             assert_eq!(model.queue(conversation_id).len(), 2);
-        });
-    });
-}
-
-#[test]
-fn send_now_disabled_for_all_rows_while_initial_cloud_mode_row_is_present() {
-    // While the locked initial cloud-mode prompt sits at the head (cloud environment setup),
-    // every queued row's "send now" is disabled — there is no live agent to receive it yet. Once
-    // that row is removed (the agent picked up the prompt), the remaining follow-up rows are
-    // re-enabled.
-    App::test((), |mut app| async move {
-        initialize_app_for_terminal_view(&mut app);
-
-        let (panel, conversation_id, _) = build_panel_with_active_conversation(&mut app);
-
-        // The locked initial cloud-mode prompt, plus a follow-up queued during setup.
-        let (initial_id, followup_id) =
-            QueuedQueryModel::handle(&app).update(&mut app, |model, ctx| {
-                let initial_id = model.append(
-                    conversation_id,
-                    QueuedQuery::new("initial".to_owned(), QueuedQueryOrigin::InitialCloudMode),
-                    ctx,
-                );
-                let followup_id = model.append(conversation_id, user_query("follow up"), ctx);
-                (initial_id, followup_id)
-            });
-
-        // During setup, both rows' "send now" is disabled.
-        panel.read(&app, |panel, ctx| {
-            assert_eq!(
-                panel.send_now_button_disabled_for_test(initial_id, ctx),
-                Some(true)
-            );
-            assert_eq!(
-                panel.send_now_button_disabled_for_test(followup_id, ctx),
-                Some(true)
-            );
-        });
-
-        // The agent picks up the prompt — the locked initial row is removed.
-        QueuedQueryModel::handle(&app).update(&mut app, |model, ctx| {
-            model.remove_initial_cloud_mode_row(conversation_id, ctx);
-        });
-
-        // The remaining follow-up row's "send now" is re-enabled.
-        panel.read(&app, |panel, ctx| {
-            assert_eq!(
-                panel.send_now_button_disabled_for_test(followup_id, ctx),
-                Some(false)
-            );
-        });
-    });
-}
-
-#[test]
-fn copying_locked_initial_cloud_mode_prompt_copies_full_prompt_to_clipboard() {
-    // The locked initial cloud-mode prompt can't be edited or deleted, so its row offers a Copy
-    // action instead. Firing it (the same action the Copy button dispatches) puts the full,
-    // untruncated prompt — long, multiline content included — on the clipboard and leaves the row
-    // in the queue.
-    App::test((), |mut app| async move {
-        initialize_app_for_terminal_view(&mut app);
-
-        let (panel, conversation_id, _) = build_panel_with_active_conversation(&mut app);
-
-        let long_prompt = format!("line one\nline two\n{}", "x".repeat(1000));
-        let long_prompt_for_assert = long_prompt.clone();
-        let initial_id = QueuedQueryModel::handle(&app).update(&mut app, |model, ctx| {
-            model.append(
-                conversation_id,
-                QueuedQuery::new(long_prompt, QueuedQueryOrigin::InitialCloudMode),
-                ctx,
-            )
-        });
-
-        panel.update(&mut app, |panel, ctx| {
-            panel.handle_action(&QueuedPromptsPanelAction::CopyRow(initial_id), ctx);
-        });
-
-        app.update(|ctx| {
-            assert_eq!(ctx.clipboard().read().plain_text, long_prompt_for_assert);
-        });
-        QueuedQueryModel::handle(&app).read(&app, |model, _| {
-            assert_eq!(model.queue(conversation_id).len(), 1);
         });
     });
 }
@@ -940,12 +853,12 @@ fn enter_hint_hidden_during_inline_edit_and_for_locked_head() {
             assert!(panel.enter_hint_shown_for_test(ctx));
         });
 
-        // A locked initial cloud-mode head row hides the hint.
+        // A locked head row hides the hint.
         QueuedQueryModel::handle(&app).update(&mut app, |model, ctx| {
             model.remove_by_id(conversation_id, row_id, ctx);
             model.append(
                 conversation_id,
-                QueuedQuery::new("initial".to_owned(), QueuedQueryOrigin::InitialCloudMode),
+                QueuedQuery::new("initial".to_owned(), QueuedQueryOrigin::PendingLrcAutoQueue),
                 ctx,
             );
         });

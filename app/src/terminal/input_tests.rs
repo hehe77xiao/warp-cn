@@ -1855,7 +1855,7 @@ fn empty_buffer_enter_skips_locked_initial_cloud_mode_head() {
         QueuedQueryModel::handle(&app).update(&mut app, |model, ctx| {
             model.append(
                 conversation_id,
-                QueuedQuery::new("initial".to_owned(), QueuedQueryOrigin::InitialCloudMode),
+                QueuedQuery::new("initial".to_owned(), QueuedQueryOrigin::PendingLrcAutoQueue),
                 ctx,
             );
             model.append(

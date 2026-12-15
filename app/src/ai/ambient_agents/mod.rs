@@ -5,7 +5,6 @@ use crate::ai::agent::{
 
 pub mod github_auth_url;
 pub mod task;
-pub mod telemetry;
 
 pub use ai_types::AmbientAgentTaskId;
 pub use task::{

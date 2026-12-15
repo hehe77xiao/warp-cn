@@ -529,12 +529,6 @@ pub enum FeatureFlag {
     /// Enables the inline repo switcher menu for switching between indexed repos.
     InlineRepoMenu,
 
-    /// Enables cloud mode functionality for ambient agents.
-    CloudMode,
-
-    /// Enables starting cloud mode from a local session.
-    CloudModeFromLocalSession,
-
     /// Enables host selection in cloud mode.
     CloudModeHostSelector,
 
@@ -622,9 +616,6 @@ pub enum FeatureFlag {
 
     /// Enables image upload for ambient agents.
     AmbientAgentsImageUpload,
-
-    /// Enables image attachment support for cloud mode conversations.
-    CloudModeImageContext,
 
     /// Enables loading and returning bundled skills in the SkillManager.
     BundledSkills,
@@ -800,8 +791,6 @@ pub enum FeatureFlag {
     /// Enables summary mode in vertical tabs, showing condensed tab summaries
     /// instead of individual pane rows.
     VerticalTabsSummaryMode,
-
-    CloudModeInputV2,
 
     /// warp-cn fork: route all AI traffic (chat, command suggestion, multi-agent
     /// stream) through a user-configured LLM provider (OpenAI / Anthropic /
