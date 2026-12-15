@@ -5,7 +5,7 @@
 
 use warpui::elements::{
     ChildView, Container, CrossAxisAlignment, Empty, Flex, MainAxisAlignment, MainAxisSize,
-    ParentElement, Shrinkable, Text,
+    ParentElement, Shrinkable, Stack, Text,
 };
 use warpui::{
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
@@ -24,6 +24,7 @@ use crate::settings::{AISettings, AgentModeCommandExecutionPredicate};
 use crate::view_components::action_button::{
     ActionButton, ButtonSize, DangerSecondaryTheme, PrimaryTheme, SecondaryTheme,
 };
+use crate::view_components::dropdown::DropdownEvent;
 use crate::view_components::{Dropdown, DropdownItem};
 
 /// Renders the local execution-profile collection. Row action buttons are
@@ -184,14 +185,32 @@ impl ExecutionProfileEditorModal {
         let command_denylist_input = Self::create_editor(ctx);
         let directory_input = Self::create_editor(ctx);
 
-        let base_model_dropdown = ctx.add_typed_action_view(|ctx| Dropdown::new(ctx));
-        let apply_code_diffs_dropdown = ctx.add_typed_action_view(|ctx| Dropdown::new(ctx));
-        let read_files_dropdown = ctx.add_typed_action_view(|ctx| Dropdown::new(ctx));
-        let execute_commands_dropdown = ctx.add_typed_action_view(|ctx| Dropdown::new(ctx));
-        let write_to_pty_dropdown = ctx.add_typed_action_view(|ctx| Dropdown::new(ctx));
-        let mcp_permissions_dropdown = ctx.add_typed_action_view(|ctx| Dropdown::new(ctx));
-        let ask_user_question_dropdown = ctx.add_typed_action_view(|ctx| Dropdown::new(ctx));
-        let run_agents_dropdown = ctx.add_typed_action_view(|ctx| Dropdown::new(ctx));
+        let base_model_dropdown = Self::create_dropdown(ctx);
+        let apply_code_diffs_dropdown = Self::create_dropdown(ctx);
+        let read_files_dropdown = Self::create_dropdown(ctx);
+        let execute_commands_dropdown = Self::create_dropdown(ctx);
+        let write_to_pty_dropdown = Self::create_dropdown(ctx);
+        let mcp_permissions_dropdown = Self::create_dropdown(ctx);
+        let ask_user_question_dropdown = Self::create_dropdown(ctx);
+        let run_agents_dropdown = Self::create_dropdown(ctx);
+        for dropdown in [
+            &base_model_dropdown,
+            &apply_code_diffs_dropdown,
+            &read_files_dropdown,
+            &execute_commands_dropdown,
+            &write_to_pty_dropdown,
+            &mcp_permissions_dropdown,
+            &ask_user_question_dropdown,
+            &run_agents_dropdown,
+        ] {
+            // Re-render the body when a popup opens/closes so the outer Stack
+            // can attach it as an overlay child that paints on top.
+            ctx.subscribe_to_view(dropdown, |_, _, event, ctx| {
+                if matches!(event, DropdownEvent::ToggleExpanded | DropdownEvent::Close) {
+                    ctx.notify();
+                }
+            });
+        }
 
         let save_button = ctx.add_typed_action_view(|_| {
             ActionButton::new(
@@ -406,6 +425,20 @@ impl ExecutionProfileEditorModal {
                 },
                 ctx,
             )
+        })
+    }
+
+    /// Dropdowns render their popup externally on the modal's outermost Stack
+    /// so it paints after all form content (same pattern as the custom
+    /// endpoint modal's schema dropdown).
+    fn create_dropdown(
+        ctx: &mut ViewContext<Self>,
+    ) -> ViewHandle<Dropdown<ExecutionProfileEditorAction>> {
+        ctx.add_typed_action_view(|ctx| {
+            let mut dropdown = Dropdown::new(ctx);
+            dropdown.set_render_popup_externally(true, ctx);
+            dropdown.set_match_menu_width_to_top_bar(true, ctx);
+            dropdown
         })
     }
 
@@ -641,7 +674,25 @@ impl View for ExecutionProfileEditorModal {
             .finish();
         column.add_child(Container::new(buttons_row).with_margin_top(16.).finish());
 
-        column.finish()
+        // Attach every open dropdown popup at the outermost Stack level so it
+        // paints on top of all form content.
+        let mut outer_stack = Stack::new();
+        outer_stack.add_child(column.finish());
+        for dropdown in [
+            &self.base_model_dropdown,
+            &self.apply_code_diffs_dropdown,
+            &self.read_files_dropdown,
+            &self.execute_commands_dropdown,
+            &self.write_to_pty_dropdown,
+            &self.mcp_permissions_dropdown,
+            &self.ask_user_question_dropdown,
+            &self.run_agents_dropdown,
+        ] {
+            if let Some((popup, positioning)) = dropdown.as_ref(app).render_menu_as_overlay() {
+                outer_stack.add_positioned_overlay_child(popup, positioning);
+            }
+        }
+        outer_stack.finish()
     }
 }
 
