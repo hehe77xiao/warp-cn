@@ -4,9 +4,10 @@
 //! Profiles are local (`agents.execution_profiles`); there is no cloud sync.
 
 use warpui::elements::{
-    ChildView, Container, CrossAxisAlignment, Empty, Flex, MainAxisAlignment, MainAxisSize,
-    ParentElement, Shrinkable, Stack, Text,
+    ChildView, ClippedScrollStateHandle, ClippedScrollable, Container, CrossAxisAlignment, Empty,
+    Flex, MainAxisAlignment, MainAxisSize, ParentElement, ScrollbarWidth, Shrinkable, Stack, Text,
 };
+use warpui::units::Pixels;
 use warpui::{
     AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext, ViewHandle,
 };
@@ -166,6 +167,7 @@ pub struct ExecutionProfileEditorModal {
     remove_directory_buttons: Vec<ViewHandle<ActionButton>>,
     save_button: ViewHandle<ActionButton>,
     cancel_button: ViewHandle<ActionButton>,
+    scroll_state: ClippedScrollStateHandle,
 }
 
 impl ExecutionProfileEditorModal {
@@ -253,6 +255,7 @@ impl ExecutionProfileEditorModal {
             remove_directory_buttons: Vec::new(),
             save_button,
             cancel_button,
+            scroll_state: Default::default(),
         };
         me.load_profile(profile, ctx);
         me
@@ -261,6 +264,7 @@ impl ExecutionProfileEditorModal {
     /// Loads `profile` into the working copy and re-syncs every control.
     pub fn load_profile(&mut self, profile: AIExecutionProfile, ctx: &mut ViewContext<Self>) {
         self.profile = profile;
+        self.scroll_state.scroll_to(Pixels::zero());
         self.name_editor.update(ctx, |editor, ctx| {
             editor.set_buffer_text(self.profile.name.as_str(), ctx);
         });
@@ -672,12 +676,35 @@ impl View for ExecutionProfileEditorModal {
                     .finish(),
             )
             .finish();
-        column.add_child(Container::new(buttons_row).with_margin_top(16.).finish());
+        // The form scrolls; the button row stays pinned at the bottom so long
+        // lists never push Save off-screen.
+        let theme = appearance.theme();
+        let scrollable_content = ClippedScrollable::vertical(
+            self.scroll_state.clone(),
+            column.finish(),
+            ScrollbarWidth::Custom(4.),
+            theme.nonactive_ui_text_color().into(),
+            theme.active_ui_text_color().into(),
+            warpui::elements::Fill::None,
+        )
+        .with_overlayed_scrollbar()
+        .finish();
 
         // Attach every open dropdown popup at the outermost Stack level so it
         // paints on top of all form content.
         let mut outer_stack = Stack::new();
-        outer_stack.add_child(column.finish());
+        outer_stack.add_child(
+            Flex::column()
+                .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
+                .with_child(Shrinkable::new(1., scrollable_content).finish())
+                .with_child(
+                    Container::new(buttons_row)
+                        .with_margin_top(16.)
+                        .with_uniform_padding(12.)
+                        .finish(),
+                )
+                .finish(),
+        );
         for dropdown in [
             &self.base_model_dropdown,
             &self.apply_code_diffs_dropdown,
