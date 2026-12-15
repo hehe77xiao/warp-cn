@@ -1533,6 +1533,7 @@ pub enum Event {
     },
     Pane(PaneEvent),
     OpenSettings(SettingsSection),
+    OpenExecutionProfileEditor(EntityId),
     AskAIAssistant(AskAIType),
     /// Event propagates terminal inputs up to the workspace,
     /// to be processed on the way back down through the view hierarchy.
@@ -18943,7 +18944,7 @@ impl TerminalView {
                 }
             }
             AIBlockEvent::OpenActiveAgentProfileEditor => {
-                log::warn!("Execution profiles are no longer available in this build");
+                ctx.emit(Event::OpenExecutionProfileEditor(ctx.view_id()));
             }
             AIBlockEvent::OpenThemeChooser => {
                 ctx.emit(Event::OpenThemeChooser);

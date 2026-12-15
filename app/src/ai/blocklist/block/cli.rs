@@ -16,7 +16,6 @@ use warp_core::ui::appearance::Appearance;
 use warp_core::ui::theme::color::internal_colors;
 use warp_editor::content::buffer::InitialBufferState;
 use warp_editor::render::element::VerticalExpansionBehavior;
-use warp_errors::report_error;
 use warpui::r#async::{SpawnedFutureHandle, Timer};
 use warpui::clipboard::ClipboardContent;
 use warpui::elements::new_scrollable::SingleAxisConfig;
@@ -583,13 +582,11 @@ impl CLISubagentView {
                 });
 
                 BlocklistAIPermissions::handle(ctx).update(ctx, |permissions, ctx| {
-                    if let Err(e) = permissions.set_always_allow_write_to_pty(
+                    permissions.set_always_allow_write_to_pty(
                         self.always_allow_write_to_pty_checked,
                         self.terminal_view_id,
                         ctx,
-                    ) {
-                        report_error!(e);
-                    }
+                    );
                 });
                 ctx.notify();
             }
@@ -605,13 +602,11 @@ impl CLISubagentView {
                     });
 
                     BlocklistAIPermissions::handle(ctx).update(ctx, |permissions, ctx| {
-                        if let Err(e) = permissions.set_always_allow_read_files(
+                        permissions.set_always_allow_read_files(
                             self.always_allow_read_files_checked,
                             self.terminal_view_id,
                             ctx,
-                        ) {
-                            report_error!(e);
-                        }
+                        );
                     });
                     ctx.notify();
                 }
@@ -1479,26 +1474,22 @@ impl TypedActionView for CLISubagentView {
             CLISubagentAction::ToggleAlwaysAllowWriteToPty => {
                 self.always_allow_write_to_pty_checked = !self.always_allow_write_to_pty_checked;
                 BlocklistAIPermissions::handle(ctx).update(ctx, |model, ctx| {
-                    if let Err(e) = model.set_always_allow_write_to_pty(
+                    model.set_always_allow_write_to_pty(
                         self.always_allow_write_to_pty_checked,
                         self.terminal_view_id,
                         ctx,
-                    ) {
-                        report_error!(e);
-                    }
+                    );
                 });
                 ctx.notify();
             }
             CLISubagentAction::ToggleAlwaysAllowReadFiles => {
                 self.always_allow_read_files_checked = !self.always_allow_read_files_checked;
                 BlocklistAIPermissions::handle(ctx).update(ctx, |model, ctx| {
-                    if let Err(e) = model.set_always_allow_read_files(
+                    model.set_always_allow_read_files(
                         self.always_allow_read_files_checked,
                         self.terminal_view_id,
                         ctx,
-                    ) {
-                        report_error!(e);
-                    }
+                    );
                 });
                 ctx.notify();
             }

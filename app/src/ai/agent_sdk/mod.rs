@@ -184,11 +184,84 @@ fn run_agent(
 
             Ok(())
         }
-        AgentCommand::Profile(_) => Err(anyhow::anyhow!(
-            "execution profiles are not available in this build"
-        )),
+        AgentCommand::Profile(AgentProfileCommand::List) => {
+            list_execution_profiles(ctx, global_options.output_format)
+        }
         AgentCommand::Skills(_) => agent_config::list_skills(),
     }
+}
+
+/// Print the local execution-profile collection: ID, name, default marker.
+fn list_execution_profiles(
+    ctx: &mut AppContext,
+    output_format: OutputFormat,
+) -> anyhow::Result<()> {
+    use comfy_table::Cell;
+    use serde::Serialize;
+    use warp_core::settings::Setting as _;
+
+    use crate::ai::agent_sdk::output::{self, TableFormat};
+    use crate::settings::AISettings;
+
+    #[derive(Serialize)]
+    struct ProfileListItem {
+        id: String,
+        name: String,
+        is_default: bool,
+    }
+
+    impl TableFormat for ProfileListItem {
+        fn header() -> Vec<Cell> {
+            vec![
+                Cell::new("PROFILE ID"),
+                Cell::new("NAME"),
+                Cell::new("DEFAULT"),
+            ]
+        }
+
+        fn row(&self) -> Vec<Cell> {
+            vec![
+                Cell::new(&self.id),
+                Cell::new(&self.name),
+                Cell::new(if self.is_default { "yes" } else { "no" }),
+            ]
+        }
+    }
+
+    let config = AISettings::as_ref(ctx).execution_profiles.value().clone();
+    let items = config
+        .profiles()
+        .map(|(id, profile)| ProfileListItem {
+            id: id.to_string(),
+            name: profile.name.clone(),
+            is_default: id.is_default(),
+        })
+        .collect::<Vec<_>>();
+    output::print_list(items, output_format);
+    ctx.terminate_app(TerminationMode::ForceTerminate, None);
+    Ok(())
+}
+
+/// Resolve `--profile` against the local collection. Unknown IDs fail
+/// explicitly instead of silently falling back to `default`.
+fn resolve_cli_profile(
+    profile: Option<&str>,
+    ctx: &AppContext,
+) -> anyhow::Result<Option<crate::ai::execution_profiles::ExecutionProfileId>> {
+    use warp_core::settings::Setting as _;
+
+    use crate::settings::AISettings;
+
+    let Some(profile) = profile else {
+        return Ok(None);
+    };
+    let id = crate::ai::execution_profiles::ExecutionProfileId::parse(profile)
+        .ok_or_else(|| anyhow::anyhow!("unknown execution profile '{profile}'"))?;
+    let config = AISettings::as_ref(ctx).execution_profiles.value();
+    if config.profile(&id).is_none() {
+        return Err(anyhow::anyhow!("unknown execution profile '{profile}'"));
+    }
+    Ok(Some(id))
 }
 
 /// Build the merged agent configuration from all sources and the Task for the driver.
@@ -212,6 +285,16 @@ fn build_merged_config_and_task(
     };
 
     let cli_mcp_servers = build_mcp_servers_from_specs(&args.all_mcp_specs())?;
+
+    // `--profile` must resolve against the local collection; unknown IDs fail
+    // explicitly instead of silently falling back to `default`.
+    let resolved_profile = resolve_cli_profile(args.profile.as_deref(), ctx)?;
+    let profile_base_model = resolved_profile.as_ref().and_then(|id| {
+        crate::settings::AISettings::as_ref(ctx)
+            .execution_profiles
+            .profile(id)
+            .and_then(|profile| profile.base_model.clone())
+    });
 
     // Merge precedence: file < CLI < skill
     let file_merged = config_file::merge_with_precedence(loaded_file.as_ref(), Default::default());
@@ -243,7 +326,11 @@ fn build_merged_config_and_task(
     });
 
     let oz_model = if args.harness == Harness::Oz {
-        args.model.model.clone().or(file_merged.model_id)
+        args.model
+            .model
+            .clone()
+            .or(file_merged.model_id)
+            .or(profile_base_model.map(|id| id.to_string()))
     } else {
         None
     };
@@ -258,7 +345,7 @@ fn build_merged_config_and_task(
         // Skill base_prompt takes precedence over file base_prompt
         base_prompt: runtime_base_prompt.clone().or(file_merged.base_prompt),
         mcp_servers: config_file::merge_mcp_servers(file_merged.mcp_servers, cli_mcp_servers),
-        profile_id: args.profile.clone(),
+        profile_id: resolved_profile.as_ref().map(|id| id.to_string()),
         worker_host: file_merged.worker_host,
         skill_spec: file_merged.skill_spec,
         computer_use_enabled: args
@@ -303,7 +390,7 @@ fn build_merged_config_and_task(
     let task = Task {
         prompt: AgentRunPrompt::Local(resolve_prompt(&local_prompt, ctx)?),
         model: model_override,
-        profile: args.profile.clone(),
+        profile: resolved_profile.as_ref().map(|id| id.to_string()),
         mcp_specs: runtime_mcp_specs,
         harness: harness_kind(args.harness, args.harness_transport.unwrap_or_default())?,
     };
@@ -347,8 +434,16 @@ fn build_server_side_task(
     });
 
     let skill_name = resolved_skill.as_ref().map(|s| s.name.clone());
-    let model_id_string = model_override.as_ref().map(|id| id.to_string());
-    let profile = args.profile.clone();
+    let resolved_profile = resolve_cli_profile(args.profile.as_deref(), ctx)?;
+    let profile_base_model = resolved_profile.as_ref().and_then(|id| {
+        crate::settings::AISettings::as_ref(ctx)
+            .execution_profiles
+            .profile(id)
+            .and_then(|profile| profile.base_model.clone())
+    });
+    let effective_model = model_override.clone().or(profile_base_model.clone());
+    let model_id_string = effective_model.as_ref().map(|id| id.to_string());
+    let profile = resolved_profile.as_ref().map(|id| id.to_string());
     let environment = args.environment.clone();
 
     let config = AgentConfigSnapshot {
@@ -375,7 +470,7 @@ fn build_server_side_task(
             skill,
             attachments_dir: None,
         },
-        model: model_override,
+        model: effective_model,
         profile,
         mcp_specs: runtime_mcp_specs,
         harness: harness_kind(args.harness, args.harness_transport.unwrap_or_default())?,

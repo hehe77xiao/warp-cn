@@ -14,6 +14,7 @@ use warpui::{AppContext, Entity, EntityId, ModelContext, SingletonEntity};
 
 use super::BlocklistAIHistoryModel;
 use crate::ai::agent::conversation::AIConversationId;
+use crate::ai::execution_profiles::{AIExecutionProfile, AIExecutionProfilesModel};
 #[cfg(not(target_family = "wasm"))]
 use crate::ai::mcp::TemplatableMCPServerManager;
 use crate::ai::mcp::mcp_provider_from_file_path;
@@ -254,21 +255,53 @@ pub enum FileWritePermissionDeniedReason {
     ProtectedPath,
 }
 
-/// Describes permissions that Agent Mode has, backed by [`AISettings`].
+/// Describes permissions that Agent Mode has, backed by the active local
+/// execution profile and the workspace autonomy policy hard ceiling.
 pub struct BlocklistAIPermissions {
     /// A set of one-off files that the user has allowed Agent Mode
     /// to read for the duration of a given conversation.
     ///
     /// TODO: remove this once AM doesn't re-request access to the same file in a given convo.
     temporary_file_permissions: HashMap<AIConversationId, HashSet<PathBuf>>,
+}
 
-    /// Session-scoped write-to-PTY permission chosen from the write-to-PTY
-    /// speedbump, if the user made one.
-    write_to_pty_override: Option<WriteToPtyPermission>,
+/// Merges one permission across the policy/profile/fallback layers.
+///
+/// Policy is a hard ceiling: when it provides a value, it wins. Otherwise the
+/// active profile's value applies, falling back to `fallback` only when the
+/// profile carries no opinion (which cannot happen for the domain enums, but
+/// keeps the layering explicit).
+fn merge_action_permission(
+    policy: Option<ActionPermission>,
+    profile_value: ActionPermission,
+    fallback: ActionPermission,
+) -> ActionPermission {
+    policy.unwrap_or(match profile_value {
+        ActionPermission::Unknown => fallback,
+        other => other,
+    })
+}
 
-    /// Session-scoped ask-user-question permission chosen from the
-    /// ask-user-question speedbump, if the user made one.
-    ask_user_question_override: Option<AskUserQuestionPermission>,
+/// Merges denylists by union: policy entries and profile entries, policy
+/// first, deduplicated.
+fn merge_denylists(
+    policy: Option<Vec<AgentModeCommandExecutionPredicate>>,
+    profile_entries: Vec<AgentModeCommandExecutionPredicate>,
+) -> Vec<AgentModeCommandExecutionPredicate> {
+    let mut merged = policy.unwrap_or_default();
+    for item in profile_entries {
+        if !merged.contains(&item) {
+            merged.push(item);
+        }
+    }
+    merged
+}
+
+/// Allowlists only apply within the policy's envelope: when the policy
+/// explicitly provides an allowlist, it wins; otherwise the profile's
+/// allowlist applies.
+fn merge_allowlist<T: Clone>(policy: Option<Vec<T>>, profile_entries: Vec<T>) -> Vec<T> {
+    policy.unwrap_or(profile_entries)
 }
 
 impl BlocklistAIPermissions {
@@ -301,9 +334,35 @@ impl BlocklistAIPermissions {
 
         Self {
             temporary_file_permissions: Default::default(),
-            write_to_pty_override: None,
-            ask_user_question_override: None,
         }
+    }
+
+    /// Returns the active execution profile for a terminal session.
+    fn active_profile<'a>(
+        terminal_view_id: Option<EntityId>,
+        ctx: &'a AppContext,
+    ) -> &'a AIExecutionProfile {
+        let config = AISettings::as_ref(ctx).execution_profiles.value();
+        AIExecutionProfilesModel::as_ref(ctx)
+            .resolve_active_profile(config, terminal_view_id)
+            .1
+    }
+
+    /// Writes a mutation to the active profile of a terminal session.
+    fn update_active_profile(
+        terminal_view_id: Option<EntityId>,
+        ctx: &mut ModelContext<Self>,
+        edit: impl FnOnce(
+            &mut AIExecutionProfilesModel,
+            &crate::ai::execution_profiles::ExecutionProfileId,
+            &mut ModelContext<AIExecutionProfilesModel>,
+        ),
+    ) {
+        AIExecutionProfilesModel::handle(ctx).update(ctx, |profiles, ctx| {
+            let config = AISettings::as_ref(ctx).execution_profiles.value().clone();
+            let profile_id = profiles.active_profile_id(&config, terminal_view_id);
+            edit(profiles, &profile_id, ctx);
+        });
     }
 
     /// Returns the applicable workspace autonomy settings based on execution mode.
@@ -320,94 +379,91 @@ impl BlocklistAIPermissions {
         }
     }
 
-    /// Returns the current setting for applying code diffs,
-    /// based on the workspace autonomy override.
+    /// Returns the current setting for applying code diffs, capped by the
+    /// workspace autonomy policy.
     pub fn get_apply_code_diffs_setting(
         &self,
-        _terminal_view_id: Option<EntityId>,
+        terminal_view_id: Option<EntityId>,
         ctx: &AppContext,
     ) -> ActionPermission {
-        Self::team_autonomy_settings(ctx)
-            .apply_code_diffs_setting
-            .unwrap_or_default()
+        let policy = Self::team_autonomy_settings(ctx);
+        merge_action_permission(
+            policy.apply_code_diffs_setting,
+            Self::active_profile(terminal_view_id, ctx).apply_code_diffs,
+            ActionPermission::default(),
+        )
     }
 
-    /// Returns the current file-read permission, derived from the workspace
-    /// override or the user's [`AgentModeCodingPermissionsType`] setting.
+    /// Returns the current file-read permission, capped by the workspace
+    /// policy override or read from the active profile.
     pub fn get_read_files_setting(
         &self,
-        _terminal_view_id: Option<EntityId>,
+        terminal_view_id: Option<EntityId>,
         ctx: &AppContext,
     ) -> ActionPermission {
-        if let Some(setting) = Self::team_autonomy_settings(ctx).read_files_setting {
-            return setting;
-        }
-        match *AISettings::as_ref(ctx).agent_mode_coding_permissions {
-            AgentModeCodingPermissionsType::AlwaysAllowReading => ActionPermission::AlwaysAllow,
-            AgentModeCodingPermissionsType::AllowReadingSpecificFiles
-            | AgentModeCodingPermissionsType::AlwaysAskBeforeReading => ActionPermission::AlwaysAsk,
-        }
+        merge_action_permission(
+            Self::team_autonomy_settings(ctx).read_files_setting,
+            Self::active_profile(terminal_view_id, ctx).read_files,
+            ActionPermission::AlwaysAsk,
+        )
     }
 
     /// Returns an allowlist of paths that AM should be able to auto-read.
+    /// The policy allowlist takes precedence when provided.
     pub fn get_read_files_allowlist(
         &self,
-        _terminal_view_id: Option<EntityId>,
+        terminal_view_id: Option<EntityId>,
         ctx: &AppContext,
     ) -> Vec<PathBuf> {
-        Self::team_autonomy_settings(ctx)
-            .read_files_allowlist
-            .unwrap_or_else(|| {
-                (*AISettings::as_ref(ctx).agent_mode_coding_file_read_allowlist).clone()
-            })
+        merge_allowlist(
+            Self::team_autonomy_settings(ctx).read_files_allowlist,
+            Self::active_profile(terminal_view_id, ctx)
+                .directory_allowlist
+                .clone(),
+        )
     }
 
     /// Returns the current setting for executing commands.
     pub fn get_execute_commands_setting(
         &self,
-        _terminal_view_id: Option<EntityId>,
+        terminal_view_id: Option<EntityId>,
         ctx: &AppContext,
     ) -> ActionPermission {
-        Self::team_autonomy_settings(ctx)
-            .execute_commands_setting
-            .unwrap_or(ActionPermission::AlwaysAsk)
+        merge_action_permission(
+            Self::team_autonomy_settings(ctx).execute_commands_setting,
+            Self::active_profile(terminal_view_id, ctx).execute_commands,
+            ActionPermission::AlwaysAsk,
+        )
     }
 
     /// Returns an allowlist of command regexes that AM should be able to auto-execute.
+    /// The policy allowlist takes precedence when provided.
     pub fn get_execute_commands_allowlist(
         &self,
-        _terminal_view_id: Option<EntityId>,
+        terminal_view_id: Option<EntityId>,
         ctx: &AppContext,
     ) -> Vec<AgentModeCommandExecutionPredicate> {
-        Self::team_autonomy_settings(ctx)
-            .execute_commands_allowlist
-            .unwrap_or_else(|| {
-                (*AISettings::as_ref(ctx).agent_mode_command_execution_allowlist).clone()
-            })
+        merge_allowlist(
+            Self::team_autonomy_settings(ctx).execute_commands_allowlist,
+            Self::active_profile(terminal_view_id, ctx)
+                .command_allowlist
+                .clone(),
+        )
     }
 
     /// Returns a denylist of command regexes that AM should not auto-execute.
-    /// The workspace denylist takes precedence and is merged with the user denylist.
+    /// The workspace denylist and the active profile denylist are merged.
     pub fn get_execute_commands_denylist(
         &self,
-        _terminal_view_id: Option<EntityId>,
+        terminal_view_id: Option<EntityId>,
         ctx: &AppContext,
     ) -> Vec<AgentModeCommandExecutionPredicate> {
-        let user_denylist =
-            (*AISettings::as_ref(ctx).agent_mode_command_execution_denylist).clone();
-
-        match Self::team_autonomy_settings(ctx).execute_commands_denylist {
-            Some(org_denylist) => {
-                let mut merged = org_denylist;
-                for item in user_denylist {
-                    if !merged.contains(&item) {
-                        merged.push(item);
-                    }
-                }
-                merged
-            }
-            None => user_denylist,
-        }
+        merge_denylists(
+            Self::team_autonomy_settings(ctx).execute_commands_denylist,
+            Self::active_profile(terminal_view_id, ctx)
+                .command_denylist
+                .clone(),
+        )
     }
 
     pub fn get_org_execute_commands_denylist(
@@ -418,17 +474,16 @@ impl BlocklistAIPermissions {
             .unwrap_or_default()
     }
 
-    /// Returns the current write-to-PTY permission, accounting for the
-    /// workspace override and the session speedbump override.
+    /// Returns the current write-to-PTY permission, capped by the workspace
+    /// override or read from the active profile.
     pub fn get_write_to_pty_setting(
         &self,
-        _terminal_view_id: Option<EntityId>,
+        terminal_view_id: Option<EntityId>,
         ctx: &AppContext,
     ) -> WriteToPtyPermission {
-        if let Some(setting) = Self::team_autonomy_settings(ctx).write_to_pty_setting {
-            return setting;
-        }
-        self.write_to_pty_override.unwrap_or_default()
+        Self::team_autonomy_settings(ctx)
+            .write_to_pty_setting
+            .unwrap_or_else(|| Self::active_profile(terminal_view_id, ctx).write_to_pty)
     }
 
     pub fn can_write_to_pty(
@@ -449,14 +504,14 @@ impl BlocklistAIPermissions {
         setting
     }
 
-    /// MCP permissions default to agent-decides with empty allow/deny lists;
-    /// there is no local storage for per-server MCP permissions.
+    /// MCP permissions come from the active profile; there is no local
+    /// storage for per-server MCP permissions.
     pub fn get_mcp_permissions_setting(
         &self,
-        _ctx: &AppContext,
-        _terminal_view_id: Option<EntityId>,
+        ctx: &AppContext,
+        terminal_view_id: Option<EntityId>,
     ) -> ActionPermission {
-        ActionPermission::AgentDecides
+        Self::active_profile(terminal_view_id, ctx).mcp_permissions
     }
 
     pub fn get_mcp_allowlist(
@@ -494,26 +549,34 @@ impl BlocklistAIPermissions {
     }
 
     /// Returns whether or not Agent Mode can ask the user a question,
-    /// accounting for the session speedbump override.
+    /// read from the active profile.
     pub fn get_ask_user_question_setting(
         &self,
-        _ctx: &AppContext,
-        _terminal_view_id: Option<EntityId>,
+        ctx: &AppContext,
+        terminal_view_id: Option<EntityId>,
     ) -> AskUserQuestionPermission {
-        self.ask_user_question_override.unwrap_or_default()
+        Self::active_profile(terminal_view_id, ctx).ask_user_question
     }
 
-    /// Records the ask-user-question permission chosen from the speedbump.
-    pub fn set_ask_user_question_permission(&mut self, permission: AskUserQuestionPermission) {
-        self.ask_user_question_override = Some(permission);
+    /// Records the ask-user-question permission chosen from the speedbump
+    /// into the active profile.
+    pub fn set_ask_user_question_permission(
+        &mut self,
+        permission: AskUserQuestionPermission,
+        terminal_view_id: EntityId,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        Self::update_active_profile(Some(terminal_view_id), ctx, |profiles, profile_id, ctx| {
+            profiles.set_ask_user_question(profile_id, permission, ctx);
+        });
     }
 
     pub fn get_run_agents_setting(
         &self,
-        _ctx: &AppContext,
-        _terminal_view_id: Option<EntityId>,
+        ctx: &AppContext,
+        terminal_view_id: Option<EntityId>,
     ) -> RunAgentsPermission {
-        RunAgentsPermission::default()
+        Self::active_profile(terminal_view_id, ctx).run_agents
     }
 
     /// Returns whether or not Agent Mode can auto-read the given files.
@@ -885,91 +948,61 @@ impl BlocklistAIPermissions {
         }
     }
 
-    /// Allows Agent Mode to auto-execute commands that match `command`.
+    /// Allows Agent Mode to auto-execute commands that match `command` in
+    /// the active profile.
     ///
     /// The denylist (see [`Self::add_command_to_autoexecution_denylist`])
     /// takes precedence over the allowlist.
     pub fn add_command_to_autoexecution_allowlist(
         &mut self,
         command: AgentModeCommandExecutionPredicate,
+        terminal_view_id: Option<EntityId>,
         ctx: &mut ModelContext<Self>,
-    ) -> Result<()> {
-        AISettings::handle(ctx).update(ctx, |settings, ctx| {
-            let mut allowlist = (*settings.agent_mode_command_execution_allowlist).clone();
-            if !allowlist.contains(&command) {
-                allowlist.push(command);
-                settings
-                    .agent_mode_command_execution_allowlist
-                    .set_value(allowlist, ctx)
-                    .map(|_| ())?;
-            }
-            Ok(())
-        })
+    ) {
+        Self::update_active_profile(terminal_view_id, ctx, |profiles, profile_id, ctx| {
+            profiles.add_to_command_allowlist(profile_id, command, ctx);
+        });
     }
 
-    /// Removes `command` from the auto-execution allowlist.
+    /// Removes `command` from the auto-execution allowlist of the active profile.
     ///
     /// See [`Self::add_command_to_autoexecution_allowlist`] for more about the allowlist.
     pub fn remove_command_from_autoexecution_allowlist(
         &mut self,
         command: &AgentModeCommandExecutionPredicate,
+        terminal_view_id: Option<EntityId>,
         ctx: &mut ModelContext<Self>,
-    ) -> Result<()> {
-        AISettings::handle(ctx).update(ctx, |settings, ctx| {
-            let allowlist = (*settings.agent_mode_command_execution_allowlist).clone();
-            settings
-                .agent_mode_command_execution_allowlist
-                .set_value(
-                    allowlist
-                        .into_iter()
-                        .filter(|item| item != command)
-                        .collect(),
-                    ctx,
-                )
-                .map(|_| ())
-        })
+    ) {
+        Self::update_active_profile(terminal_view_id, ctx, |profiles, profile_id, ctx| {
+            profiles.remove_from_command_allowlist(profile_id, command, ctx);
+        });
     }
 
-    /// Forces Agent Mode to ask for user consent before executing commands that match `command`.
+    /// Forces Agent Mode to ask for user consent before executing commands
+    /// that match `command` in the active profile.
     pub fn add_command_to_autoexecution_denylist(
         &mut self,
         command: AgentModeCommandExecutionPredicate,
+        terminal_view_id: Option<EntityId>,
         ctx: &mut ModelContext<Self>,
-    ) -> Result<()> {
-        AISettings::handle(ctx).update(ctx, |settings, ctx| {
-            let mut denylist = (*settings.agent_mode_command_execution_denylist).clone();
-            if !denylist.contains(&command) {
-                denylist.push(command);
-                settings
-                    .agent_mode_command_execution_denylist
-                    .set_value(denylist, ctx)
-                    .map(|_| ())?;
-            }
-            Ok(())
-        })
+    ) {
+        Self::update_active_profile(terminal_view_id, ctx, |profiles, profile_id, ctx| {
+            profiles.add_to_command_denylist(profile_id, command, ctx);
+        });
     }
 
-    /// Removes `command` from the auto-execution denylist.
+    /// Removes `command` from the auto-execution denylist of the active profile.
     ///
     /// See [`Self::add_command_to_autoexecution_denylist`] for more about the denylist.
     pub fn remove_command_from_denylist(
         &mut self,
         command: &AgentModeCommandExecutionPredicate,
+        terminal_view_id: Option<EntityId>,
         ctx: &mut ModelContext<Self>,
-    ) -> Result<()> {
-        AISettings::handle(ctx).update(ctx, |settings, ctx| {
-            let denylist = (*settings.agent_mode_command_execution_denylist).clone();
-            settings
-                .agent_mode_command_execution_denylist
-                .set_value(
-                    denylist
-                        .into_iter()
-                        .filter(|item| item != command)
-                        .collect(),
-                    ctx,
-                )
-                .map(|_| ())
-        })
+    ) {
+        Self::update_active_profile(terminal_view_id, ctx, |profiles, profile_id, ctx| {
+            profiles.remove_from_command_denylist(profile_id, command, ctx);
+        });
     }
 
     /// Sets whether or not readonly commands can be auto-executed by Agent Mode.
@@ -998,97 +1031,89 @@ impl BlocklistAIPermissions {
         })
     }
 
-    /// Sets whether or not we should always allow writing to the PTY for this session.
+    /// Sets whether or not the active profile always allows writing to the PTY.
     pub fn set_always_allow_write_to_pty(
         &mut self,
         enabled: bool,
-        _terminal_view_id: EntityId,
-        _ctx: &mut ModelContext<Self>,
-    ) -> Result<()> {
-        self.write_to_pty_override = Some(if enabled {
+        terminal_view_id: EntityId,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        let permission = if enabled {
             WriteToPtyPermission::AlwaysAllow
         } else {
             WriteToPtyPermission::AlwaysAsk
+        };
+        Self::update_active_profile(Some(terminal_view_id), ctx, |profiles, profile_id, ctx| {
+            profiles.set_write_to_pty(profile_id, permission, ctx);
         });
-        Ok(())
     }
 
-    /// Sets whether or not we should always allow reading files.
+    /// Sets whether or not the active profile always allows reading files.
     pub fn set_always_allow_read_files(
         &mut self,
         enabled: bool,
-        _terminal_view_id: EntityId,
+        terminal_view_id: EntityId,
         ctx: &mut ModelContext<Self>,
-    ) -> Result<()> {
+    ) {
         self.set_coding_permissions(
             if enabled {
                 AgentModeCodingPermissionsType::AlwaysAllowReading
             } else {
                 AgentModeCodingPermissionsType::AlwaysAskBeforeReading
             },
+            Some(terminal_view_id),
             ctx,
-        )
+        );
     }
 
-    /// Sets permissions that Agent Mode has for coding tasks.
+    /// Sets the file-read permissions of the active profile.
     pub fn set_coding_permissions(
         &mut self,
         permissions: AgentModeCodingPermissionsType,
+        terminal_view_id: Option<EntityId>,
         ctx: &mut ModelContext<Self>,
-    ) -> Result<()> {
-        AISettings::handle(ctx).update(ctx, |settings, ctx| {
-            settings
-                .agent_mode_coding_permissions
-                .set_value(permissions, ctx)
-                .map(|_| ())?;
+    ) {
+        let read_files = match permissions {
+            AgentModeCodingPermissionsType::AlwaysAllowReading => ActionPermission::AlwaysAllow,
+            AgentModeCodingPermissionsType::AllowReadingSpecificFiles
+            | AgentModeCodingPermissionsType::AlwaysAskBeforeReading => ActionPermission::AlwaysAsk,
+        };
+        Self::update_active_profile(terminal_view_id, ctx, |profiles, profile_id, ctx| {
+            profiles.set_read_files(profile_id, read_files, ctx);
+        });
 
-            settings
+        AISettings::handle(ctx).update(ctx, |settings, ctx| {
+            let _ = settings
                 .should_show_agent_mode_autoread_files_speedbump
-                .set_value(false, ctx)
-        })
+                .set_value(false, ctx);
+        });
     }
 
-    /// Adds a filepath that Agent Mode can read for coding tasks without additional permissions.
-    /// Used in conjunction with [`AgentModeCodingPermissionsType::AllowReadingSpecificFiles`].
+    /// Adds a filepath that Agent Mode can read for coding tasks without
+    /// additional permissions, in the active profile.
     ///
     /// This does not do any validation on the filepath; callers should ensure the filepath is valid.
     pub fn add_filepath_to_code_read_allowlist(
         &mut self,
         filepath: PathBuf,
+        terminal_view_id: Option<EntityId>,
         ctx: &mut ModelContext<Self>,
-    ) -> Result<()> {
-        AISettings::handle(ctx).update(ctx, |settings, ctx| {
-            let mut allowlist = (*settings.agent_mode_coding_file_read_allowlist).clone();
-            if !allowlist.contains(&filepath) {
-                allowlist.push(filepath);
-                settings
-                    .agent_mode_coding_file_read_allowlist
-                    .set_value(allowlist, ctx)
-                    .map(|_| ())?;
-            }
-            Ok(())
-        })
+    ) {
+        Self::update_active_profile(terminal_view_id, ctx, |profiles, profile_id, ctx| {
+            profiles.add_to_directory_allowlist(profile_id, filepath, ctx);
+        });
     }
 
     /// Counterpart to [`Self::add_filepath_to_code_read_allowlist`].
     pub fn remove_filepath_from_code_read_allowlist(
         &mut self,
         filepath: PathBuf,
+        terminal_view_id: Option<EntityId>,
         ctx: &mut ModelContext<Self>,
-    ) -> Result<()> {
-        AISettings::handle(ctx).update(ctx, |settings, ctx| {
-            let allowlist = (*settings.agent_mode_coding_file_read_allowlist).clone();
-            settings
-                .agent_mode_coding_file_read_allowlist
-                .set_value(
-                    allowlist
-                        .into_iter()
-                        .filter(|path| *path != filepath)
-                        .collect(),
-                    ctx,
-                )
-                .map(|_| ())
-        })
+    ) {
+        Self::update_active_profile(terminal_view_id, ctx, |profiles, profile_id, ctx| {
+            profiles.remove_from_directory_allowlist(profile_id, &filepath, ctx);
+        });
     }
 
     /// Gives Agent Mode temporary access to the provided `files`.

@@ -114,3 +114,17 @@ settings-ai-cmd-suffix-auto-spawn-third-party-mcp = Auto-spawn servers from thir
 settings-ai-cmd-suffix-warp-credit-fallback = Warp credit fallback
 settings-ai-supergrok-connect-description = Connect your SuperGrok plan to use Grok models in the Warp Agent through your xAI account.
 settings-ai-cmd-suffix-hash-trigger-command-search = '#' trigger for AI command search
+
+# Execution profiles (local settings-backed)
+settings-ai-execution-profiles = Execution Profiles
+settings-ai-execution-profile-new = + New profile
+settings-ai-execution-profile-default-tag = (default)
+settings-ai-execution-profile-model-default = Global default
+settings-ai-execution-profile-model-stale = model unavailable
+settings-ai-execution-profile-command-allowlist = Allowed commands
+settings-ai-execution-profile-command-denylist = Denied commands
+settings-ai-execution-profile-directory-allowlist = Readable directories
+settings-ai-execution-profile-save = Save
+settings-ai-execution-profile-cancel = Cancel
+settings-ai-run-agents = Run agents:
+settings-ai-execution-profile-delete = Delete

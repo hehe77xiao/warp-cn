@@ -797,6 +797,11 @@ fn handle_terminal_view_event(
             Event::OpenSettings(section) => {
                 ctx.emit(pane_group::Event::OpenSettings(*section));
             }
+            Event::OpenExecutionProfileEditor(terminal_view_id) => {
+                ctx.emit(pane_group::Event::OpenExecutionProfileEditor(
+                    *terminal_view_id,
+                ));
+            }
             #[cfg(not(target_family = "wasm"))]
             Event::OpenPluginInstructionsPane(agent, kind) => {
                 ctx.emit(pane_group::Event::OpenPluginInstructionsPane(*agent, *kind));

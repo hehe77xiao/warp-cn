@@ -112,7 +112,8 @@ pub(crate) use passive_suggestions::{
 };
 pub use permissions::{
     ActionPermission, AskUserQuestionPermission, BlocklistAIPermissions,
-    CommandExecutionPermissionAllowedReason, ComputerUsePermission, WriteToPtyPermission,
+    CommandExecutionPermissionAllowedReason, ComputerUsePermission, RunAgentsPermission,
+    WriteToPtyPermission,
 };
 #[cfg_attr(target_family = "wasm", allow(unused_imports))]
 pub(crate) use permissions::{

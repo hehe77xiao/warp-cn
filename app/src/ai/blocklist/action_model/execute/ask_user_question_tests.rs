@@ -8,6 +8,7 @@ use crate::ai::agent::task::TaskId;
 use crate::ai::agent::{AIAgentAction, AIAgentActionId, AIAgentActionResultType};
 use crate::ai::blocklist::permissions::AskUserQuestionPermission;
 use crate::ai::blocklist::{BlocklistAIHistoryModel, BlocklistAIPermissions};
+use crate::ai::llms::LLMPreferences;
 use crate::ai::mcp::templatable_manager::TemplatableMCPServerManager;
 use crate::auth::AuthStateProvider;
 use crate::network::NetworkStatus;
@@ -44,8 +45,12 @@ fn should_autoexecute_returns_false_when_autoapprove_is_enabled_and_permission_a
             history.start_new_conversation(terminal_view_id, true, false, false, ctx)
         });
 
-        permissions.update(&mut app, |permissions, _| {
-            permissions.set_ask_user_question_permission(AskUserQuestionPermission::AlwaysAsk);
+        permissions.update(&mut app, |permissions, ctx| {
+            permissions.set_ask_user_question_permission(
+                AskUserQuestionPermission::AlwaysAsk,
+                terminal_view_id,
+                ctx,
+            );
         });
 
         let result = executor.update(&mut app, |executor, ctx| {
@@ -72,10 +77,15 @@ fn initialize_ask_user_question_test(
     app.add_singleton_model(|_| NetworkStatus::new());
     app.add_singleton_model(|_| TemplatableMCPServerManager::default());
     app.add_singleton_model(UserWorkspaces::default_mock);
+    app.add_singleton_model(LLMPreferences::new);
+    app.add_singleton_model(crate::ai::execution_profiles::AIExecutionProfilesModel::new);
     let permissions = app.add_singleton_model(BlocklistAIPermissions::new);
-    permissions.update(app, |permissions, _| {
-        permissions
-            .set_ask_user_question_permission(AskUserQuestionPermission::AskExceptInAutoApprove);
+    permissions.update(app, |permissions, ctx| {
+        permissions.set_ask_user_question_permission(
+            AskUserQuestionPermission::AskExceptInAutoApprove,
+            EntityId::new(),
+            ctx,
+        );
     });
     (history, permissions)
 }
@@ -243,8 +253,12 @@ fn should_autoexecute_uses_active_terminal_permission() {
             history.start_new_conversation(terminal_view_id, false, false, false, ctx)
         });
 
-        permissions.update(&mut app, |permissions, _| {
-            permissions.set_ask_user_question_permission(AskUserQuestionPermission::Never);
+        permissions.update(&mut app, |permissions, ctx| {
+            permissions.set_ask_user_question_permission(
+                AskUserQuestionPermission::Never,
+                terminal_view_id,
+                ctx,
+            );
         });
 
         let result = executor.update(&mut app, |executor, ctx| {

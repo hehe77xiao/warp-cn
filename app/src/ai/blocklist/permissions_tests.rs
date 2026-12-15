@@ -59,6 +59,10 @@ fn initialize_permissions_test_with_mode(
     app.add_singleton_model(|_| TemplatableMCPServerManager::default());
     app.add_singleton_model(PrivacySettings::mock);
     let user_workspaces = app.add_singleton_model(UserWorkspaces::default_mock);
+    // LLMPreferences subscribes to UserWorkspaces, and the profiles model
+    // subscribes to neither but migrates using LLMPreferences at construction.
+    app.add_singleton_model(crate::ai::llms::LLMPreferences::new);
+    app.add_singleton_model(crate::ai::execution_profiles::AIExecutionProfilesModel::new);
 
     let conversation_id = history.update(app, |history_model, ctx| {
         history_model.start_new_conversation(terminal_view_id, false, false, false, ctx)
@@ -110,9 +114,7 @@ fn test_can_read_files_local_allowlist() {
         } = initialize_permissions_test(&mut app);
 
         permissions.update(&mut app, |model, ctx| {
-            model
-                .add_filepath_to_code_read_allowlist(PathBuf::from("/allowed"), ctx)
-                .expect("read allowlist entry should be added");
+            model.add_filepath_to_code_read_allowlist(PathBuf::from("/allowed"), None, ctx);
         });
 
         permissions.read(&app, |model, ctx| {
@@ -274,12 +276,11 @@ fn test_can_autoexecute_command_denylist_precedence() {
         } = initialize_permissions_test(&mut app);
 
         permissions.update(&mut app, |model, ctx| {
-            model
-                .add_command_to_autoexecution_denylist(
-                    AgentModeCommandExecutionPredicate::new_regex("rm .*").unwrap(),
-                    ctx,
-                )
-                .expect("denylist entry should be added");
+            model.add_command_to_autoexecution_denylist(
+                AgentModeCommandExecutionPredicate::new_regex("rm .*").unwrap(),
+                None,
+                ctx,
+            );
         });
         permissions.read(&app, |model, ctx| {
             let result = model.can_autoexecute_command(
@@ -317,18 +318,16 @@ fn test_can_autoexecute_command_denylist_matches_env_prefixed_commands() {
         } = initialize_permissions_test(&mut app);
 
         permissions.update(&mut app, |model, ctx| {
-            model
-                .add_command_to_autoexecution_denylist(
-                    AgentModeCommandExecutionPredicate::new_regex("rm .*").unwrap(),
-                    ctx,
-                )
-                .expect("denylist entry should be added");
-            model
-                .add_command_to_autoexecution_allowlist(
-                    AgentModeCommandExecutionPredicate::new_regex("git .*").unwrap(),
-                    ctx,
-                )
-                .expect("allowlist entry should be added");
+            model.add_command_to_autoexecution_denylist(
+                AgentModeCommandExecutionPredicate::new_regex("rm .*").unwrap(),
+                None,
+                ctx,
+            );
+            model.add_command_to_autoexecution_allowlist(
+                AgentModeCommandExecutionPredicate::new_regex("git .*").unwrap(),
+                None,
+                ctx,
+            );
         });
 
         for command in [
@@ -398,12 +397,11 @@ fn test_can_autoexecute_command_allowlist_precedence() {
         } = initialize_permissions_test(&mut app);
 
         permissions.update(&mut app, |model, ctx| {
-            model
-                .add_command_to_autoexecution_allowlist(
-                    AgentModeCommandExecutionPredicate::new_regex("ls .*").unwrap(),
-                    ctx,
-                )
-                .expect("allowlist entry should be added");
+            model.add_command_to_autoexecution_allowlist(
+                AgentModeCommandExecutionPredicate::new_regex("ls .*").unwrap(),
+                None,
+                ctx,
+            );
         });
         permissions.read(&app, |model, ctx| {
             // Commands outside the local allowlist still require confirmation.
@@ -476,12 +474,11 @@ fn test_can_autoexecute_command_auto_approve_bypasses_user_denylist() {
         } = initialize_permissions_test(&mut app);
 
         permissions.update(&mut app, |model, ctx| {
-            model
-                .add_command_to_autoexecution_denylist(
-                    AgentModeCommandExecutionPredicate::new_regex("rm .*").unwrap(),
-                    ctx,
-                )
-                .expect("denylist entry should be added");
+            model.add_command_to_autoexecution_denylist(
+                AgentModeCommandExecutionPredicate::new_regex("rm .*").unwrap(),
+                None,
+                ctx,
+            );
         });
         // Enable auto-approve for this conversation.
         history.update(&mut app, |history, ctx| {
@@ -520,12 +517,11 @@ fn test_can_autoexecute_command_auto_approve_respects_local_denylist_when_bypass
         } = initialize_permissions_test(&mut app);
 
         permissions.update(&mut app, |model, ctx| {
-            model
-                .add_command_to_autoexecution_denylist(
-                    AgentModeCommandExecutionPredicate::new_regex("rm .*").unwrap(),
-                    ctx,
-                )
-                .expect("denylist entry should be added");
+            model.add_command_to_autoexecution_denylist(
+                AgentModeCommandExecutionPredicate::new_regex("rm .*").unwrap(),
+                None,
+                ctx,
+            );
         });
         app.update(|ctx| {
             AISettings::handle(ctx).update(ctx, |settings, ctx| {
@@ -625,9 +621,7 @@ fn test_can_write_to_pty() {
         } = initialize_permissions_test(&mut app);
 
         permissions.update(&mut app, |model, ctx| {
-            model
-                .set_always_allow_write_to_pty(true, terminal_view_id, ctx)
-                .expect("write-to-PTY override should be set");
+            model.set_always_allow_write_to_pty(true, terminal_view_id, ctx);
         });
 
         permissions.read(&app, |model, ctx| {
@@ -636,9 +630,7 @@ fn test_can_write_to_pty() {
         });
 
         permissions.update(&mut app, |model, ctx| {
-            model
-                .set_always_allow_write_to_pty(false, terminal_view_id, ctx)
-                .expect("write-to-PTY override should be cleared");
+            model.set_always_allow_write_to_pty(false, terminal_view_id, ctx);
         });
 
         permissions.read(&app, |model, ctx| {
@@ -689,12 +681,11 @@ fn test_empty_org_denylist_allows_user_entries() {
         } = initialize_permissions_test(&mut app);
 
         permissions.update(&mut app, |model, ctx| {
-            model
-                .add_command_to_autoexecution_denylist(
-                    AgentModeCommandExecutionPredicate::new_regex("rm .*").unwrap(),
-                    ctx,
-                )
-                .expect("denylist entry should be added");
+            model.add_command_to_autoexecution_denylist(
+                AgentModeCommandExecutionPredicate::new_regex("rm .*").unwrap(),
+                None,
+                ctx,
+            );
         });
 
         permissions.read(&app, |model, ctx| {
@@ -723,12 +714,11 @@ fn test_denylist_matches_multiline_commands() {
         } = initialize_permissions_test(&mut app);
 
         permissions.update(&mut app, |model, ctx| {
-            model
-                .add_command_to_autoexecution_denylist(
-                    AgentModeCommandExecutionPredicate::new_regex("rm .*").unwrap(),
-                    ctx,
-                )
-                .expect("denylist entry should be added");
+            model.add_command_to_autoexecution_denylist(
+                AgentModeCommandExecutionPredicate::new_regex("rm .*").unwrap(),
+                None,
+                ctx,
+            );
         });
 
         // Single-line rm command should be denied
@@ -986,4 +976,217 @@ fn test_direct_backend_coerces_always_ask_to_agent_decides() {
             );
         });
     })
+}
+
+#[test]
+fn test_profile_execute_commands_allowlist_is_used_when_policy_silent() {
+    App::test((), |mut app| async move {
+        let PermissionsTestState {
+            convo_id,
+            permissions,
+            terminal_view_id,
+            ..
+        } = initialize_permissions_test(&mut app);
+
+        crate::ai::execution_profiles::AIExecutionProfilesModel::handle(&app).update(
+            &mut app,
+            |profiles, ctx| {
+                profiles.add_to_command_allowlist(
+                    &crate::ai::execution_profiles::ExecutionProfileId::default_profile(),
+                    AgentModeCommandExecutionPredicate::new_regex("cargo test").unwrap(),
+                    ctx,
+                );
+            },
+        );
+
+        permissions.read(&app, |model, ctx| {
+            let setting = model.get_execute_commands_setting(Some(terminal_view_id), ctx);
+            assert_eq!(setting, ActionPermission::AlwaysAsk);
+            let allowlist = model.get_execute_commands_allowlist(Some(terminal_view_id), ctx);
+            assert!(allowlist.iter().any(|item| item.matches("cargo test")));
+        });
+    })
+}
+
+#[test]
+fn test_merge_matrix_policy_profile_fallback() {
+    use super::{merge_action_permission, merge_allowlist, merge_denylists};
+
+    let pred = |regex: &str| AgentModeCommandExecutionPredicate::new_regex(regex).unwrap();
+
+    // Policy wins over profile.
+    assert_eq!(
+        merge_action_permission(
+            Some(ActionPermission::AlwaysAsk),
+            ActionPermission::AlwaysAllow,
+            ActionPermission::AgentDecides
+        ),
+        ActionPermission::AlwaysAsk
+    );
+    // Profile applies when policy is silent.
+    assert_eq!(
+        merge_action_permission(
+            None,
+            ActionPermission::AlwaysAllow,
+            ActionPermission::AlwaysAsk
+        ),
+        ActionPermission::AlwaysAllow
+    );
+    // Unknown profile values fall back.
+    assert_eq!(
+        merge_action_permission(None, ActionPermission::Unknown, ActionPermission::AlwaysAsk),
+        ActionPermission::AlwaysAsk
+    );
+
+    // Denylist union: policy + profile, deduplicated.
+    let merged = merge_denylists(
+        Some(vec![pred("rm .*")]),
+        vec![pred("rm .*"), pred("git push.*")],
+    );
+    assert_eq!(merged.len(), 2);
+    assert!(merged.iter().any(|item| item.matches("rm -rf /")));
+    assert!(
+        merged
+            .iter()
+            .any(|item| item.matches("git push origin main"))
+    );
+
+    // Allowlist: policy wins when provided, otherwise profile.
+    assert_eq!(
+        merge_allowlist(Some(vec!["policy"]), vec!["profile"]).len(),
+        1
+    );
+    assert_eq!(
+        merge_allowlist::<&str>(None, vec!["profile"]),
+        vec!["profile"]
+    );
+}
+
+#[test]
+fn test_speedbump_write_to_pty_persists_to_active_profile() {
+    App::test((), |mut app| async move {
+        let PermissionsTestState {
+            convo_id,
+            permissions,
+            terminal_view_id,
+            ..
+        } = initialize_permissions_test(&mut app);
+
+        permissions.update(&mut app, |model, ctx| {
+            model.set_always_allow_write_to_pty(true, terminal_view_id, ctx);
+        });
+
+        // The write went to the persisted default profile, not a session-only
+        // override.
+        let config = app.read(|ctx| {
+            crate::settings::AISettings::as_ref(ctx)
+                .execution_profiles
+                .value()
+                .clone()
+        });
+        let default = config
+            .profile(&crate::ai::execution_profiles::ExecutionProfileId::default_profile())
+            .unwrap();
+        assert_eq!(default.write_to_pty, WriteToPtyPermission::AlwaysAllow);
+
+        permissions.read(&app, |model, ctx| {
+            let result = model.can_write_to_pty(&convo_id, Some(terminal_view_id), ctx);
+            assert_eq!(result, WriteToPtyPermission::AlwaysAllow);
+        });
+    })
+}
+
+#[test]
+fn test_deleted_active_profile_falls_back_to_default() {
+    App::test((), |mut app| async move {
+        let PermissionsTestState {
+            convo_id,
+            permissions,
+            terminal_view_id,
+            ..
+        } = initialize_permissions_test(&mut app);
+
+        let profiles_handle = crate::ai::execution_profiles::AIExecutionProfilesModel::handle(&app);
+        let custom_id = profiles_handle
+            .update(&mut app, |profiles, ctx| profiles.create_profile(ctx))
+            .unwrap();
+        profiles_handle.update(&mut app, |profiles, ctx| {
+            profiles.set_execute_commands(&custom_id, ActionPermission::AlwaysAllow, ctx);
+            assert!(profiles.set_session_profile_override(terminal_view_id, &custom_id, ctx));
+        });
+
+        // While active, the session sees the custom profile's permissions.
+        permissions.read(&app, |model, ctx| {
+            assert_eq!(
+                model.get_execute_commands_setting(Some(terminal_view_id), ctx),
+                ActionPermission::AlwaysAllow
+            );
+        });
+
+        profiles_handle.update(&mut app, |profiles, ctx| {
+            profiles.delete_profile(&custom_id, ctx);
+        });
+
+        permissions.read(&app, |model, ctx| {
+            assert_eq!(
+                model.get_execute_commands_setting(Some(terminal_view_id), ctx),
+                ActionPermission::AlwaysAsk
+            );
+        });
+    })
+}
+
+#[test]
+fn test_profile_edit_is_immediate_for_using_sessions() {
+    App::test((), |mut app| async move {
+        let PermissionsTestState {
+            convo_id,
+            permissions,
+            terminal_view_id,
+            ..
+        } = initialize_permissions_test(&mut app);
+
+        profiles_update_set_execute(&mut app, ActionPermission::AlwaysAsk);
+
+        permissions.read(&app, |model, ctx| {
+            let result = model.can_autoexecute_command(
+                &convo_id,
+                "cargo build",
+                EscapeChar::Backslash,
+                /* is_read_only = */ false,
+                /* is_risky    = */ None,
+                Some(terminal_view_id),
+                ctx,
+            );
+            assert!(!result.is_allowed());
+        });
+
+        profiles_update_set_execute(&mut app, ActionPermission::AlwaysAllow);
+
+        permissions.read(&app, |model, ctx| {
+            let result = model.can_autoexecute_command(
+                &convo_id,
+                "cargo build",
+                EscapeChar::Backslash,
+                /* is_read_only = */ false,
+                /* is_risky    = */ None,
+                Some(terminal_view_id),
+                ctx,
+            );
+            assert!(result.is_allowed());
+        });
+    })
+}
+
+fn profiles_update_set_execute(app: &mut App, permission: ActionPermission) {
+    crate::ai::execution_profiles::AIExecutionProfilesModel::handle(app).update(
+        app,
+        |profiles, ctx| {
+            profiles.set_execute_commands(
+                &crate::ai::execution_profiles::ExecutionProfileId::default_profile(),
+                permission,
+                ctx,
+            );
+        },
+    );
 }

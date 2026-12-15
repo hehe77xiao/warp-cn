@@ -114,3 +114,17 @@ settings-ai-cmd-suffix-auto-spawn-third-party-mcp = 自动启动第三方智能�
 settings-ai-cmd-suffix-warp-credit-fallback = Warp 额度回退
 settings-ai-supergrok-connect-description = 连接你的 SuperGrok 订阅，即可通过你的 xAI 账户在 Warp Agent 中使用 Grok 模型。
 settings-ai-cmd-suffix-hash-trigger-command-search = AI 命令搜索的 '#' 触发符
+
+# 执行配置档（本地 settings 持久化）
+settings-ai-execution-profiles = 执行配置档
+settings-ai-execution-profile-new = ＋ 新建配置档
+settings-ai-execution-profile-default-tag = （默认）
+settings-ai-execution-profile-model-default = 全局默认
+settings-ai-execution-profile-model-stale = 模型不可用
+settings-ai-execution-profile-command-allowlist = 允许的命令
+settings-ai-execution-profile-command-denylist = 禁止的命令
+settings-ai-execution-profile-directory-allowlist = 可读目录
+settings-ai-execution-profile-save = 保存
+settings-ai-execution-profile-cancel = 取消
+settings-ai-run-agents = 运行子智能体：
+settings-ai-execution-profile-delete = 删除

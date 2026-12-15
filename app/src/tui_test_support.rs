@@ -301,6 +301,7 @@ pub fn register_tui_session_view_test_singletons(app: &mut warpui::App) {
 
     app.add_singleton_model(|_| TemplatableMCPServerManager::default());
     app.add_singleton_model(LLMPreferences::new);
+    app.add_singleton_model(crate::ai::execution_profiles::AIExecutionProfilesModel::new);
     app.add_singleton_model(ConnectedSelfHostedWorkersModel::new);
     app.add_singleton_model(BlocklistAIPermissions::new);
     #[cfg(feature = "voice_input")]

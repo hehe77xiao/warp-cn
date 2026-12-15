@@ -99,7 +99,6 @@ command-slash-open-repo-desc = Switch to another indexed repository
 command-slash-open-rules-desc = View all of your global and project rules
 command-slash-new-desc = Start a new conversation (alias for /agent)
 command-slash-model-desc = Switch the base agent model
-command-slash-profile-desc = Switch the active execution profile
 command-slash-plan-desc = Prompt the agent to do some research and create a plan for a task
 command-slash-orchestrate-desc = Break a task into subtasks and run them in parallel with multiple agents
 command-slash-compact-desc = Free up context by summarizing convo history

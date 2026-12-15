@@ -36,8 +36,8 @@ use warpui::keymap::{ContextPredicate, Keystroke};
 use warpui::ui_components::components::{Coords, UiComponent, UiComponentStyles};
 use warpui::ui_components::switch::{SwitchStateHandle, TooltipConfig};
 use warpui::{
-    Action, AppContext, Element, Entity, SingletonEntity, TypedActionView, View, ViewContext,
-    ViewHandle, id,
+    Action, AppContext, Element, Entity, EntityId, SingletonEntity, TypedActionView, View,
+    ViewContext, ViewHandle, id,
 };
 
 use super::ai_shared::{
@@ -47,6 +47,9 @@ use super::ai_shared::{
 };
 use super::custom_inference_modal::{
     CustomEndpointModal, CustomEndpointModalEvent, CustomEndpointModalViewState,
+};
+use super::execution_profiles::{
+    ExecutionProfileEditorEvent, ExecutionProfileEditorModal, ExecutionProfilesWidget,
 };
 use super::remove_custom_endpoint_confirmation_dialog::{
     RemoveCustomEndpointConfirmationDialog, RemoveCustomEndpointConfirmationDialogEvent,
@@ -66,6 +69,7 @@ use super::{
 use crate::ai::blocklist::agent_view::agent_input_footer::editor::{
     AgentToolbarEditorMode, AgentToolbarInlineEditor,
 };
+use crate::ai::execution_profiles::{AIExecutionProfilesModel, ExecutionProfileId};
 use crate::ai::llms::{
     LLMId, LLMPreferences, LLMPreferencesEvent, LLMProvider, is_using_api_key_for_provider,
 };
@@ -621,6 +625,12 @@ pub struct WarpAgentPageView {
     custom_inference_add_button: ViewHandle<ActionButton>,
     custom_endpoint_edit_buttons: Vec<ViewHandle<ActionButton>>,
 
+    // Execution profiles (local `agents.execution_profiles` collection)
+    execution_profile_editor: ModalViewState<Modal<ExecutionProfileEditorModal>>,
+    create_execution_profile_button: ViewHandle<ActionButton>,
+    execution_profile_edit_buttons: Vec<ViewHandle<ActionButton>>,
+    execution_profile_delete_buttons: Vec<ViewHandle<ActionButton>>,
+
     // Prompt offering to switch the default Agent Mode model after a BYO key or
     // custom endpoint is saved while the default isn't backed by a credential.
     set_default_model_modal: ModalViewState<Modal<SetDefaultModelModalBody>>,
@@ -1043,6 +1053,67 @@ impl WarpAgentPageView {
             ctx,
         );
 
+        let execution_profile_editor_body = ctx.add_typed_action_view(|ctx| {
+            ExecutionProfileEditorModal::new(
+                ExecutionProfileId::default_profile(),
+                Default::default(),
+                ctx,
+            )
+        });
+        ctx.subscribe_to_view(&execution_profile_editor_body, |me, _, event, ctx| {
+            me.handle_execution_profile_editor_event(event, ctx);
+        });
+        let execution_profile_editor_view = ctx.add_typed_action_view(|ctx| {
+            Modal::new(
+                Some(warp_i18n::t!("settings-ai-execution-profiles").to_string()),
+                execution_profile_editor_body.clone(),
+                ctx,
+            )
+            .with_modal_style(UiComponentStyles {
+                width: Some(560.),
+                ..Default::default()
+            })
+            .with_background_opacity(100)
+            .with_max_height_percentage(80.)
+            .with_dismiss_on_click()
+            .with_dismiss_keystroke(Keystroke::parse("escape").unwrap())
+        });
+        ctx.subscribe_to_view(&execution_profile_editor_view, |me, _, _, ctx| {
+            me.hide_execution_profile_editor(ctx);
+        });
+        let execution_profile_editor = ModalViewState::new(execution_profile_editor_view);
+
+        let create_execution_profile_button = ctx.add_typed_action_view(|_| {
+            ActionButton::new(
+                warp_i18n::t!("settings-ai-execution-profile-new").to_string(),
+                SecondaryTheme,
+            )
+            .with_size(ButtonSize::Small)
+            .on_click(|ctx| {
+                ctx.dispatch_typed_action(WarpAgentPageAction::CreateExecutionProfile);
+            })
+        });
+        let execution_profile_edit_buttons = Self::create_execution_profile_row_buttons(true, ctx)
+            .into_iter()
+            .map(|(_, button)| button)
+            .collect();
+        let execution_profile_delete_buttons =
+            Self::create_execution_profile_row_buttons(false, ctx)
+                .into_iter()
+                .map(|(_, button)| button)
+                .collect();
+
+        ctx.subscribe_to_model(&AIExecutionProfilesModel::handle(ctx), |me, _, _, ctx| {
+            me.sync_execution_profile_buttons(ctx);
+            ctx.notify();
+        });
+        ctx.subscribe_to_model(&AISettings::handle(ctx), |me, _, event, ctx| {
+            if matches!(event, AISettingsChangedEvent::ExecutionProfiles { .. }) {
+                me.sync_execution_profile_buttons(ctx);
+                ctx.notify();
+            }
+        });
+
         let agent_toolbar_inline_editor = ctx.add_typed_action_view(|ctx| {
             AgentToolbarInlineEditor::new(AgentToolbarEditorMode::AgentView, ctx)
         });
@@ -1137,6 +1208,10 @@ impl WarpAgentPageView {
             pending_remove_custom_endpoint_index: None,
             custom_inference_add_button,
             custom_endpoint_edit_buttons,
+            execution_profile_editor,
+            create_execution_profile_button,
+            execution_profile_edit_buttons,
+            execution_profile_delete_buttons,
             set_default_model_modal,
             last_seen_provider_keys,
             #[cfg(not(target_family = "wasm"))]
@@ -1170,6 +1245,8 @@ impl WarpAgentPageView {
     pub fn get_modal_content(&self, app: &AppContext) -> Option<Box<dyn Element>> {
         if self.custom_endpoint_modal_state.is_open() {
             Some(self.custom_endpoint_modal_state.render())
+        } else if self.execution_profile_editor.is_open() {
+            Some(self.execution_profile_editor.render())
         } else if self.set_default_model_modal.is_open() {
             Some(self.set_default_model_modal.render())
         } else if self
@@ -1190,10 +1267,18 @@ impl WarpAgentPageView {
     ) {
         match event {
             SetDefaultModelModalBodyEvent::Close => self.hide_set_default_model_modal(ctx),
-            SetDefaultModelModalBodyEvent::SetDefault(_id) => {
-                // Execution profiles owned the default-model setting; there is no
-                // local persistence target for it in this build.
-                log::warn!("Default model selection is not persisted in this build");
+            SetDefaultModelModalBodyEvent::SetDefault(id) => {
+                let model_id = id.clone();
+                crate::ai::execution_profiles::AIExecutionProfilesModel::handle(ctx).update(
+                    ctx,
+                    |profiles, ctx| {
+                        profiles.set_base_model(
+                            &crate::ai::execution_profiles::ExecutionProfileId::default_profile(),
+                            Some(model_id),
+                            ctx,
+                        );
+                    },
+                );
                 self.hide_set_default_model_modal(ctx);
 
                 let window_id = ctx.window_id();
@@ -1415,6 +1500,128 @@ impl WarpAgentPageView {
                 button
             })
             .collect()
+    }
+
+    /// Creates per-row Edit/Delete buttons for the execution profile list.
+    /// Each button captures the profile ID at its current collection index;
+    /// buttons are recreated whenever the profile count changes.
+    fn create_execution_profile_row_buttons(
+        is_edit: bool,
+        ctx: &mut ViewContext<Self>,
+    ) -> Vec<(ExecutionProfileId, ViewHandle<ActionButton>)> {
+        let ids: Vec<ExecutionProfileId> = AISettings::as_ref(ctx)
+            .execution_profiles
+            .profiles()
+            .map(|(id, _)| id.clone())
+            .collect();
+        ids.into_iter()
+            .map(|id| {
+                let button_id = id.clone();
+                let button = ctx.add_typed_action_view(move |_| {
+                    let action_button = if is_edit {
+                        ActionButton::new(
+                            warp_i18n::t!("settings-ai-edit").to_string(),
+                            SecondaryTheme,
+                        )
+                    } else {
+                        ActionButton::new(
+                            warp_i18n::t!("settings-ai-execution-profile-delete").to_string(),
+                            DangerSecondaryTheme,
+                        )
+                    };
+                    action_button
+                        .with_size(ButtonSize::Small)
+                        .on_click(move |ctx| {
+                            ctx.dispatch_typed_action(if is_edit {
+                                WarpAgentPageAction::EditExecutionProfile(button_id.clone())
+                            } else {
+                                WarpAgentPageAction::DeleteExecutionProfile(button_id.clone())
+                            });
+                        })
+                });
+                (id, button)
+            })
+            .collect()
+    }
+
+    fn sync_execution_profile_buttons(&mut self, ctx: &mut ViewContext<Self>) {
+        let count = AISettings::as_ref(ctx)
+            .execution_profiles
+            .profiles()
+            .count();
+        if self.execution_profile_edit_buttons.len() != count {
+            self.execution_profile_edit_buttons =
+                Self::create_execution_profile_row_buttons(true, ctx)
+                    .into_iter()
+                    .map(|(_, button)| button)
+                    .collect();
+            self.execution_profile_delete_buttons =
+                Self::create_execution_profile_row_buttons(false, ctx)
+                    .into_iter()
+                    .map(|(_, button)| button)
+                    .collect();
+        }
+    }
+
+    pub fn execution_profile_edit_button(&self, index: usize) -> Option<&ViewHandle<ActionButton>> {
+        self.execution_profile_edit_buttons.get(index)
+    }
+
+    pub fn execution_profile_delete_button(
+        &self,
+        index: usize,
+    ) -> Option<&ViewHandle<ActionButton>> {
+        self.execution_profile_delete_buttons.get(index)
+    }
+
+    fn handle_execution_profile_editor_event(
+        &mut self,
+        event: &ExecutionProfileEditorEvent,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        match event {
+            ExecutionProfileEditorEvent::Save(profile_id, profile) => {
+                let profile_id = profile_id.clone();
+                let profile = profile.clone();
+                AIExecutionProfilesModel::handle(ctx).update(ctx, |profiles, ctx| {
+                    profiles.edit_profile(&profile_id, ctx, |current| *current = profile);
+                });
+                self.hide_execution_profile_editor(ctx);
+            }
+            ExecutionProfileEditorEvent::Close => self.hide_execution_profile_editor(ctx),
+        }
+        ctx.notify();
+    }
+
+    fn hide_execution_profile_editor(&mut self, ctx: &mut ViewContext<Self>) {
+        self.execution_profile_editor.close();
+        ctx.emit(WarpAgentPageEvent::HideModal);
+        ctx.notify();
+    }
+
+    fn open_execution_profile_editor(
+        &mut self,
+        profile_id: &ExecutionProfileId,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        let Some(profile) = AISettings::as_ref(ctx)
+            .execution_profiles
+            .profile(profile_id)
+            .cloned()
+        else {
+            return;
+        };
+        self.execution_profile_editor.open();
+        self.execution_profile_editor
+            .view
+            .update(ctx, |modal, ctx| {
+                modal.body().update(ctx, |body, ctx| {
+                    body.load_profile(profile, ctx);
+                });
+            });
+        ctx.focus(&self.execution_profile_editor.view);
+        ctx.emit(WarpAgentPageEvent::ShowModal);
+        ctx.notify();
     }
     /// Whether this page's window may add or edit member-configured custom endpoints.
     ///
@@ -2062,6 +2269,14 @@ impl WarpAgentPageView {
         }
 
         categories.push(Category::with_header(
+            CategoryHeader::new(warp_i18n::t_static!("settings-ai-execution-profiles"))
+                .with_trailing_element(move |view: &Self, _appearance, app| {
+                    view.create_execution_profile_button.as_ref(app).render(app)
+                }),
+            vec![Box::new(ExecutionProfilesWidget)],
+        ));
+
+        categories.push(Category::with_header(
             CategoryHeader::new("Custom Inference").with_trailing_element(
                 move |view: &Self, _appearance, app| {
                     let shows_custom_inference =
@@ -2257,6 +2472,12 @@ pub enum WarpAgentPageAction {
     CancelGrokSubscriptionConnect,
     DisconnectGrokSubscription,
 
+    // Execution profiles
+    CreateExecutionProfile,
+    EditExecutionProfile(ExecutionProfileId),
+    DeleteExecutionProfile(ExecutionProfileId),
+    OpenExecutionProfileEditor(EntityId),
+
     #[cfg(feature = "local_fs")]
     SetConversationLayout(crate::util::file::external_editor::settings::OpenConversationPreference),
     ToggleShowConversationHistory,
@@ -2269,6 +2490,29 @@ impl TypedActionView for WarpAgentPageView {
         match action {
             WarpAgentPageAction::OpenUrl(url) => {
                 ctx.open_url(url.as_str());
+            }
+            WarpAgentPageAction::CreateExecutionProfile => {
+                let new_id = AIExecutionProfilesModel::handle(ctx)
+                    .update(ctx, |profiles, ctx| profiles.create_profile(ctx));
+                if let Some(id) = new_id {
+                    self.open_execution_profile_editor(&id, ctx);
+                }
+            }
+            WarpAgentPageAction::EditExecutionProfile(id) => {
+                self.open_execution_profile_editor(id, ctx);
+            }
+            WarpAgentPageAction::DeleteExecutionProfile(id) => {
+                AIExecutionProfilesModel::handle(ctx).update(ctx, |profiles, ctx| {
+                    profiles.delete_profile(id, ctx);
+                });
+            }
+            WarpAgentPageAction::OpenExecutionProfileEditor(terminal_view_id) => {
+                let config = AISettings::as_ref(ctx).execution_profiles.clone();
+                let profile_id = AIExecutionProfilesModel::handle(ctx)
+                    .update(ctx, |profiles, _| {
+                        profiles.active_profile_id(&config, Some(*terminal_view_id))
+                    });
+                self.open_execution_profile_editor(&profile_id, ctx);
             }
             WarpAgentPageAction::SetVoiceInputToggleKey(key) => {
                 AISettings::handle(ctx).update(ctx, |settings, ctx| {

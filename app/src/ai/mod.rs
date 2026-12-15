@@ -30,6 +30,7 @@ pub(crate) mod conversation_utils;
 pub(crate) mod custom_endpoints;
 pub(crate) mod custom_model_router_editor;
 pub(crate) mod custom_model_routers;
+pub(crate) mod execution_profiles;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod get_relevant_files;
 pub(crate) mod harness_display;

@@ -6,6 +6,7 @@ pub use ai::{LLMId, LLMProvider};
 use parking_lot::FairMutex;
 use serde::{Deserialize, Serialize, de};
 use warp_core::features::FeatureFlag;
+use warp_core::settings::Setting as _;
 use warp_core::ui::Icon;
 use warp_errors::report_error;
 use warp_multi_agent_api as api;
@@ -13,6 +14,8 @@ use warpui::{AppContext, Entity, EntityId, ModelContext, SingletonEntity};
 
 use super::agent::conversation::AIConversation;
 use super::custom_model_routers::{self, CustomModelRouter, ModelConfigError};
+use crate::ai::execution_profiles::AIExecutionProfilesModel;
+use crate::settings::AISettings;
 use crate::user_config::{WarpConfig, WarpConfigUpdateEvent};
 use crate::workspaces::user_workspaces::{UserWorkspaces, UserWorkspacesEvent};
 
@@ -740,9 +743,9 @@ pub struct LLMPreferences {
     /// Whether the most recent authed agent-mode model-list fetch failed.
     agent_mode_models_unavailable: bool,
     last_update: Option<AvailableLLMsUpdate>,
-    // Stores model overrides for a given terminal view. User selections are
-    // normalized against the GUI profile default, while explicit child-run
-    // selections remain pinned even when they currently equal the fallback.
+    // Stores explicit per-terminal model pins (child-run selections, TUI
+    // menu accepts, snapshot restores). Normal GUI model selection is
+    // recorded in the active execution profile instead.
     base_llm_for_terminal_view: HashMap<EntityId, LLMId>,
     computer_use_llm_for_terminal_view: HashMap<EntityId, Option<LLMId>>,
     /// Synthetic `LLMInfo` entries built from the user's `ApiKeyManager.custom_endpoints` so
@@ -836,11 +839,34 @@ impl LLMPreferences {
                 return llm_info;
             }
         }
-        self.fallback_llm_info(&models_by_feature.agent_mode, app)
+        self.get_active_profile_base_model(app, terminal_view_id)
     }
 
-    pub fn get_active_profile_base_model<'a>(&'a self, app: &'a AppContext) -> &'a LLMInfo {
+    /// Resolves the active execution profile's `base_model` for a terminal
+    /// session. An unusable (e.g. removed) profile model falls back to the
+    /// global default without clearing the file value.
+    pub fn get_active_profile_base_model<'a>(
+        &'a self,
+        app: &'a AppContext,
+        terminal_view_id: Option<EntityId>,
+    ) -> &'a LLMInfo {
+        if let Some(info) = self.profile_base_model_info(app, terminal_view_id) {
+            return info;
+        }
         self.fallback_llm_info(&self.models_by_feature.agent_mode, app)
+    }
+
+    /// The active profile's `base_model` when it resolves to a usable model.
+    fn profile_base_model_info<'a>(
+        &'a self,
+        app: &'a AppContext,
+        terminal_view_id: Option<EntityId>,
+    ) -> Option<&'a LLMInfo> {
+        let config = AISettings::as_ref(app).execution_profiles.value();
+        let (_, profile) =
+            AIExecutionProfilesModel::as_ref(app).resolve_active_profile(config, terminal_view_id);
+        let id = profile.base_model.as_ref()?;
+        self.usable_model_info_for_id(&self.models_by_feature.agent_mode, id, app)
     }
 
     /// Disable-aware fallback for when the user has no explicit (usable)
@@ -1343,13 +1369,19 @@ impl LLMPreferences {
         self.models_by_feature.agent_mode.info_for_id(id).is_some()
     }
 
+    /// Pins an explicit model selection for a terminal session without
+    /// touching the active profile. Normal GUI model selection goes through
+    /// [`Self::set_agent_mode_profile_model`] instead.
     pub fn update_preferred_agent_mode_llm(
         &mut self,
         preferred_llm_id: &LLMId,
         terminal_view_id: EntityId,
         ctx: &mut ModelContext<Self>,
     ) {
-        let profile_default_model_id = self.get_active_profile_base_model(ctx).id.clone();
+        let profile_default_model_id = self
+            .get_active_profile_base_model(ctx, Some(terminal_view_id))
+            .id
+            .clone();
 
         // Only remove override if we're setting to the profile's default.
         // Otherwise, always set the override explicitly.
@@ -1367,6 +1399,22 @@ impl LLMPreferences {
             self.trigger_snapshot_save(ctx);
             ctx.emit(LLMPreferencesEvent::UpdatedActiveAgentModeLLM);
         }
+    }
+
+    /// Records a normal model selection into the active profile's
+    /// `base_model`. This does not create a per-terminal pin.
+    pub fn set_agent_mode_profile_model(
+        &mut self,
+        model_id: &LLMId,
+        terminal_view_id: EntityId,
+        ctx: &mut ModelContext<Self>,
+    ) {
+        AIExecutionProfilesModel::handle(ctx).update(ctx, |profiles, ctx| {
+            let config = AISettings::as_ref(ctx).execution_profiles.value().clone();
+            let profile_id = profiles.active_profile_id(&config, Some(terminal_view_id));
+            profiles.set_base_model(&profile_id, Some(model_id.clone()), ctx);
+        });
+        ctx.emit(LLMPreferencesEvent::UpdatedActiveAgentModeLLM);
     }
 
     /// Pins an explicit child-run model independently of profile or TUI

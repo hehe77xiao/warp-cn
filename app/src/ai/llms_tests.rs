@@ -496,6 +496,7 @@ fn active_models_fall_back_to_usable_choice_or_custom_endpoint_when_default_disa
         app.add_singleton_model(UserWorkspaces::default_mock);
         app.add_singleton_model(|_| TemplatableMCPServerManager::default());
         let llm_preferences = app.add_singleton_model(LLMPreferences::new);
+        app.add_singleton_model(crate::ai::execution_profiles::AIExecutionProfilesModel::new);
 
         let custom_model_id = LLMId::from("custom-config-key");
         ApiKeyManager::handle(&app).update(&mut app, |api_key_manager, ctx| {
@@ -604,6 +605,7 @@ fn active_models_use_default_when_usable() {
         app.add_singleton_model(UserWorkspaces::default_mock);
         app.add_singleton_model(|_| TemplatableMCPServerManager::default());
         let llm_preferences = app.add_singleton_model(LLMPreferences::new);
+        app.add_singleton_model(crate::ai::execution_profiles::AIExecutionProfilesModel::new);
 
         let models = ModelsByFeature {
             agent_mode: available(
@@ -706,6 +708,7 @@ fn with_computer_use_test_context(f: impl FnOnce(&mut App) + 'static) {
             });
             preferences
         });
+        app.add_singleton_model(crate::ai::execution_profiles::AIExecutionProfilesModel::new);
         f(&mut app);
     });
 }
@@ -922,6 +925,7 @@ fn selecting_default_agent_mode_model_clears_the_session_override() {
         app.add_singleton_model(UserWorkspaces::default_mock);
         app.add_singleton_model(|_| TemplatableMCPServerManager::default());
         let preferences = app.add_singleton_model(|_| preferences_for_agent_mode_model_tests());
+        app.add_singleton_model(crate::ai::execution_profiles::AIExecutionProfilesModel::new);
         let surface_id = EntityId::new();
 
         preferences.update(&mut app, |preferences, ctx| {
@@ -958,6 +962,7 @@ fn explicit_child_model_pin_preserves_gui_behavior_and_only_emits_for_effective_
         app.add_singleton_model(UserWorkspaces::default_mock);
         app.add_singleton_model(|_| TemplatableMCPServerManager::default());
         let preferences = app.add_singleton_model(|_| preferences_for_agent_mode_model_tests());
+        app.add_singleton_model(crate::ai::execution_profiles::AIExecutionProfilesModel::new);
         let active_model_events = Rc::new(Cell::new(0));
         let captured_events = active_model_events.clone();
         app.update(|ctx| {
@@ -999,4 +1004,147 @@ fn explicit_child_model_pin_preserves_gui_behavior_and_only_emits_for_effective_
         });
         assert_eq!(active_model_events.get(), 1);
     });
+}
+
+fn setup_agent_mode_resolution_test(app: &mut App) -> warpui::ModelHandle<LLMPreferences> {
+    initialize_settings_for_tests(app);
+    app.add_singleton_model(|_| ServerApiProvider::new_for_test());
+    app.add_singleton_model(|_| AuthStateProvider::new_for_test());
+    app.add_singleton_model(AuthManager::new_for_test);
+    app.add_singleton_model(|_| NetworkStatus::new());
+    app.add_singleton_model(UserWorkspaces::default_mock);
+    app.add_singleton_model(|_| TemplatableMCPServerManager::default());
+    let preferences = app.add_singleton_model(|_| preferences_for_agent_mode_model_tests());
+    app.add_singleton_model(crate::ai::execution_profiles::AIExecutionProfilesModel::new);
+    preferences
+}
+
+fn set_default_profile_base_model(app: &mut App, model_id: &str) {
+    let model_id = LLMId::from(model_id);
+    crate::ai::execution_profiles::AIExecutionProfilesModel::handle(app).update(
+        app,
+        |profiles, ctx| {
+            profiles.set_base_model(
+                &crate::ai::execution_profiles::ExecutionProfileId::default_profile(),
+                Some(model_id.clone()),
+                ctx,
+            );
+        },
+    );
+}
+
+#[test]
+fn profile_base_model_is_used_when_no_explicit_pin() {
+    App::test((), |mut app| async move {
+        let preferences = setup_agent_mode_resolution_test(&mut app);
+        set_default_profile_base_model(&mut app, "claude-opus");
+        let surface_id = EntityId::new();
+
+        preferences.read(&app, |preferences, ctx| {
+            assert_eq!(
+                preferences
+                    .get_active_base_model(ctx, Some(surface_id))
+                    .id
+                    .as_str(),
+                "claude-opus"
+            );
+        });
+    })
+}
+
+#[test]
+fn explicit_pin_takes_precedence_over_profile_model() {
+    App::test((), |mut app| async move {
+        let preferences = setup_agent_mode_resolution_test(&mut app);
+        set_default_profile_base_model(&mut app, "claude-opus");
+        let surface_id = EntityId::new();
+
+        preferences.update(&mut app, |preferences, ctx| {
+            preferences.set_agent_mode_llm_override(surface_id, LLMId::from("auto"), ctx);
+        });
+
+        preferences.read(&app, |preferences, ctx| {
+            assert_eq!(
+                preferences
+                    .get_active_base_model(ctx, Some(surface_id))
+                    .id
+                    .as_str(),
+                "auto"
+            );
+        });
+    })
+}
+
+#[test]
+fn unavailable_profile_model_falls_back_and_keeps_the_file_value() {
+    App::test((), |mut app| async move {
+        let preferences = setup_agent_mode_resolution_test(&mut app);
+        set_default_profile_base_model(&mut app, "removed-model");
+        let surface_id = EntityId::new();
+
+        preferences.read(&app, |preferences, ctx| {
+            assert_eq!(
+                preferences
+                    .get_active_base_model(ctx, Some(surface_id))
+                    .id
+                    .as_str(),
+                "auto"
+            );
+        });
+
+        let config = app.read(|ctx| {
+            crate::settings::AISettings::as_ref(ctx)
+                .execution_profiles
+                .clone()
+        });
+        let default = config
+            .profile(&crate::ai::execution_profiles::ExecutionProfileId::default_profile())
+            .unwrap();
+        assert_eq!(
+            default.base_model.clone().map(|id| id.to_string()),
+            Some("removed-model".to_string())
+        );
+    })
+}
+
+#[test]
+fn normal_selection_writes_the_profile_without_a_terminal_pin() {
+    App::test((), |mut app| async move {
+        let preferences = setup_agent_mode_resolution_test(&mut app);
+        let surface_id = EntityId::new();
+
+        preferences.update(&mut app, |preferences, ctx| {
+            preferences.set_agent_mode_profile_model(&LLMId::from("claude-opus"), surface_id, ctx);
+        });
+
+        preferences.read(&app, |preferences, _| {
+            assert_eq!(
+                preferences.base_llm_for_terminal_view.get(&surface_id),
+                None
+            );
+        });
+
+        let config = app.read(|ctx| {
+            crate::settings::AISettings::as_ref(ctx)
+                .execution_profiles
+                .clone()
+        });
+        let default = config
+            .profile(&crate::ai::execution_profiles::ExecutionProfileId::default_profile())
+            .unwrap();
+        assert_eq!(
+            default.base_model.clone().map(|id| id.to_string()),
+            Some("claude-opus".to_string())
+        );
+
+        preferences.read(&app, |preferences, ctx| {
+            assert_eq!(
+                preferences
+                    .get_active_base_model(ctx, Some(surface_id))
+                    .id
+                    .as_str(),
+                "claude-opus"
+            );
+        });
+    })
 }

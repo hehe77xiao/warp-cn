@@ -98,7 +98,6 @@ command-slash-open-repo-desc = 切换到另一个已索引代码仓库
 command-slash-open-rules-desc = 查看你的全局规则和项目规则
 command-slash-new-desc = 开始新会话（/agent 的别名）
 command-slash-model-desc = 切换基础智能体模型
-command-slash-profile-desc = 切换当前执行配置
 command-slash-plan-desc = 让智能体先调研并为任务创建计划
 command-slash-orchestrate-desc = 将任务拆成子任务，并用多个智能体并行运行
 command-slash-compact-desc = 总结会话历史，释放上下文空间

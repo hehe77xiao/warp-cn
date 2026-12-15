@@ -2245,6 +2245,9 @@ pub(crate) fn initialize_app(
     crate::github_update::register_auto_check(ctx);
 
     ctx.add_singleton_model(LLMPreferences::new);
+    // Must be registered after LLMPreferences: the one-time scalar-settings
+    // migration synthesizes `default` from the current default model.
+    ctx.add_singleton_model(ai::execution_profiles::AIExecutionProfilesModel::new);
     ctx.add_singleton_model(ConnectedSelfHostedWorkersModel::new);
 
     let tip_model_handle = ctx.add_singleton_model(|ctx| {

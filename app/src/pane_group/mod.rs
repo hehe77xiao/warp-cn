@@ -442,6 +442,7 @@ pub enum Event {
         pane_id: PaneId,
     },
     OpenSettings(SettingsSection),
+    OpenExecutionProfileEditor(EntityId),
     AskAIAssistant(AskAIType),
     /// Pass input sync event up from underlying TerminalViews
     /// to the Workspace to sync throughout the window.

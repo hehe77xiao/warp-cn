@@ -60,6 +60,7 @@ use crate::ai::blocklist::{
     BlocklistAIHistoryEvent, BlocklistAIHistoryModel, ConversationStatusUpdate, QueuedQueryEvent,
     QueuedQueryModel,
 };
+use crate::ai::execution_profiles::{AIExecutionProfilesModel, ExecutionProfileId};
 use crate::ai::llms::{LLMId, LLMPreferences};
 use crate::ai::skills::{
     SkillManager, SkillWatcher, factory_deferred_repositories_skill_path, filter_skills_by_spec,
@@ -594,7 +595,8 @@ pub struct Task {
     /// The prompt for the agent.
     pub prompt: AgentRunPrompt,
     pub model: Option<LLMId>,
-    /// ID of the profile to run as (SyncId string). If None, use the default profile.
+    /// The ID of the local execution profile to run as. If `None`, the
+    /// session's active profile applies. Validated at task-build time.
     pub profile: Option<String>,
     /// MCP server specifications to start prior to execution.
     pub mcp_specs: Vec<MCPSpec>,
@@ -1700,6 +1702,14 @@ impl AgentDriver {
                         .spawn(move |me, ctx| me.set_base_model_override(model_id, ctx))
                         .await??;
                 }
+            }
+
+            // Wire an explicitly requested execution profile into this run's
+            // terminal session so permission resolution uses it.
+            if let Some(profile) = task.profile.clone() {
+                foreground
+                    .spawn(move |me, ctx| me.apply_execution_profile_override(profile, ctx))
+                    .await??;
             }
 
             let global_skill_resolution = setup_events
@@ -2848,6 +2858,25 @@ impl AgentDriver {
 
         LLMPreferences::handle(ctx).update(ctx, |preferences, ctx| {
             preferences.update_preferred_agent_mode_llm(&model_id, terminal_view_id, ctx);
+        });
+        Ok(())
+    }
+
+    /// Sets the in-memory execution-profile override for this run's terminal
+    /// session. Unknown IDs were rejected at task-build time.
+    fn apply_execution_profile_override(
+        &self,
+        profile: String,
+        ctx: &mut ModelContext<Self>,
+    ) -> Result<(), AgentDriverError> {
+        let Some(profile_id) = ExecutionProfileId::parse(profile) else {
+            return Err(AgentDriverError::InvalidRuntimeState);
+        };
+        let terminal_view = self.terminal_driver.as_ref(ctx).terminal_view();
+        let terminal_view_id = terminal_view.id();
+        log::info!("Applying execution profile {profile_id} (from agent driver)");
+        AIExecutionProfilesModel::handle(ctx).update(ctx, |profiles, ctx| {
+            profiles.set_session_profile_override(terminal_view_id, &profile_id, ctx);
         });
         Ok(())
     }

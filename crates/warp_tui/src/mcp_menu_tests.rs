@@ -1,8 +1,7 @@
 use uuid::Uuid;
 use warp::tui_export::{
     TuiMcpAction, TuiMcpConfigDiagnostic, TuiMcpFileScope, TuiMcpFileSource, TuiMcpServerId,
-    TuiMcpServerSnapshot, TuiMcpServerSource, TuiMcpServerStatus, TuiMcpSnapshot,
-    TuiMcpSyncedTemplateProvenance, TuiMcpTransport,
+    TuiMcpServerSnapshot, TuiMcpServerSource, TuiMcpServerStatus, TuiMcpSnapshot, TuiMcpTransport,
 };
 
 use super::{menu_rows, row_is_selectable};
@@ -20,7 +19,7 @@ fn server(
             TuiMcpServerId::FileBased(_) | TuiMcpServerId::Installation(_) => {
                 Some(Uuid::from_u128(1))
             }
-            TuiMcpServerId::SyncedTemplate(_) | TuiMcpServerId::Gallery(_) => None,
+            TuiMcpServerId::Gallery(_) => None,
         },
         name: name.to_owned(),
         description: None,
@@ -91,44 +90,6 @@ fn available_row_is_distinct_from_offline_and_requires_enable() {
     assert_eq!(
         rows[0].description.as_deref(),
         Some("shared by Warp · stdio · available")
-    );
-}
-
-#[test]
-fn same_named_synced_templates_explain_their_distinct_provenance() {
-    let snapshot = snapshot(vec![
-        server(
-            TuiMcpServerId::SyncedTemplate(Uuid::from_u128(7)),
-            "Figma",
-            TuiMcpServerSource::SyncedTemplate {
-                provenance: TuiMcpSyncedTemplateProvenance::FromAnotherDevice,
-            },
-            TuiMcpServerStatus::Available,
-            false,
-        ),
-        server(
-            TuiMcpServerId::SyncedTemplate(Uuid::from_u128(8)),
-            "Figma",
-            TuiMcpServerSource::SyncedTemplate {
-                provenance: TuiMcpSyncedTemplateProvenance::Shared {
-                    creator: Some("Roland Huang".to_owned()),
-                },
-            },
-            TuiMcpServerStatus::Available,
-            false,
-        ),
-    ]);
-
-    let rows = menu_rows(&snapshot, "");
-
-    assert_eq!(
-        rows.iter()
-            .map(|row| row.description.as_deref())
-            .collect::<Vec<_>>(),
-        vec![
-            Some("from another device · stdio · available"),
-            Some("shared by Roland Huang · stdio · available"),
-        ]
     );
 }
 

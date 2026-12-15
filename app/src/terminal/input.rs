@@ -3498,7 +3498,7 @@ impl Input {
                 match selected_tab {
                     InlineModelSelectorTab::BaseAgent => {
                         LLMPreferences::handle(ctx).update(ctx, |preferences, ctx| {
-                            preferences.update_preferred_agent_mode_llm(
+                            preferences.set_agent_mode_profile_model(
                                 id,
                                 self.terminal_view_id,
                                 ctx,

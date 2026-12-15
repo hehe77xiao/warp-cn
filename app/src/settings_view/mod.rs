@@ -39,7 +39,7 @@ use warpui::elements::{
 use warpui::fonts::{Properties, Weight};
 use warpui::keymap::{ContextPredicate, EnabledPredicate, FixedBinding};
 use warpui::{
-    Action, AppContext, Element, Entity, ModelHandle, SingletonEntity, TypedActionView,
+    Action, AppContext, Element, Entity, EntityId, ModelHandle, SingletonEntity, TypedActionView,
     UpdateView as _, View, ViewContext, ViewHandle, id,
 };
 
@@ -75,6 +75,7 @@ mod code_indexing_page;
 pub(crate) mod custom_inference_modal;
 mod custom_router_view;
 mod directory_color_add_picker;
+mod execution_profiles;
 mod features;
 mod features_page;
 pub mod keybindings;
@@ -1759,6 +1760,26 @@ impl SettingsView {
             log::warn!("settings section {section:?} not found");
         }
         settings_page
+    }
+
+    /// Opens the Warp Agent settings page and opens the execution-profile
+    /// editor for the given terminal session's active profile.
+    pub fn open_execution_profile_editor(
+        &mut self,
+        terminal_view_id: EntityId,
+        ctx: &mut ViewContext<Self>,
+    ) {
+        self.set_and_refresh_current_page(SettingsSection::WarpAgent, ctx);
+        if let Some(page) = self.settings_page(SettingsSection::WarpAgent)
+            && let SettingsPageViewHandle::WarpAgent(view) = &page.view_handle
+        {
+            view.update(ctx, |view, ctx| {
+                view.handle_action(
+                    &WarpAgentPageAction::OpenExecutionProfileEditor(terminal_view_id),
+                    ctx,
+                );
+            });
+        }
     }
 
     pub fn set_and_refresh_current_page_internal(

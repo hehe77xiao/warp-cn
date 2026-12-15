@@ -3497,8 +3497,12 @@ impl AIBlock {
             }
             AskUserQuestionViewEvent::SpeedbumpPermissionChanged(permission) => {
                 let permission = *permission;
-                BlocklistAIPermissions::handle(ctx).update(ctx, |permissions, _| {
-                    permissions.set_ask_user_question_permission(permission);
+                BlocklistAIPermissions::handle(ctx).update(ctx, |permissions, ctx| {
+                    permissions.set_ask_user_question_permission(
+                        permission,
+                        self.terminal_view_id,
+                        ctx,
+                    );
                 });
                 send_telemetry_from_ctx!(
                     TelemetryEvent::ChangedAgentModeAskUserQuestionPermission {
@@ -4146,9 +4150,12 @@ impl AIBlock {
                             } else {
                                 AgentModeCodingPermissionsType::AlwaysAskBeforeReading
                             };
+                            let terminal_view_id = me.terminal_view_id;
                             BlocklistAIPermissions::handle(ctx).update(ctx, |permissions, ctx| {
-                                report_if_error!(
-                                    permissions.set_coding_permissions(permission, ctx)
+                                permissions.set_coding_permissions(
+                                    permission,
+                                    Some(terminal_view_id),
+                                    ctx,
                                 );
                             });
                         }
@@ -4176,19 +4183,21 @@ impl AIBlock {
                                 }
                                 _ => AgentModeCodingPermissionsType::AlwaysAskBeforeReading,
                             };
+                            let terminal_view_id = me.terminal_view_id;
                             BlocklistAIPermissions::handle(ctx).update(ctx, |permissions, ctx| {
-                                report_if_error!(
-                                    permissions.set_coding_permissions(permission, ctx)
+                                permissions.set_coding_permissions(
+                                    permission,
+                                    Some(terminal_view_id),
+                                    ctx,
                                 );
                                 if matches!(
                                     permission,
                                     AgentModeCodingPermissionsType::AllowReadingSpecificFiles
                                 ) {
-                                    report_if_error!(
-                                        permissions.add_filepath_to_code_read_allowlist(
-                                            root_repo_path.clone(),
-                                            ctx,
-                                        )
+                                    permissions.add_filepath_to_code_read_allowlist(
+                                        root_repo_path.clone(),
+                                        Some(terminal_view_id),
+                                        ctx,
                                     );
                                 }
                             });
@@ -6161,19 +6170,16 @@ impl TypedActionView for AIBlock {
                     } else {
                         AgentModeCodingPermissionsType::AlwaysAskBeforeReading
                     };
+                    let terminal_view_id = self.terminal_view_id;
                     BlocklistAIPermissions::handle(ctx).update(ctx, |model, ctx| {
-                        match model.set_coding_permissions(permission, ctx) {
-                            Ok(_) => {
-                                send_telemetry_from_ctx!(
-                                    TelemetryEvent::ChangedAgentModeCodingPermissions {
-                                        src: AutonomySettingToggleSource::Speedbump,
-                                        new: permission,
-                                    },
-                                    ctx
-                                );
-                            }
-                            Err(e) => report_error!(e),
-                        }
+                        model.set_coding_permissions(permission, Some(terminal_view_id), ctx);
+                        send_telemetry_from_ctx!(
+                            TelemetryEvent::ChangedAgentModeCodingPermissions {
+                                src: AutonomySettingToggleSource::Speedbump,
+                                new: permission,
+                            },
+                            ctx
+                        );
                     });
                 }
             }
@@ -6189,19 +6195,16 @@ impl TypedActionView for AIBlock {
                         Some(1) => AgentModeCodingPermissionsType::AllowReadingSpecificFiles,
                         _ => AgentModeCodingPermissionsType::AlwaysAskBeforeReading,
                     };
+                    let terminal_view_id = self.terminal_view_id;
                     BlocklistAIPermissions::handle(ctx).update(ctx, |model, ctx| {
-                        match model.set_coding_permissions(permission, ctx) {
-                            Ok(_) => {
-                                send_telemetry_from_ctx!(
-                                    TelemetryEvent::ChangedAgentModeCodingPermissions {
-                                        src: AutonomySettingToggleSource::Speedbump,
-                                        new: permission,
-                                    },
-                                    ctx
-                                );
-                            }
-                            Err(e) => report_error!(e),
-                        }
+                        model.set_coding_permissions(permission, Some(terminal_view_id), ctx);
+                        send_telemetry_from_ctx!(
+                            TelemetryEvent::ChangedAgentModeCodingPermissions {
+                                src: AutonomySettingToggleSource::Speedbump,
+                                new: permission,
+                            },
+                            ctx
+                        );
                     });
                 }
             }

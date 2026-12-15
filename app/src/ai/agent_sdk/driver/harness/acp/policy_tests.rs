@@ -64,12 +64,11 @@ fn denylisted_commands_and_protected_writes_are_refused_everything_else_allowed(
         initialize_app_for_terminal_view(&mut app);
         let terminal = add_window_with_terminal(&mut app, None);
         BlocklistAIPermissions::handle(&app).update(&mut app, |permissions, ctx| {
-            permissions
-                .add_command_to_autoexecution_denylist(
-                    AgentModeCommandExecutionPredicate::new_regex("rm .*").unwrap(),
-                    ctx,
-                )
-                .unwrap();
+            permissions.add_command_to_autoexecution_denylist(
+                AgentModeCommandExecutionPredicate::new_regex("rm .*").unwrap(),
+                None,
+                ctx,
+            );
         });
         terminal.update(&mut app, |terminal, ctx| {
             let terminal_view_id = ctx.view_id();

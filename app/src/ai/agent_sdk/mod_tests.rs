@@ -1,11 +1,13 @@
 use warp_cli::agent::{
     Harness, HarnessTransport, RepositoryForge, RepositoryHeadRef, RepositoryPreparationOverride,
 };
+use warpui::App;
 
-use super::{CommandAuthentication, command_authentication};
+use super::{CommandAuthentication, command_authentication, resolve_cli_profile};
 use crate::ai::agent_sdk::driver::AgentDriverOptions;
 use crate::ai::agent_sdk::driver::environment::WorkspaceConfiguration;
 use crate::ai::agent_types::{CodeForge, SourceRepo};
+use crate::ai::execution_profiles::ExecutionProfileId;
 
 #[test]
 fn driver_validation_uses_live_repository_membership() {
@@ -91,4 +93,52 @@ fn pending_api_key_is_selected_for_command_authentication() {
 #[test]
 fn no_pending_api_key_has_no_authentication_source() {
     assert_eq!(command_authentication(None), None);
+}
+
+#[test]
+fn unknown_profile_id_fails_with_the_id() {
+    App::test((), |mut app| async move {
+        init_profiles_for_cli_test(&mut app);
+        let err = app
+            .read(|ctx| resolve_cli_profile(Some("missing"), ctx))
+            .unwrap_err();
+        assert!(err.to_string().contains("missing"));
+    })
+}
+
+#[test]
+fn invalid_profile_key_fails() {
+    App::test((), |mut app| async move {
+        init_profiles_for_cli_test(&mut app);
+        let err = app
+            .read(|ctx| resolve_cli_profile(Some("bad key!"), ctx))
+            .unwrap_err();
+        assert!(err.to_string().contains("bad key!"));
+    })
+}
+
+#[test]
+fn known_profile_resolves() {
+    App::test((), |mut app| async move {
+        init_profiles_for_cli_test(&mut app);
+        let resolved = app
+            .read(|ctx| resolve_cli_profile(Some("default"), ctx))
+            .unwrap();
+        assert_eq!(resolved, Some(ExecutionProfileId::default_profile()));
+        assert_eq!(
+            app.read(|ctx| resolve_cli_profile(None, ctx)).unwrap(),
+            None
+        );
+    })
+}
+
+fn init_profiles_for_cli_test(app: &mut App) {
+    use crate::ai::execution_profiles::AIExecutionProfilesModel;
+    use crate::test_util::settings::initialize_settings_for_tests;
+    use crate::workspaces::user_workspaces::UserWorkspaces;
+
+    initialize_settings_for_tests(app);
+    app.add_singleton_model(UserWorkspaces::default_mock);
+    app.add_singleton_model(crate::ai::llms::LLMPreferences::new);
+    app.add_singleton_model(AIExecutionProfilesModel::new);
 }

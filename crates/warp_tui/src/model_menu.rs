@@ -234,7 +234,10 @@ impl TuiModelMenuModel {
             .get_active_base_model(ctx, Some(self.terminal_view_id))
             .id
             .clone();
-        let profile_default_id = preferences.get_active_profile_base_model(ctx).id.clone();
+        let profile_default_id = preferences
+            .get_active_profile_base_model(ctx, None)
+            .id
+            .clone();
         let choices = query_model_picker_choices(
             preferences,
             preferences.get_base_llm_choices_for_agent_mode(ctx),

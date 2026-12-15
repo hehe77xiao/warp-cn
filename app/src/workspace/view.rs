@@ -12881,6 +12881,14 @@ impl Workspace {
             pane_group::Event::OpenSettings(section) => {
                 self.show_settings_with_section(Some(*section), ctx);
             }
+            pane_group::Event::OpenExecutionProfileEditor(terminal_view_id) => {
+                self.show_settings_with_section(Some(SettingsSection::WarpAgent), ctx);
+                let terminal_view_id = *terminal_view_id;
+                self.settings_pane.update(ctx, |settings_pane, ctx| {
+                    settings_pane.open_execution_profile_editor(terminal_view_id, ctx);
+                });
+                ctx.notify();
+            }
             #[cfg(not(target_family = "wasm"))]
             pane_group::Event::OpenPluginInstructionsPane(agent, kind) => {
                 self.open_plugin_instructions_pane(*agent, *kind, ctx);

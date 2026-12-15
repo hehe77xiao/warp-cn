@@ -22,6 +22,7 @@ use warpui::platform::OperatingSystem;
 use warpui::platform::keyboard::KeyCode;
 use warpui::{AppContext, Entity, ModelContext, SingletonEntity, UpdateModel, WeakViewHandle};
 
+use crate::ai::execution_profiles::ExecutionProfilesConfig;
 use crate::plan::policy;
 use crate::terminal::{CLIAgent, TerminalView};
 
@@ -1455,6 +1456,20 @@ define_settings_group!(AISettings, settings: [
         private: false,
         toml_path: "agents.profiles.agent_mode_coding_file_read_allowlist",
         description: "File paths the agent can read without asking for permission.",
+    }
+    // Local AI execution profiles: model + autonomy permissions + allow/deny
+    // lists, keyed by stable IDs in this surface's `settings.toml`. Frozen
+    // `agents.profiles.*` scalar settings above are migrated into the
+    // `default` profile once and no longer consulted at runtime.
+    execution_profiles: ExecutionProfiles {
+        type: ExecutionProfilesConfig,
+        default: ExecutionProfilesConfig::default(),
+        supported_platforms: SupportedPlatforms::ALL,
+        surface: settings::SettingSurfaces::ALL,
+        private: false,
+        toml_path: "agents.execution_profiles",
+        max_table_depth: 2,
+        description: "AI execution profiles bundling model, permissions, and allow/deny lists.",
     }
     // Non-secret custom inference endpoint definitions shared by GUI and TUI.
     // Credentials remain in each surface's secure-storage namespace.
