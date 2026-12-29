@@ -49,6 +49,7 @@ use crate::ai::blocklist::agent_view::is_in_cloud_context;
 use crate::ai::blocklist::history_model::{BlocklistAIHistoryEvent, BlocklistAIHistoryModel};
 use crate::ai::blocklist::prompt::prompt_alert::PromptAlertView;
 use crate::ai::blocklist::usage::icon_for_context_window_usage;
+use crate::ai::llms::{LLMPreferences, LLMPreferencesEvent};
 use crate::appearance::Appearance;
 use crate::completer::SessionContext;
 use crate::context_chips::display_chip::{DisplayChip, DisplayChipConfig, PromptChipShellCommand};
@@ -523,8 +524,11 @@ impl AgentInputFooter {
                 .with_tooltip_alignment(TooltipAlignment::Left)
         });
 
-        let model_selector = ctx.add_typed_action_view(|_ctx| {
-            ActionButton::new("", AgentInputButtonTheme)
+        let model_selector = ctx.add_typed_action_view(|ctx| {
+            let model_name = LLMPreferences::as_ref(ctx)
+                .get_active_base_model(ctx, Some(terminal_view_id))
+                .menu_display_name();
+            ActionButton::new(model_name, AgentInputButtonTheme)
                 .with_icon(Icon::Psychology)
                 .with_size(button_size)
                 .with_tooltip(t!("ai-ui-choose-agent-model"))
@@ -545,6 +549,15 @@ impl AgentInputFooter {
         ctx.subscribe_to_model(&AISettings::handle(ctx), |_, _, event, ctx| {
             if matches!(event, AISettingsChangedEvent::AIAutoDetectionEnabled { .. }) {
                 ctx.notify()
+            }
+        });
+        ctx.subscribe_to_model(&LLMPreferences::handle(ctx), |me, _, event, ctx| {
+            if matches!(
+                event,
+                LLMPreferencesEvent::UpdatedAvailableLLMs
+                    | LLMPreferencesEvent::UpdatedActiveAgentModeLLM
+            ) {
+                me.sync_model_selector_label(ctx);
             }
         });
         // The File explorer item's availability follows this setting, so the footer has to
@@ -1552,6 +1565,15 @@ impl AgentInputFooter {
             button.set_tooltip(Some(tooltip), ctx);
             button.set_active(is_active, ctx);
             button.set_disabled(is_force_enabled, ctx);
+        });
+    }
+
+    fn sync_model_selector_label(&self, ctx: &mut ViewContext<Self>) {
+        let model_name = LLMPreferences::as_ref(ctx)
+            .get_active_base_model(ctx, Some(self.terminal_view_id))
+            .menu_display_name();
+        self.model_selector.update(ctx, |button, ctx| {
+            button.set_label(model_name, ctx);
         });
     }
 
