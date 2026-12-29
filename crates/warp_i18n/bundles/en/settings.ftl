@@ -3,7 +3,6 @@
 
 # Top-level section labels (sidebar nav).
 settings-section-title = Settings
-settings-section-account = Account
 settings-section-appearance = Appearance
 settings-section-features = Features
 settings-section-keybindings = Keyboard shortcuts

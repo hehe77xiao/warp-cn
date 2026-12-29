@@ -82,17 +82,11 @@ pub(crate) fn initialize_app(app: &mut App) {
     app.add_singleton_model(AuthManager::new_for_test);
     app.add_singleton_model(|_ctx| PtySpawner::new_for_test());
     app.add_singleton_model(|_| Prompt::mock());
-    app.add_singleton_model(|ctx| AutoupdateState::new(ServerApiProvider::as_ref(ctx).get()));
-    // warp-cn fork: MainSettingsPageView observes this singleton at
-    // construction, so any test that builds a real window needs it registered.
-    app.add_singleton_model(|_ctx| crate::github_update::GithubUpdateState::new());
     app.update(|ctx| crate::language_settings::LanguageSettings::register(ctx));
     // warp-cn fork: WarpAgentPageView reads the BYO-key config at construction.
     app.add_singleton_model(::ai::direct_backend::DirectBackendConfig::new);
-    // Schedules its startup check via a timer that never fires inside
-    // `App::test`; only the subscription wiring matters for these tests.
-    app.update(|ctx| crate::github_update::register_auto_check(ctx));
     app.add_singleton_model(|_| NetworkStatus::new());
+    app.add_singleton_model(|_ctx| SyncedInputState::mock());
     app.add_singleton_model(|_| SystemStats::new());
     app.add_singleton_model(|_| crate::tab::TabShortcutModifierState::new());
     app.add_singleton_model(|ctx| UserWorkspaces::mock(vec![], ctx));
@@ -107,9 +101,7 @@ pub(crate) fn initialize_app(app: &mut App) {
     // need it.
     AppPrivacySettings::register(app);
     app.add_singleton_model(|_| KeybindingChangedNotifier::new());
-    app.add_singleton_model(|_ctx| RelaunchModel::new());
-    app.add_singleton_model(|ctx| ChangelogModel::new(ServerApiProvider::as_ref(ctx).get()));
-    app.add_singleton_model(|_ctx| SyncedInputState::mock());
+    app.add_singleton_model(|_| ChangelogModel::new());
     app.add_singleton_model(|_| ResizableData::default());
     app.add_singleton_model(UndoCloseStack::new);
     app.add_singleton_model(|_| ActiveSession::default());
@@ -208,7 +200,6 @@ pub(crate) fn mock_workspace(app: &mut App) -> ViewHandle<Workspace> {
     let (_, workspace) = app.add_window(WindowStyle::NotStealFocus, |ctx| {
         Workspace::new(
             global_resource_handles,
-            None,
             NewWorkspaceSource::Empty {
                 previous_active_window: active_window_id,
                 shell: None,
@@ -227,7 +218,6 @@ fn restored_workspace(
     let (_, workspace) = app.add_window(WindowStyle::NotStealFocus, |ctx| {
         Workspace::new(
             global_resource_handles,
-            None,
             NewWorkspaceSource::Restored {
                 window_snapshot,
                 block_lists: Arc::new(HashMap::new()),
@@ -246,7 +236,6 @@ fn transferred_tab_workspace(
     let (_, workspace) = app.add_window(WindowStyle::NotStealFocus, |ctx| {
         Workspace::new(
             global_resource_handles,
-            None,
             NewWorkspaceSource::TransferredTab {
                 source_window_id: ctx.window_id(),
                 tab_color: None,

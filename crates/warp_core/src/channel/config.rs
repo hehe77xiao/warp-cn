@@ -152,8 +152,6 @@ pub struct RudderStackDestination {
 pub struct AutoupdateConfig {
     /// The base URL for fetching autoupdate versions and updated release bundles.
     pub releases_base_url: Cow<'static, str>,
-    /// Whether or not to display menu items relating to autoupdate.
-    pub show_autoupdate_menu_items: bool,
 }
 
 #[derive(Debug, Deserialize, Serialize)]

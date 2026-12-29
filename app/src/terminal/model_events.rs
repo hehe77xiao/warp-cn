@@ -5,7 +5,7 @@ use warpui::{Entity, ModelContext, ModelHandle, SingletonEntity};
 
 use super::event::{BootstrappedEvent, SshLoginStatus};
 use super::model::ansi;
-use super::model::ansi::{ExternalShellWidgetSelectionValue, FinishUpdateValue};
+use super::model::ansi::ExternalShellWidgetSelectionValue;
 use super::model::block::BlockId;
 use super::model::completions::ShellCompletion;
 use super::model::lifecycle::LifecycleTelemetryEvent;
@@ -262,7 +262,6 @@ impl ModelEventDispatcher {
             Event::PromptUpdated => ModelEvent::PromptUpdated,
             Event::HonorPS1OutOfSync => ModelEvent::HonorPS1OutOfSync,
             Event::Typeahead => ModelEvent::Typeahead,
-            Event::FinishUpdate(data) => ModelEvent::FinishUpdate(data),
             Event::ExternalShellWidgetSelection(data) => {
                 ModelEvent::ExternalShellWidgetSelection(data)
             }
@@ -442,7 +441,6 @@ pub enum ModelEvent {
     /// handling logic is mostly executed on that event loop thread, they would otherwise be
     /// inaccessible to views/models.
     Handler(AnsiHandlerEvent),
-    FinishUpdate(FinishUpdateValue),
     ExternalShellWidgetSelection(ExternalShellWidgetSelectionValue),
     SelectedTextChanged,
     ShellSpawned(ShellType),

@@ -10,7 +10,6 @@ mod app_state;
 #[cfg(target_os = "macos")]
 mod appkit_prewarm;
 mod auth;
-mod autoupdate;
 mod banner;
 mod changelog_model;
 mod chip_configurator;
@@ -34,7 +33,6 @@ mod dynamic_libraries;
 mod experiments;
 #[cfg(target_family = "wasm")]
 mod font_fallback;
-mod github_update;
 mod global_resource_handles;
 mod gpu_state;
 mod input_classifier;
@@ -250,7 +248,6 @@ use crate::ai::tui_api_keys::TuiApiKeyRefresher;
 #[cfg(not(target_family = "wasm"))]
 use crate::antivirus::AntivirusInfo;
 use crate::app_state::AppState;
-use crate::autoupdate::{AutoupdateState, RelaunchModel};
 use crate::changelog_model::ChangelogModel;
 use crate::code::global_buffer_model::GlobalBufferModel;
 #[cfg(feature = "local_fs")]
@@ -1731,30 +1728,9 @@ pub(crate) fn initialize_app(
     }
     timer.mark_interval_end("INIT_CRASH_REPORTING");
 
-    if let LaunchMode::App { .. } = launch_mode {
-        autoupdate::check_and_report_update_errors(ctx);
-    }
-
     ctx.set_fallback_font_source_provider(|url| ::asset_cache::url_source(url));
 
     ctx.set_default_binding_validator(is_binding_cross_platform);
-
-    // Attempt to clean up any old executable, whether or not we were explicitly
-    // launched as part of the auto-update process. We may have failed to remove
-    // the executable on a previous launch of the app and should try again.
-    //
-    // On macOS this deletes `Contents/MacOS/old` from inside the installed app
-    // bundle, so it runs behind the same `can_autoupdate` guard as the rest of
-    // the autoupdate machinery: an execution mode that never autoupdates must
-    // not mutate that bundle. The bundled CLI runs the GUI executable from
-    // inside `Warp.app`, so without this it would rewrite a bundle it does not
-    // own. See APP-2946.
-    if FeatureFlag::Autoupdate.is_enabled()
-        && AppExecutionMode::as_ref(ctx).can_autoupdate()
-        && let Err(e) = autoupdate::remove_old_executable()
-    {
-        report_error!(e.context("Failed to remove old executable"));
-    }
 
     experiments::init(ctx);
 
@@ -2020,8 +1996,7 @@ pub(crate) fn initialize_app(
     let display_count = ctx.windows().display_count();
     ctx.add_singleton_model(|_| DisplayCount(display_count));
 
-    ctx.add_singleton_model(|_| RelaunchModel::new());
-    ctx.add_singleton_model(|_| ChangelogModel::new(server_api.clone()));
+    ctx.add_singleton_model(|_| ChangelogModel::new());
     ctx.add_singleton_model(|_| NetworkStatus::new());
     ctx.add_singleton_model(|_| SystemStats::new());
     ctx.add_singleton_model(|_| KeybindingChangedNotifier::new());
@@ -2224,25 +2199,8 @@ pub(crate) fn initialize_app(
 
     if FeatureFlag::ScheduledAmbientAgents.is_enabled() {}
 
-    AutoupdateState::register(ctx, server_api.clone());
     #[cfg(target_os = "macos")]
     appkit_prewarm::schedule();
-    crate::github_update::GithubUpdateState::register(ctx);
-    // Best-effort SHA→tag reverse resolution. If the bundle's WarpVersion
-    // plist value is wrong/missing, retagging the commit on GitHub will
-    // correct the displayed version on the next launch — no rebuild,
-    // no repackage. Silently no-ops when the binary lacks GIT_COMMIT_SHA
-    // (source tarballs) or the network/API is unavailable.
-    crate::github_update::trigger_app_version_resolve(ctx);
-    // Auto-update leaves a rollback copy at `<install>.app.previous` after
-    // a successful swap. Once the new bundle has booted to this point we
-    // can safely drop it; macOS-only and best-effort.
-    crate::github_update::cleanup_previous_install();
-    // Schedules a one-shot version check 5s after init. When `GithubUpdateState`
-    // transitions to `UpdateAvailable`, surfaces a persistent toast in the
-    // active window (at most once per session). Dismiss → next launch re-checks
-    // and re-notifies. Click → user opens Settings → About to start the install.
-    crate::github_update::register_auto_check(ctx);
 
     ctx.add_singleton_model(LLMPreferences::new);
     // Must be registered after LLMPreferences: the one-time scalar-settings
@@ -2500,7 +2458,6 @@ pub(crate) fn app_callbacks(is_integration_test: bool) -> warpui::platform::AppC
             // ensure that the new process doesn't find the old process while
             // attempting to enforce our single-instance policy on Linux.
             app_services::teardown(ctx);
-            autoupdate::spawn_child_if_necessary(ctx);
 
             // Tear down any application profilers that are running, writing
             // results to disk.
@@ -2582,18 +2539,6 @@ pub(crate) fn app_callbacks(is_integration_test: bool) -> warpui::platform::AppC
                 },
                 ctx
             );
-
-            // If there's a pending autoupdate, apply that before showing the unsaved changes
-            // dialog. We apply the update first so that the dialog can force-terminate.
-            let applying_update = autoupdate::apply_pending_update(ctx, |ctx| {
-                // Once the deferred update is applied, re-terminate the app. This termination is
-                // cancellable so that we still show the unsaved changes dialog.
-                log::info!("Deferred autoupdate applied, terminating app");
-                ctx.terminate_app(TerminationMode::Cancellable, None);
-            });
-            if applying_update {
-                return ApproveTerminateResult::Cancel;
-            }
 
             let summary = UnsavedStateSummary::for_app(ctx);
             // Don't show dialog on integration test. Machine can't press buttons.
@@ -2744,8 +2689,6 @@ fn focus_running_window_and_show_native_modal(
 }
 
 fn on_close_app_cancelled(open_navigation_palette: bool, ctx: &mut AppContext) {
-    autoupdate::cancel_relaunch(ctx);
-
     send_telemetry_from_app_ctx!(
         TelemetryEvent::QuitModalCancel {
             nav_palette: open_navigation_palette,

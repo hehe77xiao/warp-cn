@@ -2,7 +2,6 @@ use std::result::Result as StdResult;
 use std::sync::Arc;
 
 use settings::Setting as _;
-use warp_core::features::FeatureFlag;
 use warp_errors::{report_error, report_if_error};
 use warp_server_auth::API_KEY_PREFIX;
 use warp_server_auth::user::persistence::PersistedUser;
@@ -15,7 +14,6 @@ use super::user::User;
 use super::user_properties::UserProperties;
 use crate::ai::llms::LLMPreferences;
 use crate::ai::persisted_workspace::PersistedWorkspace;
-use crate::autoupdate::AutoupdateState;
 use crate::persistence::ModelEvent;
 use crate::server::server_api::auth::{AuthClient, FetchUserResult, UserAuthenticationError};
 use crate::server::server_api::{ServerApi, ServerApiProvider};
@@ -178,13 +176,6 @@ impl AuthManager {
                 });
                 let privacy_settings_snapshot =
                     privacy_settings_handle.as_ref(ctx).get_snapshot(ctx);
-
-                // Now that the user is logged in, do the daily version check.
-                if FeatureFlag::Autoupdate.is_enabled() {
-                    AutoupdateState::handle(ctx).update(ctx, |autoupdate_state, ctx| {
-                        autoupdate_state.maybe_daily_check_for_update(ctx);
-                    });
-                }
 
                 let server_api = self.server_api.clone();
                 let user_id = self.auth_state.user_id().unwrap_or_default();

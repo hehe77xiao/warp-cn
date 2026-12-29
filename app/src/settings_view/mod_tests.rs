@@ -79,7 +79,6 @@ fn subpage_display_names_are_correct() {
 /// breaks the exhaustive match there, which is the prompt to add it here.
 const ALL_SECTIONS: &[SettingsSection] = &[
     SettingsSection::About,
-    SettingsSection::Account,
     SettingsSection::Appearance,
     SettingsSection::Features,
     SettingsSection::Keybindings,
@@ -106,7 +105,6 @@ fn all_sections_list_is_exhaustive() {
     fn is_listed(section: SettingsSection) -> bool {
         let known = match section {
             SettingsSection::About
-            | SettingsSection::Account
             | SettingsSection::Appearance
             | SettingsSection::Features
             | SettingsSection::Keybindings
@@ -257,7 +255,7 @@ const AGENT_SUBPAGES: &[SettingsSection] = &[
 /// put in that slot.
 fn realistic_nav_items() -> Vec<SettingsNavItem> {
     vec![
-        SettingsNavItem::Page(SettingsSection::Account),
+        SettingsNavItem::Page(SettingsSection::About),
         SettingsNavItem::Umbrella(SettingsUmbrella::new(
             "Agents".to_string(),
             AGENT_SUBPAGES.to_vec(),
@@ -290,12 +288,9 @@ fn collapsed_umbrella_is_a_single_nav_stop() {
     // All umbrellas default to collapsed.
     let stops = build_nav_stops(&nav_items, |_| true);
 
-    // Expect: Account, <Agents umbrella>, Appearance, <Code umbrella>.
+    // Expect: About, <Agents umbrella>, Appearance, <Code umbrella>.
     assert_eq!(stops.len(), 4);
-    assert!(matches!(
-        stops[0],
-        NavStop::Section(SettingsSection::Account)
-    ));
+    assert!(matches!(stops[0], NavStop::Section(SettingsSection::About)));
     assert!(matches!(
         stops[1],
         NavStop::CollapsedUmbrella {
@@ -328,7 +323,7 @@ fn expanded_umbrella_produces_section_stop_per_subpage() {
 
     let stops = build_nav_stops(&nav_items, |_| true);
 
-    // Expect: Account, WarpAgent, AgentMCPServers, Knowledge,
+    // Expect: About, WarpAgent, AgentMCPServers, Knowledge,
     // ThirdPartyCLIAgents, Appearance, <Code umbrella>.
     let sections: Vec<_> = stops
         .iter()
@@ -340,7 +335,7 @@ fn expanded_umbrella_produces_section_stop_per_subpage() {
     assert_eq!(
         sections,
         vec![
-            "Account",
+            "About",
             "WarpAgent",
             "AgentMCPServers",
             "Knowledge",
@@ -432,7 +427,7 @@ fn filtered_out_top_level_page_is_skipped() {
     assert!(
         stops
             .iter()
-            .any(|s| matches!(s, NavStop::Section(SettingsSection::Account)))
+            .any(|s| matches!(s, NavStop::Section(SettingsSection::About)))
     );
 }
 
@@ -535,17 +530,17 @@ fn simulate_cycle(
 
 #[test]
 #[serial]
-fn arrow_down_from_account_with_collapsed_agents_lands_on_first_subpage() {
+fn arrow_down_from_about_with_collapsed_agents_lands_on_first_subpage() {
     ensure_en();
     let nav_items = realistic_nav_items();
     let stops = build_nav_stops(&nav_items, |_| true);
 
-    // Pressing Down from Account should auto-expand Agents and select WarpAgent,
+    // Pressing Down from About should auto-expand Agents and select WarpAgent,
     // not skip over to Appearance.
     let next = simulate_cycle(
         &nav_items,
         &stops,
-        SettingsSection::Account,
+        SettingsSection::About,
         CycleDirection::Down,
     );
     assert_eq!(next, SettingsSection::WarpAgent);
@@ -643,7 +638,7 @@ fn arrow_down_auto_expands_collapsed_umbrella_then_wraps() {
         SettingsSection::CodeIndexing,
         CycleDirection::Down,
     );
-    assert_eq!(next_after_code, SettingsSection::Account);
+    assert_eq!(next_after_code, SettingsSection::About);
 }
 
 #[test]
@@ -656,12 +651,12 @@ fn arrow_down_collapsed_umbrella_respects_search_filter() {
     let is_visible = |section: SettingsSection| !matches!(section, SettingsSection::WarpAgent);
     let stops = build_nav_stops(&nav_items, is_visible);
 
-    // From Account, Down should land on AgentMCPServers (first visible
+    // From About, Down should land on AgentMCPServers (first visible
     // subpage of the still-collapsed Agents umbrella), not on WarpAgent.
     let next = simulate_cycle(
         &nav_items,
         &stops,
-        SettingsSection::Account,
+        SettingsSection::About,
         CycleDirection::Down,
     );
     assert_eq!(next, SettingsSection::AgentMCPServers);

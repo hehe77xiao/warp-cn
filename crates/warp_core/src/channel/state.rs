@@ -429,16 +429,6 @@ impl ChannelState {
             .unwrap_or_default()
     }
 
-    pub fn show_autoupdate_menu_items() -> bool {
-        CHANNEL_STATE
-            .lock()
-            .config
-            .autoupdate_config
-            .as_ref()
-            .map(|ac| ac.show_autoupdate_menu_items)
-            .unwrap_or_default()
-    }
-
     /// Returns the MCP OAuth provider config matching the given client ID, if any.
     pub fn mcp_oauth_provider_by_client_id(client_id: &str) -> Option<McpOAuthProviderConfig> {
         CHANNEL_STATE

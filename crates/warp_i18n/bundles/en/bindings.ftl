@@ -342,9 +342,6 @@ binding-workspace-toggle-notifications-off = Turn notifications off
 binding-workspace-launch-config-palette = Launch configuration palette
 binding-workspace-toggle-files-palette = Toggle Files Palette
 binding-workspace-save-launch-configuration = Save new launch configuration
-# Updates
-binding-workspace-update-and-relaunch = Install update and relaunch
-binding-workspace-check-for-updates = Check for updates
 # Misc
 binding-workspace-toggle-resource-center = Toggle resource center
 binding-workspace-export-warp-drive-objects = Export all Warp Drive objects
@@ -357,7 +354,6 @@ binding-workspace-shift-focus-right = Switch Focus to Right Panel
 binding-workspace-copy-access-token = Copy access token to clipboard
 binding-workspace-jump-to-latest-toast = Jump to latest agent task
 binding-workspace-toggle-notification-mailbox = Toggle notification mailbox
-binding-workspace-open-settings-account = Open Settings: Account
 binding-workspace-open-settings-features = Open Settings: Features
 binding-workspace-open-settings-file = Open settings file
 # Overflow menu
